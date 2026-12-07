@@ -37,7 +37,7 @@ impl ApplicationHandler for App {
         );
         let context = softbuffer::Context::new(window.clone()).expect("context");
         self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
-        let url = std::env::args().nth(1).unwrap_or_else(|| "https://example.com".into());
+        let url = std::env::args().skip(1).filter(|a| a.contains("://")).last().unwrap_or_else(|| "https://example.com".into());
         self.webview = Some(WebViewBuilder::new().with_url(url).build_as_child(&window).expect("webview"));
         self.window = Some(window);
         self.layout();
