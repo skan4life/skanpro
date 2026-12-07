@@ -1,0 +1,278 @@
+// Shield's part inside a page. The app registers this script for one site
+// at a time, to run before anything of the page's own, in every frame of
+// that site. Three things are filled in by the app: the settings for the
+// site (CONFIG), the scriptlets the filter lists ask for (SCRIPTLETS), and
+// nothing else. All of it is local to this function: the page sees none of
+// it.
+(function (cfg, scriptlets) {
+  'use strict';
+
+  // An empty frame (about:blank) has no address of its own but belongs to
+  // the page that made it.
+  var host = '';
+  try { host = location.hostname || new URL(self.origin).hostname; } catch (e) {}
+  if (host !== cfg.host) return;
+
+  var top = false;
+  try { top = self === self.top; } catch (e) {}
+
+  // The app hears the top document only, and treats what it hears as a
+  // hint from a stranger.
+  var post = function () {};
+  try {
+    var ipc = window.ipc;
+    if (top && ipc && typeof ipc.postMessage === 'function') {
+      post = function (message) { try { ipc.postMessage(JSON.stringify(message)); } catch (e) {} };
+    }
+  } catch (e) {}
+
+  // 1. Scriptlets go first: they change what the page's own scripts are
+  // about to find.
+  try { scriptlets(); } catch (e) { post({ t: 'shield.error', what: String(e && e.message || e).slice(0, 200) }); }
+
+  // 2. Elements to hide, as a style sheet that lives outside the document
+  // tree, where page scripts do not find it and cannot take it out.
+  var sheet = null;
+  function rule(selector, style) {
+    try {
+      if (!sheet) {
+        sheet = new CSSStyleSheet();
+        document.adoptedStyleSheets = document.adoptedStyleSheets.concat(sheet);
+      }
+      sheet.insertRule(selector + '{' + style + '}', sheet.cssRules.length);
+    } catch (e) { /* one selector this engine does not know: skip that one */ }
+  }
+  var i;
+  for (i = 0; i < cfg.hide.length; i++) rule(cfg.hide[i], 'display:none!important');
+  for (i = 0; i < cfg.css.length; i++) rule(cfg.css[i][0], cfg.css[i][1]);
+
+  // 3. Filters that plain CSS cannot say: "the box whose text is
+  // Sponsored", "three levels above this element". The steps are the ones
+  // the filter syntax defines; each takes a set of elements and gives a set.
+  function pattern(text) {
+    var m = /^\/(.+)\/([gimsuy]*)$/.exec(text);
+    if (m) { try { return new RegExp(m[1], m[2]); } catch (e) {} }
+    return null;
+  }
+  function tester(text) {
+    var re = pattern(text);
+    return re ? function (s) { re.lastIndex = 0; return re.test(s); } : function (s) { return s.indexOf(text) !== -1; };
+  }
+  function exact(text) {
+    var re = pattern(text);
+    return re ? function (s) { re.lastIndex = 0; return re.test(s); } : function (s) { return s === text; };
+  }
+  function unquote(s) {
+    s = s.trim();
+    var q = s.charAt(0);
+    return s.length > 1 && (q === '"' || q === "'") && s.charAt(s.length - 1) === q ? s.slice(1, -1) : s;
+  }
+  // The elements a selector finds when it goes on from `node`: " > a"
+  // (inside it), ".b" (the node itself, if it also is that), " + c" (next
+  // to it). Asked of the parent, by the node's position among its children.
+  function onward(node, selector) {
+    var parent = node.parentElement;
+    if (!parent) return [];
+    var position = 1;
+    for (var s = node.previousElementSibling; s; s = s.previousElementSibling) position++;
+    try { return Array.prototype.slice.call(parent.querySelectorAll(':scope > :nth-child(' + position + ')' + selector)); } catch (e) { return []; }
+  }
+  var steps = {
+    'css-selector': function (nodes, arg, first) {
+      var out = [];
+      nodes.forEach(function (node) {
+        var found;
+        if (first) { try { found = Array.prototype.slice.call(document.querySelectorAll(arg)); } catch (e) { found = []; } }
+        else found = onward(node, arg);
+        found.forEach(function (el) { if (out.indexOf(el) === -1) out.push(el); });
+      });
+      return out;
+    },
+    'has-text': function (nodes, arg) {
+      var test = tester(arg);
+      return nodes.filter(function (el) { return test(el.textContent || ''); });
+    },
+    'min-text-length': function (nodes, arg) {
+      var n = parseInt(arg, 10);
+      return nodes.filter(function (el) { return (el.textContent || '').length >= n; });
+    },
+    'matches-attr': function (nodes, arg) {
+      var at = arg.indexOf('=');
+      var name = exact(unquote(at === -1 ? arg : arg.slice(0, at)));
+      var value = at === -1 ? null : exact(unquote(arg.slice(at + 1)));
+      return nodes.filter(function (el) {
+        var attrs = el.attributes;
+        for (var k = 0; k < attrs.length; k++) {
+          if (name(attrs[k].name) && (!value || value(attrs[k].value))) return true;
+        }
+        return false;
+      });
+    },
+    'matches-css': function (nodes, arg, first, pseudo) {
+      var at = arg.indexOf(':');
+      if (at === -1) return [];
+      var name = arg.slice(0, at).trim();
+      var value = exact(arg.slice(at + 1).trim());
+      return nodes.filter(function (el) {
+        try { return value(getComputedStyle(el, pseudo || null).getPropertyValue(name)); } catch (e) { return false; }
+      });
+    },
+    'matches-css-before': function (nodes, arg) { return steps['matches-css'](nodes, arg, false, '::before'); },
+    'matches-css-after': function (nodes, arg) { return steps['matches-css'](nodes, arg, false, '::after'); },
+    'matches-path': function (nodes, arg) {
+      return tester(arg)(location.pathname + location.search) ? nodes : [];
+    },
+    'upward': function (nodes, arg) {
+      var levels = /^\d+$/.test(arg) ? parseInt(arg, 10) : 0;
+      var out = [];
+      nodes.forEach(function (el) {
+        var up = el;
+        if (levels) { for (var k = 0; k < levels && up; k++) up = up.parentElement; }
+        else { try { up = el.parentElement ? el.parentElement.closest(arg) : null; } catch (e) { up = null; } }
+        if (up && out.indexOf(up) === -1) out.push(up);
+      });
+      return out;
+    },
+    'xpath': function (nodes, arg) {
+      var out = [];
+      nodes.forEach(function (node) {
+        try {
+          var found = document.evaluate(arg, node, null, XPathResult.UNORDERED_NODE_SNAPSHOT_TYPE, null);
+          for (var k = 0; k < found.snapshotLength; k++) {
+            var el = found.snapshotItem(k);
+            if (el.nodeType === 1 && out.indexOf(el) === -1) out.push(el);
+          }
+        } catch (e) {}
+      });
+      return out;
+    }
+  };
+  function matches(filter) {
+    var nodes = [document.documentElement];
+    for (var k = 0; k < filter.selector.length && nodes.length; k++) {
+      var step = steps[filter.selector[k].type];
+      if (!step) return [];
+      nodes = step(nodes, filter.selector[k].arg, k === 0);
+    }
+    return nodes;
+  }
+  function act(el, action) {
+    if (!action) { el.style.setProperty('display', 'none', 'important'); return; }
+    switch (action.type) {
+      case 'remove': el.remove(); break;
+      case 'style': el.style.cssText += ';' + action.arg; break;
+      case 'remove-attr': el.removeAttribute(action.arg); break;
+      case 'remove-class': el.classList.remove(action.arg); break;
+    }
+  }
+  var handled = typeof WeakSet === 'function' ? new WeakSet() : null;
+  function procedural() {
+    if (!document.documentElement) return;
+    cfg.procedural.forEach(function (filter) {
+      var found;
+      try { found = matches(filter); } catch (e) { return; }
+      found.forEach(function (el) {
+        // Hiding once is enough; the other actions are repeated, because
+        // pages put attributes and classes back.
+        if (!filter.action && handled) { if (handled.has(el)) return; handled.add(el); }
+        try { act(el, filter.action); } catch (e) {}
+      });
+    });
+  }
+
+  // 4. The lists' general rules ("hide anything with class ad-banner") are
+  // too many to hand to every page. The page says which classes and ids it
+  // really uses, and the app answers with the rules for those.
+  var seenClasses = {}, seenIds = {}, newClasses = [], newIds = [];
+  function note(el) {
+    var id = el.id;
+    if (id && typeof id === 'string' && !seenIds['$' + id]) { seenIds['$' + id] = 1; newIds.push(id); }
+    var list = el.classList;
+    if (!list) return;
+    for (var k = 0; k < list.length; k++) {
+      var name = list[k];
+      if (!seenClasses['$' + name]) { seenClasses['$' + name] = 1; newClasses.push(name); }
+    }
+  }
+  function scan(root) {
+    if (!root || root.nodeType !== 1) return;
+    note(root);
+    var all = root.querySelectorAll('[id],[class]');
+    for (var k = 0; k < all.length; k++) note(all[k]);
+  }
+  function report() {
+    // In pieces the app accepts (it drops long messages unread).
+    while (newClasses.length || newIds.length) {
+      var message = { t: 'shield.seen', c: [], i: [] }, size = 0;
+      while (size < 6000 && (newClasses.length || newIds.length)) {
+        var from = newClasses.length ? newClasses : newIds;
+        var name = from.shift();
+        if (name.length > 200) continue;
+        (from === newClasses ? message.c : message.i).push(name);
+        size += name.length + 3;
+      }
+      post(message);
+    }
+  }
+
+  var pending = 0;
+  function work() {
+    pending = 0;
+    if (cfg.procedural.length) procedural();
+    if (cfg.generic && top) report();
+  }
+  function soon() { if (!pending) pending = setTimeout(work, 60); }
+  var watching = (cfg.generic && top) || cfg.procedural.length;
+  if (watching) {
+    try {
+      new MutationObserver(function (records) {
+        if (cfg.generic && top) {
+          for (var r = 0; r < records.length; r++) {
+            var record = records[r];
+            if (record.type === 'attributes') note(record.target);
+            else for (var n = 0; n < record.addedNodes.length; n++) scan(record.addedNodes[n]);
+          }
+        }
+        soon();
+      }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
+    } catch (e) {}
+    var whole = function () { if (cfg.generic && top) scan(document.documentElement); work(); };
+    document.addEventListener('DOMContentLoaded', whole);
+    addEventListener('load', whole);
+  }
+
+  // 5. The watch on YouTube's player. The lists above are what keeps ads
+  // out; this is for the hours when YouTube has changed something and the
+  // lists have not caught up yet. An ad that does start is muted and wound
+  // to its end, and the app is told, so that it fetches newer lists at once.
+  if (cfg.guard === 'youtube') {
+    var muted = false, told = false;
+    setInterval(function () {
+      var player = document.querySelector('#movie_player.ad-showing, #movie_player.ad-interrupting, .html5-video-player.ad-showing');
+      var video = player ? player.querySelector('video') : null;
+      if (!player || !video) {
+        if (muted) {
+          var main = document.querySelector('#movie_player video, .html5-video-player video');
+          if (main) main.muted = false;
+          muted = false;
+        }
+        told = false;
+        return;
+      }
+      if (!video.muted) { video.muted = true; muted = true; }
+      if (isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.2) {
+        try { video.currentTime = video.duration; } catch (e) {}
+      }
+      var skip = player.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
+      if (skip) { try { skip.click(); } catch (e) {} }
+      if (!told) { told = true; post({ t: 'shield.slip', what: 'youtube-ad' }); }
+    }, 300);
+  }
+})(/*CONFIG*/, function () {
+// uBlock Origin's scriptlets look their shared settings up in this object
+// (a log channel, the address of stand-in resources). We set none of them,
+// but the object has to be there: without it the scriptlets stop at their
+// first look.
+var scriptletGlobals = {};
+/*SCRIPTLETS*/
+});

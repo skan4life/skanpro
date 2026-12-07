@@ -1,0 +1,18 @@
+! Filters for the end-to-end test (tools/dev/shield-e2e.sh).
+shield.test##.sponsored
+shield.test##.wide:style(width: 10px !important)
+shield.test##.promo:has-text(Advert)
+shield.test##.label:has-text(/^Sponsored$/):upward(1)
+shield.test##.tracked:remove-attr(data-track)
+shield.test##.gone:remove()
+shield.test##.chain > b:has-text(t) + i
+shield.test##.deep:has-text(inner):upward(.outer)
+shield.test##.sized:matches-css(height: 7px)
+shield.test##.long:min-text-length(20)
+shield.test#@#.house-ad
+##.ad-banner
+##.house-ad
+##.late-ad
+###taboola-below
+shield.test##+js(set-constant, adsEnabled, false)
+||ads.shield.test^

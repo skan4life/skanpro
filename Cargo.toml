@@ -16,7 +16,10 @@ url = "2"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg", "webp", "gif", "bmp"] }
-adblock = { version = "0.13.6", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+# Without `single-thread` the engine can be built on a worker thread and handed
+# to the main thread. `css-validation` is what parses procedural cosmetic
+# filters (`:has-text()`, `:upward()` ...) instead of passing them on as broken CSS.
+adblock = { version = "0.13.6", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "css-validation"] }
 
 # Release builds are tuned for the two things the owner cares about most:
 # startup time and memory. `panic = "abort"` drops the unwinding tables,

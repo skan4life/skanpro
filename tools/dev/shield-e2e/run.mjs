@@ -1,0 +1,188 @@
+// Runs what Shield puts into pages in a real browser engine (Chromium,
+// through Playwright) and checks what it does to two pages: one that has a
+// bit of everything the filter syntax can ask for, and one shaped like
+// YouTube's player page, with the real filter lists.
+//
+//   tools/dev/shield-e2e.sh
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const [tool, pack] = process.argv.slice(2);
+
+let failures = 0;
+function check(name, ok, detail) {
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || detail === undefined ? '' : '  ' + JSON.stringify(detail)}`);
+}
+
+/** What the app would work out for a site. */
+function shield(args) {
+  return JSON.parse(execFileSync(tool, ['--pack', pack, ...args], { maxBuffer: 64 * 1024 * 1024 }).toString());
+}
+
+/** A page with Shield's script in it, the way the app sets one up. */
+async function open(browser, url, html, plan, onSeen) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const messages = [];
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.exposeBinding('__post', async ({ page }, text) => {
+    const message = JSON.parse(text);
+    messages.push(message);
+    if (message.t === 'shield.seen' && onSeen) {
+      const hide = onSeen(message);
+      if (hide) await page.evaluate(hide);
+    }
+  });
+  // The message channel the web view library defines before any script of ours.
+  await context.addInitScript("Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__post(s); } }) });");
+  await context.addInitScript(plan.script);
+  await context.route('**/*', route => {
+    const address = new URL(route.request().url());
+    if (address.href === url) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
+    if (address.pathname.startsWith('/youtubei/v1/player')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify(playerResponse()) });
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await page.goto(url);
+  return { page, messages, errors, context };
+}
+
+function playerResponse() {
+  return {
+    playabilityStatus: { status: 'OK' },
+    videoDetails: { videoId: 'e2e' },
+    streamingData: { formats: [1] },
+    adPlacements: [{}],
+    playerAds: [{}],
+    adSlots: [{}],
+  };
+}
+
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+
+// ----- 1. A page with a bit of everything -----
+{
+  const url = 'http://shield.test/';
+  const filters = path.join(here, 'filters.txt');
+  const plan = shield(['--no-lists', '--user', filters, '--url', url]);
+  check('the engine has no complaints', plan.problems.length === 0, plan.problems);
+  const seen = { c: [], i: [] };
+  const { page, messages, errors } = await open(browser, url, fs.readFileSync(path.join(here, 'page.html'), 'utf8'), plan, message => {
+    seen.c.push(...message.c);
+    seen.i.push(...message.i);
+    const args = ['--no-lists', '--user', filters, '--url', url];
+    if (message.c.length) args.push('--classes', message.c.join(','));
+    if (message.i.length) args.push('--ids', message.i.join(','));
+    return shield(args).hide;
+  });
+  await page.waitForTimeout(900);
+  const state = await page.evaluate(() => {
+    const shown = id => { const el = document.getElementById(id); return el ? getComputedStyle(el).display !== 'none' : null; };
+    const ids = ['s1', 'p1', 'p2', 'p3', 'u1', 'u2', 'g1', 'taboola-below', 'e1', 'late', 'c1i', 'c2i', 'o1', 'z1', 'z2', 'l1', 'l2', 'r1'];
+    const out = {};
+    ids.forEach(id => { out[id] = shown(id); });
+    out.width = getComputedStyle(document.getElementById('w1')).width;
+    out.tracked = document.getElementById('a1').hasAttribute('data-track');
+    out.adsEnabled = window.adsEnabled;
+    out.atStart = window.atStart;
+    let frame;
+    try { frame = document.getElementById('blank').contentWindow.adsEnabled; } catch (e) { frame = String(e); }
+    out.inEmptyFrame = frame;
+    out.leaked = ['proxyApplyFn', 'setConstant', 'safeSelf', 'cfg', 'scriptlets'].filter(name => name in window);
+    return out;
+  });
+  check('a rule for the site hides its element', state.s1 === false, state);
+  check('a style rule restyles', state.width === '10px', state.width);
+  check('has-text hides the matching element only', state.p1 === false && state.p2 === true, state);
+  check('... and one that is added later', state.p3 === false, state);
+  check('a pattern and upward(1) hide the parent', state.u1 === false && state.u2 === true, state);
+  check('a selector that goes on after a step (b:has-text(t) + i)', state.c1i === false && state.c2i === true, state);
+  check('upward(.outer) finds the ancestor', state.o1 === false, state);
+  check('matches-css', state.z1 === false && state.z2 === true, state);
+  check('min-text-length', state.l1 === false && state.l2 === true, state);
+  check('remove-attr takes the attribute off', state.tracked === false, state);
+  check('remove() takes the element out', state.r1 === null, state);
+  check('general rules: the page reports its classes and ids', seen.c.includes('ad-banner') && seen.i.includes('taboola-below'), seen);
+  check('general rules hide by class and by id', state.g1 === false && state['taboola-below'] === false, state);
+  check('... also an element added later', state.late === false, state);
+  check('... but not what the site was excepted for', state.e1 === true, state);
+  check('the scriptlet ran before the page\'s first script', state.atStart === false && state.adsEnabled === false, state);
+  check('... and in an empty frame of the page', state.inEmptyFrame === false, state.inEmptyFrame);
+  check('nothing of ours is visible to the page', state.leaked.length === 0, state.leaked);
+  check('no errors in the page', errors.length === 0, errors);
+  check('no error reports from our script', !messages.some(m => m.t === 'shield.error'), messages.filter(m => m.t === 'shield.error'));
+
+  // The same script in a page of another site does nothing at all.
+  const other = await open(browser, 'http://other.test/', fs.readFileSync(path.join(here, 'page.html'), 'utf8'), plan, null);
+  await other.page.waitForTimeout(300);
+  const untouched = await other.page.evaluate(() => ({ s1: getComputedStyle(document.getElementById('s1')).display, ads: window.adsEnabled }));
+  check('on another site the script does nothing', untouched.s1 !== 'none' && untouched.ads === true && other.messages.length === 0, { untouched, messages: other.messages });
+}
+
+// ----- 2. A page shaped like YouTube's, with the real lists -----
+{
+  const url = 'https://www.youtube.com/watch?v=e2e';
+  const plan = shield(['--url', url]);
+  check('the real lists build without complaints', plan.problems.length === 0 && plan.missing.length === 0, { problems: plan.problems, missing: plan.missing });
+  console.log(`      lists built in ${plan.build_ms.toFixed(0)} ms, the script for the site in ${plan.page_ms.toFixed(2)} ms, ${plan.script.length} bytes`);
+  // The engine wraps every scriptlet in a `catch` that says nothing. Here
+  // they say something, so that a scriptlet that cannot run is noticed.
+  const calls = plan.script.split('} catch ( e ) { }').length - 1;
+  plan.script = plan.script.split('} catch ( e ) { }').join('} catch ( e ) { window.__scriptletErrors = (window.__scriptletErrors || []).concat(String(e)); }');
+  const { page, messages, errors } = await open(browser, url, fs.readFileSync(path.join(here, 'youtube.html'), 'utf8'), plan, null);
+  await page.waitForTimeout(400);
+  const thrown = await page.evaluate(() => window.__scriptletErrors || []);
+  check(`all ${calls} scriptlets of the site run`, calls > 10 && thrown.length === 0, thrown);
+  const pruned = await page.evaluate(async () => {
+    const has = o => ({ adPlacements: 'adPlacements' in o, playerAds: 'playerAds' in o, adSlots: 'adSlots' in o, video: !!(o.streamingData && o.videoDetails) });
+    const out = {};
+    const answer = await fetch('/youtubei/v1/player?prettyPrint=false', { method: 'POST', body: '{}' });
+    out.fetch = has(JSON.parse(await answer.text()));
+    out.xhr = await new Promise((done, fail) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', '/youtubei/v1/player?key=1');
+      x.onload = () => done(has(JSON.parse(x.responseText)));
+      x.onerror = fail;
+      x.send('{}');
+    });
+    return out;
+  });
+  const clean = o => o.video && !o.adPlacements && !o.adSlots;
+  // These two say what uBlock Origin's YouTube rules do today. Should they
+  // fail after a change to the lists and not to our code, read the rules
+  // again (RESEARCH.md 4) before touching anything.
+  check('advertising is cut out of fetch answers', clean(pruned.fetch), pruned.fetch);
+  check('... and out of XMLHttpRequest answers', clean(pruned.xhr), pruned.xhr);
+
+  // An advertisement starts anyway: the watch steps in.
+  await page.evaluate(() => {
+    const video = document.getElementById('v');
+    video.muted = false;
+    video.play().catch(() => {});
+    document.getElementById('movie_player').classList.add('ad-showing');
+  });
+  await page.waitForTimeout(900);
+  const during = await page.evaluate(() => {
+    const video = document.getElementById('v');
+    return { muted: video.muted, at: video.currentTime, length: video.duration, ended: video.ended, skipped: window.skipped };
+  });
+  check('an advertisement that starts is muted', during.muted === true, during);
+  check('... wound to its end', during.ended || during.at >= during.length - 0.3, during);
+  check('... its skip button pressed', during.skipped > 0, during);
+  check('... and reported, once', messages.filter(m => m.t === 'shield.slip').length === 1, messages);
+  await page.evaluate(() => document.getElementById('movie_player').classList.remove('ad-showing'));
+  await page.waitForTimeout(500);
+  check('the sound comes back with the video', await page.evaluate(() => document.getElementById('v').muted) === false);
+  check('no errors in the page', errors.length === 0 && (await page.evaluate(() => window.pageErrors)).length === 0, errors);
+}
+
+await browser.close();
+console.log(`${failures} failed`);
+process.exit(failures ? 1 : 0);

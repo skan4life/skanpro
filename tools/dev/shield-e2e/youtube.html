@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>watch</title>
+<script>
+  window.pageErrors = [];
+  addEventListener('error', function (e) { window.pageErrors.push(String(e.message)); });
+  // The shape of what YouTube's player is handed.
+  window.playerResponse = function () {
+    return {
+      playabilityStatus: { status: 'OK' },
+      videoDetails: { videoId: 'e2e', title: 'A real video' },
+      streamingData: { formats: [1, 2, 3] },
+      adPlacements: [{ adPlacementRenderer: { renderer: { instreamVideoAdRenderer: {} } } }],
+      playerAds: [{ playerLegacyDesktopWatchAdsRenderer: {} }],
+      adSlots: [{ adSlotRenderer: {} }]
+    };
+  };
+</script>
+</head>
+<body>
+<div id="movie_player" class="html5-video-player">
+  <video id="v"></video>
+  <button class="ytp-skip-ad-button" id="skip">Skip</button>
+</div>
+<script>
+  // Two seconds of silence, so that the player has something with a length.
+  (function () {
+    var rate = 8000, n = rate * 2, bytes = new Uint8Array(44 + n), view = new DataView(bytes.buffer);
+    var text = function (at, s) { for (var i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); };
+    text(0, 'RIFF'); view.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate, true);
+    view.setUint16(32, 1, true); view.setUint16(34, 8, true); text(36, 'data'); view.setUint32(40, n, true);
+    bytes.fill(128, 44);
+    document.getElementById('v').src = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+  })();
+  window.skipped = 0;
+  document.getElementById('skip').addEventListener('click', function () { window.skipped++; });
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>shield e2e</title>
+<script>
+  // What an advertising script would do first. The scriptlet has to be
+  // there before this runs.
+  window.adsEnabled = true;
+  window.atStart = window.adsEnabled;
+</script>
+</head>
+<body>
+<div class="sponsored" id="s1">hidden by a rule for this site</div>
+<div class="wide" id="w1">restyled</div>
+<div class="promo" id="p1">Advert here</div>
+<div class="promo" id="p2">Editorial</div>
+<div class="story" id="u1"><span class="label">Sponsored</span></div>
+<div class="story" id="u2"><span class="label">Sponsored content explained</span></div>
+<div class="ad-banner" id="g1">general rule, by class</div>
+<div id="taboola-below">general rule, by id</div>
+<div class="house-ad" id="e1">this site asked to keep it</div>
+<div class="tracked" id="a1" data-track="x">attribute to go</div>
+<div class="gone" id="r1">element to go</div>
+<div class="chain" id="c1"><b>t</b><i id="c1i">after</i></div>
+<div class="chain" id="c2"><b>x</b><i id="c2i">after</i></div>
+<div class="outer" id="o1"><p><span class="deep">inner</span></p></div>
+<div class="sized" id="z1" style="height: 7px"></div>
+<div class="sized" id="z2" style="height: 9px"></div>
+<div class="long" id="l1">twenty characters and more</div>
+<div class="long" id="l2">short</div>
+<iframe id="blank"></iframe>
+<script>
+  setTimeout(function () {
+    var late = document.createElement('div');
+    late.className = 'late-ad';
+    late.id = 'late';
+    late.textContent = 'general rule, element added later';
+    document.body.append(late);
+    var promo = document.createElement('div');
+    promo.className = 'promo';
+    promo.id = 'p3';
+    promo.textContent = 'Advert added later';
+    document.body.append(promo);
+  }, 250);
+</script>
+</body>
+</html>
