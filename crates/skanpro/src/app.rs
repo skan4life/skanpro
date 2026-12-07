@@ -6,17 +6,19 @@
 use crate::keys::{self, Chord, Command};
 use crate::platform;
 use crate::present::Presenter;
+use crate::trace::Trace;
 use crate::web::{TabHost, WebEvent};
-use crate::{Args, UserEvent};
+use crate::{Args, FrameEvent, UserEvent};
 use serde_json::{json, Value};
 use skanpro_core::dock::DockMetrics;
 use skanpro_core::history::History;
 use skanpro_core::i18n::{I18n, LANGUAGES};
+use skanpro_core::omnibox::{self, is_web};
 use skanpro_core::paths::DataDirs;
 use skanpro_core::session::{Session, SessionTab, WindowGeometry};
 use skanpro_core::settings::{Settings, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
-use skanpro_core::{omnibox, TabId};
+use skanpro_core::TabId;
 use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, PageState, Rgba, Shell, ShellOptions, TabView, Theme, UiAction};
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -26,7 +28,7 @@ use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
-use winit::window::{CursorIcon, Theme as WindowTheme, Window, WindowId};
+use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
@@ -116,6 +118,15 @@ pub struct App {
     save_at: Option<Instant>,
     /// The window's size and place while it is not maximised.
     geometry: Option<WindowGeometry>,
+    /// The window's scale factor as last seen.
+    scale: f64,
+    /// The pointer was last seen on the window frame (see `FrameEvent`).
+    frame_pointer: bool,
+    /// The tab whose page fills the screen.
+    fullscreen: Option<TabId>,
+    trace: Trace,
+    /// What the trace last said about the top bar and about the tabs.
+    traced: (String, String),
 }
 
 fn now_secs() -> u64 {
@@ -124,10 +135,6 @@ fn now_secs() -> u64 {
 
 fn is_new_tab(url: &str) -> bool {
     matches!(omnibox::internal_page(url), Some("newtab") | Some(""))
-}
-
-fn is_web(url: &str) -> bool {
-    url.starts_with("http://") || url.starts_with("https://")
 }
 
 /// What a tab is called in the dock and in the window title.
@@ -184,9 +191,22 @@ fn key_of(event: &KeyEvent) -> Option<keys::Key> {
             }
         }
     }
-    let PhysicalKey::Code(code) = event.physical_key else { return None };
-    // winit's key codes print as the W3C names `from_code` understands.
-    keys::Key::from_code(&format!("{code:?}"))
+    if let PhysicalKey::Code(code) = event.physical_key {
+        // winit's key codes print as the W3C names `from_code` understands.
+        return keys::Key::from_code(&format!("{code:?}"));
+    }
+    // A key without a position (a program typed it and gave none): go by
+    // its meaning. The named keys we know are called the same either way.
+    match &event.logical_key {
+        LogicalKey::Named(named) => keys::Key::from_code(&format!("{named:?}")),
+        LogicalKey::Character(s) => match s.as_str() {
+            "," => Some(keys::Key::Comma),
+            "[" => Some(keys::Key::BracketLeft),
+            "]" => Some(keys::Key::BracketRight),
+            digit => digit.parse::<u8>().ok().filter(|n| *n <= 9).map(keys::Key::Digit),
+        },
+        _ => None,
+    }
 }
 
 /// The key as the address field knows it, if it is an editing key.
@@ -220,7 +240,8 @@ fn edit_key(event: &KeyEvent, key: Option<keys::Key>, chord: Chord) -> Option<Ed
 }
 
 impl App {
-    pub fn new(args: Args, proxy: EventLoopProxy<UserEvent>) -> Self {
+    pub fn new(args: Args, proxy: EventLoopProxy<UserEvent>, mut trace: Trace) -> Self {
+        trace.note("loop-ready");
         let dirs = DataDirs::resolve(args.data_dir.clone());
         let _ = std::fs::create_dir_all(&dirs.root);
         let settings = Settings::load(&dirs.settings());
@@ -249,6 +270,11 @@ impl App {
             moving: false,
             save_at: None,
             geometry: None,
+            scale: 1.0,
+            frame_pointer: false,
+            fullscreen: None,
+            trace,
+            traced: (String::new(), String::new()),
         }
     }
 
@@ -268,49 +294,48 @@ impl App {
 
     fn open_window(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
         let session = Session::load(&self.dirs.session());
-        let mut attrs = Window::default_attributes()
-            .with_title("SKANPro")
-            .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1))
-            .with_theme(window_theme(self.settings.theme));
         let saved = session.window.filter(|g| g.width >= MIN_SIZE.0 && g.height >= MIN_SIZE.1);
-        attrs = match (self.args.window_size, saved) {
-            (Some((w, h)), _) => attrs.with_inner_size(LogicalSize::new(w, h)),
-            (None, Some(g)) => {
-                let attrs = attrs.with_inner_size(LogicalSize::new(g.width, g.height)).with_maximized(g.maximized);
-                if on_some_monitor(el, &g) {
-                    attrs.with_position(PhysicalPosition::new(g.x, g.y))
-                } else {
-                    attrs
-                }
-            }
-            (None, None) => attrs.with_inner_size(LogicalSize::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1)),
+        // `--window-size` (tests, screenshots) wins over what was remembered.
+        let (size, position, maximized) = match (self.args.window_size, saved) {
+            (Some(size), _) => (size, None, false),
+            (None, Some(g)) => ((g.width, g.height), on_some_monitor(el, &g).then_some(PhysicalPosition::new(g.x, g.y)), g.maximized),
+            (None, None) => (DEFAULT_SIZE, None, false),
         };
         self.geometry = saved;
 
+        // Born hidden: the window is sized and placed before anyone sees it.
+        let attrs = Window::default_attributes()
+            .with_title("SKANPro")
+            .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1))
+            .with_inner_size(LogicalSize::new(size.0, size.1))
+            .with_theme(window_theme(self.settings.theme))
+            .with_visible(false);
         let window = Rc::new(el.create_window(platform::window_attributes(attrs)).map_err(|e| e.to_string())?);
         platform::window_created(&window, &self.proxy);
+        platform::place(&window, LogicalSize::new(f64::from(size.0), f64::from(size.1)), position);
+        self.trace.note("window-created");
         if let Some(hz) = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
             self.frame = Duration::from_secs_f64(1000.0 / f64::from(hz.clamp(50_000, 165_000)));
         }
 
         let scale = window.scale_factor();
         let size = window.inner_size().to_logical::<f32>(scale);
+        let dark = self.wants_dark(&window);
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
-            dark: self.wants_dark(&window),
+            dark,
+            accent: platform::accent(dark),
             metrics: DockMetrics::new(self.settings.dock_size, self.settings.dock_compact),
             reduce_motion: self.settings.reduce_motion,
             placeholder: self.placeholder(),
         });
         shell.resize(size.width, size.height, scale as f32);
-        shell.set_maximized(window.is_maximized());
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview());
         host.set_insets(shell.top_height(), shell.dock_height());
+        self.scale = scale;
         self.ui = Some(Ui { host, presenter, shell, window });
-        // The chrome is on screen before the engine has even started.
-        self.paint(true);
 
         if self.settings.restore_session {
             for t in session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url)) {
@@ -330,10 +355,17 @@ impl App {
             }
         }
         if self.tabs.is_empty() {
-            self.new_tab();
-        } else {
-            self.show_active();
+            self.tabs.open(&omnibox::internal_url("newtab"), "", Placement::End, true);
         }
+        // The chrome, tabs and all, is on screen before the engine has even
+        // started; the pages follow.
+        self.sync();
+        if let Some(ui) = &self.ui {
+            platform::show(&ui.window, maximized);
+        }
+        self.on_resize();
+        self.trace.note("window-shown");
+        self.show_active();
         Ok(())
     }
 
@@ -342,8 +374,21 @@ impl App {
     fn paint(&mut self, force: bool) {
         let Some(ui) = &mut self.ui else { return };
         let repainted = if ui.shell.needs_paint() { ui.shell.paint() } else { (false, false) };
+        if repainted.0 && platform::caption_buttons() {
+            // What was drawn is what the frame's hit test goes by.
+            platform::set_frame_map(&ui.window, ui.shell.frame_map());
+        }
+        if repainted.0 && self.trace.on() {
+            let parts: serde_json::Map<String, Value> =
+                ui.shell.top_parts().into_iter().map(|(name, r)| (name, json!([r.x, r.y, r.w, r.h]))).collect();
+            let top = json!({ "scale": ui.window.scale_factor(), "height": ui.shell.top_height(), "parts": parts }).to_string();
+            if top != self.traced.0 {
+                self.trace.note(&format!("top\t{top}"));
+                self.traced.0 = top;
+            }
+        }
         let url = self.tabs.active_tab().map_or("", |t| t.url.as_str());
-        let (r, g, b) = page_background(ui.shell.theme(), url);
+        let (r, g, b) = if self.fullscreen.is_some() { (0, 0, 0) } else { page_background(ui.shell.theme(), url) };
         let fill = u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
         ui.presenter.present(&ui.shell, repainted, fill, force);
     }
@@ -382,6 +427,13 @@ impl App {
         if title != self.title {
             ui.window.set_title(&title);
             self.title = title;
+        }
+        if self.trace.on() {
+            let tabs = format!("tabs\t{}\tactive\t{}", self.tabs.len(), self.tabs.active_index().map_or(-1, |i| i as i64));
+            if tabs != self.traced.1 {
+                self.trace.note(&tabs);
+                self.traced.1 = tabs;
+            }
         }
     }
 
@@ -425,15 +477,21 @@ impl App {
         let Some(tab) = self.tabs.get_mut(id) else { return };
         tab.asleep = false;
         tab.loading = true;
+        let began = Instant::now();
         if let Err(e) = ui.host.create(id, &tab.url, page_background(ui.shell.theme(), &tab.url)) {
             tab.loading = false;
             eprintln!("skanpro: could not open a page view: {e}");
         }
+        // The first one takes the engine's start-up with it.
+        self.trace.note(&format!("view-created\t{:.1}", began.elapsed().as_secs_f64() * 1000.0));
     }
 
     /// Put the active tab on screen and the keyboard where it belongs.
     fn show_active(&mut self) {
         let Some(id) = self.tabs.active() else { return };
+        if self.fullscreen.is_some_and(|tab| tab != id) {
+            self.end_fullscreen();
+        }
         self.ensure_view(id);
         if let Some(ui) = &mut self.ui {
             ui.host.show(id);
@@ -458,6 +516,30 @@ impl App {
     fn new_tab(&mut self) {
         self.tabs.open(&omnibox::internal_url("newtab"), "", Placement::End, true);
         self.show_active();
+    }
+
+    /// A tab's page fills the screen (a video, usually), or none does.
+    fn set_fullscreen(&mut self, tab: Option<TabId>) {
+        if self.fullscreen == tab {
+            return;
+        }
+        self.fullscreen = tab;
+        self.trace.note(if tab.is_some() { "fullscreen\ton" } else { "fullscreen\toff" });
+        let Some(ui) = &mut self.ui else { return };
+        let on = tab.is_some();
+        ui.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+        ui.shell.set_hidden(on);
+        ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+        self.paint(true);
+    }
+
+    /// The browser takes the screen back. The page is told, so that it
+    /// does not go on drawing as if it still had it.
+    fn end_fullscreen(&mut self) {
+        if let (Some(tab), Some(ui)) = (self.fullscreen, &self.ui) {
+            ui.host.eval(tab, "if (document.fullscreenElement) document.exitFullscreen();");
+        }
+        self.set_fullscreen(None);
     }
 
     /// Show one of the browser's own pages, reusing its tab if it is open.
@@ -716,6 +798,10 @@ impl App {
 
     fn on_web(&mut self, el: &ActiveEventLoop, id: TabId, event: WebEvent) {
         if self.tabs.get(id).is_none() {
+            // The tab closed while this was on its way.
+            if let (WebEvent::Popup { key, .. }, Some(ui)) = (&event, &mut self.ui) {
+                ui.host.discard(*key);
+            }
             return;
         }
         match event {
@@ -732,6 +818,7 @@ impl App {
                 let _ = url;
             }
             WebEvent::LoadStarted(url) => {
+                self.trace.note(&format!("load-started\t{url}"));
                 self.pending.remove(&id);
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 if tab.url != url {
@@ -747,6 +834,7 @@ impl App {
                 self.touch();
             }
             WebEvent::LoadFinished(url) => {
+                self.trace.note(&format!("load-finished\t{url}"));
                 self.pending.remove(&id);
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 tab.url = url;
@@ -774,6 +862,65 @@ impl App {
                     self.sync();
                     self.touch();
                 }
+            }
+            WebEvent::Popup { key, url } => {
+                let Some(ui) = &mut self.ui else { return };
+                if !ui.host.waiting(key) {
+                    return;
+                }
+                // A tab in the background may not take the screen.
+                let foreground = self.tabs.active() == Some(id);
+                let at = self.tabs.index_of(id).map_or(Placement::End, |i| Placement::Index(i + 1));
+                // Opened empty: the page that asked fills it in afterwards.
+                let address = if is_web(&url) { url.as_str() } else { "about:blank" };
+                let new = self.tabs.open(address, "", at, foreground);
+                ui.host.adopt(key, new);
+                if let Some(tab) = self.tabs.get_mut(new) {
+                    tab.loading = is_web(&url);
+                }
+                // What its view said before it had a tab was not heard.
+                self.refresh(new);
+                if foreground {
+                    self.show_active();
+                } else {
+                    self.touch();
+                }
+            }
+            WebEvent::Navigating => {
+                if let Some(tab) = self.tabs.get_mut(id) {
+                    tab.loading = true;
+                }
+                self.sync();
+            }
+            WebEvent::Command(command) => {
+                if self.tabs.active() == Some(id) {
+                    self.run(el, command);
+                }
+            }
+            WebEvent::Fullscreen(true) => {
+                if self.tabs.active() == Some(id) {
+                    self.set_fullscreen(Some(id));
+                } else if let Some(ui) = &self.ui {
+                    ui.host.eval(id, "if (document.fullscreenElement) document.exitFullscreen();");
+                }
+            }
+            WebEvent::Fullscreen(false) => {
+                if self.fullscreen == Some(id) {
+                    self.set_fullscreen(None);
+                }
+            }
+            WebEvent::Audible(on) => {
+                if let Some(tab) = self.tabs.get_mut(id) {
+                    tab.audible = on;
+                }
+                self.sync();
+            }
+            WebEvent::Close => {
+                // A page may close its own tab, but not the browser.
+                if self.tabs.len() == 1 {
+                    self.tabs.open(&omnibox::internal_url("newtab"), "", Placement::End, false);
+                }
+                self.close_tab(el, id);
             }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
         }
@@ -954,7 +1101,7 @@ impl App {
 
     fn set_dark(&mut self, dark: bool) {
         let Some(ui) = &mut self.ui else { return };
-        ui.shell.set_dark(dark);
+        ui.shell.set_theme(dark, platform::accent(dark));
         for id in ui.host.ids() {
             if let Some(tab) = self.tabs.get(id).filter(|t| omnibox::is_internal(&t.url)) {
                 ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
@@ -971,6 +1118,7 @@ impl App {
         if size.width < 1.0 || size.height < 1.0 {
             return;
         }
+        self.scale = scale;
         ui.shell.resize(size.width, size.height, scale as f32);
         ui.shell.set_maximized(ui.window.is_maximized());
         ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
@@ -983,7 +1131,7 @@ impl App {
     fn remember_geometry(&mut self) {
         let Some(ui) = &self.ui else { return };
         let maximized = ui.window.is_maximized();
-        if ui.window.is_minimized() == Some(true) {
+        if ui.window.is_minimized() == Some(true) || ui.window.fullscreen().is_some() {
             return;
         }
         if maximized {
@@ -997,6 +1145,29 @@ impl App {
             self.geometry = Some(WindowGeometry { x: position.0, y: position.1, width: size.width, height: size.height, maximized: false });
         }
         self.touch();
+    }
+
+    /// The pointer on the part of our frame that the system counts as
+    /// its own (the maximise button on Windows), where winit sees nothing.
+    fn on_frame(&mut self, event: FrameEvent) {
+        let Some(ui) = &mut self.ui else { return };
+        match event {
+            FrameEvent::Pointer(x, y) => {
+                let scale = ui.window.scale_factor();
+                self.frame_pointer = true;
+                self.pointer = ((x / scale) as f32, (y / scale) as f32);
+                self.input(Input::Move { x: self.pointer.0, y: self.pointer.1 });
+            }
+            FrameEvent::Leave => {
+                // Old news if the pointer is back inside by now.
+                if std::mem::take(&mut self.frame_pointer) {
+                    ui.shell.cancel_press();
+                    self.input(Input::Leave);
+                }
+            }
+            FrameEvent::Press => self.input(Input::Down { button: Button::Left, clicks: 1, shift: false }),
+            FrameEvent::Release => self.input(Input::Up { button: Button::Left }),
+        }
     }
 
     fn click_count(&mut self, button: Button) -> u8 {
@@ -1026,6 +1197,7 @@ impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, el: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Web(id, event) => self.on_web(el, id, event),
+            UserEvent::Frame(event) => self.on_frame(event),
         }
     }
 
@@ -1034,7 +1206,15 @@ impl ApplicationHandler<UserEvent> for App {
         match event {
             WindowEvent::CloseRequested => self.quit(el),
             WindowEvent::RedrawRequested => self.paint(true),
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => self.on_resize(),
+            WindowEvent::Resized(_) => self.on_resize(),
+            WindowEvent::ScaleFactorChanged { scale_factor, mut inner_size_writer } => {
+                if !ui.window.is_maximized() && ui.window.fullscreen().is_none() {
+                    if let Some(size) = platform::rescaled_size(&ui.window, self.scale, scale_factor) {
+                        let _ = inner_size_writer.request_inner_size(size);
+                    }
+                }
+                self.on_resize();
+            }
             WindowEvent::Moved(_) => self.remember_geometry(),
             WindowEvent::ThemeChanged(theme) => {
                 if self.settings.theme == ThemeMode::System {
@@ -1063,6 +1243,7 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::CursorMoved { position, .. } => {
                 let p = position.to_logical::<f32>(ui.window.scale_factor());
                 self.pointer = (p.x, p.y);
+                self.frame_pointer = false;
                 ui.shell.input(Input::Move { x: p.x, y: p.y }, &mut self.clipboard);
                 let cursor = ui.shell.cursor();
                 if cursor != self.cursor {
@@ -1073,7 +1254,12 @@ impl ApplicationHandler<UserEvent> for App {
                     });
                 }
             }
-            WindowEvent::CursorLeft { .. } => self.input(Input::Leave),
+            WindowEvent::CursorLeft { .. } => {
+                // Not when it only went on to a part of our own frame.
+                if !platform::pointer_on_frame() {
+                    self.input(Input::Leave);
+                }
+            }
             WindowEvent::MouseInput { state, button, .. } => {
                 let button = match button {
                     MouseButton::Left => Button::Left,
@@ -1175,6 +1361,26 @@ mod tests {
             (KeyCode::Escape, Key::Escape),
         ] {
             assert_eq!(Key::from_code(&format!("{code:?}")), Some(key));
+        }
+    }
+
+    /// ... and on the named keys being called the same by meaning as by
+    /// position.
+    #[test]
+    fn winit_named_keys_print_as_dom_code_names() {
+        use crate::keys::Key;
+        use winit::keyboard::NamedKey;
+        for (named, key) in [
+            (NamedKey::Tab, Key::Tab),
+            (NamedKey::Escape, Key::Escape),
+            (NamedKey::F4, Key::F4),
+            (NamedKey::F5, Key::F5),
+            (NamedKey::F6, Key::F6),
+            (NamedKey::F12, Key::F12),
+            (NamedKey::ArrowLeft, Key::Left),
+            (NamedKey::ArrowRight, Key::Right),
+        ] {
+            assert_eq!(Key::from_code(&format!("{named:?}")), Some(key));
         }
     }
 }

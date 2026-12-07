@@ -3,9 +3,11 @@
 //! Engine callbacks never touch application state directly: they post a
 //! `UserEvent` and the event loop handles it on its next turn. The few
 //! decisions that must be answered on the spot (may this navigation go
-//! ahead?) read a small per-tab `Shared` cell.
+//! ahead? may this window open?) read a small per-view `Shared` cell.
 
+use crate::keys::Command;
 use crate::pages;
+use crate::platform;
 use crate::UserEvent;
 use skanpro_core::{omnibox, TabId};
 use std::cell::{Cell, RefCell};
@@ -16,18 +18,43 @@ use std::time::{Duration, Instant};
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
-use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
+use wry::{NewWindowFeatures, NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
 
 #[derive(Debug)]
 pub enum WebEvent {
     Title(String),
+    /// The tab set off for another page (nothing has arrived yet). Not
+    /// every engine says so.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Navigating,
     LoadStarted(String),
     LoadFinished(String),
-    /// The page asked for a new window (`window.open`, `target=_blank`).
+    /// One of the browser's own pages links to another in a new tab.
     NewWindow(String),
+    /// A web page opened a window (`window.open`, `target=_blank`). Its view
+    /// exists already (the engines want it at once, so that the two pages
+    /// can talk to each other) and waits under `key` for a tab.
+    Popup { key: u64, url: String },
     /// A message from page script. `source` is the URL it came from.
     Ipc { source: String, body: String },
+    /// A browser shortcut pressed while the page had the keyboard, as told
+    /// by the engine (not by the page, which could make it up).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Command(Command),
+    /// The page went into or out of fullscreen (a video, usually).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Fullscreen(bool),
+    /// The page started or stopped making sound.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Audible(bool),
+    /// The page closed itself (`window.close()`), which the engines allow
+    /// for windows that scripts opened. Its view is already gone.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Close,
 }
+
+/// Sends an event to the tab a view belongs to.
+pub type Send = Rc<dyn Fn(WebEvent)>;
 
 /// How long after the browser's own Back or Forward a tab may land on one
 /// of the browser's pages.
@@ -35,12 +62,16 @@ const HISTORY_GRACE: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 struct Shared {
-    /// The internal page the browser itself asked this tab to load.
+    /// The tab this view belongs to. A window opened by a page has none
+    /// until the app adopts it; what it reports until then is dropped.
+    tab: Cell<Option<TabId>>,
+    /// The internal page the browser itself asked this view to load.
     expected: RefCell<Option<String>>,
-    /// When the browser last moved this tab through its history.
+    /// When the browser last moved this view through its history.
     history_move: Cell<Option<Instant>>,
     /// The page currently shown is an internal page.
     on_internal: Cell<bool>,
+    platform: Rc<platform::ViewState>,
 }
 
 impl Shared {
@@ -53,7 +84,14 @@ impl Shared {
     /// inside the page, so the permission is tied to the page that was asked
     /// for, not to "the next navigation".
     fn may_navigate(&self, url: &str) -> bool {
-        let Some(page) = omnibox::internal_page(url) else { return true };
+        let page = match omnibox::internal_page(url) {
+            None => return true,
+            // The new tab page has nothing on it that a stray click could
+            // change, and going back to it has to work however the user
+            // goes back (the engine's own Back does not ask us first).
+            Some("newtab") | Some("") => return true,
+            Some(page) => page,
+        };
         if self.on_internal.get() {
             return true;
         }
@@ -106,72 +144,51 @@ const KEY_SCRIPT: &str = r#"(function () {
   }, true);
 })();"#;
 
-pub struct TabHost {
-    window: Rc<Window>,
-    proxy: EventLoopProxy<UserEvent>,
-    context: WebContext,
-    views: HashMap<TabId, View>,
-    visible: Option<TabId>,
-    /// Logical pixels kept free above and below the page for the shell.
-    insets: (f32, f32),
-    engine: crate::platform::Engine,
+/// How a view starts life.
+enum Start<'a> {
+    /// A tab of ours: load this address. The colour shows until it paints.
+    Address { url: &'a str, background: (u8, u8, u8) },
+    /// A window a page asked for: the engine fills it.
+    Popup(&'a NewWindowFeatures),
 }
 
-impl TabHost {
-    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf) -> Self {
-        Self {
-            window,
-            proxy,
-            context: WebContext::new(Some(profile)),
-            views: HashMap::new(),
-            visible: None,
-            insets: (0.0, 0.0),
-            engine: crate::platform::Engine::default(),
-        }
-    }
+/// Windows opened by pages that the app has not picked up yet. More than
+/// this many at once is a page misbehaving.
+const MAX_PARKED: usize = 8;
 
-    fn bounds(&self) -> Rect {
-        let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
-        let (top, bottom) = (self.insets.0 as f64, self.insets.1 as f64);
-        Rect {
-            position: LogicalPosition::new(0.0, top).into(),
-            size: LogicalSize::new(size.width.max(1.0), (size.height - top - bottom).max(1.0)).into(),
-        }
-    }
+/// Everything it takes to make a view. Shared with the engine callbacks,
+/// because a page that opens a window needs its view made on the spot.
+struct Maker {
+    window: Rc<Window>,
+    proxy: EventLoopProxy<UserEvent>,
+    context: RefCell<WebContext>,
+    engine: platform::Engine,
+    /// Views made for `window.open`, waiting for a tab.
+    parked: RefCell<Vec<(u64, View)>>,
+    next_key: Cell<u64>,
+}
 
-    /// Tell the host how much room the shell takes; the visible page fills the rest.
-    pub fn set_insets(&mut self, top: f32, bottom: f32) {
-        self.insets = (top, bottom);
-        if let Some(view) = self.visible.and_then(|id| self.views.get(&id)) {
-            let _ = view.webview.set_bounds(self.bounds());
-        }
-    }
-
-    pub fn has(&self, id: TabId) -> bool {
-        self.views.contains_key(&id)
-    }
-
-    /// Create the webview for a tab, hidden, and start loading `url`.
-    /// `background` is what shows until the page paints (see
-    /// `set_background`).
-    pub fn create(&mut self, id: TabId, url: &str, background: (u8, u8, u8)) -> wry::Result<()> {
-        let shared = Rc::new(Shared::default());
-        shared.expect(url);
-        let bounds = self.bounds();
-        let send = {
-            let proxy = self.proxy.clone();
-            move |event: WebEvent| {
-                let _ = proxy.send_event(UserEvent::Web(id, event));
-            }
+impl Maker {
+    fn make(self: &Rc<Self>, tab: Option<TabId>, start: Start, bounds: Rect) -> Result<View, String> {
+        let shared = Rc::new(Shared { tab: Cell::new(tab), ..Shared::default() });
+        let send: Send = {
+            let (proxy, shared) = (self.proxy.clone(), shared.clone());
+            Rc::new(move |event| {
+                if let Some(id) = shared.tab.get() {
+                    let _ = proxy.send_event(UserEvent::Web(id, event));
+                }
+            })
         };
-        let (on_title, on_load, on_new, on_ipc) = (send.clone(), send.clone(), send.clone(), send);
+        let (on_title, on_load, on_ipc) = (send.clone(), send.clone(), send.clone());
         let (nav_shared, load_shared) = (shared.clone(), shared.clone());
 
+        // The context is busy only if a page opens a window while another
+        // view is being made; that window is then refused.
+        let mut context = self.context.try_borrow_mut().map_err(|_| "another view is being made".to_string())?;
         // WebKitGTK registers a scheme once for the whole context; the
         // other engines need it on every view.
-        let scheme_known = self.context.is_custom_protocol_registered("skanpro");
-        let builder = WebViewBuilder::new_with_web_context(&mut self.context)
-            .with_url(url)
+        let scheme_known = context.is_custom_protocol_registered("skanpro");
+        let builder = WebViewBuilder::new_with_web_context(&mut context)
             .with_bounds(bounds)
             .with_visible(false)
             .with_focused(false)
@@ -194,9 +211,24 @@ impl TabHost {
                 });
             })
             .with_navigation_handler(move |url| nav_shared.may_navigate(&url))
-            .with_new_window_req_handler(move |url, _features| {
-                on_new(WebEvent::NewWindow(url));
-                NewWindowResponse::Deny
+            .with_new_window_req_handler({
+                let (maker, opener, send) = (Rc::downgrade(self), shared.clone(), send.clone());
+                move |url, features| {
+                    // No click behind it: an advertisement, not a link.
+                    if !opener.platform.user_gesture() {
+                        return NewWindowResponse::Deny;
+                    }
+                    if opener.on_internal.get() {
+                        // Our own pages only link to one another, and need
+                        // no tie between the two tabs.
+                        send(WebEvent::NewWindow(url));
+                        return NewWindowResponse::Deny;
+                    }
+                    match maker.upgrade() {
+                        Some(maker) => maker.popup(&opener, &send, url, &features),
+                        None => NewWindowResponse::Deny,
+                    }
+                }
             });
         let builder = if scheme_known {
             builder
@@ -205,26 +237,149 @@ impl TabHost {
         };
         #[cfg(target_os = "linux")]
         let builder = builder.with_initialization_script(KEY_SCRIPT);
-        // On macOS wry can only set a background by making the view
-        // transparent, which would break pages that rely on the default
-        // white, so the default is kept there.
-        let builder = if cfg!(target_os = "macos") {
-            builder
-        } else {
-            builder.with_background_color((background.0, background.1, background.2, 255))
+        let builder = match start {
+            Start::Address { url, background } => {
+                shared.expect(url);
+                let builder = builder.with_url(url);
+                // On macOS wry can only set a background by making the view
+                // transparent, which would break pages that rely on the
+                // default white, so the default is kept there.
+                if cfg!(target_os = "macos") {
+                    builder
+                } else {
+                    builder.with_background_color((background.0, background.1, background.2, 255))
+                }
+            }
+            Start::Popup(_) => builder,
         };
-        let builder = crate::platform::configure_webview(builder, &self.engine);
-        let webview = builder.build_as_child(&*self.window)?;
-        crate::platform::webview_created(&webview, &mut self.engine, id, &self.proxy);
-        self.views.insert(id, View { webview, shared });
+        let popup = match start {
+            Start::Popup(features) => Some(features),
+            Start::Address { .. } => None,
+        };
+        let builder = platform::configure_webview(builder, &self.engine, popup);
+        let webview = builder.build_as_child(&*self.window).map_err(|e| e.to_string())?;
+        drop(context);
+        platform::webview_created(&webview, &self.engine, &send, &shared.platform);
+        Ok(View { webview, shared })
+    }
+
+    /// A web page wants a window. Called from inside the engine.
+    fn popup(self: &Rc<Self>, opener: &Shared, send: &Send, url: String, features: &NewWindowFeatures) -> NewWindowResponse {
+        // A blank window is one the script fills in afterwards (sign-in
+        // windows are opened that way).
+        let blank = url.is_empty() || url == "about:blank";
+        if opener.tab.get().is_none() || !(blank || omnibox::is_web(&url)) || self.parked.borrow().len() >= MAX_PARKED {
+            return NewWindowResponse::Deny;
+        }
+        let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
+        let bounds = Rect {
+            position: LogicalPosition::new(0.0, 0.0).into(),
+            size: LogicalSize::new(size.width.max(1.0), size.height.max(1.0)).into(),
+        };
+        let view = match self.make(None, Start::Popup(features), bounds) {
+            Ok(view) => view,
+            Err(e) => {
+                eprintln!("skanpro: could not open a window for a page: {e}");
+                return NewWindowResponse::Deny;
+            }
+        };
+        let response = platform::popup_response(&view.webview);
+        let key = self.next_key.get();
+        self.next_key.set(key + 1);
+        self.parked.borrow_mut().push((key, view));
+        send(WebEvent::Popup { key, url });
+        response
+    }
+}
+
+pub struct TabHost {
+    maker: Rc<Maker>,
+    views: HashMap<TabId, View>,
+    visible: Option<TabId>,
+    /// Logical pixels kept free above and below the page for the shell.
+    insets: (f32, f32),
+}
+
+impl TabHost {
+    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf) -> Self {
+        Self {
+            maker: Rc::new(Maker {
+                window,
+                proxy,
+                context: RefCell::new(WebContext::new(Some(profile))),
+                engine: platform::Engine::default(),
+                parked: RefCell::new(Vec::new()),
+                next_key: Cell::new(0),
+            }),
+            views: HashMap::new(),
+            visible: None,
+            insets: (0.0, 0.0),
+        }
+    }
+
+    fn bounds(&self) -> Rect {
+        let window = &self.maker.window;
+        let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+        let (top, bottom) = (self.insets.0 as f64, self.insets.1 as f64);
+        Rect {
+            position: LogicalPosition::new(0.0, top).into(),
+            size: LogicalSize::new(size.width.max(1.0), (size.height - top - bottom).max(1.0)).into(),
+        }
+    }
+
+    /// Tell the host how much room the shell takes; the visible page fills the rest.
+    pub fn set_insets(&mut self, top: f32, bottom: f32) {
+        self.insets = (top, bottom);
+        if let Some(view) = self.visible.and_then(|id| self.views.get(&id)) {
+            let _ = view.webview.set_bounds(self.bounds());
+        }
+    }
+
+    pub fn has(&self, id: TabId) -> bool {
+        self.views.contains_key(&id)
+    }
+
+    /// Create the webview for a tab, hidden, and start loading `url`.
+    /// `background` is what shows until the page paints (see
+    /// `set_background`).
+    pub fn create(&mut self, id: TabId, url: &str, background: (u8, u8, u8)) -> Result<(), String> {
+        let view = self.maker.make(Some(id), Start::Address { url, background }, self.bounds())?;
+        self.views.insert(id, view);
         Ok(())
+    }
+
+    fn unpark(&self, key: u64) -> Option<View> {
+        let mut parked = self.maker.parked.borrow_mut();
+        let at = parked.iter().position(|(k, _)| *k == key)?;
+        Some(parked.swap_remove(at).1)
+    }
+
+    /// A window that a page opened is still waiting for a tab.
+    pub fn waiting(&self, key: u64) -> bool {
+        self.maker.parked.borrow().iter().any(|(k, _)| *k == key)
+    }
+
+    /// Give a window that a page opened its tab.
+    pub fn adopt(&mut self, key: u64, id: TabId) {
+        if let Some(view) = self.unpark(key) {
+            view.shared.tab.set(Some(id));
+            self.views.insert(id, view);
+        }
+    }
+
+    /// Nobody wants the window that a page opened.
+    pub fn discard(&mut self, key: u64) {
+        self.unpark(key);
     }
 
     pub fn destroy(&mut self, id: TabId) {
         if self.visible == Some(id) {
             self.visible = None;
         }
-        self.views.remove(&id);
+        if let Some(view) = self.views.remove(&id) {
+            // Whatever the engine says while the view goes away is not news.
+            view.shared.tab.set(None);
+        }
     }
 
     /// Show one tab's page and hide the one shown before.
@@ -261,7 +416,7 @@ impl TabHost {
         if let Some(view) = self.visible.and_then(|id| self.views.get(&id)) {
             let _ = view.webview.focus_parent();
         }
-        self.window.focus_window();
+        self.maker.window.focus_window();
     }
 
     /// The colour behind a page that paints no background of its own. Web
@@ -313,7 +468,7 @@ impl TabHost {
 
     pub fn stop(&self, id: TabId) {
         if let Some(view) = self.views.get(&id) {
-            crate::platform::stop(&view.webview);
+            platform::stop(&view.webview);
         }
     }
 

@@ -1,15 +1,36 @@
 //! macOS (WKWebView).
 
+use crate::web::Send;
 use crate::UserEvent;
-use skanpro_core::TabId;
+use skanpro_ui::{FrameMap, Rgba};
+use std::rc::Rc;
 use std::time::Duration;
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::EventLoopProxy;
 use winit::platform::macos::WindowAttributesExtMacOS;
 use winit::window::{Window, WindowAttributes};
-use wry::{WebView, WebViewBuilder};
+use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtMacos, WebViewExtMacOS};
 
 #[derive(Default)]
 pub struct Engine {}
+
+#[derive(Default)]
+pub struct ViewState {}
+
+impl ViewState {
+    /// TODO(macOS pass): WebKit on the Mac lets scripts open windows on
+    /// their own unless `javaScriptCanOpenWindowsAutomatically` is turned
+    /// off in the configuration; until that is done nothing here can tell
+    /// a click from an advertisement.
+    pub fn user_gesture(&self) -> bool {
+        true
+    }
+}
+
+/// How long ago the system started this program, where it says.
+pub fn process_age() -> Option<Duration> {
+    None
+}
 
 pub fn init() {}
 
@@ -27,6 +48,32 @@ pub fn window_attributes(attrs: WindowAttributes) -> WindowAttributes {
 
 pub fn window_created(_window: &Window, _proxy: &EventLoopProxy<UserEvent>) {}
 
+/// Size and place a new window that is not on screen yet. `position` is
+/// where its corner was last time; without one the system centres it.
+pub fn place(window: &Window, inner: LogicalSize<f64>, position: Option<PhysicalPosition<i32>>) {
+    let _ = window.request_inner_size(super::fit_to_monitor(window, inner));
+    if let Some(position) = position {
+        window.set_outer_position(position);
+    }
+}
+
+pub fn show(window: &Window, maximized: bool) {
+    window.set_maximized(maximized);
+    window.set_visible(true);
+}
+
+/// The content size to ask for when the window's scale changes, if winit's
+/// own answer needs correcting. Only Windows does.
+pub fn rescaled_size(_window: &Window, _from: f64, _to: f64) -> Option<PhysicalSize<u32>> {
+    None
+}
+
+pub fn set_frame_map(_window: &Window, _map: FrameMap) {}
+
+pub fn pointer_on_frame() -> bool {
+    false
+}
+
 pub fn caption_buttons() -> bool {
     false
 }
@@ -36,11 +83,29 @@ pub fn left_inset() -> f32 {
     78.0
 }
 
-pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine) -> WebViewBuilder<'a> {
-    builder.with_back_forward_navigation_gestures(true)
+/// The accent colour the user chose for the system, if it has one.
+/// TODO(macOS pass): `NSColor.controlAccentColor`.
+pub fn accent(_dark: bool) -> Option<Rgba> {
+    None
 }
 
-pub fn webview_created(_webview: &WebView, _engine: &mut Engine, _id: TabId, _proxy: &EventLoopProxy<UserEvent>) {}
+pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine, popup: Option<&NewWindowFeatures>) -> WebViewBuilder<'a> {
+    let builder = builder.with_back_forward_navigation_gestures(true);
+    match popup {
+        Some(features) => builder.with_webview_configuration(features.opener.target_configuration.clone()),
+        None => builder,
+    }
+}
+
+/// TODO(macOS pass): a page closing itself (`window.close()`, which
+/// WebKit reports as `webViewDidClose`) does not reach us through wry, so
+/// the tab of a sign-in window stays open after it is done.
+pub fn webview_created(_webview: &WebView, _engine: &Engine, _send: &Send, _state: &Rc<ViewState>) {}
+
+/// Hand a view made for `window.open` to the engine.
+pub fn popup_response(webview: &WebView) -> NewWindowResponse {
+    NewWindowResponse::Create { webview: webview.webview().into_super() }
+}
 
 /// TODO(macOS pass): call `-[WKWebView stopLoading]` natively.
 pub fn stop(webview: &WebView) {

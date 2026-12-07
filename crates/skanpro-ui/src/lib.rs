@@ -148,10 +148,37 @@ pub enum Region {
     Maximize,
 }
 
+/// The top bar as the Windows non-client hit test needs it: plain numbers
+/// it can keep, because that test can arrive while the shell itself is busy.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FrameMap {
+    /// Height of the band that moves the window when it is dragged.
+    pub height: f32,
+    /// The parts of that band that are ours: buttons and the address pill.
+    pub client: Vec<RectF>,
+    pub maximize: Option<RectF>,
+}
+
+impl FrameMap {
+    pub fn region_at(&self, x: f32, y: f32) -> Region {
+        if y < 0.0 || y >= self.height {
+            Region::Client
+        } else if self.maximize.is_some_and(|r| r.contains(x, y)) {
+            Region::Maximize
+        } else if self.client.iter().any(|r| r.contains(x, y)) {
+            Region::Client
+        } else {
+            Region::Caption
+        }
+    }
+}
+
 pub struct ShellOptions {
     pub caption_buttons: bool,
     pub left_inset: f32,
     pub dark: bool,
+    /// The system's accent colour, if it has one.
+    pub accent: Option<Rgba>,
     pub metrics: DockMetrics,
     pub reduce_motion: bool,
     pub placeholder: String,
@@ -194,8 +221,12 @@ impl Shell {
         top.placeholder = o.placeholder;
         let mut dock = Dock::new(o.metrics);
         dock.reduce_motion = o.reduce_motion;
+        let mut theme = if o.dark { Theme::dark() } else { Theme::light() };
+        if let Some(accent) = o.accent {
+            theme.set_accent(accent);
+        }
         Self {
-            theme: if o.dark { Theme::dark() } else { Theme::light() },
+            theme,
             engine: TextEngine::new(),
             top,
             dock,
@@ -245,9 +276,15 @@ impl Shell {
         self.dirty();
     }
 
-    pub fn set_dark(&mut self, dark: bool) {
-        if self.theme.dark != dark {
-            self.theme = if dark { Theme::dark() } else { Theme::light() };
+    /// Light or dark, with the system's accent colour for that mode if it
+    /// has one.
+    pub fn set_theme(&mut self, dark: bool, accent: Option<Rgba>) {
+        let mut theme = if dark { Theme::dark() } else { Theme::light() };
+        if let Some(accent) = accent {
+            theme.set_accent(accent);
+        }
+        if theme != self.theme {
+            self.theme = theme;
             self.dirty();
         }
     }
@@ -530,14 +567,34 @@ impl Shell {
     }
 
     pub fn region_at(&self, x: f32, y: f32) -> Region {
-        if self.band(y) != Band::Top {
-            return Region::Client;
+        self.frame_map().region_at(x, y)
+    }
+
+    pub fn frame_map(&self) -> FrameMap {
+        let mut map = FrameMap { height: self.top_height(), client: vec![self.top.field_rect()], maximize: None };
+        for (button, rect) in self.top.buttons() {
+            if button == TopButton::Maximize {
+                map.maximize = Some(rect);
+            } else {
+                map.client.push(rect);
+            }
         }
-        match self.top.button_at(x, y) {
-            Some(TopButton::Maximize) => Region::Maximize,
-            Some(_) => Region::Client,
-            None if self.top.field_rect().contains(x, y) => Region::Client,
-            None => Region::Caption,
+        map
+    }
+
+    /// The parts of the top bar by name, in logical pixels: the address
+    /// field and the buttons that can be pressed now.
+    pub fn top_parts(&self) -> Vec<(String, RectF)> {
+        let mut parts = vec![("field".to_string(), self.top.field_rect())];
+        parts.extend(self.top.buttons().map(|(button, rect)| (format!("{button:?}").to_lowercase(), rect)));
+        parts
+    }
+
+    /// Forget a button press whose release will never arrive (the pointer
+    /// left through the window frame).
+    pub fn cancel_press(&mut self) {
+        if self.top.pressed.take().is_some() {
+            self.top_dirty = true;
         }
     }
 

@@ -546,7 +546,7 @@ impl Dock {
             _ => Icon::Search,
         });
         if let Some(icon) = internal {
-            icons::draw(canvas, icon, boxr, icon_size.max(12.0), theme.ink2.alpha(fade));
+            icons::draw(canvas, icon, boxr, icon_size.max(12.0), theme.ink2.alpha(fade * dim));
         } else if let Some(img) = &t.icon {
             canvas.image(img, icon_rect, fade * dim);
         } else {

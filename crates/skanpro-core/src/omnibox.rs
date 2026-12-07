@@ -152,6 +152,12 @@ fn page_name(rest: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
+/// An ordinary web address (as opposed to our own pages, `about:`, `data:`
+/// and the rest).
+pub fn is_web(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
+
 pub fn internal_url(page: &str) -> String {
     format!("{INTERNAL_PREFIX}{page}")
 }

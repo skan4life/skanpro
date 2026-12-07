@@ -24,6 +24,16 @@ pub enum Command {
     Quit,
 }
 
+impl Command {
+    /// WebView2 performs these itself while a page has the keyboard, and
+    /// gives the page the first say (a web app may want F5 for itself).
+    /// Stepping in from the accelerator hook would take that away.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn engine_does_it(self) -> bool {
+        matches!(self, Command::Reload | Command::DevTools)
+    }
+}
+
 /// A key, whoever reported it. Letters are by position (US layout), so
 /// shortcuts keep working on non-Latin layouts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +82,30 @@ impl Key {
             _ => return None,
         })
     }
+
+    /// From a Windows virtual-key code, which is what WebView2 reports for
+    /// a key pressed inside a page.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn from_virtual_key(vk: u32) -> Option<Key> {
+        Some(match vk {
+            0x41..=0x5A => Key::Letter(char::from(vk as u8)),
+            0x30..=0x39 => Key::Digit((vk - 0x30) as u8),
+            // The number pad switches tabs too.
+            0x60..=0x69 => Key::Digit((vk - 0x60) as u8),
+            0x09 => Key::Tab,
+            0x1B => Key::Escape,
+            0x73 => Key::F4,
+            0x74 => Key::F5,
+            0x75 => Key::F6,
+            0x7B => Key::F12,
+            0x25 => Key::Left,
+            0x27 => Key::Right,
+            0xBC => Key::Comma,
+            0xDB => Key::BracketLeft,
+            0xDD => Key::BracketRight,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -86,6 +120,7 @@ pub struct Chord {
 
 pub fn command_for(key: Key, m: Chord) -> Option<Command> {
     use Command::*;
+    let mac = cfg!(target_os = "macos");
     let plain = !m.primary && !m.alt && !m.ctrl;
     let primary = m.primary && !m.alt;
     Some(match key {
@@ -103,16 +138,24 @@ pub fn command_for(key: Key, m: Chord) -> Option<Command> {
         Key::F5 if !m.alt => Reload,
         Key::Left if m.alt && !m.primary => Back,
         Key::Right if m.alt && !m.primary => Forward,
-        Key::BracketLeft if primary => Back,
-        Key::BracketRight if primary => Forward,
-        Key::Letter('H') if primary && !m.shift => History,
-        Key::Letter('Y') if primary && !m.shift => History,
-        Key::Letter('J') if primary && !m.shift => Downloads,
+        // The Mac's own habits. Elsewhere these keys belong to pages
+        // (Ctrl+Y is redo, Ctrl+[ outdents in editors).
+        Key::BracketLeft if primary && mac => Back,
+        Key::BracketRight if primary && mac => Forward,
+        Key::Letter('Y') if primary && !m.shift && mac => History,
+        Key::Letter('J') if primary && m.shift && mac => Downloads,
+        Key::Letter('Q') if primary && mac => Quit,
+        // Windows closes a window on Alt+F4 by itself, but not while a
+        // page has the keyboard.
+        Key::F4 if m.alt && !m.primary && !mac => Quit,
+        // Command+H hides the application on a Mac.
+        Key::Letter('H') if primary && !m.shift && !mac => History,
+        Key::Letter('J') if primary && !m.shift && !mac => Downloads,
         Key::Comma if primary => Settings,
         Key::Letter('I') if primary && m.shift => DevTools,
         Key::F12 if plain => DevTools,
-        Key::Letter('P') if m.alt && !m.primary => MiniPlayer,
-        Key::Letter('Q') if primary && cfg!(target_os = "macos") => Quit,
+        // Option+P types a character on a Mac.
+        Key::Letter('P') if m.alt && !m.primary && !mac => MiniPlayer,
         _ => return None,
     })
 }
@@ -157,6 +200,36 @@ mod tests {
         assert_eq!(Key::from_code("Keyboard"), None);
         assert_eq!(Key::from_code("Digit12"), None);
         assert_eq!(Key::from_code("Space"), None);
+    }
+
+    #[test]
+    fn virtual_keys_map_like_code_names() {
+        assert_eq!(Key::from_virtual_key(0x54), Some(Key::Letter('T')));
+        assert_eq!(Key::from_virtual_key(0x39), Some(Key::Digit(9)));
+        assert_eq!(Key::from_virtual_key(0x61), Some(Key::Digit(1)));
+        assert_eq!(Key::from_virtual_key(0x09), Some(Key::Tab));
+        assert_eq!(Key::from_virtual_key(0x25), Some(Key::Left));
+        assert_eq!(Key::from_virtual_key(0x20), None);
+        assert_eq!(Key::from_virtual_key(0x10), None);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn keys_that_pages_use_stay_with_the_page() {
+        // Redo, and indenting in web editors.
+        assert_eq!(command_for(Key::Letter('Y'), P), None);
+        assert_eq!(command_for(Key::BracketLeft, P), None);
+        assert_eq!(command_for(Key::BracketRight, P), None);
+        assert_eq!(command_for(Key::Letter('H'), P), Some(Command::History));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn alt_f4_quits_and_ctrl_f4_closes_a_tab() {
+        let alt = Chord { primary: false, shift: false, alt: true, ctrl: false };
+        assert_eq!(command_for(Key::F4, alt), Some(Command::Quit));
+        assert_eq!(command_for(Key::F4, P), Some(Command::CloseTab));
+        assert_eq!(command_for(Key::F4, Chord::default()), None);
     }
 
     #[test]

@@ -8,10 +8,12 @@ mod keys;
 mod pages;
 mod platform;
 mod present;
+mod trace;
 mod web;
 
 use skanpro_core::TabId;
 use std::path::PathBuf;
+use std::time::Instant;
 use winit::event_loop::EventLoop;
 
 /// Everything that reaches the event loop from outside winit.
@@ -19,6 +21,22 @@ use winit::event_loop::EventLoop;
 pub enum UserEvent {
     /// Something happened in a tab's page.
     Web(TabId, web::WebEvent),
+    /// The pointer did something on a part of our window frame that the
+    /// system, not winit, looks after.
+    Frame(FrameEvent),
+}
+
+/// What the pointer does over our maximise button on Windows. The system
+/// counts that button as window frame (which is what makes it offer the
+/// snap layouts there), so winit never hears of it.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FrameEvent {
+    /// Moved to this point, in physical pixels of the window's content.
+    Pointer(f64, f64),
+    Leave,
+    Press,
+    Release,
 }
 
 /// What the command line asked for.
@@ -28,6 +46,8 @@ pub struct Args {
     pub data_dir: Option<PathBuf>,
     /// Window size in logical pixels (the automated smoke tests use it).
     pub window_size: Option<(u32, u32)>,
+    /// Write what happens, and when, to this file (see `trace.rs`).
+    pub trace: Option<PathBuf>,
     /// Addresses or search terms to open, one tab each.
     pub open: Vec<String>,
 }
@@ -45,6 +65,9 @@ impl Args {
                     let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                     out.window_size = Some(size.ok_or("--window-size needs WIDTHxHEIGHT, for example 1280x800")?);
                 }
+                "--trace" => {
+                    out.trace = Some(args.next().ok_or("--trace needs a file")?.into());
+                }
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
                 _ => out.open.push(arg),
             }
@@ -54,6 +77,10 @@ impl Args {
 }
 
 fn main() {
+    // Time is counted from when the system started the program, where it
+    // says when that was; otherwise from here.
+    let now = Instant::now();
+    let started = platform::process_age().and_then(|age| now.checked_sub(age)).unwrap_or(now);
     let args = match Args::parse(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(message) => {
@@ -61,9 +88,11 @@ fn main() {
             std::process::exit(2);
         }
     };
+    let mut trace = trace::Trace::new(args.trace.as_deref(), started);
+    trace.note("main");
     platform::init();
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
-    let mut app = app::App::new(args, event_loop.create_proxy());
+    let mut app = app::App::new(args, event_loop.create_proxy(), trace);
     if let Err(error) = event_loop.run_app(&mut app) {
         eprintln!("skanpro: {error}");
         std::process::exit(1);
@@ -90,6 +119,7 @@ mod tests {
     fn mistakes_are_reported() {
         assert!(parse(&["--window-size", "big"]).is_err());
         assert!(parse(&["--data-dir"]).is_err());
+        assert!(parse(&["--trace"]).is_err());
         assert!(parse(&["--frobnicate"]).is_err());
         assert_eq!(parse(&[]).unwrap(), Args::default());
     }

@@ -139,6 +139,11 @@ impl TopBar {
         self.rects[b as usize]
     }
 
+    /// The buttons that can be pressed right now, with where they are.
+    pub fn buttons(&self) -> impl Iterator<Item = (TopButton, RectF)> + '_ {
+        BUTTONS.into_iter().filter(|&b| self.enabled(b)).map(|b| (b, self.rect_of(b)))
+    }
+
     pub fn button_at(&self, x: f32, y: f32) -> Option<TopButton> {
         BUTTONS.into_iter().find(|&b| self.rect_of(b).contains(x, y) && self.enabled(b))
     }

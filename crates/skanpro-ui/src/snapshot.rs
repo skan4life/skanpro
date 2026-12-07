@@ -18,6 +18,7 @@ fn scene(width: f32, height: f32, scale: f32, dark: bool, size: DockSize, compac
         caption_buttons: true,
         left_inset: 8.0,
         dark,
+        accent: None,
         metrics: DockMetrics::new(size, compact),
         reduce_motion: false,
         placeholder: "Tìm với Google hoặc nhập địa chỉ".into(),
@@ -166,6 +167,14 @@ fn clicks_reach_the_right_targets() {
     assert_eq!(s.shell.region_at(200.0, 20.0), Region::Caption);
     assert_eq!(s.shell.region_at(550.0, 20.0), Region::Client);
     assert_eq!(s.shell.region_at(550.0, 150.0), Region::Client);
+    // A button that can be pressed is ours; one that cannot (forward, here)
+    // moves the window like the bar around it.
+    assert_eq!(s.shell.region_at(24.0, 22.0), Region::Client);
+    assert_eq!(s.shell.region_at(58.0, 22.0), Region::Caption);
+    // With the bars hidden (a video in fullscreen) nothing is caption.
+    s.shell.set_hidden(true);
+    assert_eq!(s.shell.region_at(200.0, 20.0), Region::Client);
+    s.shell.set_hidden(false);
     // Clicking the address pill focuses it and asks for the keyboard.
     assert_eq!(click(&mut s.shell, 550.0, 22.0, Button::Left), vec![UiAction::FocusAddress]);
     assert!(s.shell.address_focused());
