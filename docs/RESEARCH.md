@@ -164,11 +164,8 @@ quick-fixes refresh, the immediate refresh on a slip, and the guard.
   `NavigationStarting`, always applied to that navigation's document?
 - Google sign-in inside WebView2 and WKWebView.
 - Mica through an alpha-aware GDI presenter.
-- Does winit report `Focused(false)` when a WebView2 child takes the
-  keyboard, and does `GetForegroundWindow` tell that apart from Alt-Tab?
-  (`platform::windows::focus_went_to_page` assumes yes.)
-- Does `AcceleratorKeyPressed` see Ctrl+T / Ctrl+W / Ctrl+Tab before the
-  page does, for every focus state (page, devtools, a `<select>` popup)?
+- Does `AcceleratorKeyPressed` see our shortcuts while devtools or a
+  `<select>` popup has the keyboard? (It does while a page has it: 8.)
 
 ## 7. Keyboard and focus (winit 0.30.13, wry 0.58.2)
 Read from the crate sources after a stray "l" appeared in the address bar
@@ -215,3 +212,64 @@ on Windows.
   pointer on purpose (`over_bar`, `over_page`).
 - X11 key repeat: about 660 ms delay, then one press every 40 ms. Those
   are real presses, not synthetic ones.
+
+## 8. Real Windows: what the CI runner showed
+GitHub's `windows-latest`: Windows Server 2025 Datacenter (build 26100),
+4 virtual cores, one 1024x768 screen at 96 DPI (work area 1024x720), no
+GPU, WebView2 runtime 158.0.4370.45. Edge, Chrome and Firefox are
+installed. A terminal window sits in front of the desktop until the smoke
+test minimises everything.
+
+What cannot be judged there:
+- Corners and Mica. Without a GPU the compositor squares the corners and
+  has no backdrop materials.
+- Absolute speed. Two starts of the same binary minutes apart: window on
+  screen after 82 and after 164 ms.
+
+Answered there (they were open questions in section 6):
+- winit does report `Focused(false)` when a WebView2 child takes the
+  keyboard, and `GetForegroundWindow` still names our window then. In the
+  trace `keyboard page` is followed by `window-focus off` within 15 ms
+  whenever the window itself had the keyboard before.
+- `AcceleratorKeyPressed` sees Ctrl+T, Ctrl+W and Ctrl+L before the page
+  does, and `GetKeyState` inside the handler is right even when the whole
+  chord arrives in one `SendInput` call.
+- `SetFocus` on our own window (wry's `focus_parent`) takes the keyboard
+  from a page, and `MoveFocus` gives it back. Hiding the WebView2 child
+  that has the keyboard hands it to our window by itself.
+- A window started from a script comes up in front, with the keyboard,
+  without `focus_window()`.
+- Our maximise button, answering `HTMAXBUTTON`, gets Windows 11's snap
+  layouts flyout.
+- Alt alone inside a page arrives at the top-level window as
+  `WM_SYSCOMMAND` `SC_KEYMENU` with lparam 0 (D-036); Alt+Space as the
+  same with lparam 32, and brings up the window menu at the top left
+  corner of our frameless window.
+- An edge dragged to the taskbar makes Windows stretch the window over
+  the full height of the screen. That is the system's snap, not ours.
+
+Where a start goes (milliseconds since the process was created; a fresh
+machine, then a later start, the faster of the two that were measured):
+
+| mark | cold, before D-035 | cold | warm |
+|------|------|------|------|
+| `main` (Windows loads the exe) | 24.5 | 21.6 | 17.3 |
+| `loop-ready` | 28.2 | 25.7 | 20.8 |
+| `window-created` (window made, frame taken over, placed) | 41.5 | 43.5 | 33.1 |
+| `colours-read` (theme and accent) | 43.8 | 46.5 | 35.4 |
+| `shell-ready` (fonts, text engine) | 359.0 | 69.6 | 37.7 |
+| `surface-ready` | 359.6 | 70.1 | 38.0 |
+| `on-screen` (`ShowWindow` returned) | 422.6 | 120.0 | 72.9 |
+| `window-shown` (the chrome is painted) | 437.7 | 139.8 | 81.9 |
+| first `view-created` (WebView2 up) | 2626 | 2003 | 557 |
+
+- `ShowWindow` is the largest single step that is left: 35 to 78 ms. It
+  is the first activation of a window in the process; what happens inside
+  has not been taken apart yet (our own handlers in it are small).
+- Making the first page view takes 0.5 s warm and about 2 s on a machine
+  where WebView2 has not run yet. It runs on the UI thread, inside wry,
+  which pumps messages while it waits; winit holds back our events until
+  it returns (the fonts found by the worker thread waited for it too).
+- Memory: `skanpro.exe` 7 to 8 MB private (31 MB working set). WebView2
+  with one small page: six processes, 87 to 95 MB private together, the
+  largest of them 32 to 37 MB.

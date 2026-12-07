@@ -266,12 +266,14 @@ $was = [Native]::WindowRect($script:h)
 Drag 450 2 0 (-20)
 $now = [Native]::WindowRect($script:h)
 Check "the top edge resizes the window" ([math]::Abs($was[1] - $now[1] - 20) -le 2 -and [math]::Abs($now[3] - $was[3] - 20) -le 2) "was $($was -join ' '), is $($now -join ' ')"
-# The bottom edge is a border the system looks after by itself.
+# The bottom edge is a border the system looks after by itself. Upwards:
+# an edge dragged down to the taskbar makes Windows stretch the window
+# over the whole height of the screen, which is another feature.
 $c = [Native]::ClientRect($script:h)
 $was = [Native]::WindowRect($script:h)
-Drag 450 ($c[3] / $s + 3) 0 20
+Drag 450 ($c[3] / $s + 3) 0 (-20)
 $now = [Native]::WindowRect($script:h)
-Check "the bottom edge resizes the window" ($now[1] -eq $was[1] -and [math]::Abs($now[3] - $was[3] - 20) -le 2) "was $($was -join ' '), is $($now -join ' ')"
+Check "the bottom edge resizes the window" ($now[1] -eq $was[1] -and [math]::Abs($was[3] - $now[3] - 20) -le 2) "was $($was -join ' '), is $($now -join ' ')"
 # What the frame looks like with another window in front: the desktop, by a
 # click on a bare corner of it.
 [Native]::MoveTo($area.Left + 5, $area.Bottom - 20); Start-Sleep -Milliseconds 250
@@ -381,6 +383,29 @@ Shot "14-window-menu"
 Press $Esc
 Note "after Esc"
 if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
+
+# ===== 5. Five starts in a row =====
+# One start says little on a shared machine; the middle one of five does.
+function Mark($name) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $name } | Select-Object -First 1
+    if ($line) { [double]($line -split "`t")[0] } else { [double]::NaN }
+}
+$marks = "main", "on-screen", "window-shown", "view-created", "load-finished"
+$starts = @()
+foreach ($i in 1..5) {
+    Launch "start$i" @()
+    [void](WaitFor 30 { Traced "load-finished" })
+    Start-Sleep -Milliseconds 300
+    $starts += , @($marks | ForEach-Object { Mark $_ })
+    if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
+    [void]$script:p.WaitForExit(5000)
+    # The engine's own processes take a moment to notice and leave.
+    Start-Sleep -Seconds 2
+}
+Say "--- five starts in a row, milliseconds: $($marks -join ', ') ---"
+foreach ($row in $starts) { Say (($row | ForEach-Object { "{0,7:F0}" -f $_ }) -join " ") }
+$middle = foreach ($m in 0..($marks.Count - 1)) { (@($starts | ForEach-Object { $_[$m] }) | Sort-Object)[2] }
+Say ((($middle | ForEach-Object { "{0,7:F0}" -f $_ }) -join " ") + "   the middle one of each")
 
 Say "$($script:fails) failed"
 # What went wrong in this script itself belongs in the log too: a check

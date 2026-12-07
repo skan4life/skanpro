@@ -125,8 +125,11 @@ mkdir -p /tmp/dist/windows && git archive FETCH_HEAD | tar -x -C /tmp/dist/windo
 ```
 What comes back from Windows: the binary; `run.log` with one PASS or FAIL
 line per check, `note:` lines for things that are looked at rather than
-judged, memory per process at three moments, the WebView2 version and the
-start-up lines of the trace; `trace1.txt` to `trace4.txt`; numbered
+judged, memory per process at three moments, the WebView2 version, the
+start-up lines of the trace and the times of five starts in a row with the
+middle one of each (the number to quote: one start on a shared machine
+says little); `trace1.txt` to `trace4.txt`, `start1.txt` to `start5.txt`;
+numbered
 screenshots (`01-newtab.png` ... `14-window-menu.png`); `BUILD_INFO.txt`.
 The script (`tools/ci/smoke-windows.ps1`, with `tools/ci/native.cs` for
 what it needs from Windows) does what the Linux smoke test does and then
