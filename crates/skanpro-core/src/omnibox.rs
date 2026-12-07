@@ -3,11 +3,22 @@
 
 use url::Url;
 
-/// Internal pages live here. WebView2 cannot serve a custom scheme directly,
-/// so on Windows the engine reports `https://skanpro.localhost/...` for the
-/// same pages; both spellings are accepted everywhere.
+/// The browser's own pages live here.
 pub const INTERNAL_PREFIX: &str = "skanpro://localhost/";
-const INTERNAL_ALIASES: [&str; 3] = [INTERNAL_PREFIX, "https://skanpro.localhost/", "http://skanpro.localhost/"];
+/// WebView2 cannot serve a custom scheme directly, so on Windows the engine
+/// reports the same pages under this address. It is accepted on Windows
+/// only: there the engine answers it itself and nothing else can. Anywhere
+/// else it is an ordinary web address that a program on the machine could
+/// serve, and must not be mistaken for one of the browser's pages.
+const WEBVIEW2_PREFIX: &str = "https://skanpro.localhost/";
+
+fn internal_rest(url: &str, webview2: bool) -> Option<&str> {
+    match url.strip_prefix(INTERNAL_PREFIX) {
+        Some(rest) => Some(rest),
+        None if webview2 => url.strip_prefix(WEBVIEW2_PREFIX),
+        None => None,
+    }
+}
 
 pub struct SearchEngine {
     pub id: &'static str,
@@ -71,7 +82,15 @@ fn as_url(s: &str) -> Option<String> {
         return None;
     }
     let lower = s.to_ascii_lowercase();
-    if ["http://", "https://", "file://", "skanpro://"].iter().any(|p| lower.starts_with(p)) {
+    if lower.starts_with("skanpro://") {
+        // "skanpro://settings" is how the browser's own pages are shown and
+        // typed; the real address has a fixed host.
+        let rest = &s["skanpro://".len()..];
+        let page = rest.strip_prefix("localhost/").unwrap_or(rest).trim_matches('/');
+        let page = if page.is_empty() || page == "localhost" { "newtab" } else { page };
+        return page.chars().all(|c| c.is_ascii_alphanumeric() || c == '-').then(|| internal_url(page));
+    }
+    if ["http://", "https://", "file://"].iter().any(|p| lower.starts_with(p)) {
         return Url::parse(s).ok().map(String::from);
     }
     if lower == "about:blank" {
@@ -120,12 +139,15 @@ fn looks_like_domain(host: &str) -> bool {
 }
 
 pub fn is_internal(url: &str) -> bool {
-    INTERNAL_ALIASES.iter().any(|p| url.starts_with(p))
+    internal_rest(url, cfg!(windows)).is_some()
 }
 
 /// The page name of an internal URL: `newtab`, `settings`, ...
 pub fn internal_page(url: &str) -> Option<&str> {
-    let rest = INTERNAL_ALIASES.iter().find_map(|p| url.strip_prefix(p))?;
+    page_name(internal_rest(url, cfg!(windows))?)
+}
+
+fn page_name(rest: &str) -> Option<&str> {
     let end = rest.find(['?', '#', '/']).unwrap_or(rest.len());
     Some(&rest[..end])
 }
@@ -167,8 +189,32 @@ pub fn editable(url: &str) -> String {
     }
 }
 
-pub fn is_secure(url: &str) -> bool {
-    url.starts_with("https://") || is_internal(url)
+/// How much the connection to a page can be trusted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Security {
+    /// Encrypted, or one of the browser's own pages.
+    Secure,
+    /// This computer (localhost, a file): nothing travels over a network.
+    Local,
+    /// Plain HTTP to another machine: anyone on the way can read and change it.
+    Insecure,
+}
+
+pub fn security(url: &str) -> Security {
+    if url.starts_with("https://") || is_internal(url) {
+        return Security::Secure;
+    }
+    let local = Url::parse(url).is_ok_and(|u| match u.host() {
+        Some(url::Host::Domain(d)) => d == "localhost" || d.ends_with(".localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => u.scheme() == "file" || u.scheme() == "about",
+    });
+    if local {
+        Security::Local
+    } else {
+        Security::Insecure
+    }
 }
 
 #[cfg(test)]
@@ -203,6 +249,16 @@ mod tests {
     }
 
     #[test]
+    fn internal_pages_can_be_typed_the_way_they_are_shown() {
+        assert_eq!(url("skanpro://settings").as_deref(), Some("skanpro://localhost/settings"));
+        assert_eq!(url("skanpro://settings/").as_deref(), Some("skanpro://localhost/settings"));
+        assert_eq!(url("skanpro://").as_deref(), Some("skanpro://localhost/newtab"));
+        assert_eq!(url("SKANPRO://Settings").as_deref(), Some("skanpro://localhost/Settings"));
+        assert_eq!(url("skanpro://a/b"), None);
+        assert_eq!(url("skanpro://x?y=<script>"), None);
+    }
+
+    #[test]
     fn words_and_questions_are_searches() {
         for q in ["thời tiết hà nội", "rust", "what is 1.5", "main.rs", "node.js", "me@example.com", "javascript:alert(1)", "1.5"] {
             match resolve(q, "google") {
@@ -220,12 +276,36 @@ mod tests {
     }
 
     #[test]
-    fn internal_urls_in_both_spellings() {
-        assert!(is_internal("https://skanpro.localhost/settings"));
-        assert_eq!(internal_page("https://skanpro.localhost/shield?x=1"), Some("shield"));
+    fn internal_urls() {
+        assert!(is_internal("skanpro://localhost/settings"));
         assert_eq!(internal_page("skanpro://localhost/newtab"), Some("newtab"));
-        assert_eq!(internal_page("https://evil.example/skanpro.localhost/"), None);
-        assert!(!is_internal("https://skanpro.localhost.evil.example/"));
+        assert_eq!(internal_page("skanpro://localhost/shield?x=1"), Some("shield"));
+        assert_eq!(internal_page("https://evil.example/skanpro://localhost/"), None);
+        assert!(!is_internal("skanpro://evil.example/settings"));
+    }
+
+    #[test]
+    fn the_webview2_spelling_counts_on_windows_only() {
+        let page = |url, webview2| internal_rest(url, webview2).and_then(page_name);
+        assert_eq!(page("https://skanpro.localhost/settings", true), Some("settings"));
+        assert_eq!(page("https://skanpro.localhost/settings", false), None);
+        assert_eq!(page("http://skanpro.localhost/settings", true), None, "the engine only ever uses https");
+        assert_eq!(page("https://skanpro.localhost.evil.example/", true), None);
+        assert_eq!(page("https://evil.example/skanpro.localhost/", true), None);
+        assert_eq!(is_internal("https://skanpro.localhost/settings"), cfg!(windows));
+    }
+
+    #[test]
+    fn only_plain_http_to_another_machine_is_insecure() {
+        assert_eq!(security("https://vnexpress.net/"), Security::Secure);
+        assert_eq!(security("skanpro://localhost/settings"), Security::Secure);
+        assert_eq!(security("http://localhost:3000/"), Security::Local);
+        assert_eq!(security("http://127.0.0.1:8000/a"), Security::Local);
+        assert_eq!(security("http://[::1]/"), Security::Local);
+        assert_eq!(security("file:///home/a.html"), Security::Local);
+        assert_eq!(security("http://example.com/"), Security::Insecure);
+        assert_eq!(security("http://localhost.evil.example/"), Security::Insecure);
+        assert_eq!(security("http://192.168.1.1/"), Security::Insecure);
     }
 
     #[test]
@@ -233,7 +313,7 @@ mod tests {
         assert_eq!(display_parts("https://www.youtube.com/watch?v=1"), ("youtube.com".into(), "/watch?v=1".into()));
         assert_eq!(display_parts("https://vnexpress.net/"), ("vnexpress.net".into(), String::new()));
         assert_eq!(display_parts("skanpro://localhost/newtab"), (String::new(), String::new()));
-        assert_eq!(display_parts("https://skanpro.localhost/settings").0, "skanpro://settings");
+        assert_eq!(display_parts("skanpro://localhost/settings").0, "skanpro://settings");
         assert_eq!(editable("skanpro://localhost/newtab"), "");
     }
 }

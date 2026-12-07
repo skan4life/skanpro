@@ -87,8 +87,11 @@ impl Settings {
     /// defaults are used.
     pub fn load(path: &Path) -> Self {
         let Ok(text) = std::fs::read_to_string(path) else { return Self::default() };
-        match serde_json::from_str(&text) {
-            Ok(s) => s,
+        match serde_json::from_str::<Self>(&text) {
+            Ok(mut s) => {
+                s.normalize();
+                s
+            }
             Err(_) => {
                 let _ = std::fs::rename(path, path.with_extension("json.bad"));
                 Self::default()
@@ -120,8 +123,22 @@ impl Settings {
             }
             node = obj.get_mut(part).ok_or_else(|| format!("{key}: unknown setting"))?;
         }
-        *self = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+        let mut changed: Self = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+        changed.normalize();
+        *self = changed;
         Ok(())
+    }
+
+    /// Values the type system cannot check (they come from a file or from a
+    /// page) are pulled back to something the rest of the program knows.
+    fn normalize(&mut self) {
+        if !crate::i18n::LANGUAGES.iter().any(|(code, _)| *code == self.language) {
+            self.language = Self::default().language;
+        }
+        if !crate::omnibox::ENGINES.iter().any(|e| e.id == self.search_engine) {
+            self.search_engine = Self::default().search_engine;
+        }
+        self.discard_after_minutes = self.discard_after_minutes.clamp(5, 24 * 60);
     }
 }
 
@@ -156,5 +173,18 @@ mod tests {
         assert!(s.set("dock_size", json!("huge")).is_err());
         assert!(s.set("nope", json!(1)).is_err());
         assert_eq!(s.dock_size, DockSize::Small, "a rejected value changes nothing");
+    }
+
+    #[test]
+    fn unknown_choices_fall_back_to_the_defaults() {
+        let mut s = Settings::default();
+        s.set("language", json!("en")).unwrap();
+        assert_eq!(s.language, "en");
+        s.set("language", json!("tlh")).unwrap();
+        assert_eq!(s.language, "vi");
+        s.set("search_engine", json!("https://evil.example/?q=")).unwrap();
+        assert_eq!(s.search_engine, "google");
+        s.set("discard_after_minutes", json!(0)).unwrap();
+        assert_eq!(s.discard_after_minutes, 5);
     }
 }
