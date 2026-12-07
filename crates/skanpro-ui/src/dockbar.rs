@@ -1,0 +1,598 @@
+//! The tab dock: a glass pill at the bottom of the window with one tile per
+//! tab. Inactive tabs are icon tiles, the active tab is a wider chip with
+//! its title. Tiles swell under the pointer like the macOS Dock.
+//!
+//! `skanpro_core::dock` decides where things should be; this module springs
+//! them there and paints them.
+
+use crate::canvas::{Canvas, RectF};
+use crate::icons::{self, Icon};
+use crate::text::{TextEngine, REGULAR, SEMIBOLD};
+use crate::theme::{Rgba, Theme};
+use crate::{Button, UiAction};
+use skanpro_core::dock::{self, DockLayout, DockMetrics};
+use skanpro_core::spring::Spring;
+use skanpro_core::{omnibox, TabId};
+use std::rc::Rc;
+use tiny_skia::Pixmap;
+
+const TITLE_SIZE: f32 = 12.0;
+const CLOSE: f32 = 18.0;
+const DRAG_THRESHOLD: f32 = 5.0;
+
+/// What the dock needs to know about one tab.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabView {
+    pub id: TabId,
+    pub label: String,
+    pub url: String,
+    pub loading: bool,
+    pub asleep: bool,
+    pub audible: bool,
+}
+
+struct Tile {
+    view: TabView,
+    icon: Option<Rc<Pixmap>>,
+    x: Spring,
+    w: Spring,
+    /// 0 when absent, 1 when present; overshoots on the way in.
+    pop: Spring,
+    /// How much the pointer is "on" this tile, 0 to 1.
+    lift: Spring,
+    press: Spring,
+    /// How much of a titled chip this tile currently is, 0 to 1.
+    chip: Spring,
+    closing: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Target {
+    Tile(TabId),
+    Close(TabId),
+    Plus,
+}
+
+struct Press {
+    target: Target,
+    button: Button,
+    x0: f32,
+    /// Pointer offset from the tile's left edge, for dragging.
+    grab: f32,
+    dragging: bool,
+}
+
+pub struct Dock {
+    pub metrics: DockMetrics,
+    pub reduce_motion: bool,
+    width: f32,
+    tiles: Vec<Tile>,
+    active: Option<TabId>,
+    layout: DockLayout,
+    pill_x: Spring,
+    pill_w: Spring,
+    scroll: Spring,
+    plus_glow: Spring,
+    plus_press: Spring,
+    pointer: Option<(f32, f32)>,
+    press: Option<Press>,
+    spin: f32,
+    fresh: bool,
+}
+
+fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+impl Dock {
+    pub fn new(metrics: DockMetrics) -> Self {
+        Self {
+            metrics,
+            reduce_motion: false,
+            width: 0.0,
+            tiles: Vec::new(),
+            active: None,
+            layout: dock::layout(&metrics, 0.0, 0, None, 0.0),
+            pill_x: Spring::snappy(0.0),
+            pill_w: Spring::snappy(0.0),
+            scroll: Spring::snappy(0.0),
+            plus_glow: Spring::snappy(0.0),
+            plus_press: Spring::bouncy(0.0),
+            pointer: None,
+            press: None,
+            spin: 0.0,
+            fresh: true,
+        }
+    }
+
+    pub fn height(&self) -> f32 {
+        self.metrics.strip_h
+    }
+
+    pub fn set_metrics(&mut self, metrics: DockMetrics, engine: &mut TextEngine, scale: f32) {
+        self.metrics = metrics;
+        self.relayout(engine, scale, false);
+    }
+
+    pub fn resize(&mut self, width: f32, engine: &mut TextEngine, scale: f32) {
+        self.width = width;
+        // Follow a window resize exactly; springing here would look like lag.
+        self.relayout(engine, scale, false);
+    }
+
+    pub fn set_icon(&mut self, id: TabId, icon: Option<Rc<Pixmap>>) {
+        if let Some(t) = self.tiles.iter_mut().find(|t| t.view.id == id) {
+            t.icon = icon;
+        }
+    }
+
+    /// Bring the tiles in line with the tab strip. New tabs pop in, closed
+    /// tabs collapse, everything else springs to its new place.
+    pub fn sync(&mut self, tabs: &[TabView], active: Option<TabId>, engine: &mut TextEngine, scale: f32) {
+        for t in &mut self.tiles {
+            if !t.closing && !tabs.iter().any(|v| v.id == t.view.id) {
+                t.closing = true;
+                t.pop.set(0.0);
+                t.w.set(0.0);
+            }
+        }
+        // Rebuild the visual order: live tabs in strip order, each closing
+        // tile kept after the live tile it used to follow.
+        let mut old = std::mem::take(&mut self.tiles);
+        let mut out: Vec<Tile> = Vec::with_capacity(tabs.len() + 2);
+        let mut closing_after: Vec<(Option<TabId>, Tile)> = Vec::new();
+        let mut prev_live = None;
+        for t in old.drain(..) {
+            if t.closing {
+                closing_after.push((prev_live, t));
+            } else {
+                prev_live = Some(t.view.id);
+                out.push(t);
+            }
+        }
+        let mut live: Vec<Tile> = Vec::with_capacity(tabs.len());
+        for v in tabs {
+            let tile = match out.iter().position(|t| t.view.id == v.id) {
+                Some(i) => {
+                    let mut t = out.swap_remove(i);
+                    t.view = v.clone();
+                    t
+                }
+                None => Tile {
+                    view: v.clone(),
+                    icon: None,
+                    x: Spring::snappy(f32::NAN),
+                    w: Spring::snappy(0.0),
+                    pop: if self.fresh || self.reduce_motion { Spring::bouncy(1.0) } else { Spring { target: 1.0, ..Spring::bouncy(0.4) } },
+                    lift: Spring::bouncy(0.0),
+                    press: Spring::bouncy(0.0),
+                    chip: Spring::snappy(0.0),
+                    closing: false,
+                },
+            };
+            live.push(tile);
+        }
+        for (after, tile) in closing_after {
+            let at = after.and_then(|id| live.iter().position(|t| t.view.id == id)).map_or(0, |i| i + 1);
+            live.insert(at, tile);
+        }
+        self.tiles = live;
+
+        let changed_active = self.active != active;
+        self.active = active;
+        if changed_active && !self.fresh && !self.reduce_motion {
+            // A small kick so switching tabs has a heartbeat.
+            if let Some(t) = self.tiles.iter_mut().find(|t| Some(t.view.id) == active) {
+                t.pop.velocity += 3.5;
+            }
+        }
+        let animate = !self.fresh;
+        self.relayout(engine, scale, animate);
+        if changed_active {
+            self.reveal_active();
+        }
+        self.fresh = false;
+    }
+
+    fn live(&self) -> impl Iterator<Item = &Tile> {
+        self.tiles.iter().filter(|t| !t.closing)
+    }
+
+    fn relayout(&mut self, engine: &mut TextEngine, scale: f32, animate: bool) {
+        let animate = animate && !self.reduce_motion;
+        let count = self.live().count();
+        let active_index = self.live().position(|t| Some(t.view.id) == self.active);
+        let chip_want = match active_index.and_then(|i| self.live().nth(i)) {
+            Some(t) if self.metrics.titles => {
+                self.metrics.tile + engine.width(&t.view.label, TITLE_SIZE, REGULAR, scale).ceil() + 4.0 + CLOSE + 8.0
+            }
+            _ => self.metrics.tile,
+        };
+        self.layout = dock::layout(&self.metrics, self.width, count, active_index, chip_want);
+        let dragged = self.press.as_ref().filter(|p| p.dragging).and_then(|p| match p.target {
+            Target::Tile(id) => Some(id),
+            _ => None,
+        });
+        let (tile, chip_min) = (self.layout.tile, self.metrics.chip_min);
+        let mut slot = 0;
+        for t in self.tiles.iter_mut() {
+            if t.closing {
+                continue;
+            }
+            let s = self.layout.slots[slot];
+            let is_chip = Some(slot) == active_index && self.metrics.titles && s.w >= chip_min.min(tile + 40.0);
+            slot += 1;
+            let born = t.x.value.is_nan();
+            if born || !animate {
+                // A new tile appears in place (its pop spring does the show).
+                t.x.jump(s.x);
+                t.w.jump(if born && animate { tile.min(s.w) } else { s.w });
+                t.w.set(s.w);
+                t.chip.jump(if is_chip { 1.0 } else { 0.0 });
+            } else {
+                if dragged != Some(t.view.id) {
+                    t.x.set(s.x);
+                }
+                t.w.set(s.w);
+                t.chip.set(if is_chip { 1.0 } else { 0.0 });
+            }
+        }
+        if animate {
+            self.pill_x.set(self.layout.pill_x);
+            self.pill_w.set(self.layout.pill_w);
+        } else {
+            self.pill_x.jump(self.layout.pill_x);
+            self.pill_w.jump(self.layout.pill_w);
+        }
+        let max = self.layout.max_scroll();
+        if self.scroll.target > max {
+            self.scroll.set(max);
+        }
+    }
+
+    fn reveal_active(&mut self) {
+        let index = self.live().position(|t| Some(t.view.id) == self.active);
+        if let Some(i) = index {
+            let to = self.layout.reveal(i, self.scroll.target);
+            if self.reduce_motion || self.fresh {
+                self.scroll.jump(to);
+            } else {
+                self.scroll.set(to);
+            }
+        }
+    }
+
+    fn origin(&self) -> f32 {
+        self.pill_x.value + self.metrics.pad - self.scroll.value
+    }
+
+    fn pill_rect(&self) -> RectF {
+        RectF::new(self.pill_x.value, (self.metrics.strip_h - self.metrics.pill_h) / 2.0, self.pill_w.value, self.metrics.pill_h)
+    }
+
+    fn plus_rect(&self) -> RectF {
+        let s = self.metrics.tile;
+        RectF::new(self.pill_x.value + self.pill_w.value - self.metrics.pad - s, (self.metrics.strip_h - s) / 2.0, s, s)
+    }
+
+    /// The clipped window that tab tiles live in.
+    fn view_rect(&self) -> RectF {
+        let pill = self.pill_rect();
+        let x0 = pill.x + self.metrics.pad;
+        let x1 = (self.plus_rect().x - self.metrics.gap).max(x0);
+        RectF::new(x0, 0.0, x1 - x0, self.metrics.strip_h)
+    }
+
+    fn tile_rect(&self, t: &Tile) -> RectF {
+        let th = self.layout.tile;
+        RectF::new(self.origin() + t.x.value, (self.metrics.strip_h - th) / 2.0, t.w.value.max(0.0), th)
+    }
+
+    /// Where a tab's tile is, in strip coordinates (for anchoring menus).
+    pub fn rect_of(&self, id: TabId) -> Option<RectF> {
+        self.tiles.iter().find(|t| t.view.id == id && !t.closing).map(|t| self.tile_rect(t))
+    }
+
+    fn close_rect(&self, tile: RectF) -> RectF {
+        RectF::new(tile.right() - 7.0 - CLOSE, tile.cy() - CLOSE / 2.0, CLOSE, CLOSE)
+    }
+
+    fn target_at(&self, x: f32, y: f32) -> Option<Target> {
+        if self.plus_rect().inset(-2.0).contains(x, y) {
+            return Some(Target::Plus);
+        }
+        if !self.view_rect().contains(x, y) {
+            return None;
+        }
+        for t in self.tiles.iter().filter(|t| !t.closing) {
+            // Half the gap on each side belongs to the tile, so there are no
+            // dead pixels between tiles.
+            let r = self.tile_rect(t);
+            let hit = RectF::new(r.x - self.metrics.gap / 2.0, 0.0, r.w + self.metrics.gap, self.metrics.strip_h);
+            if hit.contains(x, y) {
+                if t.chip.value > 0.5 && self.close_rect(r).contains(x, y) {
+                    return Some(Target::Close(t.view.id));
+                }
+                return Some(Target::Tile(t.view.id));
+            }
+        }
+        None
+    }
+
+    pub fn pointer_move(&mut self, x: f32, y: f32) -> Vec<UiAction> {
+        self.pointer = Some((x, y));
+        let mut out = Vec::new();
+        let origin = self.origin();
+        let Some(press) = self.press.as_mut() else { return out };
+        let Target::Tile(id) = press.target else { return out };
+        if press.button != Button::Left {
+            return out;
+        }
+        if !press.dragging && (x - press.x0).abs() > DRAG_THRESHOLD {
+            press.dragging = true;
+        }
+        if press.dragging {
+            let grab = press.grab;
+            let centers: Vec<(TabId, f32)> = self.tiles.iter().filter(|t| !t.closing).map(|t| (t.view.id, t.x.target + t.w.target / 2.0)).collect();
+            if let Some(t) = self.tiles.iter_mut().find(|t| t.view.id == id) {
+                let max_x = (self.layout.content_w - t.w.value).max(0.0);
+                t.x.jump((x - origin - grab).clamp(0.0, max_x));
+                let mine = t.x.value + t.w.value / 2.0;
+                let from = centers.iter().position(|(i, _)| *i == id).unwrap_or(0);
+                let to = centers.iter().filter(|(i, c)| *i != id && *c < mine).count();
+                if to != from {
+                    out.push(UiAction::MoveTab(id, to));
+                }
+            }
+        }
+        out
+    }
+
+    pub fn pointer_leave(&mut self) {
+        self.pointer = None;
+    }
+
+    pub fn pointer_down(&mut self, button: Button, x: f32, y: f32) -> Vec<UiAction> {
+        let mut out = Vec::new();
+        let Some(target) = self.target_at(x, y) else { return out };
+        let mut grab = 0.0;
+        match (button, target) {
+            (Button::Left, Target::Tile(id)) => {
+                // Switch on press, like every desktop browser: it feels instant.
+                if self.active != Some(id) {
+                    out.push(UiAction::ActivateTab(id));
+                }
+                if let Some(t) = self.tiles.iter().find(|t| t.view.id == id) {
+                    grab = x - self.tile_rect(t).x;
+                }
+            }
+            (Button::Right, Target::Tile(id)) | (Button::Right, Target::Close(id)) => {
+                out.push(UiAction::TabMenu(id));
+                return out;
+            }
+            _ => {}
+        }
+        self.press = Some(Press { target, button, x0: x, grab, dragging: false });
+        out
+    }
+
+    pub fn pointer_up(&mut self, button: Button, x: f32, y: f32) -> Vec<UiAction> {
+        let mut out = Vec::new();
+        let Some(press) = self.press.take() else { return out };
+        if press.button != button {
+            self.press = Some(press);
+            return out;
+        }
+        let over = self.target_at(x, y);
+        match (button, press.target) {
+            (Button::Left, Target::Close(id)) if over == Some(Target::Close(id)) => out.push(UiAction::CloseTab(id)),
+            (Button::Left, Target::Plus) if over == Some(Target::Plus) => out.push(UiAction::NewTab),
+            (Button::Middle, Target::Tile(id)) | (Button::Middle, Target::Close(id)) => {
+                if matches!(over, Some(Target::Tile(i)) | Some(Target::Close(i)) if i == id) {
+                    out.push(UiAction::CloseTab(id));
+                }
+            }
+            (Button::Left, Target::Tile(id)) if press.dragging => {
+                // Let the dragged tile settle into its slot.
+                let slot = self.live().position(|t| t.view.id == id).and_then(|i| self.layout.slots.get(i).copied());
+                if let (Some(s), Some(t)) = (slot, self.tiles.iter_mut().find(|t| t.view.id == id)) {
+                    t.x.set(s.x);
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+
+    pub fn wheel(&mut self, dx: f32, dy: f32) {
+        let max = self.layout.max_scroll();
+        if max > 0.0 {
+            let d = if dx.abs() > dy.abs() { dx } else { dy };
+            self.scroll.set((self.scroll.target + d).clamp(0.0, max));
+        }
+    }
+
+    /// True when the pointer is over something clickable.
+    pub fn is_hot(&self, x: f32, y: f32) -> bool {
+        self.target_at(x, y).is_some()
+    }
+
+    pub fn tick(&mut self, dt: f32) -> bool {
+        let mut moving = false;
+        let pointer = self.pointer.filter(|&(x, y)| self.pill_rect().inset(-6.0).contains(x, y) || self.press.is_some());
+        let hover = pointer.and_then(|(x, y)| self.target_at(x, y));
+        let pressed = self.press.as_ref().map(|p| p.target);
+        let reach = self.layout.tile * 1.7;
+        let origin = self.origin();
+        for t in &mut self.tiles {
+            let center = origin + t.x.value + t.w.value / 2.0;
+            // Dock-style swell: strongest under the pointer, fading over
+            // about one and a half tiles to each side.
+            let lift = match pointer {
+                Some((x, _)) if !t.closing => smooth(1.0 - (x - center).abs() / reach).powi(2),
+                _ => 0.0,
+            };
+            t.lift.set(lift);
+            let down = matches!(pressed, Some(Target::Tile(id)) if id == t.view.id);
+            t.press.set(if down { 1.0 } else { 0.0 });
+            for s in [&mut t.x, &mut t.w, &mut t.pop, &mut t.lift, &mut t.press, &mut t.chip] {
+                if self.reduce_motion {
+                    s.jump(s.target);
+                } else {
+                    moving |= s.step(dt);
+                }
+            }
+            if t.view.loading && !t.closing {
+                moving = true;
+            }
+        }
+        self.tiles.retain(|t| !(t.closing && (t.pop.value < 0.05 || t.w.value < 1.0)));
+        self.plus_glow.set(if hover == Some(Target::Plus) { 1.0 } else { 0.0 });
+        self.plus_press.set(if pressed == Some(Target::Plus) { 1.0 } else { 0.0 });
+        for s in [&mut self.pill_x, &mut self.pill_w, &mut self.scroll, &mut self.plus_glow, &mut self.plus_press] {
+            if self.reduce_motion {
+                s.jump(s.target);
+            } else {
+                moving |= s.step(dt);
+            }
+        }
+        self.spin = (self.spin + dt * 300.0) % 360.0;
+        moving
+    }
+
+    pub fn paint(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
+        canvas.clear_gradient(theme.bg_top, theme.bg_bottom);
+        canvas.rect(RectF::new(0.0, 0.0, self.width, 1.0), theme.hairline);
+
+        // The glass pill: soft shadow, translucent body, a bright upper lip
+        // and a hairline rim.
+        let pill = self.pill_rect();
+        let radius = (pill.h * 0.36).min(pill.h / 2.0);
+        canvas.shadow(pill, radius, 10.0, 3.0, theme.shadow);
+        canvas.rrect(pill, radius, theme.pill);
+        canvas.rrect_gradient(pill, radius, theme.pill_shine.alpha(0.55), theme.pill_shine.alpha(0.0));
+        canvas.rrect_stroke(pill, radius, 1.0, theme.pill_edge);
+        canvas.rrect_stroke(RectF::new(pill.x + radius * 0.6, pill.y + 1.0, pill.w - radius * 1.2, 1.0), 0.5, 1.0, theme.pill_shine.alpha(0.5));
+
+        // Tiles, back to front: resting ones first, the lifted ones on top.
+        let view = self.view_rect();
+        let overflow = self.layout.max_scroll() > 0.5;
+        let mut order: Vec<usize> = (0..self.tiles.len()).collect();
+        order.sort_by(|&a, &b| self.tiles[a].lift.value.total_cmp(&self.tiles[b].lift.value));
+        for i in order {
+            let r = self.tile_rect(&self.tiles[i]);
+            if overflow && (r.right() < view.x || r.x > view.right()) {
+                continue;
+            }
+            self.paint_tile(canvas, engine, theme, i, if overflow { Some(view) } else { None });
+        }
+
+        let plus = self.plus_rect();
+        let glow = self.plus_glow.value.clamp(0.0, 1.0);
+        let pr = plus.scaled(1.0 + 0.06 * glow - 0.1 * self.plus_press.value);
+        canvas.rrect(pr, pr.h * 0.3, theme.hover.alpha(glow));
+        icons::draw(canvas, Icon::Plus, pr, (plus.h * 0.44).max(11.0), theme.ink2.mix(theme.ink, glow));
+    }
+
+    fn paint_tile(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme, index: usize, clip_to: Option<RectF>) {
+        let base = self.tile_rect(&self.tiles[index]);
+        let t = &self.tiles[index];
+        if base.w < 1.0 {
+            return;
+        }
+        let th = self.layout.tile;
+        let chip = t.chip.value.clamp(0.0, 1.0);
+        let active = Some(t.view.id) == self.active;
+        let lift = t.lift.value.clamp(0.0, 1.3);
+        let pop = t.pop.value.max(0.0);
+        let fade = (pop * 1.6).clamp(0.0, 1.0) * if t.closing { (t.w.value / th).clamp(0.0, 1.0) } else { 1.0 };
+        // A titled chip barely swells (its text must stay crisp); icon tiles
+        // swell like dock icons.
+        let swell = 0.16 - 0.13 * chip;
+        let scale = (1.0 + swell * lift - 0.07 * t.press.value.clamp(-0.5, 1.5)) * pop.min(1.3);
+        let rise = (4.0 - 2.0 * chip) * lift;
+        let mut r = base.scaled(scale).offset(0.0, -rise);
+        if let Some(view) = clip_to {
+            // Scrolling dock: keep tiles inside the view rather than drawing
+            // over the pill's edge. Partly hidden tiles are simply squeezed.
+            let x0 = r.x.max(view.x);
+            let x1 = r.right().min(view.right());
+            if x1 - x0 < 4.0 {
+                return;
+            }
+            r = RectF::new(x0, r.y, x1 - x0, r.h);
+        }
+        let radius = r.h * 0.3;
+
+        if active {
+            canvas.shadow(r, radius, 5.0, 1.5, theme.shadow.alpha(0.55 * fade));
+            canvas.rrect(r, radius, theme.chip.alpha(fade));
+            canvas.rrect_stroke(r, radius, 1.0, theme.chip_edge.alpha(fade));
+        } else {
+            canvas.rrect(r, radius, theme.tile.mix(theme.pressed, lift.min(1.0) * 0.6).alpha(fade));
+        }
+
+        // The icon sits in a square at the left end of the tile.
+        let boxr = RectF::new(r.x, r.y, r.h.min(r.w), r.h);
+        let icon_size = (th * 0.5).round() * scale.min(1.25);
+        let icon_rect = RectF::new(boxr.cx() - icon_size / 2.0, boxr.cy() - icon_size / 2.0, icon_size, icon_size);
+        let dim = if t.view.asleep { 0.45 } else { 1.0 };
+        let internal = omnibox::internal_page(&t.view.url).map(|page| match page {
+            "settings" => Icon::Gear,
+            "shield" => Icon::Shield,
+            "history" => Icon::Clock,
+            "downloads" => Icon::Download,
+            _ => Icon::Search,
+        });
+        if let Some(icon) = internal {
+            icons::draw(canvas, icon, boxr, icon_size.max(12.0), theme.ink2.alpha(fade));
+        } else if let Some(img) = &t.icon {
+            canvas.image(img, icon_rect, fade * dim);
+        } else {
+            // No icon yet: the site's initial on a tint that is always the
+            // same for that site.
+            let host = omnibox::host(&t.view.url).unwrap_or_default();
+            let letter = host.chars().find(|c| c.is_alphanumeric()).or_else(|| t.view.label.chars().find(|c| c.is_alphanumeric()));
+            let badge = icon_rect.scaled(1.18);
+            canvas.rrect(badge, badge.h * 0.3, theme.tint_for(&host).alpha(fade * dim));
+            if let Some(c) = letter {
+                let s = c.to_uppercase().to_string();
+                let size = badge.h * 0.6;
+                let w = engine.width(&s, size, SEMIBOLD, canvas.scale);
+                engine.draw(canvas, &s, badge.cx() - w / 2.0, badge.cy(), size, SEMIBOLD, Rgba::WHITE.alpha(fade), None);
+            }
+        }
+        if t.view.loading && fade > 0.5 {
+            // A turning arc around the icon while the page loads.
+            let mut p = tiny_skia::PathBuilder::new();
+            let rad = icon_size / 2.0 + 4.0;
+            for i in 0..=18 {
+                let a = (self.spin + i as f32 * 14.0).to_radians();
+                let (x, y) = (boxr.cx() + rad * a.cos(), boxr.cy() + rad * a.sin());
+                if i == 0 {
+                    p.move_to(x, y);
+                } else {
+                    p.line_to(x, y);
+                }
+            }
+            if let Some(path) = p.finish() {
+                canvas.stroke(&path, tiny_skia::Transform::identity(), 1.5, theme.accent.alpha(fade));
+            }
+        }
+
+        if chip > 0.05 && r.w > r.h + 24.0 {
+            let x = r.x + r.h - 2.0;
+            let close = self.close_rect(r);
+            let room = close.x - 4.0 - x;
+            if room > 12.0 {
+                engine.draw(canvas, &t.view.label, x, r.cy(), TITLE_SIZE, REGULAR, theme.ink.alpha(chip * fade), Some(room));
+            }
+            let over_close = self.pointer.is_some_and(|(px, py)| self.close_rect(base).contains(px, py));
+            if over_close {
+                canvas.rrect(close, CLOSE / 2.0, theme.hover.alpha(chip));
+            }
+            icons::draw(canvas, Icon::Close, close, 11.0, if over_close { theme.ink } else { theme.ink3 }.alpha(chip * fade));
+        }
+    }
+}

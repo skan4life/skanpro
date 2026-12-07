@@ -1,0 +1,173 @@
+//! Renders the shell to PNG files under `target/snapshots/` so its look can
+//! be reviewed without opening a window. These tests assert very little on
+//! purpose: their product is the images (see docs/TESTING.md).
+
+use super::*;
+use skanpro_core::settings::DockSize;
+use tiny_skia::{PixmapPaint, Transform};
+
+struct Scene {
+    shell: Shell,
+    width: f32,
+    height: f32,
+    scale: f32,
+}
+
+fn scene(width: f32, height: f32, scale: f32, dark: bool, size: DockSize, compact: bool) -> Scene {
+    let mut shell = Shell::new(ShellOptions {
+        caption_buttons: true,
+        left_inset: 8.0,
+        dark,
+        metrics: DockMetrics::new(size, compact),
+        reduce_motion: false,
+        placeholder: "Tìm với Google hoặc nhập địa chỉ".into(),
+    });
+    shell.resize(width, height, scale);
+    Scene { shell, width, height, scale }
+}
+
+fn tab(id: u64, label: &str, url: &str) -> TabView {
+    TabView { id: TabId(id), label: label.into(), url: url.into(), loading: false, asleep: false, audible: false }
+}
+
+fn sample_tabs() -> Vec<TabView> {
+    vec![
+        tab(1, "VnExpress - Báo tiếng Việt nhiều người xem nhất", "https://vnexpress.net/"),
+        tab(2, "YouTube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        tab(3, "Thời tiết Hà Nội hôm nay", "https://www.google.com/search?q=thoi+tiet"),
+        tab(4, "GitHub", "https://github.com/"),
+        tab(5, "Thẻ mới", "skanpro://localhost/newtab"),
+    ]
+}
+
+impl Scene {
+    fn settle(&mut self) {
+        for _ in 0..120 {
+            self.shell.tick(1.0 / 60.0);
+        }
+    }
+
+    fn save(&mut self, name: &str) {
+        self.shell.paint();
+        let (w, h) = ((self.width * self.scale) as u32, (self.height * self.scale) as u32);
+        let mut out = Pixmap::new(w, h).unwrap();
+        out.fill(if self.shell.theme().dark { Rgba::hex(0x121212) } else { Rgba::WHITE }.skia());
+        let paint = PixmapPaint::default();
+        out.draw_pixmap(0, 0, self.shell.top_pixels().as_ref(), &paint, Transform::identity(), None);
+        let dock = self.shell.dock_pixels();
+        out.draw_pixmap(0, (h - dock.height()) as i32, dock.as_ref(), &paint, Transform::identity(), None);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        out.save_png(dir.join(format!("{name}.png"))).unwrap();
+        assert!(out.pixels().iter().any(|p| p.alpha() > 0));
+    }
+}
+
+fn youtube_page() -> PageState {
+    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true }
+}
+
+#[test]
+fn snapshot_light() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(youtube_page());
+    s.settle();
+    s.save("light-medium");
+}
+
+#[test]
+fn snapshot_dark_hidpi() {
+    let mut s = scene(1100.0, 300.0, 2.0, true, DockSize::Medium, false);
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(1)));
+    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true });
+    for _ in 0..20 {
+        s.shell.tick(1.0 / 60.0);
+    }
+    s.save("dark-medium-2x");
+}
+
+#[test]
+fn snapshot_hover_and_sizes() {
+    for (name, size, compact) in [("small", DockSize::Small, false), ("large", DockSize::Large, false), ("compact", DockSize::Medium, true)] {
+        let mut s = scene(1100.0, 300.0, 1.0, false, size, compact);
+        s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        s.shell.set_page(youtube_page());
+        s.settle();
+        // Rest the pointer on the fourth tab to show the swell.
+        let r = s.shell.tab_rect(TabId(4)).unwrap();
+        s.shell.input(Input::Move { x: r.cx(), y: r.cy() }, &mut MemoryClipboard::default());
+        s.settle();
+        s.save(&format!("light-{name}-hover"));
+    }
+}
+
+#[test]
+fn snapshot_many_tabs() {
+    for (name, count) in [("tabs-24", 24u64), ("tabs-40", 40), ("tabs-90", 90)] {
+        let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+        let tabs: Vec<TabView> = (1..=count).map(|i| tab(i, &format!("Trang số {i}"), &format!("https://site{}.vn/", i % 13))).collect();
+        s.shell.set_tabs(&tabs, Some(TabId(count)));
+        s.shell.set_page(PageState { url: "http://site1.vn/".into(), shield_on: false, ..PageState::default() });
+        s.settle();
+        s.save(name);
+    }
+}
+
+#[test]
+fn snapshot_typing_in_the_address_bar() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    let mut clip = MemoryClipboard::default();
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(5)));
+    s.shell.set_page(PageState { url: "skanpro://localhost/newtab".into(), shield_on: true, ..PageState::default() });
+    s.settle();
+    s.save("newtab-resting");
+    s.shell.focus_address();
+    s.shell.input(Input::Text("yo".into()), &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::Typed("yo".into())]);
+    s.shell.offer_completion("youtube.com");
+    s.settle();
+    s.shell.tick(0.0);
+    s.save("typing-completion");
+    s.shell.input(Input::Key { key: EditKey::Enter, mods: Mods::default() }, &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::Navigate("youtube.com".into())]);
+    assert!(!s.shell.address_focused());
+}
+
+#[test]
+fn clicks_reach_the_right_targets() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    let mut clip = MemoryClipboard::default();
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(youtube_page());
+    s.settle();
+    let mut click = |shell: &mut Shell, x: f32, y: f32, button: Button| {
+        shell.input(Input::Move { x, y }, &mut clip);
+        shell.input(Input::Down { button, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button }, &mut clip);
+        shell.take_actions()
+    };
+    // A tab tile activates on press.
+    let r = s.shell.tab_rect(TabId(4)).unwrap();
+    assert_eq!(click(&mut s.shell, r.cx(), r.cy(), Button::Left), vec![UiAction::ActivateTab(TabId(4))]);
+    // Middle click closes, right click asks for the tab menu.
+    assert_eq!(click(&mut s.shell, r.cx(), r.cy(), Button::Middle), vec![UiAction::CloseTab(TabId(4))]);
+    assert_eq!(click(&mut s.shell, r.cx(), r.cy(), Button::Right), vec![UiAction::TabMenu(TabId(4))]);
+    // The active chip's close button.
+    let chip = s.shell.tab_rect(TabId(2)).unwrap();
+    assert_eq!(click(&mut s.shell, chip.right() - 16.0, chip.cy(), Button::Left), vec![UiAction::CloseTab(TabId(2))]);
+    // Back is enabled, forward is not.
+    assert_eq!(click(&mut s.shell, 24.0, 22.0, Button::Left), vec![UiAction::Back]);
+    assert_eq!(click(&mut s.shell, 58.0, 22.0, Button::Left), vec![UiAction::DragWindow]);
+    assert_eq!(click(&mut s.shell, 180.0, 22.0, Button::Left), vec![UiAction::DragWindow]);
+    // Caption buttons and the regions Windows asks about.
+    assert_eq!(click(&mut s.shell, 1100.0 - 20.0, 20.0, Button::Left), vec![UiAction::CloseWindow]);
+    assert_eq!(s.shell.region_at(1100.0 - 70.0, 20.0), Region::Maximize);
+    assert_eq!(s.shell.region_at(200.0, 20.0), Region::Caption);
+    assert_eq!(s.shell.region_at(550.0, 20.0), Region::Client);
+    assert_eq!(s.shell.region_at(550.0, 150.0), Region::Client);
+    // Clicking the address pill focuses it and asks for the keyboard.
+    assert_eq!(click(&mut s.shell, 550.0, 22.0, Button::Left), vec![UiAction::FocusAddress]);
+    assert!(s.shell.address_focused());
+    assert_eq!(s.shell.cursor(), CursorKind::Text);
+}

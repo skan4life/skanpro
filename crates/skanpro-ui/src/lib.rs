@@ -1,1 +1,566 @@
-//! skanpro-ui
+//! The SKANPro shell: everything the browser draws itself (top bar and tab
+//! dock), with its own input handling and animation. It knows nothing about
+//! windows or webviews: the app feeds it input and state, and gets back
+//! pixels and `UiAction`s. That is what lets the whole shell be rendered and
+//! tested without opening a window.
+
+pub mod canvas;
+pub mod dockbar;
+pub mod field;
+pub mod icons;
+pub mod text;
+pub mod theme;
+pub mod topbar;
+
+pub use canvas::RectF;
+pub use dockbar::TabView;
+pub use theme::{Rgba, Theme};
+pub use tiny_skia::Pixmap;
+
+use canvas::Canvas;
+use dockbar::Dock;
+use field::FieldEvent;
+use skanpro_core::dock::DockMetrics;
+use skanpro_core::{omnibox, TabId};
+use std::rc::Rc;
+use text::TextEngine;
+use topbar::{TopBar, TopButton};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Left,
+    Middle,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub shift: bool,
+    /// The platform's shortcut key: Ctrl on Windows, Command on macOS.
+    pub primary: bool,
+    /// The platform's "by word" key: Ctrl on Windows, Option on macOS.
+    pub word: bool,
+}
+
+/// Keys the text field understands. The app maps real keys to these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditKey {
+    Left,
+    Right,
+    Home,
+    End,
+    Backspace,
+    Delete,
+    Enter,
+    Escape,
+    SelectAll,
+    Copy,
+    Cut,
+    Paste,
+}
+
+/// Input, in logical pixels relative to the window's client area.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    Move { x: f32, y: f32 },
+    Leave,
+    Down { button: Button, clicks: u8, shift: bool },
+    Up { button: Button },
+    Wheel { dx: f32, dy: f32 },
+    Key { key: EditKey, mods: Mods },
+    Text(String),
+    /// IME composition in progress; empty when it ends.
+    Preedit(String),
+}
+
+pub trait Clipboard {
+    fn get(&mut self) -> Option<String>;
+    fn set(&mut self, text: &str);
+}
+
+/// A clipboard that lives in memory (tests, and platforms without one).
+#[derive(Default)]
+pub struct MemoryClipboard(pub String);
+
+impl Clipboard for MemoryClipboard {
+    fn get(&mut self) -> Option<String> {
+        Some(self.0.clone())
+    }
+    fn set(&mut self, text: &str) {
+        self.0 = text.to_string();
+    }
+}
+
+/// What the top bar shows about the active page.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PageState {
+    pub url: String,
+    pub loading: bool,
+    pub can_back: bool,
+    pub can_forward: bool,
+    /// Requests Shield blocked on this page.
+    pub blocked: u32,
+    /// Shield is on for this page (not disabled, not paused for the site).
+    pub shield_on: bool,
+}
+
+/// Something the user asked for through the shell.
+#[derive(Clone, Debug, PartialEq)]
+pub enum UiAction {
+    /// Enter pressed in the address bar, with the text as typed.
+    Navigate(String),
+    /// The user typed in the address bar; the app may offer a completion.
+    Typed(String),
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    ActivateTab(TabId),
+    CloseTab(TabId),
+    NewTab,
+    MoveTab(TabId, usize),
+    TabMenu(TabId),
+    ShieldMenu,
+    MainMenu,
+    Minimize,
+    ToggleMaximize,
+    CloseWindow,
+    DragWindow,
+    /// The address bar took focus: the app must take the keyboard from the page.
+    FocusAddress,
+    /// The address bar let go: give the keyboard back to the page.
+    FocusPage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CursorKind {
+    Default,
+    Text,
+}
+
+/// What a point of the window is, for the Windows non-client hit test.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Region {
+    Client,
+    /// Empty top bar: drags the window.
+    Caption,
+    /// Our maximize button (Windows shows the snap layouts flyout over it).
+    Maximize,
+}
+
+pub struct ShellOptions {
+    pub caption_buttons: bool,
+    pub left_inset: f32,
+    pub dark: bool,
+    pub metrics: DockMetrics,
+    pub reduce_motion: bool,
+    pub placeholder: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Band {
+    Top,
+    Dock,
+    Page,
+}
+
+pub struct Shell {
+    theme: Theme,
+    engine: TextEngine,
+    top: TopBar,
+    dock: Dock,
+    width: f32,
+    height: f32,
+    scale: f32,
+    top_px: Pixmap,
+    dock_px: Pixmap,
+    top_dirty: bool,
+    dock_dirty: bool,
+    pointer: (f32, f32),
+    actions: Vec<UiAction>,
+    /// Both bands collapsed (a page is in fullscreen).
+    hidden: bool,
+    /// Something was still animating at the last tick.
+    moving: bool,
+}
+
+fn pixmap(width: f32, height: f32, scale: f32) -> Pixmap {
+    Pixmap::new(((width * scale).round() as u32).max(1), ((height * scale).round() as u32).max(1)).expect("non-zero size")
+}
+
+impl Shell {
+    pub fn new(o: ShellOptions) -> Self {
+        let mut top = TopBar::new(o.caption_buttons, o.left_inset);
+        top.placeholder = o.placeholder;
+        let mut dock = Dock::new(o.metrics);
+        dock.reduce_motion = o.reduce_motion;
+        Self {
+            theme: if o.dark { Theme::dark() } else { Theme::light() },
+            engine: TextEngine::new(),
+            top,
+            dock,
+            width: 1.0,
+            height: 1.0,
+            scale: 1.0,
+            top_px: pixmap(1.0, 1.0, 1.0),
+            dock_px: pixmap(1.0, 1.0, 1.0),
+            top_dirty: true,
+            dock_dirty: true,
+            pointer: (-1.0, -1.0),
+            actions: Vec::new(),
+            hidden: false,
+            moving: false,
+        }
+    }
+
+    /// The window's client size in logical pixels and its scale factor.
+    pub fn resize(&mut self, width: f32, height: f32, scale: f32) {
+        self.width = width;
+        self.height = height;
+        self.scale = scale;
+        self.top.layout(width);
+        self.dock.resize(width, &mut self.engine, scale);
+        self.top_px = pixmap(width, topbar::HEIGHT, scale);
+        self.dock_px = pixmap(width, self.dock.height(), scale);
+        self.dirty();
+    }
+
+    fn dirty(&mut self) {
+        self.top_dirty = true;
+        self.dock_dirty = true;
+    }
+
+    /// Height of the top bar in logical pixels (0 while hidden).
+    pub fn top_height(&self) -> f32 {
+        if self.hidden { 0.0 } else { topbar::HEIGHT }
+    }
+
+    /// Height of the dock strip in logical pixels (0 while hidden).
+    pub fn dock_height(&self) -> f32 {
+        if self.hidden { 0.0 } else { self.dock.height() }
+    }
+
+    pub fn set_hidden(&mut self, hidden: bool) {
+        self.hidden = hidden;
+        self.dirty();
+    }
+
+    pub fn set_dark(&mut self, dark: bool) {
+        if self.theme.dark != dark {
+            self.theme = if dark { Theme::dark() } else { Theme::light() };
+            self.dirty();
+        }
+    }
+
+    pub fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    pub fn set_dock_metrics(&mut self, metrics: DockMetrics) {
+        self.dock.set_metrics(metrics, &mut self.engine, self.scale);
+        self.dock_px = pixmap(self.width, self.dock.height(), self.scale);
+        self.dirty();
+    }
+
+    pub fn set_reduce_motion(&mut self, on: bool) {
+        self.dock.reduce_motion = on;
+    }
+
+    pub fn set_placeholder(&mut self, text: &str) {
+        self.top.placeholder = text.to_string();
+        self.top_dirty = true;
+    }
+
+    pub fn set_maximized(&mut self, maximized: bool) {
+        if self.top.maximized != maximized {
+            self.top.maximized = maximized;
+            self.top_dirty = true;
+        }
+    }
+
+    pub fn set_tabs(&mut self, tabs: &[TabView], active: Option<TabId>) {
+        self.dock.sync(tabs, active, &mut self.engine, self.scale);
+        self.dock_dirty = true;
+    }
+
+    pub fn set_icon(&mut self, id: TabId, icon: Option<Rc<Pixmap>>) {
+        self.dock.set_icon(id, icon);
+        self.dock_dirty = true;
+    }
+
+    pub fn set_page(&mut self, page: PageState) {
+        if self.top.page != page {
+            self.top.page = page;
+            self.top_dirty = true;
+        }
+    }
+
+    pub fn address_focused(&self) -> bool {
+        self.top.focused
+    }
+
+    /// Put the caret in the address bar with the whole address selected
+    /// (Ctrl+L, or a new tab).
+    pub fn focus_address(&mut self) {
+        if !self.top.focused {
+            self.top.focused = true;
+            self.top.field.set_text(&omnibox::editable(&self.top.page.url));
+        }
+        self.top.field.select_all();
+        self.top_dirty = true;
+    }
+
+    pub fn blur_address(&mut self) {
+        if self.top.focused {
+            self.top.focused = false;
+            self.top.field.pointer_up();
+            self.top_dirty = true;
+        }
+    }
+
+    /// Offer an inline completion for what was typed (see `UiAction::Typed`).
+    pub fn offer_completion(&mut self, full: &str) {
+        if self.top.focused {
+            self.top.field.offer_completion(full);
+            self.top_dirty = true;
+        }
+    }
+
+    fn band(&self, y: f32) -> Band {
+        if self.hidden {
+            Band::Page
+        } else if y < topbar::HEIGHT {
+            Band::Top
+        } else if y >= self.height - self.dock.height() {
+            Band::Dock
+        } else {
+            Band::Page
+        }
+    }
+
+    fn dock_y(&self, y: f32) -> f32 {
+        y - (self.height - self.dock.height())
+    }
+
+    pub fn input(&mut self, input: Input, clipboard: &mut dyn Clipboard) {
+        let (x, y) = self.pointer;
+        match input {
+            Input::Move { x, y } => {
+                self.pointer = (x, y);
+                let band = self.band(y);
+                let hover = if band == Band::Top { self.top.button_at(x, y) } else { None };
+                if hover != self.top.hover {
+                    self.top.set_hover(hover);
+                    self.top_dirty = true;
+                }
+                if self.top.focused {
+                    let area = self.top.text_area();
+                    self.top.field.pointer_drag(x - area.x, &mut self.engine, topbar::TEXT_SIZE, self.scale);
+                    self.top_dirty = true;
+                }
+                let actions = self.dock.pointer_move(x, self.dock_y(y));
+                self.actions.extend(actions);
+                self.dock_dirty = true;
+            }
+            Input::Leave => {
+                self.top.set_hover(None);
+                self.dock.pointer_leave();
+                self.dirty();
+            }
+            Input::Down { button, clicks, shift } => match self.band(y) {
+                Band::Top => {
+                    if let Some(b) = self.top.button_at(x, y) {
+                        if button == Button::Left {
+                            self.top.pressed = Some(b);
+                        }
+                    } else if self.top.field_rect().contains(x, y) {
+                        if button == Button::Left {
+                            let area = self.top.text_area();
+                            if self.top.focused {
+                                self.top.field.pointer_down(x - area.x, clicks, shift, &mut self.engine, topbar::TEXT_SIZE, self.scale);
+                            } else {
+                                // First click selects everything, as in every browser.
+                                self.focus_address();
+                                self.actions.push(UiAction::FocusAddress);
+                            }
+                        }
+                    } else if button == Button::Left {
+                        self.release_address();
+                        self.actions.push(if clicks >= 2 { UiAction::ToggleMaximize } else { UiAction::DragWindow });
+                    }
+                    self.top_dirty = true;
+                }
+                Band::Dock => {
+                    self.release_address();
+                    let actions = self.dock.pointer_down(button, x, self.dock_y(y));
+                    self.actions.extend(actions);
+                    self.dock_dirty = true;
+                }
+                Band::Page => {}
+            },
+            Input::Up { button } => {
+                if button == Button::Left {
+                    if let Some(b) = self.top.pressed.take() {
+                        if self.top.button_at(x, y) == Some(b) {
+                            self.actions.push(match b {
+                                TopButton::Back => UiAction::Back,
+                                TopButton::Forward => UiAction::Forward,
+                                TopButton::Reload if self.top.page.loading => UiAction::Stop,
+                                TopButton::Reload => UiAction::Reload,
+                                TopButton::Shield => UiAction::ShieldMenu,
+                                TopButton::Menu => UiAction::MainMenu,
+                                TopButton::Minimize => UiAction::Minimize,
+                                TopButton::Maximize => UiAction::ToggleMaximize,
+                                TopButton::Close => UiAction::CloseWindow,
+                            });
+                        }
+                    }
+                    self.top.field.pointer_up();
+                }
+                let actions = self.dock.pointer_up(button, x, self.dock_y(y));
+                self.actions.extend(actions);
+                self.dirty();
+            }
+            Input::Wheel { dx, dy } => {
+                if self.band(y) == Band::Dock {
+                    self.dock.wheel(dx, dy);
+                    self.dock_dirty = true;
+                }
+            }
+            Input::Key { key, mods } => {
+                if self.top.focused {
+                    match self.top.field.key(key, mods, clipboard) {
+                        FieldEvent::Submit => {
+                            let text = self.top.field.text().to_string();
+                            self.blur_address();
+                            self.actions.push(UiAction::Navigate(text));
+                        }
+                        FieldEvent::Cancel => self.release_address(),
+                        _ => {}
+                    }
+                    self.top_dirty = true;
+                }
+            }
+            Input::Text(s) => {
+                if self.top.focused {
+                    self.top.field.insert(&s);
+                    self.actions.push(UiAction::Typed(self.top.field.typed().to_string()));
+                    self.top_dirty = true;
+                }
+            }
+            Input::Preedit(s) => {
+                if self.top.focused {
+                    self.top.field.set_preedit(&s);
+                    self.top_dirty = true;
+                }
+            }
+        }
+    }
+
+    /// Leave the address bar and hand the keyboard back to the page.
+    fn release_address(&mut self) {
+        if self.top.focused {
+            self.blur_address();
+            self.actions.push(UiAction::FocusPage);
+        }
+    }
+
+    pub fn take_actions(&mut self) -> Vec<UiAction> {
+        std::mem::take(&mut self.actions)
+    }
+
+    /// Advance animations by `dt` seconds. Returns true while something is
+    /// still moving and another frame is wanted.
+    pub fn tick(&mut self, dt: f32) -> bool {
+        // The first frame after an idle spell only starts the clock: the
+        // time spent idle must not be played back as motion.
+        let motion_dt = if self.moving { dt } else { 0.0 };
+        let top = self.top.tick(motion_dt);
+        let dock = self.dock.tick(motion_dt);
+        self.top_dirty |= top;
+        self.dock_dirty |= dock;
+        if self.top.focused && self.top.field.tick(dt) {
+            self.top_dirty = true;
+        }
+        self.moving = top || dock;
+        self.moving
+    }
+
+    /// While the caret blinks, the app must wake up even with no input.
+    pub fn idle_wake_seconds(&self) -> Option<f32> {
+        self.top.focused.then_some(0.265)
+    }
+
+    pub fn needs_paint(&self) -> bool {
+        self.top_dirty || self.dock_dirty
+    }
+
+    /// Repaint whatever changed. Returns which bands were repainted
+    /// `(top, dock)`.
+    pub fn paint(&mut self) -> (bool, bool) {
+        let done = (self.top_dirty, self.dock_dirty);
+        if self.top_dirty {
+            let mut canvas = Canvas::new(&mut self.top_px, self.scale);
+            self.top.paint(&mut canvas, &mut self.engine, &self.theme);
+        }
+        if self.dock_dirty {
+            let mut canvas = Canvas::new(&mut self.dock_px, self.scale);
+            self.dock.paint(&mut canvas, &mut self.engine, &self.theme);
+        }
+        self.top_dirty = false;
+        self.dock_dirty = false;
+        done
+    }
+
+    /// The painted bands (premultiplied RGBA, physical pixels).
+    pub fn top_pixels(&self) -> &Pixmap {
+        &self.top_px
+    }
+    pub fn dock_pixels(&self) -> &Pixmap {
+        &self.dock_px
+    }
+
+    pub fn cursor(&self) -> CursorKind {
+        let (x, y) = self.pointer;
+        if self.band(y) == Band::Top && self.top.field_rect().contains(x, y) && self.top.button_at(x, y).is_none() {
+            CursorKind::Text
+        } else {
+            CursorKind::Default
+        }
+    }
+
+    pub fn region_at(&self, x: f32, y: f32) -> Region {
+        if self.band(y) != Band::Top {
+            return Region::Client;
+        }
+        match self.top.button_at(x, y) {
+            Some(TopButton::Maximize) => Region::Maximize,
+            Some(_) => Region::Client,
+            None if self.top.field_rect().contains(x, y) => Region::Client,
+            None => Region::Caption,
+        }
+    }
+
+    /// Where the caret is in window coordinates, for the IME candidate window.
+    pub fn caret_rect(&mut self) -> Option<RectF> {
+        if !self.top.focused {
+            return None;
+        }
+        let area = self.top.text_area();
+        let x = area.x + self.top.field.caret_offset(&mut self.engine, topbar::TEXT_SIZE, self.scale);
+        Some(RectF::new(x, area.y, 2.0, area.h))
+    }
+
+    /// Where a tab's tile is in window coordinates (to anchor its menu).
+    pub fn tab_rect(&self, id: TabId) -> Option<RectF> {
+        self.dock.rect_of(id).map(|r| r.offset(0.0, self.height - self.dock.height()))
+    }
+
+    /// Where a top bar button is in window coordinates (to anchor its menu).
+    pub fn menu_anchor(&self, shield: bool) -> RectF {
+        self.top.rect_of(if shield { TopButton::Shield } else { TopButton::Menu })
+    }
+}
+
+#[cfg(test)]
+mod snapshot;
