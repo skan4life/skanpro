@@ -46,12 +46,13 @@ Things to know:
 ```
 tools/dev/smoke-linux.sh
 ```
-uses the debug build the way a person would (xdotool under Xvfb): types an
-address, presses shortcuts inside a page, lets pages open and close
-windows, restarts and checks that the window and the tabs come back. One
-PASS or FAIL line per check; the exit code is the number of failures. Run
-it after any change to `app.rs`, `web.rs` or `platform/`. It serves the
-pages in `tools/ci/www` itself (port 8017).
+builds the debug binary (always: a binary left over from before the change
+passes everything and proves nothing) and uses it the way a person would
+(xdotool under Xvfb): types an address, presses shortcuts inside a page,
+lets pages open and close windows, restarts and checks that the window and
+the tabs come back. One PASS or FAIL line per check; the exit code is the
+number of failures. Run it after any change to `app.rs`, `web.rs` or
+`platform/`. It serves the pages in `tools/ci/www` itself (port 8017).
 
 On X11 a key goes to the window under the pointer when that window is
 inside the one with the keyboard, so there the page gets the keys whenever
@@ -79,13 +80,17 @@ created the process, elsewhere at `main`.
         keyboard        shell | page    (who the app gave the keyboard to)
         address         on <n> | off    (the address bar is being edited and holds n characters)
         key     shell | page    text <n> | edit <key> | command <name>
+        frame   size-move       on | off        <left top width height of the window>
+        frame   syscommand      <code>  <argument>      (Windows: what the system asked of the window)
 ```
 `top` is written whenever the top bar's layout changes; the smoke tests
 take the buttons' places from it instead of guessing. Use the trace for
 start-up numbers: `window-shown` is when the user sees the browser,
 `load-finished` when the first page is there. Between `window-created` and
-`window-shown` the marks `colours-read`, `shell-ready`, `surface-ready` and
-`on-screen` say where the time went.
+`window-shown` the marks `colours-read`, `shell-ready`, `surface-ready`,
+`host-ready`, `laid-out` and `on-screen` say where the time went, and
+`more-fonts` says when the fonts for emoji and other scripts arrived
+(D-035). Any part of the program can add a line: `trace::note`.
 
 The last four kinds are the keyboard's journal. A `key` line says a key
 reached the browser through the window (`shell`) or was handed over by the
@@ -122,28 +127,40 @@ What comes back from Windows: the binary; `run.log` with one PASS or FAIL
 line per check, `note:` lines for things that are looked at rather than
 judged, memory per process at three moments, the WebView2 version and the
 start-up lines of the trace; `trace1.txt` to `trace4.txt`; numbered
-screenshots (`01-newtab.png` ... `12-third-start.png`); `BUILD_INFO.txt`.
+screenshots (`01-newtab.png` ... `14-window-menu.png`); `BUILD_INFO.txt`.
 The script (`tools/ci/smoke-windows.ps1`, with `tools/ci/native.cs` for
 what it needs from Windows) does what the Linux smoke test does and then
 the Windows-only part: who has the keyboard after every step (the address
 bar or the page, by Windows' account and by the app's), our own frame
-(maximise, drag by the top bar, double click, resize from the top edge,
-minimise, close, how it looks behind another window), a page filling the
-screen, Alt+F4, two restarts (same place; maximised), and a last start for
-keys that arrive all at once. It moves the real pointer and presses real
-keys, with the buttons' places taken from the trace. The smoke scripts
-never fail the job: read `run.log`. The first step of the Windows job
-parses the script and compiles `native.cs`, so a slip there shows in a
-minute (in `run.log`), not after the build.
+(maximise, drag by the top bar, double click, resize from the top and the
+bottom edge, minimise, close, how it looks behind another window), a page
+filling the screen, Alt+F4, two restarts (same place; maximised), and a
+last start for keys that arrive all at once, Alt on its own, a title in
+other scripts and the window's own menu. It moves the real pointer and
+presses real keys, with the buttons' places taken from the trace. The
+smoke scripts never fail the job: read `run.log`, down to its last lines,
+where the script lists what went wrong in the script itself (`script
+error, line N`). A check that could not run looks just like a check that
+failed.
 macOS still has the first, simple script (`1-newtab.png`, `2-page.png`).
 
-Two traps when changing the Windows script:
+Traps when changing the Windows script. Each of them has cost a run and a
+false alarm about the browser; `tools/ci/check-smoke.ps1`, the first step
+of the Windows job, now looks for the first two, parses the script and
+compiles `native.cs`, so a slip shows in a minute (in `run.log`), not after
+the build.
 - PowerShell looks a name up among its aliases before the script's own
   functions. A function called `Type` is never called: `type` is
   `Get-Content`. (That is how the first version of the script failed to
   type a single address, and reported sixteen failures for it.) The same
   goes for `where`, `sleep`, `echo`, `select`, `sort`, `kill`, `start`...
+- A bare negative number reaches a function as text: `Drag 450 2 0 -20`
+  hands over `"-20"`, and `"-20" * 2` is `"-20-20"`. (The top edge "did
+  not resize the window" because nine of the ten steps of the drag never
+  ran.) Write `(-20)`, and give the function typed parameters.
 - `"$name: ..."` inside a string does not parse; write `"${name}: ..."`.
+- An error in the script does not stop it and does not reach `run.log` by
+  itself; that is why the script appends `$Error` at the end.
 
 Only REST works for `gh` here (`gh api`); `gh run`, `gh pr` and GraphQL are
 refused.

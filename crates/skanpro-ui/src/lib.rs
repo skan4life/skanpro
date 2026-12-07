@@ -14,6 +14,7 @@ pub mod topbar;
 
 pub use canvas::RectF;
 pub use dockbar::TabView;
+pub use text::MoreFonts;
 pub use theme::{Rgba, Theme};
 pub use tiny_skia::Pixmap;
 
@@ -259,6 +260,15 @@ impl Shell {
     fn dirty(&mut self) {
         self.top_dirty = true;
         self.dock_dirty = true;
+    }
+
+    /// The fonts for emoji and for scripts the UI font lacks have been
+    /// found: what was drawn without them is drawn again, and laid out
+    /// again, since a title may have another width now.
+    pub fn add_fonts(&mut self, more: MoreFonts) {
+        self.engine.add_fonts(more);
+        self.dock.resize(self.width, &mut self.engine, self.scale);
+        self.dirty();
     }
 
     /// Height of the top bar in logical pixels (0 while hidden).

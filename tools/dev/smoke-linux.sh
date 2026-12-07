@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drive the debug build through the things a unit test cannot reach: typing
+# Build the app and drive it through the things a unit test cannot reach: typing
 # an address, shortcuts pressed inside a page, windows that pages open and
 # close, the window's place coming back after a restart.
 #   tools/dev/smoke-linux.sh
@@ -9,6 +9,8 @@
 set -u
 cd "$(dirname "$0")/../.."
 export DISPLAY=:99 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+# What is tested is the code as it is now, never a build left over from before.
+cargo build -q -p skanpro || { echo "FAIL  the app builds"; exit 1; }
 PORT=8017
 SITE="http://127.0.0.1:$PORT"
 DATA=$(mktemp -d /tmp/skanpro-smoke.XXXXXX)

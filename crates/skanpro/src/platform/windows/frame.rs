@@ -13,6 +13,7 @@
 //!
 //! One window per thread: the state lives in a thread-local.
 
+use crate::trace;
 use crate::{FrameEvent, UserEvent};
 use skanpro_ui::{FrameMap, Region};
 use std::cell::{Cell, RefCell};
@@ -22,10 +23,11 @@ use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, GetSy
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
 use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, ABM_GETSTATE, ABS_AUTOHIDE, APPBARDATA};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, DefWindowProcW, GetClientRect, GetWindowLongW, IsZoomed, SetWindowLongPtrW, SetWindowPos, GWLP_WNDPROC, GWL_EXSTYLE,
-    GWL_STYLE, HTCAPTION, HTCLIENT, HTMAXBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, NCCALCSIZE_PARAMS, SM_CXPADDEDBORDER, SM_CXSIZEFRAME,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCACTIVATE, WM_NCCALCSIZE,
-    WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WNDPROC, WS_THICKFRAME,
+    CallWindowProcW, DefWindowProcW, GetClientRect, GetWindowLongW, GetWindowRect, IsZoomed, SetWindowLongPtrW, SetWindowPos, GWLP_WNDPROC,
+    GWL_EXSTYLE, GWL_STYLE, HTCAPTION, HTCLIENT, HTMAXBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, NCCALCSIZE_PARAMS, SC_KEYMENU, SM_CXPADDEDBORDER,
+    SM_CXSIZEFRAME, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ENTERSIZEMOVE,
+    WM_EXITSIZEMOVE, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
+    WM_NCMOUSEMOVE, WM_SYSCOMMAND, WNDPROC, WS_THICKFRAME,
 };
 use winit::event_loop::EventLoopProxy;
 
@@ -143,10 +145,28 @@ unsafe fn client_point(hwnd: HWND, lparam: LPARAM) -> Option<POINT> {
 
 unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
+        if trace::on() {
+            journal(hwnd, msg, wparam, lparam);
+        }
         match handle(hwnd, msg, wparam, lparam) {
             Some(result) => result,
             None => forward(hwnd, msg, wparam, lparam),
         }
+    }
+}
+
+/// What the frame went through, for the trace: a move or a resize by the
+/// frame from start to end, and the system commands the window was sent.
+unsafe fn journal(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
+    match msg {
+        WM_ENTERSIZEMOVE | WM_EXITSIZEMOVE => {
+            let mut r = RECT::default();
+            let _ = unsafe { GetWindowRect(hwnd, &mut r) };
+            let state = if msg == WM_ENTERSIZEMOVE { "on" } else { "off" };
+            trace::note(&format!("frame\tsize-move\t{state}\t{} {} {} {}", r.left, r.top, r.right - r.left, r.bottom - r.top));
+        }
+        WM_SYSCOMMAND => trace::note(&format!("frame\tsyscommand\t{:#x}\t{}", wparam.0, lparam.0)),
+        _ => {}
     }
 }
 
@@ -169,6 +189,11 @@ unsafe fn handle(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option
             // paint, and must not put a title bar of its own there.
             WM_NCACTIVATE => Some(forward(hwnd, msg, wparam, LPARAM(-1))),
             WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => Some(LRESULT(0)),
+            // Alt (or F10) on its own would put the window into the mode
+            // where keys walk a menu bar. There is none: the next key press
+            // would vanish into a menu nobody sees. With a key, as in
+            // Alt+Space for the window's own menu, it goes on.
+            WM_SYSCOMMAND if wparam.0 & 0xFFF0 == SC_KEYMENU as usize && lparam.0 == 0 => Some(LRESULT(0)),
             WM_NCMOUSEMOVE => {
                 let _ = STATE.try_with(|s| {
                     if on_maximize {

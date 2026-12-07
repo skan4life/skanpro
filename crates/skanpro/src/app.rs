@@ -6,7 +6,7 @@
 use crate::keys::{self, Chord, Command};
 use crate::platform;
 use crate::present::Presenter;
-use crate::trace::Trace;
+use crate::trace;
 use crate::web::{TabHost, WebEvent};
 use crate::{Args, FrameEvent, UserEvent};
 use serde_json::{json, Value};
@@ -19,9 +19,10 @@ use skanpro_core::session::{Session, SessionTab, WindowGeometry};
 use skanpro_core::settings::{Settings, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
-use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, PageState, Rgba, Shell, ShellOptions, TabView, Theme, UiAction};
+use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, TabView, Theme, UiAction};
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
@@ -124,10 +125,12 @@ pub struct App {
     frame_pointer: bool,
     /// The tab whose page fills the screen.
     fullscreen: Option<TabId>,
-    trace: Trace,
     /// What the trace last said about the top bar, the tabs and the address
     /// bar.
     traced: (String, String, String),
+    /// Where the fonts for emoji and other scripts turn up once a thread
+    /// has found them; `None` when the shell has them.
+    more_fonts: Option<Receiver<MoreFonts>>,
 }
 
 fn now_secs() -> u64 {
@@ -241,8 +244,16 @@ fn edit_key(event: &KeyEvent, key: Option<keys::Key>, chord: Chord) -> Option<Ed
 }
 
 impl App {
-    pub fn new(args: Args, proxy: EventLoopProxy<UserEvent>, mut trace: Trace) -> Self {
-        trace.note("loop-ready");
+    pub fn new(args: Args, proxy: EventLoopProxy<UserEvent>) -> Self {
+        trace::note("loop-ready");
+        // Looked up while the window is being made: the first picture does
+        // not wait for them.
+        let (found, more_fonts) = channel();
+        let wake = proxy.clone();
+        std::thread::spawn(move || {
+            let _ = found.send(MoreFonts::find());
+            let _ = wake.send_event(UserEvent::MoreFonts);
+        });
         let dirs = DataDirs::resolve(args.data_dir.clone());
         let _ = std::fs::create_dir_all(&dirs.root);
         let settings = Settings::load(&dirs.settings());
@@ -274,8 +285,18 @@ impl App {
             scale: 1.0,
             frame_pointer: false,
             fullscreen: None,
-            trace,
             traced: (String::new(), String::new(), String::new()),
+            more_fonts: Some(more_fonts),
+        }
+    }
+
+    /// Hand the shell the fonts to fall back on, if they have been found.
+    fn add_more_fonts(&mut self) {
+        let Some(ui) = &mut self.ui else { return };
+        if let Some(more) = self.more_fonts.as_ref().and_then(|found| found.try_recv().ok()) {
+            ui.shell.add_fonts(more);
+            self.more_fonts = None;
+            trace::note("more-fonts");
         }
     }
 
@@ -314,7 +335,7 @@ impl App {
         let window = Rc::new(el.create_window(platform::window_attributes(attrs)).map_err(|e| e.to_string())?);
         platform::window_created(&window, &self.proxy);
         platform::place(&window, LogicalSize::new(f64::from(size.0), f64::from(size.1)), position);
-        self.trace.note("window-created");
+        trace::note("window-created");
         if let Some(hz) = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
             self.frame = Duration::from_secs_f64(1000.0 / f64::from(hz.clamp(50_000, 165_000)));
         }
@@ -323,7 +344,7 @@ impl App {
         let size = window.inner_size().to_logical::<f32>(scale);
         let dark = self.wants_dark(&window);
         let accent = platform::accent(dark);
-        self.trace.note("colours-read");
+        trace::note("colours-read");
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
@@ -334,13 +355,15 @@ impl App {
             placeholder: self.placeholder(),
         });
         shell.resize(size.width, size.height, scale as f32);
-        self.trace.note("shell-ready");
+        trace::note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
-        self.trace.note("surface-ready");
+        trace::note("surface-ready");
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview());
         host.set_insets(shell.top_height(), shell.dock_height());
         self.scale = scale;
         self.ui = Some(Ui { host, presenter, shell, window });
+        trace::note("host-ready");
+        self.add_more_fonts();
 
         if self.settings.restore_session {
             for t in session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url)) {
@@ -365,12 +388,13 @@ impl App {
         // The chrome, tabs and all, is on screen before the engine has even
         // started; the pages follow.
         self.sync();
+        trace::note("laid-out");
         if let Some(ui) = &self.ui {
             platform::show(&ui.window, maximized);
         }
-        self.trace.note("on-screen");
+        trace::note("on-screen");
         self.on_resize();
-        self.trace.note("window-shown");
+        trace::note("window-shown");
         self.show_active();
         Ok(())
     }
@@ -384,12 +408,12 @@ impl App {
             // What was drawn is what the frame's hit test goes by.
             platform::set_frame_map(&ui.window, ui.shell.frame_map());
         }
-        if repainted.0 && self.trace.on() {
+        if repainted.0 && trace::on() {
             let parts: serde_json::Map<String, Value> =
                 ui.shell.top_parts().into_iter().map(|(name, r)| (name, json!([r.x, r.y, r.w, r.h]))).collect();
             let top = json!({ "scale": ui.window.scale_factor(), "height": ui.shell.top_height(), "parts": parts }).to_string();
             if top != self.traced.0 {
-                self.trace.note(&format!("top\t{top}"));
+                trace::note(&format!("top\t{top}"));
                 self.traced.0 = top;
             }
         }
@@ -434,10 +458,10 @@ impl App {
             ui.window.set_title(&title);
             self.title = title;
         }
-        if self.trace.on() {
+        if trace::on() {
             let tabs = format!("tabs\t{}\tactive\t{}", self.tabs.len(), self.tabs.active_index().map_or(-1, |i| i as i64));
             if tabs != self.traced.1 {
-                self.trace.note(&tabs);
+                trace::note(&tabs);
                 self.traced.1 = tabs;
             }
         }
@@ -489,7 +513,7 @@ impl App {
             eprintln!("skanpro: could not open a page view: {e}");
         }
         // The first one takes the engine's start-up with it.
-        self.trace.note(&format!("view-created\t{:.1}", began.elapsed().as_secs_f64() * 1000.0));
+        trace::note(&format!("view-created\t{:.1}", began.elapsed().as_secs_f64() * 1000.0));
     }
 
     /// Put the active tab on screen and the keyboard where it belongs.
@@ -530,7 +554,7 @@ impl App {
             return;
         }
         self.fullscreen = tab;
-        self.trace.note(if tab.is_some() { "fullscreen\ton" } else { "fullscreen\toff" });
+        trace::note(if tab.is_some() { "fullscreen\ton" } else { "fullscreen\toff" });
         let Some(ui) = &mut self.ui else { return };
         let on = tab.is_some();
         ui.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
@@ -623,7 +647,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         ui.host.focus_shell();
         ui.window.set_ime_allowed(true);
-        self.trace.note("keyboard\tshell");
+        trace::note("keyboard\tshell");
         self.place_ime();
     }
 
@@ -634,22 +658,22 @@ impl App {
         if let Some(id) = self.tabs.active() {
             ui.host.focus(id);
         }
-        self.trace.note("keyboard\tpage");
+        trace::note("keyboard\tpage");
     }
 
     /// A key reached the browser: through the window (`shell`) or handed
     /// over by the page that has the keyboard (`page`). What was typed stays
     /// out of the trace.
     fn trace_key(&mut self, from: &str, what: std::fmt::Arguments) {
-        if self.trace.on() {
-            self.trace.note(&format!("key\t{from}\t{what}"));
+        if trace::on() {
+            trace::note(&format!("key\t{from}\t{what}"));
         }
     }
 
     /// Note the address bar's state when it has changed: `on` with the
     /// number of characters in it, or `off`.
     fn trace_address(&mut self) {
-        if !self.trace.on() {
+        if !trace::on() {
             return;
         }
         let Some(ui) = &self.ui else { return };
@@ -659,7 +683,7 @@ impl App {
             "address\toff".to_string()
         };
         if now != self.traced.2 {
-            self.trace.note(&now);
+            trace::note(&now);
             self.traced.2 = now;
         }
     }
@@ -856,7 +880,7 @@ impl App {
                 let _ = url;
             }
             WebEvent::LoadStarted(url) => {
-                self.trace.note(&format!("load-started\t{url}"));
+                trace::note(&format!("load-started\t{url}"));
                 self.pending.remove(&id);
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 if tab.url != url {
@@ -872,7 +896,7 @@ impl App {
                 self.touch();
             }
             WebEvent::LoadFinished(url) => {
-                self.trace.note(&format!("load-finished\t{url}"));
+                trace::note(&format!("load-finished\t{url}"));
                 self.pending.remove(&id);
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 tab.url = url;
@@ -1241,6 +1265,7 @@ impl ApplicationHandler<UserEvent> for App {
         match event {
             UserEvent::Web(id, event) => self.on_web(el, id, event),
             UserEvent::Frame(event) => self.on_frame(event),
+            UserEvent::MoreFonts => self.add_more_fonts(),
         }
         self.trace_address();
     }
@@ -1267,7 +1292,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::Focused(focused) => {
-                self.trace.note(if focused { "window-focus\ton" } else { "window-focus\toff" });
+                trace::note(if focused { "window-focus\ton" } else { "window-focus\toff" });
                 if focused {
                     // Windows gives the keyboard back to the window itself,
                     // not to the page that had it.

@@ -234,3 +234,42 @@ and nothing leaves the machine (D-015 stands).
 `UISettings.GetColorValue`: `AccentDark1` on the light theme and
 `AccentLight2` on the dark one, the shades Windows itself uses for accent
 coloured controls on each. Read at start and when the theme changes.
+
+## D-033 A key that was already down when the window got the keyboard is not typed (accepted)
+winit reports every key that is held at the moment the window receives the
+keyboard as a press, marked `is_synthetic` (RESEARCH.md 7). The L of a
+Ctrl+L pressed inside a page arrived that way and was typed into the
+address bar. The shell handles only presses that are not synthetic: nobody
+typed those here. A key that is still held after that auto-repeats with
+real presses, which is typing, and is taken.
+
+## D-034 Taking the keyboard never pulls the window to the front (accepted)
+The shell takes the keyboard from a page with `SetFocus` on our own window
+(wry's `focus_parent`), nothing more. winit's `focus_window` does more than
+that on Windows and macOS: when the window is not the one in front it fakes
+an Alt key press and calls `SetForegroundWindow`, or activates the app over
+whatever the person is using. A page that finishes loading in a background
+window must not do that. It is still called on X11 (development only),
+where the window manager has to be asked for the keyboard.
+
+## D-035 The first picture waits only for the UI font (Windows) (accepted, refines D-010)
+On a machine that had just started, 315 of the 440 ms before the window
+showed went into opening fifteen font files (measured on the CI runner;
+2 ms once Windows has them in memory). The shell draws with two of them,
+Segoe UI regular and semibold. Only those are loaded before the first
+picture. The rest (emoji, symbols, Chinese, Japanese, Korean, Thai, Indic)
+are looked up on a thread of their own from the first moment and handed
+to the shell when they are there (`MoreFonts`, `Shell::add_fonts`): the
+text cache is dropped, the dock laid out again, the bands repainted. With
+warm files they arrive before the first picture; with cold ones a title in
+such a script shows boxes for a moment and then the letters. Bold was
+never drawn and is no longer loaded. macOS and Linux still load everything
+at the start, until it is measured there.
+
+## D-036 Alt on its own does nothing (Windows) (accepted)
+Alt pressed and let go inside a page reached our window as the system
+command for "walk the menu bar with the keyboard". The window has no menu
+bar, so Windows went into a menu mode nobody could see and swallowed the
+next key press (Ctrl+T after it did nothing). The frame answers that
+command itself when it comes without a key (Alt or F10 alone). With a key
+it goes on to Windows as before: Alt+Space opens the window's own menu.

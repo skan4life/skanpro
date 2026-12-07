@@ -24,6 +24,9 @@ pub enum UserEvent {
     /// The pointer did something on a part of our window frame that the
     /// system, not winit, looks after.
     Frame(FrameEvent),
+    /// The fonts for emoji and other scripts have been found
+    /// (`App::add_more_fonts`).
+    MoreFonts,
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -88,11 +91,13 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let mut trace = trace::Trace::new(args.trace.as_deref(), started);
-    trace.note("main");
+    if let Some(path) = &args.trace {
+        trace::begin(path, started);
+    }
+    trace::note("main");
     platform::init();
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
-    let mut app = app::App::new(args, event_loop.create_proxy(), trace);
+    let mut app = app::App::new(args, event_loop.create_proxy());
     if let Err(error) = event_loop.run_app(&mut app) {
         eprintln!("skanpro: {error}");
         std::process::exit(1);

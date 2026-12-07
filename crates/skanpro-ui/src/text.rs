@@ -83,19 +83,53 @@ pub struct TextEngine {
     cache: HashMap<LineKey, Rc<Line>>,
 }
 
-/// The UI font family and the font files worth loading, per platform.
+/// The fonts that text falls back to for what the UI font cannot draw:
+/// emoji, symbols, Chinese, Japanese, Korean, Thai, Indic. The shell does
+/// not need them for its first picture, and finding them means opening a
+/// dozen large files, a third of a second when the system has not read
+/// them since it started. So they are looked up on a thread of their own
+/// (`MoreFonts::find`) and handed to the shell when they are there
+/// (`Shell::add_fonts`).
+pub struct MoreFonts(Vec<fontdb::FaceInfo>);
+
+impl MoreFonts {
+    /// Look them up on disk. Slow when the files are cold.
+    pub fn find() -> Self {
+        let mut db = fontdb::Database::new();
+        for file in more_font_files() {
+            let _ = db.load_font_file(file);
+        }
+        Self(db.faces().cloned().collect())
+    }
+}
+
+#[cfg(windows)]
+fn windows_fonts(files: &[&str]) -> Vec<std::path::PathBuf> {
+    let dir = std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
+    files.iter().map(|file| dir.join(file)).collect()
+}
+
+/// The files `MoreFonts` are in, by the names cosmic-text asks for them.
+fn more_font_files() -> Vec<std::path::PathBuf> {
+    #[cfg(windows)]
+    return windows_fonts(&[
+        "seguiemj.ttf", "seguisym.ttf", "msyh.ttc", "msjh.ttc", "YuGothR.ttc", "YuGothM.ttc", "malgun.ttf", "LeelawUI.ttf", "Nirmala.ttc",
+        "Nirmala.ttf", "tahoma.ttf", "arial.ttf",
+    ]);
+    // Elsewhere everything is loaded at the start, until it is measured.
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
+/// The UI font family and the font files the first picture needs, per
+/// platform.
 fn system_fonts() -> (String, fontdb::Database) {
     let mut db = fontdb::Database::new();
     #[cfg(windows)]
     let family = {
-        let dir = std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
-        // UI font first, then the fallbacks cosmic-text asks for by name:
-        // emoji, symbols, Chinese, Japanese, Korean, Thai, Indic.
-        for file in [
-            "segoeui.ttf", "seguisb.ttf", "segoeuib.ttf", "seguiemj.ttf", "seguisym.ttf", "msyh.ttc", "msjh.ttc", "YuGothR.ttc", "YuGothM.ttc",
-            "malgun.ttf", "LeelawUI.ttf", "Nirmala.ttc", "Nirmala.ttf", "tahoma.ttf", "arial.ttf",
-        ] {
-            let _ = db.load_font_file(dir.join(file));
+        // The two weights the shell draws with.
+        for file in windows_fonts(&["segoeui.ttf", "seguisb.ttf"]) {
+            let _ = db.load_font_file(file);
         }
         "Segoe UI"
     };
@@ -140,7 +174,26 @@ impl Default for TextEngine {
 impl TextEngine {
     pub fn new() -> Self {
         let (family, db) = system_fonts();
-        Self { fonts: FontSystem::new_with_locale_and_db("en-US".into(), db), swash: SwashCache::new(), family, cache: HashMap::new() }
+        Self::with_fonts(&family, db)
+    }
+
+    fn with_fonts(family: &str, db: fontdb::Database) -> Self {
+        Self {
+            fonts: FontSystem::new_with_locale_and_db("en-US".into(), db),
+            swash: SwashCache::new(),
+            family: family.to_string(),
+            cache: HashMap::new(),
+        }
+    }
+
+    /// Fonts to fall back on have been found. Lines shaped without them
+    /// are forgotten.
+    pub fn add_fonts(&mut self, more: MoreFonts) {
+        let db = self.fonts.db_mut();
+        for face in more.0 {
+            db.push_face_info(face);
+        }
+        self.cache.clear();
     }
 
     /// Shape one line at `size` physical pixels. With `max_width` the line is
@@ -240,5 +293,35 @@ impl TextEngine {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A font database with only the faces of one family.
+    fn only(all: &fontdb::Database, family: &str) -> fontdb::Database {
+        let mut db = fontdb::Database::new();
+        for face in all.faces().filter(|f| f.families.iter().any(|(name, _)| name == family)) {
+            db.push_face_info(face.clone());
+        }
+        db
+    }
+
+    #[test]
+    fn fonts_found_later_are_drawn_with() {
+        let mut all = fontdb::Database::new();
+        all.load_fonts_dir("/usr/share/fonts");
+        let (latin, kana) = (only(&all, "Inter"), only(&all, "IPAGothic"));
+        if latin.is_empty() || kana.is_empty() {
+            // Not a machine with these two fonts: nothing to compare.
+            return;
+        }
+        let mut engine = TextEngine::with_fonts("Inter", latin);
+        let drawn = |engine: &mut TextEngine| engine.line("かな", 14.0, 400, None).glyphs.iter().filter(|g| g.key.glyph_id != 0).count();
+        assert_eq!(drawn(&mut engine), 0, "a font without kana draws none of it");
+        engine.add_fonts(MoreFonts(kana.faces().cloned().collect()));
+        assert_eq!(drawn(&mut engine), 2, "the font found later draws both");
     }
 }

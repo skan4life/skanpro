@@ -169,3 +169,49 @@ quick-fixes refresh, the immediate refresh on a slip, and the guard.
   (`platform::windows::focus_went_to_page` assumes yes.)
 - Does `AcceleratorKeyPressed` see Ctrl+T / Ctrl+W / Ctrl+Tab before the
   page does, for every focus state (page, devtools, a `<select>` popup)?
+
+## 7. Keyboard and focus (winit 0.30.13, wry 0.58.2)
+Read from the crate sources after a stray "l" appeared in the address bar
+on Windows.
+- Keys held when the window gets the keyboard: on `WM_SETFOCUS` winit asks
+  for the state of every key and sends a `KeyboardInput` press for each one
+  that is down, with `is_synthetic: true` (`keyboard.rs`,
+  `synthesize_kbd_state`). Ordinary keys come first, with the text they
+  would give without modifiers, then the modifiers, and all of it before
+  `ModifiersChanged` and `Focused(true)`. On `WM_KILLFOCUS` the releases
+  are made up the same way. X11 does the same on `FocusIn`
+  (`handle_pressed_keys`). A handler that does not look at `is_synthetic`
+  types those keys (D-033).
+- `Focused(true)` needs both `WM_NCACTIVATE` (active) and `WM_SETFOCUS`;
+  `Focused(false)` comes when either is lost, so also when a WebView2
+  child takes the keyboard while our window stays in front.
+  `platform::focus_went_to_page` tells that apart from Alt-Tab with
+  `GetForegroundWindow`.
+- `Window::focus_window()` is not `SetFocus`. Windows: when the window is
+  visible, not minimised and not the foreground window, it injects an Alt
+  press and release with `SendInput` and calls `SetForegroundWindow`.
+  macOS: `activateIgnoringOtherApps(true)` and `makeKeyAndOrderFront`.
+  X11: a `_NET_ACTIVE_WINDOW` message to the window manager (D-034).
+- Alt in a winit window: `WM_SYSKEYDOWN` goes to `DefWindowProc`;
+  `WM_SYSKEYUP` only when the window has a native menu, so Alt alone does
+  not start menu mode; `WM_MENUCHAR` answers `MNC_CLOSE` (no beep for
+  Alt+letter).
+- The text of a key press is the `WM_CHAR` that `TranslateMessage` queued,
+  found with `PeekMessage`. With Ctrl held, `text` is what the key gives
+  without Ctrl (Ctrl+L has the text "l"; the control character is in
+  `text_with_all_modifiers`), so the handler has to look at the modifiers
+  itself before it types anything. That is why a synthetic L, which
+  arrives before `ModifiersChanged`, looked like plain typing.
+- wry: `focus_parent()` is `SetFocus(parent)`, the winit window;
+  `focus()` is `controller.MoveFocus(PROGRAMMATIC)`. The container window
+  (`WRY_WEBVIEW`) hands `WM_SETFOCUS` to its first child. wry forwards the
+  parent's `WM_SETFOCUS` to the webview only for webviews that are not
+  children, so for ours nothing moves the keyboard behind our back. It
+  does not listen to WebView2's `GotFocus` / `LostFocus`.
+- X11 (development only): a key goes to the window under the pointer when
+  that window is a descendant of the focus window, whatever the toolkit
+  thinks. With the pointer over the page the page gets the keys even
+  while the address bar shows a caret. The Linux smoke test moves the
+  pointer on purpose (`over_bar`, `over_page`).
+- X11 key repeat: about 660 ms delay, then one press every 40 ms. Those
+  are real presses, not synthetic ones.
