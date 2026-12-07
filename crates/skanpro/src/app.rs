@@ -125,8 +125,9 @@ pub struct App {
     /// The tab whose page fills the screen.
     fullscreen: Option<TabId>,
     trace: Trace,
-    /// What the trace last said about the top bar and about the tabs.
-    traced: (String, String),
+    /// What the trace last said about the top bar, the tabs and the address
+    /// bar.
+    traced: (String, String, String),
 }
 
 fn now_secs() -> u64 {
@@ -274,7 +275,7 @@ impl App {
             frame_pointer: false,
             fullscreen: None,
             trace,
-            traced: (String::new(), String::new()),
+            traced: (String::new(), String::new(), String::new()),
         }
     }
 
@@ -321,17 +322,21 @@ impl App {
         let scale = window.scale_factor();
         let size = window.inner_size().to_logical::<f32>(scale);
         let dark = self.wants_dark(&window);
+        let accent = platform::accent(dark);
+        self.trace.note("colours-read");
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
             dark,
-            accent: platform::accent(dark),
+            accent,
             metrics: DockMetrics::new(self.settings.dock_size, self.settings.dock_compact),
             reduce_motion: self.settings.reduce_motion,
             placeholder: self.placeholder(),
         });
         shell.resize(size.width, size.height, scale as f32);
+        self.trace.note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
+        self.trace.note("surface-ready");
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview());
         host.set_insets(shell.top_height(), shell.dock_height());
         self.scale = scale;
@@ -363,6 +368,7 @@ impl App {
         if let Some(ui) = &self.ui {
             platform::show(&ui.window, maximized);
         }
+        self.trace.note("on-screen");
         self.on_resize();
         self.trace.note("window-shown");
         self.show_active();
@@ -617,6 +623,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         ui.host.focus_shell();
         ui.window.set_ime_allowed(true);
+        self.trace.note("keyboard\tshell");
         self.place_ime();
     }
 
@@ -626,6 +633,34 @@ impl App {
         ui.window.set_ime_allowed(false);
         if let Some(id) = self.tabs.active() {
             ui.host.focus(id);
+        }
+        self.trace.note("keyboard\tpage");
+    }
+
+    /// A key reached the browser: through the window (`shell`) or handed
+    /// over by the page that has the keyboard (`page`). What was typed stays
+    /// out of the trace.
+    fn trace_key(&mut self, from: &str, what: std::fmt::Arguments) {
+        if self.trace.on() {
+            self.trace.note(&format!("key\t{from}\t{what}"));
+        }
+    }
+
+    /// Note the address bar's state when it has changed: `on` with the
+    /// number of characters in it, or `off`.
+    fn trace_address(&mut self) {
+        if !self.trace.on() {
+            return;
+        }
+        let Some(ui) = &self.ui else { return };
+        let now = if ui.shell.address_focused() {
+            format!("address\ton\t{}", ui.shell.address_text().chars().count())
+        } else {
+            "address\toff".to_string()
+        };
+        if now != self.traced.2 {
+            self.trace.note(&now);
+            self.traced.2 = now;
         }
     }
 
@@ -664,12 +699,14 @@ impl App {
         if editing {
             if let Some(edit) = edit_key(event, key, chord) {
                 let word = if mac { m.alt_key() } else { m.control_key() };
+                self.trace_key("shell", format_args!("edit {edit:?}"));
                 self.input(Input::Key { key: edit, mods: Mods { shift: m.shift_key(), primary, word } });
                 return;
             }
         }
         if let Some(command) = key.and_then(|k| keys::command_for(k, chord)) {
             if !event.repeat {
+                self.trace_key("shell", format_args!("command {command:?}"));
                 self.run(el, command);
             }
             return;
@@ -680,6 +717,7 @@ impl App {
             let shortcut = (primary && !m.alt_key()) || (mac && m.control_key());
             let typed: String = event.text.as_deref().unwrap_or("").chars().filter(|c| !c.is_control()).collect();
             if !shortcut && !typed.is_empty() {
+                self.trace_key("shell", format_args!("text {}", typed.chars().count()));
                 self.input(Input::Text(typed));
             }
         } else if key == Some(keys::Key::Escape) {
@@ -894,6 +932,7 @@ impl App {
             }
             WebEvent::Command(command) => {
                 if self.tabs.active() == Some(id) {
+                    self.trace_key("page", format_args!("command {command:?}"));
                     self.run(el, command);
                 }
             }
@@ -956,7 +995,10 @@ impl App {
                 match command {
                     // WebKitGTK reloads by itself.
                     Some(Command::Reload) | None => {}
-                    Some(command) if self.tabs.active() == Some(id) => self.run(el, command),
+                    Some(command) if self.tabs.active() == Some(id) => {
+                        self.trace_key("page", format_args!("command {command:?}"));
+                        self.run(el, command);
+                    }
                     Some(_) => {}
                 }
             }
@@ -978,6 +1020,7 @@ impl App {
                     "page.type" => {
                         let typed: String = text("text").unwrap_or("").chars().filter(|c| !c.is_control()).take(8).collect();
                         if !typed.is_empty() && self.tabs.active() == Some(id) {
+                            self.trace_key("page", format_args!("text {}", typed.chars().count()));
                             if !self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
                                 self.focus_address();
                             }
@@ -1199,6 +1242,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Web(id, event) => self.on_web(el, id, event),
             UserEvent::Frame(event) => self.on_frame(event),
         }
+        self.trace_address();
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -1223,6 +1267,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::Focused(focused) => {
+                self.trace.note(if focused { "window-focus\ton" } else { "window-focus\toff" });
                 if focused {
                     // Windows gives the keyboard back to the window itself,
                     // not to the page that had it.
@@ -1234,7 +1279,11 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::ModifiersChanged(mods) => self.mods = mods.state(),
-            WindowEvent::KeyboardInput { event, .. } => self.on_key(el, &event),
+            // winit also reports, as presses, the keys that were already
+            // down when the window got the keyboard: the L of a Ctrl+L
+            // pressed inside a page, a key held while switching windows.
+            // Nobody typed those here.
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => self.on_key(el, &event),
             WindowEvent::Ime(Ime::Preedit(text, _)) => self.input(Input::Preedit(text)),
             WindowEvent::Ime(Ime::Commit(text)) => {
                 self.input(Input::Preedit(String::new()));
@@ -1293,6 +1342,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             _ => {}
         }
+        self.trace_address();
     }
 
     /// Runs after every batch of events and at every deadline. Animation is
@@ -1302,6 +1352,7 @@ impl ApplicationHandler<UserEvent> for App {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         platform::pump();
         self.drain_actions(el);
+        self.trace_address();
         let now = Instant::now();
         let mut deadline = None;
         if self.ui.is_some() && now >= self.next_frame {

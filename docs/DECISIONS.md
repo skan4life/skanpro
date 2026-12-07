@@ -157,3 +157,80 @@ branches `dist-windows` and `dist-macos`. Runs are started by hand
 on private repositories, Windows at twice, so a run is started only when
 there is something worth checking. Day-to-day work is compiled and tested in
 the Linux container, with `cargo check` for the other two targets.
+
+## D-025 A window that a page opens is a tab, made on the spot (accepted, supersedes D-014)
+Sign-in windows (Google, Facebook, banks) are opened with `window.open` and
+talk to the page that opened them; a new tab made from the address alone
+cannot. All three engines accept a view that the application creates while
+the request is still being answered, so that is what happens: the engine
+callback builds the view (`Maker::popup` in `web.rs`), parks it under a key,
+and the app adopts it into a tab right after its opener, in front only if
+the opener is. Size and position asked for by the page are ignored: it is
+always a tab, never a floating window.
+Refused: a request with no click behind it (Windows: `IsUserInitiated`,
+which our own `NewWindowRequested` handler notes before wry asks us;
+WebKitGTK refuses these by itself; macOS still to do), anything that is not
+http(s) or empty, and more than eight windows waiting at once.
+`window.close()` closes the tab. A page cannot close the browser that way:
+if it was the last tab, a new tab page takes its place.
+
+## D-026 Shortcuts pressed inside a page (Windows) (accepted)
+While a page has the keyboard, key presses go to the engine's process, not
+to our window. WebView2's `AcceleratorKeyPressed` reports them before the
+page sees them; we take every shortcut in `keys::command_for` except Reload
+and DevTools, which the engine does by itself (`Command::engine_does_it`).
+Back and Forward are taken too, so that the navigation guard knows the
+browser asked. Modifier keys are read with `GetKeyState` inside the handler,
+as Microsoft's own sample does. Find, print, zoom and the rest stay with
+the engine's built-in accelerators. Keys that pages use are left alone
+outside macOS: Ctrl+Y (redo), Ctrl+[ and Ctrl+] (indent in web editors);
+History is Ctrl+H and Downloads Ctrl+J there. Alt+F4 is mapped to Quit
+because Windows does not close the window while a page has the keyboard.
+
+## D-027 Anyone may navigate to the new tab page (accepted)
+The navigation guard keeps web pages away from `skanpro://` pages. The new
+tab page is now exempt: the engine's own Back (mouse button, swipe) does
+not ask us first, and going back to the new tab page has to work. That page
+has nothing a stray navigation could change. Settings and the other
+internal pages stay guarded.
+
+## D-028 The frame is taken over by standing in front of winit's window procedure (accepted, refines D-023)
+`SetWindowLongPtrW(GWLP_WNDPROC)` plus `CallWindowProcW`, not comctl32's
+subclassing (which would need the v6 manifest to be reliable). State is in
+a thread-local: one window per thread. winit goes on believing in a title
+bar, so every size we set goes through `frame::outer_size`, and a change of
+scale is corrected through winit's `inner_size_writer`
+(`platform::rescaled_size`) instead of handling `WM_DPICHANGED` ourselves,
+which would fight winit. Our maximise button answers `HTMAXBUTTON` so that
+Windows 11 offers snap layouts over it; the system then counts it as frame
+and winit hears nothing of the pointer there, so those few mouse messages
+are passed on as `FrameEvent`s. The top 6 logical pixels resize the window
+unless it is maximised.
+
+## D-029 The window is born hidden, placed, painted, then shown (accepted)
+`with_visible(false)`, then `platform::place` (whole on one screen; centred
+the first time; where it was if that screen still exists), the tabs go into
+the dock, `platform::show` (on Windows straight to maximised with
+`SW_SHOWMAXIMIZED` when it was), one paint, and only then the first page
+view, which takes the engine's start-up with it. Nothing flashes, nothing
+jumps, and the chrome is there before the engine is.
+
+## D-030 A page that fills the screen gets the whole window (Windows) (accepted)
+WebView2 leaves element fullscreen to the application:
+`ContainsFullScreenElementChanged` puts the window into borderless
+fullscreen and hides the shell; only the tab in front may ask. Switching
+tabs ends it (the page is told with `document.exitFullscreen()`). On macOS
+WebKit does all of this itself.
+
+## D-031 `--trace FILE` (accepted)
+The app can write what happened and when to a file: start-up phases, page
+loads, where the top bar's parts are, how many tabs there are. On Windows
+the clock starts when the system created the process, so the time before
+`main` counts. It exists to measure start-up honestly and to give the smoke
+tests facts to check instead of pixels. Nothing is written unless asked for
+and nothing leaves the machine (D-015 stands).
+
+## D-032 The accent colour comes from the system (Windows) (accepted)
+`UISettings.GetColorValue`: `AccentDark1` on the light theme and
+`AccentLight2` on the dark one, the shades Windows itself uses for accent
+coloured controls on each. Read at start and when the theme changes.

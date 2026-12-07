@@ -37,6 +37,21 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # Before the minutes-long build: a slip in the test script would
+      # otherwise only show after it.
+      - name: Check that the smoke test is sound
+        shell: pwsh
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools/ci/smoke-windows.ps1), [ref]$null, [ref]$errors)
+          $problems = @($errors | ForEach-Object { "smoke-windows.ps1 line $($_.Extent.StartLineNumber): $($_.Message)" })
+          try { Add-Type -Path tools/ci/native.cs } catch { $problems += "native.cs: $_" }
+          if ($problems) {
+            New-Item -ItemType Directory -Force out | Out-Null
+            $problems | Set-Content out/run.log -Encoding utf8
+            $problems | Write-Host
+            exit 1
+          }
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows

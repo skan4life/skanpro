@@ -336,6 +336,11 @@ impl Shell {
         self.top.focused
     }
 
+    /// What the address bar holds while it is being edited.
+    pub fn address_text(&self) -> &str {
+        self.top.field.text()
+    }
+
     /// Put the caret in the address bar with the whole address selected
     /// (Ctrl+L, or a new tab).
     pub fn focus_address(&mut self) {

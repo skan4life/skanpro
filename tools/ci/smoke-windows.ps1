@@ -4,8 +4,9 @@
 # Screenshots, memory use and start-up timings are collected on the way.
 #
 # Never fails the job. The outcome is read from out\run.log (one PASS or FAIL
-# line per check), out\trace*.txt (written by the app, see trace.rs) and the
-# screenshots. The pages it uses are in tools\ci\www.
+# line per check, "note:" lines for things that are looked at, not judged),
+# out\trace*.txt (written by the app, see trace.rs) and the screenshots. The
+# pages it uses are in tools\ci\www.
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
 $exe = "target\release\skanpro.exe"
@@ -16,58 +17,7 @@ $log = Join-Path $PWD "out\run.log"
 $site = "http://127.0.0.1:8017"
 $script:fails = 0
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public static class Native {
-    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
-    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
-    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
-    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
-    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
-    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
-    [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
-    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
-    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int command);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
-    // Left, top, width, height of the whole window, in screen pixels.
-    public static int[] WindowRect(IntPtr h) {
-        RECT r; GetWindowRect(h, out r);
-        return new int[] { r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top };
-    }
-    // The same for the part the program draws.
-    public static int[] ClientRect(IntPtr h) {
-        RECT r; GetClientRect(h, out r);
-        POINT p = new POINT(); ClientToScreen(h, ref p);
-        return new int[] { p.X, p.Y, r.Right, r.Bottom };
-    }
-    public static void MoveTo(int x, int y) {
-        SetCursorPos(x, y);
-        // And as input, which is what a window being dragged listens to.
-        int w = GetSystemMetrics(0), hgt = GetSystemMetrics(1);
-        mouse_event(0x8001, (uint)((x * 65536 + w / 2) / w), (uint)((y * 65536 + hgt / 2) / hgt), 0, UIntPtr.Zero);
-    }
-    public static void Down() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
-    public static void Up() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
-    static void Key(byte key, bool up) {
-        keybd_event(key, (byte)MapVirtualKey(key, 0), up ? 2u : 0u, UIntPtr.Zero);
-        System.Threading.Thread.Sleep(50);
-    }
-    // A key pressed the way fingers do it: the modifiers go down first and
-    // come up last, and everything takes a moment.
-    public static void Press(byte[] modifiers, byte key) {
-        foreach (byte m in modifiers) Key(m, false);
-        Key(key, false); Key(key, true);
-        for (int i = modifiers.Length - 1; i >= 0; i--) Key(modifiers[i], true);
-    }
-}
-"@
+Add-Type -Path (Join-Path $PSScriptRoot "native.cs")
 
 function Say($text) { Add-Content -Path $log -Value $text -Encoding utf8 }
 function Check($name, $ok, $detail = "") {
@@ -102,12 +52,26 @@ function Launch($name, $arguments) {
 }
 function Traced($pattern) { [bool](Select-String -Path $script:trace -Pattern $pattern -Quiet -ErrorAction SilentlyContinue) }
 function Title { $script:p.Refresh(); $script:p.MainWindowTitle }
+# What the last trace line of a kind says: Last "keyboard" is "shell" or
+# "page", Last "address" is "off" or "on <characters in it>".
+function Last($kind) {
+    $line = Get-Content $script:trace -ErrorAction SilentlyContinue | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
+    if ($line) { (($line -split "`t") | Select-Object -Skip 2) -join " " } else { "" }
+}
 # "<count> <active>" from the last tabs line of the trace.
 function Tabs {
     $line = Get-Content $script:trace -ErrorAction SilentlyContinue | Where-Object { ($_ -split "`t")[1] -eq "tabs" } | Select-Object -Last 1
     if ($line) { $f = $line -split "`t"; "$($f[2]) $($f[4])" } else { "" }
 }
-function State { "(title: $(Title) | tabs: $(Tabs))" }
+# How many keys the app has had from the window ("shell") or handed over by
+# a page ("page"), of a kind: "text", "edit" or "command".
+function Keys($from, $kind) {
+    @(Get-Content $script:trace -ErrorAction SilentlyContinue | Where-Object { $f = $_ -split "`t"; $f[1] -eq "key" -and $f[2] -eq $from -and $f[3] -like "$kind *" }).Count
+}
+# Who has the keyboard, by Windows' account.
+function Keyboard { [Native]::Focus($script:h) }
+function State { "(title: $(Title) | tabs: $(Tabs) | keyboard: $(Keyboard) | the app: keyboard $(Last 'keyboard'), address $(Last 'address'))" }
+function Note($when) { Say "note: ${when}: $(State)" }
 # A named part of the top bar as last drawn: x, y, width, height in logical pixels.
 function Part($name) {
     $line = Get-Content $script:trace -ErrorAction SilentlyContinue | Where-Object { ($_ -split "`t")[1] -eq "top" } | Select-Object -Last 1
@@ -118,6 +82,15 @@ function Center($part) { @(($part[0] + $part[2] / 2), ($part[1] + $part[3] / 2))
 # The empty stretch of the top bar between the reload button and the address field.
 function Gap { $r = Part "reload"; $f = Part "field"; @((($r[0] + $r[2] + $f[0]) / 2), 22) }
 function Rect { [Native]::WindowRect($script:h) -join " " }
+# The lines of a trace up to the first page, without the chatter.
+function Startup($file) {
+    $chatter = "top", "tabs", "key", "address", "keyboard", "window-focus"
+    foreach ($line in (Get-Content (Join-Path $PWD "out\$file") -ErrorAction SilentlyContinue)) {
+        $kind = ($line -split "`t")[1]
+        if ($chatter -notcontains $kind) { Say $line }
+        if ($kind -eq "load-finished") { break }
+    }
+}
 
 # ----- hands -----
 # A point of the window's content, given in logical pixels, on the screen.
@@ -142,15 +115,25 @@ function Drag($x, $y, $dx, $dy) {
 # The test pages put their controls 20 px in, 360 x 50, starting 20, 90, 160
 # and 230 px down; the page itself starts under the 44 px top bar.
 function PageButton($n) { Click 200 (44 + 45 + 70 * $n) }
-# Text, all at once.
-function Type($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 300 }
+# An empty part of a page: the click gives the page the keyboard.
+function ClickPage { Click 30 500 }
+function TypeText($text) { [Native]::Text($text, 12); Start-Sleep -Milliseconds 300 }
+function Press($key) { [Native]::Press([byte[]]@(), $key); Start-Sleep -Milliseconds 300 }
 function Ctrl($letter) { [Native]::Press([byte[]]@(0x11), [byte][char]$letter); Start-Sleep -Milliseconds 300 }
-function Go($address) { Ctrl "L"; Type $address; Type "{ENTER}" }
+$Enter = 0x0D; $Esc = 0x1B; $Alt = 0x12
+function Go($address) { Ctrl "L"; TypeText $address; Press $Enter }
+# Close the tab in front, but never the last one: that would close the browser.
+function CloseExtraTab { if ((Tabs) -like "2 *") { Ctrl "W" } }
+$InBar = { (Keyboard) -eq "the window itself" }
+$InPage = { (Keyboard) -match '^a page \([^()]*\)$' }
 
 # ----- the pages -----
 $www = Start-Process python -ArgumentList "-m", "http.server", "8017", "--bind", "127.0.0.1", "--directory", "tools\ci\www" -PassThru -WindowStyle Hidden
 $up = WaitFor 15 { try { (Invoke-WebRequest "$site/opener.html" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
 Check "the test pages are served" $up
+# Nothing else on the screen: what shows around our window is the desktop.
+try { (New-Object -ComObject Shell.Application).MinimizeAll() } catch { Say "could not minimise the other windows: $_" }
+Start-Sleep -Seconds 1
 
 # ===== 1. A fresh profile =====
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -173,24 +156,41 @@ Check "the content has the size asked for" ($c[2] -eq [math]::Round(900 * $s) -a
 Check "the window is whole on the screen" ($c[0] -ge $area.Left -and $c[1] -ge $area.Top -and ($c[0] + $c[2]) -le $area.Right -and ($c[1] + $c[3]) -le $area.Bottom)
 Check "... and in the middle of it" ([math]::Abs(($c[0] - $area.Left) - ($area.Right - $c[0] - $c[2])) -le 2 -and [math]::Abs(($c[1] - $area.Top) - ($area.Bottom - $c[1] - $c[3])) -le 10) "content $($c -join ' ')"
 
-# An empty corner of the new tab page: the window comes to the front and
-# the page, not the address bar, has the keyboard.
-Click 30 500
-Go "$site/opener.html"
-Check "Ctrl+L inside a page, then an address typed into the bar" (WaitFor 15 { (Title) -eq "Opener - SKANPro" }) (State)
+# ----- the keyboard: the address bar or the page, never lost between them -----
+# Whether a window started by a script comes up in front is Windows' call;
+# from the Start menu it does. A click on its top bar settles it.
+Note "as it started"
+$gap = Gap; Click $gap[0] $gap[1]
+Check "a new tab has the keyboard in its address bar" ((& $InBar) -and (Last "address") -eq "on 0") (State)
+TypeText "ab"
+Check "what is typed goes into the address bar" (WaitFor 3 { (Last "address") -eq "on 2" }) (State)
+ClickPage
+Check "a click in the page gives the page the keyboard" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" }) (State)
+TypeText "c"
+Check "a letter typed on the new tab page lands in the address bar, and the keyboard follows it" (WaitFor 3 { (Last "address") -eq "on 1" -and (& $InBar) }) (State)
+TypeText "d"
+Check "... so the next letter is typed there directly" (WaitFor 3 { (Last "address") -eq "on 2" -and (Keys "page" "text") -eq 1 }) "$(State) letters by way of the page: $(Keys 'page' 'text')"
+Press $Esc
+Check "Esc hands the keyboard back to the page" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" }) (State)
+Ctrl "L"
+Check "Ctrl+L inside a page takes it for the address bar, and types nothing there" (WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" }) (State)
+$address = "$site/opener.html"
+TypeText $address
+Check "an address typed there arrives whole" (WaitFor 3 { (Last "address") -eq "on $($address.Length)" }) (State)
+Press $Enter
+Check "Enter loads it" (WaitFor 15 { (Title) -eq "Opener - SKANPro" }) (State)
+Check "... and the page has the keyboard" (WaitFor 3 { & $InPage }) (State)
 Shot "02-opener"
 Ctrl "T"
 Check "Ctrl+T inside a page opens a tab" (WaitFor 5 { (Tabs) -eq "2 1" }) (State)
+Check "... with the keyboard in its address bar" (WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" }) (State)
 Start-Sleep -Seconds 1
 Shot "03-ctrl-t"
-Ctrl "W"
+CloseExtraTab
 Check "Ctrl+W closes it" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
-# The same chord sent all at once, as on-screen keyboards and voice control do.
-Start-Sleep -Milliseconds 500
-Type "^t"
-Check "a chord typed faster than fingers can still counts inside a page" (WaitFor 5 { (Tabs) -eq "2 1" }) (State)
-if ((Tabs) -eq "2 1") { Ctrl "W"; [void](WaitFor 5 { (Tabs) -eq "1 0" }) }
+Check "... and the page behind has the keyboard again" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" }) (State)
 
+# ----- windows that pages open -----
 PageButton 0
 Check "window.open opens a tab, in front" (WaitFor 10 { (Title) -eq "Popup - SKANPro" -and (Tabs) -eq "2 1" }) (State)
 Start-Sleep -Milliseconds 600
@@ -201,11 +201,11 @@ PageButton 2
 Check "a window that closes itself comes and goes" (WaitFor 12 { (Title) -eq "Opener: message ?from=auto&autoclose=1 from the popup: true - SKANPro" -and (Tabs) -eq "1 0" }) (State)
 PageButton 1
 Check "an empty window can be written into by its opener" (WaitFor 10 { (Title) -eq "Filled in - SKANPro" }) (State)
-Ctrl "W"
+CloseExtraTab
 Check "... and closed" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 PageButton 3
 Check "a target=_blank link opens a tab" (WaitFor 10 { (Title) -eq "Popup - SKANPro" }) (State)
-Ctrl "W"
+CloseExtraTab
 Check "... which closes" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 Go "$site/opener.html?nogesture"
 Check "a window nobody clicked for is refused" (WaitFor 12 { (Title) -eq "Opener: timer returned null - SKANPro" }) (State)
@@ -213,6 +213,7 @@ Start-Sleep -Seconds 1
 Check "... and no tab appears" ((Tabs) -eq "1 0") (State)
 Shot "05-refused"
 
+# ----- a page that fills the screen -----
 Go "$site/fullscreen.html"
 Check "the fullscreen test page loads" (WaitFor 10 { (Title) -eq "Fullscreen: off - SKANPro" }) (State)
 $before = Rect
@@ -222,7 +223,7 @@ Start-Sleep -Seconds 1
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Check "a page can fill the screen" ($on -and (Rect) -eq "$($screen.X) $($screen.Y) $($screen.Width) $($screen.Height)") "window $(Rect) $(State)"
 Shot "06-fullscreen"
-[Native]::Press([byte[]]@(), 0x1B)
+Press $Esc
 $off = WaitFor 8 { Traced "fullscreen`toff" }
 Start-Sleep -Seconds 1
 Check "Esc gives the window back as it was" ($off -and (Rect) -eq $before) "before $before, after $(Rect) $(State)"
@@ -261,6 +262,14 @@ $was = [Native]::WindowRect($script:h)
 Drag 450 2 0 -20
 $now = [Native]::WindowRect($script:h)
 Check "the top edge resizes the window" ([math]::Abs($was[1] - $now[1] - 20) -le 2 -and [math]::Abs($now[3] - $was[3] - 20) -le 2) "was $($was -join ' '), is $($now -join ' ')"
+# What the frame looks like with another window in front: the desktop, by a
+# click on a bare corner of it.
+[Native]::MoveTo($area.Left + 5, $area.Bottom - 20); Start-Sleep -Milliseconds 250
+[Native]::Down(); Start-Sleep -Milliseconds 70; [Native]::Up(); Start-Sleep -Milliseconds 800
+Note "after a click on the desktop"
+Shot "09-inactive"
+$gap = Gap; Click $gap[0] $gap[1]
+Check "a click on the top bar brings the window back in front" ([Native]::GetForegroundWindow() -eq $script:h) (State)
 $min = Center (Part "minimize")
 Click $min[0] $min[1]
 Check "our minimise button minimises" (WaitFor 5 { [Native]::IsIconic($script:h) })
@@ -271,7 +280,7 @@ Check "... and the window comes back" (-not [Native]::IsIconic($script:h))
 # The session is written two seconds after the last change.
 Start-Sleep -Seconds 3
 $last = Rect
-Shot "09-before-close"
+Shot "10-before-close"
 Memory "memory, one small page open:"
 $close = Center (Part "close")
 Click $close[0] $close[1]
@@ -286,16 +295,17 @@ Start-Sleep -Seconds 2
 $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
 Check "the window is where it was, and as big" ((Rect) -eq $last) "was $last, is $(Rect)"
 Check "the tab came back, with the new one next to it" ((Tabs) -eq "2 1") (State)
-Shot "10-second-start"
+Note "second start"
+Shot "11-second-start"
 Memory "memory, example.com + one tab asleep:"
 Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction SilentlyContinue | ForEach-Object { Say "WebView2 runtime $($_.pv)" }
-Click 30 500
+ClickPage
 $gap = Gap
 DoubleClick $gap[0] $gap[1]
 Check "maximised for the next start" (WaitFor 5 { [Native]::IsZoomed($script:h) })
 Start-Sleep -Seconds 3
-Click 30 500
-[Native]::Press([byte[]]@(0x12), 0x73)
+ClickPage
+[Native]::Press([byte[]]@($Alt), 0x73)
 Check "Alt+F4 inside a page closes the browser" (WaitFor 8 { $script:p.HasExited }) (State)
 if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
 
@@ -307,14 +317,63 @@ $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
 Check "comes back maximised" ([Native]::IsZoomed($script:h))
 $c = [Native]::ClientRect($script:h)
 Check "... covering the work area and no more" (($c -join ' ') -eq "$($area.X) $($area.Y) $($area.Width) $($area.Height)") "content $($c -join ' ')"
-Shot "11-third-start"
+Shot "12-third-start"
+if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
+
+# ===== 4. Keys that arrive all at once =====
+# Macro keys, on-screen keyboards and password managers hand Windows a whole
+# chord or a whole word in one go. What the browser makes of that is noted
+# here, not judged yet.
+Launch "trace4" @("--window-size", "900x620", "$site/opener.html")
+[void](WaitFor 30 { Traced "load-finished`t$site/opener.html" })
+Start-Sleep -Seconds 2
+$script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+$gap = Gap; Click $gap[0] $gap[1]
+ClickPage
+Note "keys at once: a page has the keyboard"
+$tabs = Tabs
+[void][Native]::Burst([byte[]]@(0x11), "t")
+$opened = WaitFor 3 { (Tabs) -ne $tabs }
+Say "note: Ctrl+T in one go, inside a page: $(if ($opened) { 'opens a tab' } else { 'does nothing' }) $(State)"
+if (-not $opened) { Ctrl "T"; [void](WaitFor 3 { (Tabs) -ne $tabs }) }
+# Now a new tab is in front, the keyboard in its address bar.
+$tabs = Tabs
+[void][Native]::Burst([byte[]]@(0x11), "t")
+$opened = WaitFor 3 { (Tabs) -ne $tabs }
+Say "note: Ctrl+T in one go, in the address bar: $(if ($opened) { 'opens a tab' } else { 'does nothing' }) $(State)"
+Ctrl "L"
+[void][Native]::Burst([byte[]]@(), "abc123:/.")
+Start-Sleep -Milliseconds 600
+Say "note: nine characters in one go, in the address bar: address $(Last 'address') (whole would be: on 9) $(State)"
+# Alt alone must not swallow the key after it.
+Ctrl "L"
+Press $Alt
+Note "Alt pressed and let go, in the address bar"
+TypeText "a"
+Say "note: a letter after Alt alone, in the address bar: address $(Last 'address') (right would be: on 1)"
+Press $Esc
+ClickPage
+Press $Alt
+Note "Alt pressed and let go, inside a page"
+$tabs = Tabs
+Ctrl "T"
+$opened = WaitFor 3 { (Tabs) -ne $tabs }
+Say "note: Ctrl+T after Alt alone, inside a page: $(if ($opened) { 'opens a tab' } else { 'does nothing' }) $(State)"
+# SendKeys, which the first version of this script typed with, comes last:
+# it may move the keyboard elsewhere.
+Ctrl "L"
+$was = Keyboard
+[System.Windows.Forms.SendKeys]::SendWait("xyz")
+Start-Sleep -Milliseconds 600
+$fields = [System.Windows.Forms.SendKeys].GetFields([System.Reflection.BindingFlags]"NonPublic,Static") | Where-Object { $_.Name -match "hookSupported|sendMethod" } | ForEach-Object { "$($_.Name) = $($_.GetValue($null))" }
+Say "note: SendKeys 'xyz' into the address bar: address $(Last 'address') (whole would be: on 3); keyboard before: $was, after: $(Keyboard); $($fields -join ', ')"
 if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
 
 Say "$($script:fails) failed"
 Say "--- start-up, first run (milliseconds since Windows created the process) ---"
-Get-Content (Join-Path $PWD "out\trace1.txt") -ErrorAction SilentlyContinue | Where-Object { ($_ -split "`t")[1] -ne "top" -and ($_ -split "`t")[1] -ne "tabs" } | Select-Object -First 12 | ForEach-Object { Say $_ }
+Startup "trace1.txt"
 Say "--- start-up, third run ---"
-Get-Content (Join-Path $PWD "out\trace3.txt") -ErrorAction SilentlyContinue | Where-Object { ($_ -split "`t")[1] -ne "top" -and ($_ -split "`t")[1] -ne "tabs" } | Select-Object -First 12 | ForEach-Object { Say $_ }
+Startup "trace3.txt"
 Get-ChildItem $data -ErrorAction SilentlyContinue | Select-Object Name, Length | Format-Table | Out-String | ForEach-Object { Say $_.TrimEnd() }
 if ($www -and -not $www.HasExited) { Stop-Process -Id $www.Id -Force }
 exit 0

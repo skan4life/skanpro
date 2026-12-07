@@ -1,0 +1,116 @@
+// What the Windows smoke test (smoke-windows.ps1) needs from Windows itself:
+// where a window is, who has the keyboard, and a mouse and a keyboard to
+// use the browser with. Compiled by the script with Add-Type.
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Native {
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO {
+        public int cbSize; public int flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public RECT rcCaret;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Explicit)] struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION u; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScan(char c);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int max);
+    [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent, IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int command);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+    // Left, top, width, height of the whole window, in screen pixels.
+    public static int[] WindowRect(IntPtr h) {
+        RECT r; GetWindowRect(h, out r);
+        return new int[] { r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top };
+    }
+    // The same for the part the program draws.
+    public static int[] ClientRect(IntPtr h) {
+        RECT r; GetClientRect(h, out r);
+        POINT p = new POINT(); ClientToScreen(h, ref p);
+        return new int[] { p.X, p.Y, r.Right, r.Bottom };
+    }
+    // Who Windows gives the keys to: "the window itself" (our own top bar),
+    // "a page (<window class>)" for a window inside ours, or the class of
+    // whichever other window has them. Says so when another program is in
+    // front or a menu is open.
+    public static string Focus(IntPtr ours) {
+        GUITHREADINFO g = new GUITHREADINFO(); g.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+        if (!GetGUIThreadInfo(0, ref g)) return "nobody";
+        StringBuilder name = new StringBuilder(256);
+        if (g.hwndFocus == IntPtr.Zero) name.Append("no window"); else GetClassName(g.hwndFocus, name, 256);
+        string who = g.hwndFocus == ours ? "the window itself"
+            : IsChild(ours, g.hwndFocus) ? "a page (" + name + ")"
+            : name.ToString();
+        if (GetForegroundWindow() != ours) who += ", another program is in front";
+        if ((g.flags & 0x1C) != 0) who += ", a menu is open (flags " + g.flags + ")";
+        return who;
+    }
+    public static void MoveTo(int x, int y) {
+        SetCursorPos(x, y);
+        // And as input, which is what a window being dragged listens to.
+        int w = GetSystemMetrics(0), hgt = GetSystemMetrics(1);
+        mouse_event(0x8001, (uint)((x * 65536 + w / 2) / w), (uint)((y * 65536 + hgt / 2) / hgt), 0, UIntPtr.Zero);
+    }
+    public static void Down() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
+    public static void Up() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+    static void Key(byte key, bool up, int pause) {
+        keybd_event(key, (byte)MapVirtualKey(key, 0), up ? 2u : 0u, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(pause);
+    }
+    // A key pressed the way fingers do it: the modifiers go down first and
+    // come up last, and everything takes a moment.
+    public static void Press(byte[] modifiers, byte key) {
+        foreach (byte m in modifiers) Key(m, false, 50);
+        Key(key, false, 50); Key(key, true, 50);
+        for (int i = modifiers.Length - 1; i >= 0; i--) Key(modifiers[i], true, 50);
+    }
+    // Text typed key by key by a fast typist, with Shift where the keyboard
+    // layout wants it.
+    public static void Text(string text, int pause) {
+        foreach (char c in text) {
+            short v = VkKeyScan(c);
+            byte key = (byte)(v & 0xFF); bool shift = (v & 0x100) != 0;
+            if (shift) Key(0x10, false, pause);
+            Key(key, false, pause); Key(key, true, pause);
+            if (shift) Key(0x10, true, pause);
+        }
+    }
+    static INPUT KeyInput(byte key, bool up) {
+        INPUT i = new INPUT(); i.type = 1;
+        i.u.ki.wVk = key; i.u.ki.wScan = (ushort)MapVirtualKey(key, 0); i.u.ki.dwFlags = up ? 2u : 0u;
+        return i;
+    }
+    // The same keys handed to Windows in one go, with no time between them:
+    // what macro keys, on-screen keyboards and password managers do.
+    public static uint Burst(byte[] modifiers, string text) {
+        List<INPUT> all = new List<INPUT>();
+        foreach (byte m in modifiers) all.Add(KeyInput(m, false));
+        foreach (char c in text) {
+            short v = VkKeyScan(c);
+            byte key = (byte)(v & 0xFF); bool shift = (v & 0x100) != 0;
+            if (shift) all.Add(KeyInput(0x10, false));
+            all.Add(KeyInput(key, false)); all.Add(KeyInput(key, true));
+            if (shift) all.Add(KeyInput(0x10, true));
+        }
+        for (int i = modifiers.Length - 1; i >= 0; i--) all.Add(KeyInput(modifiers[i], true));
+        return SendInput((uint)all.Count, all.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+    }
+}

@@ -416,6 +416,12 @@ impl TabHost {
         if let Some(view) = self.visible.and_then(|id| self.views.get(&id)) {
             let _ = view.webview.focus_parent();
         }
+        // On X11 the keyboard also has to be asked for from the window
+        // manager. Elsewhere winit's `focus_window` would do too much: it
+        // pulls the whole window in front of whatever the person is using
+        // (on Windows by faking a press of Alt first), and this runs for
+        // windows in the background too, when a tab closes or a page opens.
+        #[cfg(target_os = "linux")]
         self.maker.window.focus_window();
     }
 

@@ -6,6 +6,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo clippy -p skanpro --target x86_64-pc-windows-gnu    # Windows glue
 tools/dev/check-macos.sh clippy                           # macOS glue
+tools/dev/smoke-linux.sh                                  # the app itself, about a minute
 ```
 Pure logic (settings, i18n, omnibox, tab strip, dock layout, springs,
 history, session, shield bookkeeping) is unit-tested in its own crate.
@@ -39,7 +40,57 @@ Things to know:
 - After a layout change (a scrollbar appearing, the dock re-flowing) take a
   new screenshot before clicking again; old coordinates miss.
 - App flags: `--data-dir <dir>` (profile folder), `--window-size WxH`,
-  anything else is an address to open.
+  `--trace <file>` (below), anything else is an address to open.
+
+## The smoke test in the container
+```
+tools/dev/smoke-linux.sh
+```
+uses the debug build the way a person would (xdotool under Xvfb): types an
+address, presses shortcuts inside a page, lets pages open and close
+windows, restarts and checks that the window and the tabs come back. One
+PASS or FAIL line per check; the exit code is the number of failures. Run
+it after any change to `app.rs`, `web.rs` or `platform/`. It serves the
+pages in `tools/ci/www` itself (port 8017).
+
+On X11 a key goes to the window under the pointer when that window is
+inside the one with the keyboard, so there the page gets the keys whenever
+the pointer is over it, whatever the app asked for. The script moves the
+pointer over the top bar or over the page before it presses a key
+(`over_bar`, `over_page`). Windows and macOS do not work like that; who
+really has the keyboard is checked on Windows.
+
+## The trace
+`--trace <file>` makes the app write one line per event: milliseconds since
+the start, a tab, the event. On Windows the clock starts when the system
+created the process, elsewhere at `main`.
+```
+0.0     main
+13.2    loop-ready
+13.9    window-created
+28.1    tabs    1       active  0
+42.5    window-shown            (the chrome is painted; the engine has not started)
+99.2    view-created    56.7    (how long making the view took; the first one starts the engine)
+216.7   load-started    <url>
+        load-finished   <url>
+        top     {"scale":1.0,"height":44.0,"parts":{"field":[x,y,w,h],"reload":[...],...}}
+        fullscreen      on | off
+        window-focus    on | off        (the window itself has the keyboard, by the system's account)
+        keyboard        shell | page    (who the app gave the keyboard to)
+        address         on <n> | off    (the address bar is being edited and holds n characters)
+        key     shell | page    text <n> | edit <key> | command <name>
+```
+`top` is written whenever the top bar's layout changes; the smoke tests
+take the buttons' places from it instead of guessing. Use the trace for
+start-up numbers: `window-shown` is when the user sees the browser,
+`load-finished` when the first page is there. Between `window-created` and
+`window-shown` the marks `colours-read`, `shell-ready`, `surface-ready` and
+`on-screen` say where the time went.
+
+The last four kinds are the keyboard's journal. A `key` line says a key
+reached the browser through the window (`shell`) or was handed over by the
+page that has the keyboard (`page`), and what it was taken for. What was
+typed is never written, only how many characters.
 
 ## Shield end-to-end
 Not in the repository yet (it moves in with M2). The research spike in the
@@ -67,11 +118,32 @@ Each job builds the release binary, runs `tools/ci/smoke-windows.ps1` or
 git fetch --depth 1 origin dist-windows
 mkdir -p /tmp/dist/windows && git archive FETCH_HEAD | tar -x -C /tmp/dist/windows
 ```
-What comes back: the binary, `1-newtab.png` (fresh profile), `2-page.png`
-(second start with `https://example.com`: restored session plus one tab),
-`run.log` (start-up time, memory per process, WebView2 version, profile
-folder listing), `BUILD_INFO.txt`. The smoke scripts never fail the job, so
-read `run.log` for "EXITED EARLY".
+What comes back from Windows: the binary; `run.log` with one PASS or FAIL
+line per check, `note:` lines for things that are looked at rather than
+judged, memory per process at three moments, the WebView2 version and the
+start-up lines of the trace; `trace1.txt` to `trace4.txt`; numbered
+screenshots (`01-newtab.png` ... `12-third-start.png`); `BUILD_INFO.txt`.
+The script (`tools/ci/smoke-windows.ps1`, with `tools/ci/native.cs` for
+what it needs from Windows) does what the Linux smoke test does and then
+the Windows-only part: who has the keyboard after every step (the address
+bar or the page, by Windows' account and by the app's), our own frame
+(maximise, drag by the top bar, double click, resize from the top edge,
+minimise, close, how it looks behind another window), a page filling the
+screen, Alt+F4, two restarts (same place; maximised), and a last start for
+keys that arrive all at once. It moves the real pointer and presses real
+keys, with the buttons' places taken from the trace. The smoke scripts
+never fail the job: read `run.log`. The first step of the Windows job
+parses the script and compiles `native.cs`, so a slip there shows in a
+minute (in `run.log`), not after the build.
+macOS still has the first, simple script (`1-newtab.png`, `2-page.png`).
+
+Two traps when changing the Windows script:
+- PowerShell looks a name up among its aliases before the script's own
+  functions. A function called `Type` is never called: `type` is
+  `Get-Content`. (That is how the first version of the script failed to
+  type a single address, and reported sixteen failures for it.) The same
+  goes for `where`, `sleep`, `echo`, `select`, `sort`, `kill`, `start`...
+- `"$name: ..."` inside a string does not parse; write `"${name}: ..."`.
 
 Only REST works for `gh` here (`gh api`); `gh run`, `gh pr` and GraphQL are
 refused.
