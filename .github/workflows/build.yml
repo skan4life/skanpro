@@ -1,24 +1,29 @@
 # Builds SKANPro on real Windows and macOS machines and smoke-tests it.
 #
 # Hosted macOS minutes are billed at ten times the Linux rate on private
-# repositories, so nothing here runs on ordinary pushes. To request a build,
-# push the commit to one of these branches:
-#   build/windows   build/macos   build/all
-# Results (binaries, logs, a screenshot of the running app) are force-pushed
+# repositories (Windows: twice), so nothing here runs on ordinary pushes.
+# A build is started by hand, for one system or both:
+#   gh api -X POST repos/<owner>/<repo>/actions/workflows/build.yml/dispatches \
+#     -f ref=main -f 'inputs[target]=windows'        (or macos, or all)
+# Results (binaries, logs, screenshots of the running app) are force-pushed
 # to the `dist-windows` / `dist-macos` branches so they can be fetched with
 # plain git.
 name: build
 
 on:
-  push:
-    branches: ["build/**"]
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Which system to build for"
+        type: choice
+        options: [windows, macos, all]
+        default: windows
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.target }}
   cancel-in-progress: true
 
 env:
@@ -27,7 +32,7 @@ env:
 
 jobs:
   windows:
-    if: github.ref_name != 'build/macos'
+    if: inputs.target != 'macos'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -48,7 +53,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   macos:
-    if: github.ref_name != 'build/windows'
+    if: inputs.target != 'windows'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:

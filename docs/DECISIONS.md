@@ -122,3 +122,38 @@ always-on-top window.
 ## D-020 HTTP client for our own requests: `ureq` + native TLS (accepted)
 Used for filter-list updates and favicons. Uses the OS trust store and keeps
 the binary small.
+
+## D-021 SmartScreen lookups are off (accepted, revisit if the owner asks)
+WebView2 is started with `--disable-features=msSmartScreenProtection`.
+SmartScreen sends every navigation to a Microsoft service, which costs time
+and tells a third party where the user goes. Shield's badware and phishing
+lists (uBlock Origin "Badware risks", loaded in M2) cover the same ground
+locally. Cost: no cloud reputation check for downloads.
+
+## D-022 Palette: neutral greys and the system accent (accepted, replaces the first palette)
+The first palette (warm cream background, orange accent) was dropped before
+anything shipped: cream plus a clay or orange accent is one of the most
+recognisable looks of machine-generated pages, and the owner's brief says
+the UI must not look AI-made. The chrome now uses neutral greys with a trace
+of blue, like the window frames of Windows 11 and macOS, and the operating
+system's accent colour (its default blue until the per-OS lookup is wired).
+The dock and its motion are the one bold element. Tokens: docs/UI.md.
+
+## D-023 Windows frame: keep the native frame and take over the caption (accepted, supersedes D-009)
+An undecorated winit window cannot be resized from its left and right
+edges once a child webview covers them. Instead the window keeps its
+normal styles and a window subclass answers `WM_NCCALCSIZE` (no caption,
+resize borders kept, top inset fixed when maximised) and `WM_NCHITTEST`
+(`HTCAPTION` over the empty top bar, `HTMAXBUTTON` over our maximise button
+so Windows 11 shows snap layouts). macOS keeps its traffic lights with a
+transparent title bar; Linux keeps the default decorations.
+
+## D-024 Builds and tests run on GitHub Actions (accepted)
+The repository is `skan4life/skanpro` (private). `.github/workflows/build.yml`
+builds the MSVC Windows binary and the macOS binary on GitHub's machines,
+runs a smoke test with a screenshot and pushes the result to the orphan
+branches `dist-windows` and `dist-macos`. Runs are started by hand
+(`workflow_dispatch`): macOS minutes are billed at ten times the Linux rate
+on private repositories, Windows at twice, so a run is started only when
+there is something worth checking. Day-to-day work is compiled and tested in
+the Linux container, with `cargo check` for the other two targets.

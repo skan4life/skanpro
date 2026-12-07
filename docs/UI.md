@@ -5,15 +5,22 @@ easy to read, uncluttered, one clear focal point. Tabs live in a dock at the
 bottom, like the macOS Dock.
 
 ## Character
-A quiet instrument. Warm neutral surfaces, one accent colour used sparingly,
-real spring physics. What we avoid on purpose because it reads as generated:
-purple or indigo gradients, glow blobs, sparkle icons, emoji in the chrome,
-centred marketing copy, everything rounded to the maximum, drop shadows on
-everything.
+A quiet instrument that looks like part of the computer it runs on. Neutral
+grey chrome (the same family as Windows 11 Mica and the macOS window frame),
+the operating system's own accent colour, real spring physics. The only
+colour that is ours to add comes from the sites themselves: their icons in
+the dock.
 
-The focal point is the page. In the chrome, the focal point is the address
-pill: it is the only centred element in the top bar and the only one with a
-surface of its own.
+What we avoid on purpose because it reads as generated: cream backgrounds
+with a clay or terracotta accent, purple or indigo gradients, glow blobs,
+sparkle icons, emoji in the chrome, centred marketing copy, all-caps
+eyebrow labels, identical rounded cards with the same soft shadow,
+everything rounded to the maximum, drop shadows on everything.
+
+Boldness is spent in exactly one place: the dock and the way it moves.
+Everything else stays still and plain. In the top bar the focal point is the
+address pill: the only centred element and the only one with a surface of
+its own.
 
 ## Layout (logical pixels)
 ```
@@ -70,14 +77,25 @@ alpha-aware presenter and is planned for the lightness milestone.
 ## Colour tokens
 | Token      | Light      | Dark       |
 |------------|------------|------------|
-| bg         | #F3F1EC    | #1B1A18    |
-| surface    | #FCFBF8    | #2A2926    |
-| ink        | #1D1C1A    | #ECEAE4    |
-| ink-2      | #6B6860    | #A19E96    |
-| hairline   | ink at 9%  | ink at 12% |
-| accent     | #F0591C    | #FF7A45    |
-| ok (shield)| #1F7A4D    | #5BC98F    |
-Theme follows the OS by default; settings can force light or dark.
+| bg         | #F4F4F6 to #ECECEF | #232326 to #1C1C1F |
+| surface    | white at 78% | white at 7% |
+| ink        | #1B1B1F    | #EDEDF0    |
+| ink-2      | #62626B    | #A2A2AB    |
+| ink-3      | #9898A1    | #70707A    |
+| hairline   | ink at 9%  | ink at 10% |
+| accent     | system accent (default #0067C0 on Windows, #007AFF on macOS) | system accent (default #4CC2FF / #0A84FF) |
+| ok (shield)| #1A7F4B    | #5BC98F    |
+| danger     | #D93025    | #F2675C    |
+
+The neutrals carry a trace of blue so they sit well next to Mica and the
+macOS frame; they must never drift warm (the first palette was a warm cream
+with an orange accent and was dropped for looking like a generated page,
+see DECISIONS.md D-022). The accent is used for exactly four things: the
+loading segment in the address pill, the loading arc on a tab, the caret and
+selection in the address bar, and switches that are on. Theme follows the OS
+by default; settings can force light or dark. The internal pages (new tab,
+settings) receive the same tokens from the app, so page and chrome always
+match.
 
 ## Type
 System UI font (Segoe UI on Windows, SF on macOS). 13 px in the address pill,
