@@ -1,0 +1,116 @@
+# Research notes
+
+Facts that were checked, where they came from, and what is still unknown.
+Add to this file whenever something is learned the hard way.
+
+## 1. Engine layer (`wry` 0.58)
+Read from the crate source in `~/.cargo/registry/src/*/wry-0.58.2`.
+- Child webviews: `WebViewBuilder::build_as_child(&window)` with `with_bounds`.
+  On Windows the webview lives in a container HWND (class `WRY_WEBVIEW`,
+  `WS_CHILD | WS_CLIPCHILDREN`). On Linux it needs X11 and a pumped GTK loop.
+- Hooks we use: `with_ipc_handler` (the request URI is the source URL of the
+  message), `with_navigation_handler`, `with_new_window_req_handler`,
+  `with_on_page_load_handler`, `with_document_title_changed_handler`,
+  `with_download_started_handler`, `with_download_completed_handler`,
+  `with_custom_protocol`, `with_initialization_script[_for_main_only]`.
+- Windows extras: `with_environment` (share one WebView2 environment between
+  all tabs), `with_additional_browser_args` (replaces wry's default args, so
+  re-add what we want), `with_https_scheme`, `controller()`, `webview()`,
+  `environment()`, `set_memory_usage_level`, `reparent(hwnd)`.
+- macOS extras: `with_webview_configuration`, `manager()` (the
+  `WKUserContentController`), `reparent(ns_window)`, traffic-light inset.
+- wry does NOT handle: fullscreen element changes on WebView2
+  (`ContainsFullScreenElementChanged`), JS dialogs on macOS, accelerator keys.
+  Its own `WebResourceRequested` handler only answers custom-protocol URLs,
+  so a second handler of ours can coexist.
+- Init scripts are injected into subframes too. `window.ipc` is only reliable
+  from the top-level frame in WebView2.
+- WebView2 on the GNU target links `WebView2Loader.dll` dynamically
+  (`webview2-com-sys/src/lib.rs`), so the DLL must ship beside the exe.
+
+## 2. Drawing the shell
+- `softbuffer` 0.4.8 presents opaque pixels only (Win32: DIB + BitBlt,
+  macOS: CGImage without alpha). Mica or vibrancy needs our own presenter.
+- `winit` 0.30 on Windows keeps `WS_CLIPCHILDREN`, so painting the parent
+  never paints over a child webview.
+- `cosmic-text` 0.19: `FontSystem::new()` scans all system fonts; build the
+  font database by hand instead (D-010).
+
+## 3. Ad blocking (`adblock` 0.13.6, Brave's adblock-rust)
+Spike in `/home/claude/research/spike` (not in the repo), numbers from a
+4-core cloud container, release build:
+- Lists: uBO filters, badware, privacy, unbreak, quick-fixes; EasyList;
+  EasyPrivacy; ABPVN. Source mirror:
+  `https://raw.githubusercontent.com/uBlockOrigin/uAssetsCDN/main/{filters,thirdparties}/...`
+  and `https://raw.githubusercontent.com/abpvn/abpvn/master/filter/abpvn_ublock.txt`.
+- Parse 4.3 ms, build engine 118 ms, serialize 8.74 MB in 8.8 ms,
+  deserialize 8.2 ms. A cold request check costs 70 microseconds to 1.4 ms.
+- uBO lists must be parsed with `PermissionMask::from_bits(1)` and trusted
+  scriptlets must carry `permission: 1`, otherwise the YouTube rules that use
+  trusted scriptlets are silently dropped.
+- API shape: `FilterSet::add_filter_list(text, ParseOptions{permissions,..})`
+  returns metadata (`.metadata.title`, `.metadata.expires`);
+  `Engine::new_with_filter_set`; `engine.use_resources(Vec<Resource>)`;
+  `engine.check_network_request(&Request::new(url, source, type, "get")?)`
+  gives `.should_block()`, `.redirect`, `.exception`, `.rewritten_url`;
+  `engine.url_cosmetic_resources(url)` gives `hide_selectors`,
+  `procedural_actions`, `exceptions`, `injected_script`, `generichide`;
+  `engine.hidden_class_id_selectors(classes, ids, exceptions)`.
+- The default feature `single-thread` makes `Engine` `!Send`. We keep it off
+  so the engine can be built on a worker thread and moved to the main thread.
+- Feature `content-blocking` converts filters to Safari content-blocker JSON
+  (the macOS network layer).
+- Brave's published `resources.json` does not contain uBO's scriptlets. Ours
+  is generated from `gorhill/uBlock` (`src/js/resources/scriptlets.js` exports
+  `builtinScriptlets`: 153 entries, 34 trusted) plus 51 redirect resources
+  from `src/web_accessible_resources` (aliases from
+  `src/js/redirect-resources.js`). Function-style resources are invoked as
+  `name("arg", ...)`; `.fn` dependencies use mime `fn/javascript`.
+- Injected script size per site: youtube.com/watch 87 KB with 17 hide
+  selectors; youtube.com/ 18 KB; m.youtube.com 56 KB; facebook.com 64 KB.
+
+## 4. YouTube (state of uBO quick-fixes, 2026-12)
+What uBlock Origin does today, and therefore what Shield does through the
+same rules:
+- `json-prune` on `playerResponse.adPlacements`, `playerAds`, `adSlots` and
+  their top-level twins, for inline data, `fetch` and XHR responses.
+- A `replace-node-text` rule patches YouTube's `serverContract` bootstrap so
+  player requests carry tokens that select an ad-free response shape.
+- `trusted-edit-inbound-object` on `JSON.stringify` rewrites player requests.
+- Detection of server-side ad segments ("SSAP") with `seekTo(duration)`.
+- `onAbnormalityDetected` is suppressed.
+Server-stitched ads cannot be pruned on the client. For those, and for any
+day the rules lag behind YouTube, our own guard watches for the player's
+`ad-showing` state, mutes, seeks to the end, presses skip and records a
+"slip" so the quick-fixes list is refreshed at once.
+
+End-to-end check (headless Chrome, a local page that imitates YouTube's data
+flow, script injected first): `adPlacements`, `playerAds` and `adSlots` are
+removed from `JSON.parse`, `fetch().text()` and XHR; `fetch().json()` keeps
+`playerAds` exactly as uBO's rule says; no script errors. The inline
+`ytInitialPlayerResponse` object is not pruned by these rules (the patched
+bootstrap handles it on the real site).
+
+Why AdGuard "sometimes stops blocking" (owner's complaint), as far as the
+research shows: YouTube ships A/B variants of the player several times a
+week; a blocker that updates its YouTube rules daily or by extension release
+runs stale rules for hours, and a blocker that filters at the network level
+cannot see server-stitched segments at all. Our answer is the 6-hour
+quick-fixes refresh, the immediate refresh on a slip, and the guard.
+
+## 5. Build and test environment (cloud container)
+- Ubuntu 24.04, root, Rust 1.97, Node 22, Chrome, Xvfb, mingw-w64, NSIS.
+- Reachable: crates.io, raw.githubusercontent.com, `git clone` from
+  github.com, apt. Not reachable: youtube.com, google.com, docs.rs,
+  learn.microsoft.com, easylist.to, GitHub API and release downloads.
+  Real YouTube can only be tested on the owner's PC.
+- The owner's PC ("SKANDE", Windows x64) has no Rust toolchain. The folder
+  bridge runs a Linux VM that cannot reach GitHub and cannot delete files.
+
+## 6. Still unknown (verify on the owner's PC)
+- Does WebView2 allow native picture-in-picture for `<video>`?
+- Cost of a wildcard `WebResourceRequested` filter on a heavy page.
+- Is `AddScriptToExecuteOnDocumentCreated`, called inside
+  `NavigationStarting`, always applied to that navigation's document?
+- Google sign-in inside WebView2 and WKWebView.
+- Mica through an alpha-aware GDI presenter.

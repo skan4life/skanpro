@@ -1,0 +1,124 @@
+# Decision log
+
+One entry per decision that a future session would otherwise have to re-derive.
+Newest at the bottom. "Owner" is the person the browser is built for.
+Status is one of: accepted, superseded (say by what), open.
+
+## D-001 Engine: the system WebView, through `wry` (accepted, owner's choice, 2026-12-07)
+WebView2 on Windows, WKWebView on macOS. The owner picked "option A" from a
+card after a plain-language explanation.
+Why: it is the only route to full web compatibility (YouTube codecs and DRM,
+Google sign-in) with a small download and an engine whose code pages are shared
+with the OS. Servo is not ready for daily browsing (0.8, Oct 2026). Bundling
+Chromium through CEF costs 150 MB+ and makes us its security patcher.
+Consequence: the page itself costs what the engine costs. Our savings come from
+everything around it: a native shell, no background services, sleeping tabs and
+blocking ads before they load.
+
+## D-002 The shell is drawn natively, not in HTML (accepted, my call)
+`winit` + `softbuffer` + `tiny-skia` + `cosmic-text`. The top bar and the dock
+are pixels we paint. Rejected: an HTML shell in an extra webview (one more
+renderer process, 35 to 60 MB, and the first paint waits for the engine);
+GPU toolkits such as egui, iced or gpui (a GPU context costs 40 to 100 MB,
+gpui does not cross-compile, Slint has licensing strings).
+Consequence: we own a text field, hit-testing and animation. The shell can
+paint before the engine has started.
+
+## D-003 Three bands; the dock is a band, not an overlay (accepted, my call)
+Top bar, page, dock strip. Native webviews are separate OS surfaces that always
+sit above whatever the parent window paints, so nothing we draw can float over
+the page. A floating dock would need a second top-level window glued to the
+first one and would cover the bottom of every page.
+Consequence: hover and bounce effects must fit inside the dock strip, so the
+strip keeps headroom above the tiles.
+
+## D-004 Internal pages are HTML on a custom protocol (accepted)
+New tab, settings, shield, history and downloads are small static pages served
+from memory at `skanpro://localhost/<page>` (WebView2 sees
+`https://skanpro.localhost/<page>`). They talk to Rust through
+`window.ipc.postMessage`. Privileged messages are honoured only when both the
+message source and the tab URL are internal.
+
+## D-005 Shield: adblock-rust in process, uBlock Origin data (accepted, my call)
+Engine: Brave's `adblock` crate. Data: uBlock Origin's own lists (loaded with
+trusted permission so their scriptlets run), EasyList, EasyPrivacy, Peter Lowe
+and ABPVN. Scriptlets and redirect resources are generated from uBlock Origin's
+source by `tools/shield-pack`. See RESEARCH.md for measurements.
+Network layer: Windows answers `WebResourceRequested` for every request;
+macOS compiles the same lists to `WKContentRuleList`.
+Page layer: scriptlets at document start in every frame, plus a YouTube bundle
+that is always registered and gated by hostname.
+Rejected: shipping an MV3 extension inside WebView2 (extension API coverage in
+WebView2 is partial, costs an extension process, and does nothing for macOS).
+
+## D-006 GPL-licensed data stays outside the binary (accepted)
+uBlock Origin scriptlets and most filter lists are GPL-3.0. They ship as a data
+pack (`shield/`) next to the executable, with their licences, and are updated
+as data. Nothing from them is compiled into `skanpro.exe`.
+
+## D-007 Windows builds are cross-compiled with the GNU toolchain (accepted)
+Target `x86_64-pc-windows-gnu` with mingw-w64 from the Linux container.
+`webview2-com-sys` links `WebView2Loader.dll` dynamically on GNU targets, so
+that DLL ships beside the executable. The MSVC target would need Microsoft's
+SDK, which the container cannot download.
+
+## D-008 macOS builds come from GitHub Actions (open: needs the owner's GitHub)
+Linking against AppKit and WebKit needs Apple's SDK, which may only be used on
+Apple hardware. A hosted macOS runner is the legitimate way. GitHub is not
+connected to the project yet.
+
+## D-009 Custom window frame through winit only (accepted for v1)
+Windows: undecorated window with shadow (`with_undecorated_shadow`), our own
+caption buttons, `drag_window` and `drag_resize_window`. macOS: transparent
+title bar with the native traffic lights. No window-procedure subclassing in
+v1, so the Windows 11 snap-layout flyout on the maximize button is missing
+(Win+Z and drag-to-edge still work).
+
+## D-010 Fonts are loaded from a short list, not by scanning the system (accepted)
+Scanning every installed font costs 100 ms or more at startup. We load the
+system UI font plus a fixed list of fallback files (emoji, CJK, Thai, Indic).
+
+## D-011 One thread owns all state; no async runtime (accepted)
+Everything lives on the main thread. Engine callbacks post `UserEvent`s through
+the event-loop proxy. Background work (list downloads, favicon fetches, filter
+compilation) runs on plain threads and reports back the same way. No tokio.
+When nothing animates the loop sleeps in `ControlFlow::Wait`: idle CPU is zero.
+
+## D-012 Storage is JSON files (accepted)
+Settings, session, history, bookmarks and shield state are small. JSON keeps
+the build free of C dependencies (no SQLite), which keeps cross-compiling easy.
+
+## D-013 i18n: flat JSON catalogs (accepted, owner's requirement)
+`assets/locales/en.json` is the source of truth, `vi.json` is the default
+shipped language. Code, comments and keys are English. Shell and pages share
+the catalogs. A key missing in a locale falls back to English.
+
+## D-014 Popups open as normal tabs in v1 (accepted, revisit)
+`window.open` and `target=_blank` become new tabs by URL. The opener link is
+lost, which breaks sign-in popups that post a message back to the opener.
+Fix later by handing WebView2 a pre-created spare webview.
+
+## D-015 No telemetry (accepted, owner's requirement by implication)
+Shield keeps a local diagnostics log (hostname only). Nothing leaves the
+machine unless the owner exports a report from the Shield page.
+
+## D-016 Linux/X11 exists only to develop and test (accepted)
+WebKitGTK behaves closely enough to WKWebView to exercise the shared code in
+the cloud container under Xvfb. It is not a deliverable.
+
+## D-017 Address bar v1: inline completion from history, no dropdown (accepted, revisit)
+A dropdown would have to be a separate popup window (see D-003). No remote
+search suggestions: they would send keystrokes to a third party.
+
+## D-018 Tab sleep ladder (accepted)
+Hidden tab: after 30 s ask the engine for low memory, after 5 min suspend it,
+after 30 min (or under memory pressure) discard the webview and keep URL,
+title and icon. Tabs playing audio are exempt. Restored sessions load lazily.
+
+## D-019 Mini player: native picture-in-picture first (accepted, verify on device)
+Try the engine's own PiP. Fall back to moving the tab's webview into a small
+always-on-top window.
+
+## D-020 HTTP client for our own requests: `ureq` + native TLS (accepted)
+Used for filter-list updates and favicons. Uses the OS trust store and keeps
+the binary small.

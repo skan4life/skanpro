@@ -1,0 +1,31 @@
+[package]
+name = "skanpro"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SKANPro: a fast, light, no-AI web browser"
+
+[[bin]]
+name = "skanpro"
+path = "src/main.rs"
+
+[dependencies]
+skanpro-core = { path = "../skanpro-core" }
+skanpro-shield = { path = "../skanpro-shield" }
+skanpro-ui = { path = "../skanpro-ui" }
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11"] }
+softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen"] }
+wry = { version = "0.58", default-features = false, features = ["os-webview", "x11"] }
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_System_LibraryLoader"] }
