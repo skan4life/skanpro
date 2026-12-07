@@ -27,6 +27,52 @@ Read from the crate source in `~/.cargo/registry/src/*/wry-0.58.2`.
   from the top-level frame in WebView2.
 - WebView2 on the GNU target links `WebView2Loader.dll` dynamically
   (`webview2-com-sys/src/lib.rs`), so the DLL must ship beside the exe.
+  The MSVC target (what CI builds) links the loader statically: the CI
+  output is a single exe.
+
+Learned while writing the app (wry 0.58.2 source, and running on Linux):
+- Per-webview calls that exist: `load_url`, `url()`, `reload()`,
+  `evaluate_script`, `set_bounds`, `set_visible`, `focus`, `focus_parent`,
+  `set_background_color`, `open_devtools` / `close_devtools` /
+  `is_devtools_open` (feature `devtools`). History: `go_back`, `go_forward`,
+  `can_go_back`, `can_go_forward`. There is no `stop()`: Windows goes
+  through `controller().CoreWebView2()?.Stop()`, the others run
+  `window.stop()` for now.
+- The navigation handler is called for sub-frame navigations too on macOS
+  and Linux, so "allow the next internal navigation once" flags get eaten
+  by iframes. `web::Shared::may_navigate` names the expected page instead.
+- WebKitGTK registers custom schemes on the shared `WebContext`: building
+  a second webview with the same `with_custom_protocol` panics with
+  "Duplicate custom protocol". Ask `context.is_custom_protocol_registered`
+  first. On Windows and macOS registration is per webview.
+- Custom protocol addresses: `skanpro://localhost/<page>` on macOS and
+  Linux, `https://skanpro.localhost/<page>` on Windows (`with_https_scheme`).
+  A real local server could answer the second spelling on other systems,
+  so it is treated as internal on Windows only.
+- Page load events on Windows: wry's `Started` is WebView2's
+  `ContentLoading`, which fires after the response arrived. An early
+  "loading" signal needs our own `NavigationStarting` handler.
+- New windows on Windows: wry's `NewWindowRequested` handler does not pass
+  `IsUserInitiated` on, and runs our callback deferred (after the event
+  returns). The WebView2 reference says the Edge popup blocker is off
+  inside WebView2 and that this flag is how an app blocks script-opened
+  popups. Plan: a second handler of ours records the flag in a cell that
+  the deferred callback reads. (Reference not reachable from the container;
+  confirm on real Windows.)
+- New windows on macOS: `WKPreferences.javaScriptCanOpenWindowsAutomatically`
+  defaults to true on macOS (false on iOS). Turn it off through
+  `with_webview_configuration`.
+- `with_background_color` on macOS goes through the private `drawsBackground`
+  key (transparent webview), so we do not call it there.
+- wry disables SmartScreen in its default browser arguments
+  (`--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`); see
+  D-021 before changing the arguments.
+- winit 0.30 key events: `physical_key` prints (`{:?}`) as the W3C `code`
+  name ("KeyT", "Digit1", "ArrowLeft"), which is what a page reports too.
+  One parser (`keys::Key::from_code`) serves both.
+- X11 delivers key presses to the child window under the pointer. With the
+  pointer over the page, shell shortcuts arrive in the page; on Linux a
+  small script forwards them over IPC (development only).
 
 ## 2. Drawing the shell
 - `softbuffer` 0.4.8 presents opaque pixels only (Win32: DIB + BitBlt,
@@ -100,10 +146,14 @@ quick-fixes refresh, the immediate refresh on a slip, and the guard.
 
 ## 5. Build and test environment (cloud container)
 - Ubuntu 24.04, root, Rust 1.97, Node 22, Chrome, Xvfb, mingw-w64, NSIS.
-- Reachable: crates.io, raw.githubusercontent.com, `git clone` from
-  github.com, apt. Not reachable: youtube.com, google.com, docs.rs,
-  learn.microsoft.com, easylist.to, GitHub API and release downloads.
-  Real YouTube can only be tested on the owner's PC.
+- Reachable: crates.io, raw.githubusercontent.com, static.rust-lang.org,
+  git over HTTPS to github.com, apt, and the GitHub REST API through
+  `gh api` for the attached repository. Not reachable: youtube.com,
+  google.com, docs.rs, learn.microsoft.com, easylist.to, GitHub release
+  downloads. Real YouTube can only be tested on the owner's PC.
+- Rust targets installed: Linux, `x86_64-pc-windows-gnu` (builds a working
+  exe) and `aarch64-apple-darwin` (type-check only, TESTING.md).
+- Real Windows and macOS runs happen on GitHub's hosted runners (D-024).
 - The owner's PC ("SKANDE", Windows x64) has no Rust toolchain. The folder
   bridge runs a Linux VM that cannot reach GitHub and cannot delete files.
 
@@ -114,3 +164,8 @@ quick-fixes refresh, the immediate refresh on a slip, and the guard.
   `NavigationStarting`, always applied to that navigation's document?
 - Google sign-in inside WebView2 and WKWebView.
 - Mica through an alpha-aware GDI presenter.
+- Does winit report `Focused(false)` when a WebView2 child takes the
+  keyboard, and does `GetForegroundWindow` tell that apart from Alt-Tab?
+  (`platform::windows::focus_went_to_page` assumes yes.)
+- Does `AcceleratorKeyPressed` see Ctrl+T / Ctrl+W / Ctrl+Tab before the
+  page does, for every focus state (page, devtools, a `<select>` popup)?
