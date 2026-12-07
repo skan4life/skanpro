@@ -1,0 +1,268 @@
+//! Browsing history: feeds address-bar completion, the new tab page's top
+//! sites and the history page. Small on purpose (a few thousand entries in
+//! one JSON file); it is a convenience, not an archive.
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
+
+const CAP: usize = 5000;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Visit {
+    pub url: String,
+    pub title: String,
+    pub visits: u32,
+    /// Unix seconds of the latest visit.
+    pub last: u64,
+}
+
+/// An address-bar completion: `text` is what the field shows, `url` is where
+/// Enter goes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Completion {
+    pub text: String,
+    pub url: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TopSite {
+    pub host: String,
+    pub title: String,
+    pub url: String,
+    pub visits: u32,
+}
+
+#[derive(Default)]
+pub struct History {
+    items: Vec<Visit>,
+    dirty: bool,
+}
+
+/// `https://www.youtube.com/watch` -> `youtube.com/watch`
+fn bare(url: &str) -> &str {
+    let s = url.split_once("://").map_or(url, |(_, rest)| rest);
+    s.strip_prefix("www.").unwrap_or(s)
+}
+
+fn host_of(bare: &str) -> &str {
+    &bare[..bare.find(['/', '?', '#']).unwrap_or(bare.len())]
+}
+
+impl History {
+    pub fn load(path: &Path) -> Self {
+        let items = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        Self { items, dirty: false }
+    }
+
+    pub fn save_if_dirty(&mut self, path: &Path) -> std::io::Result<()> {
+        if !self.dirty {
+            return Ok(());
+        }
+        let text = serde_json::to_string(&self.items).map_err(std::io::Error::other)?;
+        crate::paths::write_atomic(path, text.as_bytes())?;
+        self.dirty = false;
+        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// Record a page view. Only real web pages are remembered.
+    pub fn record(&mut self, url: &str, title: &str, now: u64) {
+        if !(url.starts_with("http://") || url.starts_with("https://")) || crate::omnibox::is_internal(url) {
+            return;
+        }
+        self.dirty = true;
+        if let Some(v) = self.items.iter_mut().find(|v| v.url == url) {
+            v.visits += 1;
+            v.last = now;
+            if !title.is_empty() {
+                v.title = title.to_string();
+            }
+            return;
+        }
+        self.items.push(Visit { url: url.to_string(), title: title.to_string(), visits: 1, last: now });
+        if self.items.len() > CAP {
+            // Forget the stalest tenth in one go rather than one per visit.
+            self.items.sort_by_key(|v| std::cmp::Reverse(v.last));
+            self.items.truncate(CAP - CAP / 10);
+        }
+    }
+
+    pub fn set_title(&mut self, url: &str, title: &str) {
+        if let Some(v) = self.items.iter_mut().find(|v| v.url == url) {
+            if v.title != title && !title.is_empty() {
+                v.title = title.to_string();
+                self.dirty = true;
+            }
+        }
+    }
+
+    /// Inline completion for what the user has typed so far. Before the
+    /// first slash it completes to the best-known site; after it, to the
+    /// best-known page under that site.
+    pub fn complete(&self, typed: &str) -> Option<Completion> {
+        let t = typed.to_ascii_lowercase();
+        if t.is_empty() || t.contains("://") || t.chars().any(char::is_whitespace) {
+            return None;
+        }
+        let score = |v: &Visit| (v.visits, v.last);
+        if t.contains('/') {
+            let best = self.items.iter().filter(|v| bare(&v.url).to_ascii_lowercase().starts_with(&t)).max_by_key(|v| score(v))?;
+            return Some(Completion { text: bare(&best.url).to_string(), url: best.url.clone() });
+        }
+        let mut hosts: HashMap<&str, (u32, u64, &Visit)> = HashMap::new();
+        for v in &self.items {
+            let h = host_of(bare(&v.url));
+            if h.to_ascii_lowercase().starts_with(&t) {
+                let e = hosts.entry(h).or_insert((0, 0, v));
+                e.0 += v.visits;
+                e.1 = e.1.max(v.last);
+            }
+        }
+        let (host, (_, _, sample)) = hosts.into_iter().max_by_key(|(h, (visits, last, _))| (*visits, *last, std::cmp::Reverse(h.len())))?;
+        let scheme = sample.url.split_once("://").map_or("https", |(s, _)| s);
+        let www = if sample.url.contains("://www.") { "www." } else { "" };
+        Some(Completion { text: host.to_string(), url: format!("{scheme}://{www}{host}/") })
+    }
+
+    /// The most visited sites, one entry per host.
+    pub fn top_sites(&self, n: usize) -> Vec<TopSite> {
+        let mut by_host: HashMap<String, (u32, u64, &Visit)> = HashMap::new();
+        for v in &self.items {
+            let h = host_of(bare(&v.url)).to_string();
+            let e = by_host.entry(h).or_insert((0, 0, v));
+            e.0 += v.visits;
+            e.1 = e.1.max(v.last);
+            if v.visits > e.2.visits {
+                e.2 = v;
+            }
+        }
+        let mut sites: Vec<_> = by_host.into_iter().collect();
+        sites.sort_by(|a, b| (b.1 .0, b.1 .1, &a.0).cmp(&(a.1 .0, a.1 .1, &b.0)));
+        sites
+            .into_iter()
+            .take(n)
+            .map(|(host, (visits, _, sample))| {
+                let scheme = sample.url.split_once("://").map_or("https", |(s, _)| s);
+                let www = if sample.url.contains("://www.") { "www." } else { "" };
+                TopSite { url: format!("{scheme}://{www}{host}/"), title: sample.title.clone(), host, visits }
+            })
+            .collect()
+    }
+
+    /// Latest visits first, optionally filtered by a case-insensitive substring.
+    pub fn recent(&self, query: &str, limit: usize) -> Vec<&Visit> {
+        let q = query.trim().to_lowercase();
+        let mut out: Vec<&Visit> =
+            self.items.iter().filter(|v| q.is_empty() || v.url.to_lowercase().contains(&q) || v.title.to_lowercase().contains(&q)).collect();
+        out.sort_by_key(|v| std::cmp::Reverse(v.last));
+        out.truncate(limit);
+        out
+    }
+
+    pub fn remove(&mut self, url: &str) {
+        let before = self.items.len();
+        self.items.retain(|v| v.url != url);
+        self.dirty |= self.items.len() != before;
+    }
+
+    pub fn clear(&mut self) {
+        self.dirty |= !self.items.is_empty();
+        self.items.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> History {
+        let mut h = History::default();
+        for (i, (url, title, times)) in [
+            ("https://www.youtube.com/", "YouTube", 5),
+            ("https://www.youtube.com/watch?v=abc", "Video", 2),
+            ("https://yahoo.com/", "Yahoo", 3),
+            ("https://vnexpress.net/the-thao", "Thể thao", 4),
+            ("http://localhost:3000/", "Dev", 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for k in 0..times {
+                h.record(url, title, 1000 + (i * 10 + k) as u64);
+            }
+        }
+        h
+    }
+
+    #[test]
+    fn completes_to_the_most_visited_site() {
+        let h = sample();
+        let c = h.complete("y").unwrap();
+        assert_eq!(c.text, "youtube.com", "7 visits across two pages beat yahoo's 3");
+        assert_eq!(c.url, "https://www.youtube.com/");
+        assert_eq!(h.complete("YA").unwrap().text, "yahoo.com");
+        assert_eq!(h.complete("loc").unwrap().url, "http://localhost:3000/");
+        assert!(h.complete("zzz").is_none());
+        assert!(h.complete("you tube").is_none());
+    }
+
+    #[test]
+    fn completes_paths_after_a_slash() {
+        let h = sample();
+        let c = h.complete("vnexpress.net/t").unwrap();
+        assert_eq!(c.text, "vnexpress.net/the-thao");
+        assert_eq!(c.url, "https://vnexpress.net/the-thao");
+    }
+
+    #[test]
+    fn ignores_internal_and_non_web_urls() {
+        let mut h = History::default();
+        h.record("skanpro://localhost/settings", "", 1);
+        h.record("https://skanpro.localhost/newtab", "", 1);
+        h.record("about:blank", "", 1);
+        h.record("file:///etc/passwd", "", 1);
+        assert!(h.is_empty());
+    }
+
+    #[test]
+    fn top_sites_group_by_host() {
+        let h = sample();
+        let top = h.top_sites(3);
+        assert_eq!(top.iter().map(|t| t.host.as_str()).collect::<Vec<_>>(), ["youtube.com", "vnexpress.net", "yahoo.com"]);
+        assert_eq!(top[0].visits, 7);
+        assert_eq!(top[0].title, "YouTube");
+    }
+
+    #[test]
+    fn recent_filters_and_orders() {
+        let h = sample();
+        assert_eq!(h.recent("", 2)[0].url, "http://localhost:3000/");
+        assert_eq!(h.recent("thể", 10).len(), 1);
+    }
+
+    #[test]
+    fn stays_under_the_cap() {
+        let mut h = History::default();
+        for i in 0..(CAP + 50) {
+            h.record(&format!("https://s{i}.vn/"), "", i as u64);
+        }
+        assert!(h.len() <= CAP);
+        assert!(h.recent("", 1)[0].url.ends_with(&format!("s{}.vn/", CAP + 49)), "the newest visit survives pruning");
+    }
+
+    #[test]
+    fn round_trips_through_a_file() {
+        let p = std::env::temp_dir().join(format!("skanpro-history-{}.json", std::process::id()));
+        let mut h = sample();
+        h.save_if_dirty(&p).unwrap();
+        assert_eq!(History::load(&p).len(), h.len());
+        let _ = std::fs::remove_file(p);
+    }
+}

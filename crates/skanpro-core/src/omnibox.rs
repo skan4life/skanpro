@@ -1,0 +1,239 @@
+//! The address bar's rules: is this text an address or a search, and how is
+//! an address shown back to the user.
+
+use url::Url;
+
+/// Internal pages live here. WebView2 cannot serve a custom scheme directly,
+/// so on Windows the engine reports `https://skanpro.localhost/...` for the
+/// same pages; both spellings are accepted everywhere.
+pub const INTERNAL_PREFIX: &str = "skanpro://localhost/";
+const INTERNAL_ALIASES: [&str; 3] = [INTERNAL_PREFIX, "https://skanpro.localhost/", "http://skanpro.localhost/"];
+
+pub struct SearchEngine {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// `{q}` is replaced by the encoded query.
+    pub template: &'static str,
+}
+
+/// Google first: it is the owner's required default.
+pub const ENGINES: &[SearchEngine] = &[
+    SearchEngine { id: "google", name: "Google", template: "https://www.google.com/search?q={q}" },
+    SearchEngine { id: "coccoc", name: "Cốc Cốc", template: "https://coccoc.com/search?query={q}" },
+    SearchEngine { id: "duckduckgo", name: "DuckDuckGo", template: "https://duckduckgo.com/?q={q}" },
+    SearchEngine { id: "bing", name: "Bing", template: "https://www.bing.com/search?q={q}" },
+];
+
+pub fn engine(id: &str) -> &'static SearchEngine {
+    ENGINES.iter().find(|e| e.id == id).unwrap_or(&ENGINES[0])
+}
+
+pub fn search_url(engine_id: &str, query: &str) -> String {
+    let q: String = url::form_urlencoded::byte_serialize(query.as_bytes()).collect();
+    engine(engine_id).template.replace("{q}", &q)
+}
+
+/// What the user meant by the text they typed.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub enum Target {
+    Url(String),
+    Search(String),
+}
+
+impl Target {
+    pub fn into_url(self) -> String {
+        match self {
+            Target::Url(u) | Target::Search(u) => u,
+        }
+    }
+}
+
+/// Turn typed text into something to load. `None` for empty input.
+pub fn resolve(input: &str, engine_id: &str) -> Option<Target> {
+    let s = input.trim();
+    if s.is_empty() {
+        return None;
+    }
+    Some(match as_url(s) {
+        Some(u) => Target::Url(u),
+        None => Target::Search(search_url(engine_id, s)),
+    })
+}
+
+/// Extensions people type as file names far more often than as domains.
+const NOT_TLDS: &[&str] = &[
+    "js", "ts", "rs", "py", "txt", "json", "html", "htm", "css", "png", "jpg", "jpeg", "gif", "pdf", "zip", "exe",
+    "cpp", "php", "java", "xml", "yml", "yaml", "toml", "log", "doc", "docx", "xls", "xlsx", "mp3", "mp4",
+];
+
+fn as_url(s: &str) -> Option<String> {
+    if s.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let lower = s.to_ascii_lowercase();
+    if ["http://", "https://", "file://", "skanpro://"].iter().any(|p| lower.starts_with(p)) {
+        return Url::parse(s).ok().map(String::from);
+    }
+    if lower == "about:blank" {
+        return Some(lower);
+    }
+    // host[:port][/path]. Anything with userinfo (or an e-mail address) is
+    // treated as a search: nobody types credentials into the address bar on
+    // purpose, and "name@host" links are a classic phishing trick.
+    let end = s.find(['/', '?', '#']).unwrap_or(s.len());
+    let authority = &s[..end];
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    let (host, port) = match authority.rfind(':') {
+        Some(i) if !authority.ends_with(']') => (&authority[..i], Some(&authority[i + 1..])),
+        _ => (authority, None),
+    };
+    if let Some(p) = port {
+        if p.is_empty() || p.parse::<u16>().is_err() {
+            return None;
+        }
+    }
+    let host_lower = host.to_ascii_lowercase();
+    let local = host_lower == "localhost"
+        || host_lower.parse::<std::net::Ipv4Addr>().is_ok()
+        || (host.starts_with('[') && host.ends_with(']') && host[1..host.len() - 1].parse::<std::net::Ipv6Addr>().is_ok());
+    let scheme = if local {
+        "http"
+    } else if looks_like_domain(&host_lower) {
+        "https"
+    } else {
+        return None;
+    };
+    Url::parse(&format!("{scheme}://{s}")).ok().map(String::from)
+}
+
+fn looks_like_domain(host: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 || labels.iter().any(|l| l.is_empty()) {
+        return false;
+    }
+    let label_ok = |l: &str| l.chars().all(|c| c.is_alphanumeric() || c == '-') && !l.starts_with('-') && !l.ends_with('-');
+    let tld = labels[labels.len() - 1];
+    let tld_ok = tld.starts_with("xn--") || (tld.chars().count() >= 2 && tld.chars().all(char::is_alphabetic));
+    labels.iter().all(|l| label_ok(l)) && tld_ok && !NOT_TLDS.contains(&tld)
+}
+
+pub fn is_internal(url: &str) -> bool {
+    INTERNAL_ALIASES.iter().any(|p| url.starts_with(p))
+}
+
+/// The page name of an internal URL: `newtab`, `settings`, ...
+pub fn internal_page(url: &str) -> Option<&str> {
+    let rest = INTERNAL_ALIASES.iter().find_map(|p| url.strip_prefix(p))?;
+    let end = rest.find(['?', '#', '/']).unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
+pub fn internal_url(page: &str) -> String {
+    format!("{INTERNAL_PREFIX}{page}")
+}
+
+pub fn host(url: &str) -> Option<String> {
+    Url::parse(url).ok()?.host_str().map(|h| h.trim_start_matches("www.").to_string())
+}
+
+/// How an address is shown while the field is not being edited: the site
+/// first and prominent, the rest quieter. Returns `(site, rest)`.
+pub fn display_parts(url: &str) -> (String, String) {
+    if let Some(page) = internal_page(url) {
+        return if page == "newtab" || page.is_empty() { (String::new(), String::new()) } else { (format!("skanpro://{page}"), String::new()) };
+    }
+    let Ok(u) = Url::parse(url) else { return (url.to_string(), String::new()) };
+    let Some(h) = u.host_str() else { return (url.to_string(), String::new()) };
+    let mut site = h.trim_start_matches("www.").to_string();
+    if let Some(p) = u.port() {
+        site.push_str(&format!(":{p}"));
+    }
+    let mut rest = u[url::Position::BeforePath..].to_string();
+    if rest == "/" {
+        rest.clear();
+    }
+    (site, rest)
+}
+
+/// What goes into the field when the user starts editing: the full address,
+/// or nothing on the new tab page.
+pub fn editable(url: &str) -> String {
+    match internal_page(url) {
+        Some("newtab") | Some("") => String::new(),
+        Some(page) => format!("skanpro://{page}"),
+        None => url.to_string(),
+    }
+}
+
+pub fn is_secure(url: &str) -> bool {
+    url.starts_with("https://") || is_internal(url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn url(s: &str) -> Option<String> {
+        match resolve(s, "google") {
+            Some(Target::Url(u)) => Some(u),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn plain_domains_get_https() {
+        assert_eq!(url("youtube.com").as_deref(), Some("https://youtube.com/"));
+        assert_eq!(url("  vnexpress.net/the-thao ").as_deref(), Some("https://vnexpress.net/the-thao"));
+        assert_eq!(url("example.com:8080/a?b=1").as_deref(), Some("https://example.com:8080/a?b=1"));
+    }
+
+    #[test]
+    fn local_hosts_get_http() {
+        assert_eq!(url("localhost:3000").as_deref(), Some("http://localhost:3000/"));
+        assert_eq!(url("192.168.1.1").as_deref(), Some("http://192.168.1.1/"));
+        assert_eq!(url("[::1]:8080").as_deref(), Some("http://[::1]:8080/"));
+    }
+
+    #[test]
+    fn explicit_schemes_pass_through() {
+        assert_eq!(url("http://a.vn").as_deref(), Some("http://a.vn/"));
+        assert_eq!(url("skanpro://localhost/settings").as_deref(), Some("skanpro://localhost/settings"));
+    }
+
+    #[test]
+    fn words_and_questions_are_searches() {
+        for q in ["thời tiết hà nội", "rust", "what is 1.5", "main.rs", "node.js", "me@example.com", "javascript:alert(1)", "1.5"] {
+            match resolve(q, "google") {
+                Some(Target::Search(u)) => assert!(u.starts_with("https://www.google.com/search?q="), "{q} -> {u}"),
+                other => panic!("{q} should be a search, got {other:?}"),
+            }
+        }
+        assert_eq!(resolve("   ", "google"), None);
+    }
+
+    #[test]
+    fn search_query_is_encoded() {
+        assert_eq!(search_url("google", "cà phê & trà"), "https://www.google.com/search?q=c%C3%A0+ph%C3%AA+%26+tr%C3%A0");
+        assert!(search_url("nonexistent", "x").starts_with("https://www.google.com/"), "unknown engine falls back to Google");
+    }
+
+    #[test]
+    fn internal_urls_in_both_spellings() {
+        assert!(is_internal("https://skanpro.localhost/settings"));
+        assert_eq!(internal_page("https://skanpro.localhost/shield?x=1"), Some("shield"));
+        assert_eq!(internal_page("skanpro://localhost/newtab"), Some("newtab"));
+        assert_eq!(internal_page("https://evil.example/skanpro.localhost/"), None);
+        assert!(!is_internal("https://skanpro.localhost.evil.example/"));
+    }
+
+    #[test]
+    fn display_splits_site_from_rest() {
+        assert_eq!(display_parts("https://www.youtube.com/watch?v=1"), ("youtube.com".into(), "/watch?v=1".into()));
+        assert_eq!(display_parts("https://vnexpress.net/"), ("vnexpress.net".into(), String::new()));
+        assert_eq!(display_parts("skanpro://localhost/newtab"), (String::new(), String::new()));
+        assert_eq!(display_parts("https://skanpro.localhost/settings").0, "skanpro://settings");
+        assert_eq!(editable("skanpro://localhost/newtab"), "");
+    }
+}

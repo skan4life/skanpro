@@ -1,0 +1,160 @@
+//! User settings: one JSON file, tolerant of missing or unknown fields.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DockSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct ShieldSettings {
+    /// Master switch. On by default: the owner wants blocking out of the box.
+    pub enabled: bool,
+    /// The extra YouTube watchdog (skips an ad that slipped past the rules).
+    pub youtube_guard: bool,
+    /// Per-list switches by list id. A list missing here uses its default.
+    pub lists: BTreeMap<String, bool>,
+    /// Hostnames where Shield is paused.
+    pub allowlist: Vec<String>,
+    /// Keep the local diagnostics log.
+    pub diagnostics: bool,
+}
+
+impl Default for ShieldSettings {
+    fn default() -> Self {
+        Self { enabled: true, youtube_guard: true, lists: BTreeMap::new(), allowlist: Vec::new(), diagnostics: true }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    /// UI language code. Vietnamese is the shipped default.
+    pub language: String,
+    pub theme: ThemeMode,
+    pub dock_size: DockSize,
+    /// Compact dock: smaller strip, icons only.
+    pub dock_compact: bool,
+    pub reduce_motion: bool,
+    /// Search engine id, see `omnibox::ENGINES`.
+    pub search_engine: String,
+    /// Reopen the previous tabs at startup.
+    pub restore_session: bool,
+    /// Put background tabs to sleep to give memory back.
+    pub sleep_tabs: bool,
+    /// Minutes in the background before a tab's page is discarded.
+    pub discard_after_minutes: u32,
+    pub shield: ShieldSettings,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: "vi".into(),
+            theme: ThemeMode::System,
+            dock_size: DockSize::Medium,
+            dock_compact: false,
+            reduce_motion: false,
+            search_engine: "google".into(),
+            restore_session: true,
+            sleep_tabs: true,
+            discard_after_minutes: 30,
+            shield: ShieldSettings::default(),
+        }
+    }
+}
+
+impl Settings {
+    /// Load settings. A missing file gives defaults; a corrupt file is kept
+    /// beside the original as `.bad` (so nothing is silently lost) and
+    /// defaults are used.
+    pub fn load(path: &Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(path) else { return Self::default() };
+        match serde_json::from_str(&text) {
+            Ok(s) => s,
+            Err(_) => {
+                let _ = std::fs::rename(path, path.with_extension("json.bad"));
+                Self::default()
+            }
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let text = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
+        crate::paths::write_atomic(path, text.as_bytes())
+    }
+
+    /// Change one field by its JSON path (`dock_size`, `shield.enabled`).
+    /// The settings page sends these; the value is validated by
+    /// round-tripping through the typed struct, so a bad value changes
+    /// nothing and returns an error.
+    pub fn set(&mut self, key: &str, value: serde_json::Value) -> Result<(), String> {
+        let mut tree = serde_json::to_value(&*self).map_err(|e| e.to_string())?;
+        let mut node = &mut tree;
+        let mut parts = key.split('.').peekable();
+        while let Some(part) = parts.next() {
+            let obj = node.as_object_mut().ok_or_else(|| format!("{key}: not an object"))?;
+            if parts.peek().is_none() {
+                if !obj.contains_key(part) {
+                    return Err(format!("{key}: unknown setting"));
+                }
+                obj.insert(part.to_string(), value);
+                break;
+            }
+            node = obj.get_mut(part).ok_or_else(|| format!("{key}: unknown setting"))?;
+        }
+        *self = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn defaults_match_the_brief() {
+        let s = Settings::default();
+        assert_eq!(s.language, "vi");
+        assert_eq!(s.search_engine, "google");
+        assert!(s.shield.enabled);
+        assert_eq!(s.dock_size, DockSize::Medium);
+    }
+
+    #[test]
+    fn partial_file_keeps_other_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"dock_size":"large","unknown":1}"#).unwrap();
+        assert_eq!(s.dock_size, DockSize::Large);
+        assert_eq!(s.language, "vi");
+    }
+
+    #[test]
+    fn set_by_path_validates() {
+        let mut s = Settings::default();
+        s.set("dock_size", json!("small")).unwrap();
+        s.set("shield.enabled", json!(false)).unwrap();
+        assert_eq!(s.dock_size, DockSize::Small);
+        assert!(!s.shield.enabled);
+        assert!(s.set("dock_size", json!("huge")).is_err());
+        assert!(s.set("nope", json!(1)).is_err());
+        assert_eq!(s.dock_size, DockSize::Small, "a rejected value changes nothing");
+    }
+}
