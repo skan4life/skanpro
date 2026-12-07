@@ -1,0 +1,1180 @@
+//! The application. All browser state lives here, on the main thread: winit
+//! delivers window and input events, the engine's callbacks arrive as
+//! `UserEvent`s, the shell turns input into `UiAction`s, and this is where
+//! they meet.
+
+use crate::keys::{self, Chord, Command};
+use crate::platform;
+use crate::present::Presenter;
+use crate::web::{TabHost, WebEvent};
+use crate::{Args, UserEvent};
+use serde_json::{json, Value};
+use skanpro_core::dock::DockMetrics;
+use skanpro_core::history::History;
+use skanpro_core::i18n::{I18n, LANGUAGES};
+use skanpro_core::paths::DataDirs;
+use skanpro_core::session::{Session, SessionTab, WindowGeometry};
+use skanpro_core::settings::{Settings, ThemeMode};
+use skanpro_core::tabs::{Placement, Tab, TabStrip};
+use skanpro_core::{omnibox, TabId};
+use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, PageState, Rgba, Shell, ShellOptions, TabView, Theme, UiAction};
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
+use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
+use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
+use winit::window::{CursorIcon, Theme as WindowTheme, Window, WindowId};
+
+const DEFAULT_SIZE: (u32, u32) = (1240, 800);
+const MIN_SIZE: (u32, u32) = (480, 320);
+/// Session and history are written this long after the last change.
+const SAVE_DELAY: Duration = Duration::from_secs(2);
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+/// One wheel "line" in logical pixels.
+const WHEEL_LINE: f32 = 40.0;
+/// Messages from pages larger than this are dropped unread.
+const MAX_IPC: usize = 16 * 1024;
+const MAX_SITES: usize = 12;
+/// A fresh profile shows these until the user's own sites take their place.
+/// Name shown under the tile, and the address (`{lang}` is the UI language).
+const STARTER_SITES: [(&str, &str); 4] = [
+    ("youtube.com", "https://www.youtube.com/"),
+    ("google.com", "https://www.google.com/"),
+    ("facebook.com", "https://www.facebook.com/"),
+    ("wikipedia.org", "https://{lang}.wikipedia.org/"),
+];
+/// Pages that exist. Shortcuts to the others do nothing until they do.
+const INTERNAL_PAGES: [&str; 2] = ["newtab", "settings"];
+
+/// The window and everything attached to it. Fields drop in this order:
+/// the pages go first, the window last.
+struct Ui {
+    host: TabHost,
+    presenter: Presenter,
+    shell: Shell,
+    window: Rc<Window>,
+}
+
+/// The system clipboard, opened the first time it is needed.
+#[derive(Default)]
+struct SystemClipboard(Option<arboard::Clipboard>);
+
+impl SystemClipboard {
+    fn board(&mut self) -> Option<&mut arboard::Clipboard> {
+        if self.0.is_none() {
+            self.0 = arboard::Clipboard::new().ok();
+        }
+        self.0.as_mut()
+    }
+}
+
+impl skanpro_ui::Clipboard for SystemClipboard {
+    fn get(&mut self) -> Option<String> {
+        self.board()?.get_text().ok()
+    }
+    fn set(&mut self, text: &str) {
+        if let Some(board) = self.board() {
+            let _ = board.set_text(text.to_string());
+        }
+    }
+}
+
+struct Click {
+    at: Instant,
+    x: f32,
+    y: f32,
+    button: Button,
+    count: u8,
+}
+
+pub struct App {
+    args: Args,
+    proxy: EventLoopProxy<UserEvent>,
+    dirs: DataDirs,
+    settings: Settings,
+    i18n: I18n,
+    history: History,
+    tabs: TabStrip,
+    /// Tabs told to load an address the engine has not committed yet. Until
+    /// it does, the address bar keeps showing where the tab is going.
+    pending: HashSet<TabId>,
+    ui: Option<Ui>,
+    clipboard: SystemClipboard,
+    mods: ModifiersState,
+    pointer: (f32, f32),
+    click: Option<Click>,
+    cursor: CursorKind,
+    title: String,
+    /// Frame pacing: see `about_to_wait`.
+    last_tick: Instant,
+    next_frame: Instant,
+    frame: Duration,
+    moving: bool,
+    save_at: Option<Instant>,
+    /// The window's size and place while it is not maximised.
+    geometry: Option<WindowGeometry>,
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+fn is_new_tab(url: &str) -> bool {
+    matches!(omnibox::internal_page(url), Some("newtab") | Some(""))
+}
+
+fn is_web(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
+
+/// What a tab is called in the dock and in the window title.
+fn label(i18n: &I18n, tab: &Tab) -> String {
+    match omnibox::internal_page(&tab.url) {
+        Some("newtab") | Some("") => i18n.t("tab.new").to_string(),
+        Some("settings") => i18n.t("settings.title").to_string(),
+        Some(page) => page.to_string(),
+        None => tab.label(),
+    }
+}
+
+/// What shows behind a page until it paints: the chrome's colour for the
+/// browser's own pages, white for the web (pages assume it).
+fn page_background(theme: &Theme, url: &str) -> (u8, u8, u8) {
+    if omnibox::is_internal(url) {
+        (theme.bg_top.0, theme.bg_top.1, theme.bg_top.2)
+    } else {
+        (255, 255, 255)
+    }
+}
+
+fn css(c: Rgba) -> String {
+    format!("rgba({},{},{},{:.3})", c.0, c.1, c.2, c.3 as f32 / 255.0)
+}
+
+fn window_theme(mode: ThemeMode) -> Option<WindowTheme> {
+    match mode {
+        ThemeMode::System => None,
+        ThemeMode::Light => Some(WindowTheme::Light),
+        ThemeMode::Dark => Some(WindowTheme::Dark),
+    }
+}
+
+/// A saved window position is only used if its title bar would be on a
+/// screen that still exists.
+fn on_some_monitor(el: &ActiveEventLoop, g: &WindowGeometry) -> bool {
+    let (x, y) = (g.x + 80, g.y + 20);
+    el.available_monitors().any(|m| {
+        let (p, s) = (m.position(), m.size());
+        x >= p.x && x < p.x + s.width as i32 && y >= p.y && y < p.y + s.height as i32
+    })
+}
+
+/// The key as the shortcut table knows it. A Latin letter the layout
+/// produces wins (AZERTY, QWERTZ, Dvorak); otherwise the key's position
+/// decides, so shortcuts also work on layouts without Latin letters.
+fn key_of(event: &KeyEvent) -> Option<keys::Key> {
+    if let LogicalKey::Character(s) = &event.logical_key {
+        let mut chars = s.chars();
+        if let (Some(c), None) = (chars.next(), chars.next()) {
+            if c.is_ascii_alphabetic() {
+                return Some(keys::Key::Letter(c.to_ascii_uppercase()));
+            }
+        }
+    }
+    let PhysicalKey::Code(code) = event.physical_key else { return None };
+    // winit's key codes print as the W3C names `from_code` understands.
+    keys::Key::from_code(&format!("{code:?}"))
+}
+
+/// The key as the address field knows it, if it is an editing key.
+fn edit_key(event: &KeyEvent, key: Option<keys::Key>, chord: Chord) -> Option<EditKey> {
+    let mac = cfg!(target_os = "macos");
+    if chord.primary && !chord.alt {
+        match key {
+            Some(keys::Key::Letter('A')) => return Some(EditKey::SelectAll),
+            Some(keys::Key::Letter('C')) => return Some(EditKey::Copy),
+            Some(keys::Key::Letter('X')) => return Some(EditKey::Cut),
+            Some(keys::Key::Letter('V')) => return Some(EditKey::Paste),
+            _ => {}
+        }
+    }
+    let LogicalKey::Named(named) = &event.logical_key else { return None };
+    Some(match named {
+        // Outside macOS, Alt with an arrow is Back or Forward.
+        NamedKey::ArrowLeft | NamedKey::ArrowRight if chord.alt && !mac => return None,
+        NamedKey::ArrowLeft if mac && chord.primary => EditKey::Home,
+        NamedKey::ArrowRight if mac && chord.primary => EditKey::End,
+        NamedKey::ArrowLeft => EditKey::Left,
+        NamedKey::ArrowRight => EditKey::Right,
+        NamedKey::Home | NamedKey::ArrowUp => EditKey::Home,
+        NamedKey::End | NamedKey::ArrowDown => EditKey::End,
+        NamedKey::Backspace => EditKey::Backspace,
+        NamedKey::Delete => EditKey::Delete,
+        NamedKey::Enter => EditKey::Enter,
+        NamedKey::Escape => EditKey::Escape,
+        _ => return None,
+    })
+}
+
+impl App {
+    pub fn new(args: Args, proxy: EventLoopProxy<UserEvent>) -> Self {
+        let dirs = DataDirs::resolve(args.data_dir.clone());
+        let _ = std::fs::create_dir_all(&dirs.root);
+        let settings = Settings::load(&dirs.settings());
+        let i18n = I18n::new(&settings.language);
+        let history = History::load(&dirs.history());
+        let now = Instant::now();
+        Self {
+            args,
+            proxy,
+            dirs,
+            settings,
+            i18n,
+            history,
+            tabs: TabStrip::new(),
+            pending: HashSet::new(),
+            ui: None,
+            clipboard: SystemClipboard::default(),
+            mods: ModifiersState::empty(),
+            pointer: (-1.0, -1.0),
+            click: None,
+            cursor: CursorKind::Default,
+            title: String::new(),
+            last_tick: now,
+            next_frame: now,
+            frame: Duration::from_micros(16_667),
+            moving: false,
+            save_at: None,
+            geometry: None,
+        }
+    }
+
+    fn placeholder(&self) -> String {
+        self.i18n.tf("address.placeholder", &[("engine", omnibox::engine(&self.settings.search_engine).name)])
+    }
+
+    fn wants_dark(&self, window: &Window) -> bool {
+        match self.settings.theme {
+            ThemeMode::Dark => true,
+            ThemeMode::Light => false,
+            ThemeMode::System => window.theme() == Some(WindowTheme::Dark),
+        }
+    }
+
+    // ----- startup -----
+
+    fn open_window(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
+        let session = Session::load(&self.dirs.session());
+        let mut attrs = Window::default_attributes()
+            .with_title("SKANPro")
+            .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1))
+            .with_theme(window_theme(self.settings.theme));
+        let saved = session.window.filter(|g| g.width >= MIN_SIZE.0 && g.height >= MIN_SIZE.1);
+        attrs = match (self.args.window_size, saved) {
+            (Some((w, h)), _) => attrs.with_inner_size(LogicalSize::new(w, h)),
+            (None, Some(g)) => {
+                let attrs = attrs.with_inner_size(LogicalSize::new(g.width, g.height)).with_maximized(g.maximized);
+                if on_some_monitor(el, &g) {
+                    attrs.with_position(PhysicalPosition::new(g.x, g.y))
+                } else {
+                    attrs
+                }
+            }
+            (None, None) => attrs.with_inner_size(LogicalSize::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1)),
+        };
+        self.geometry = saved;
+
+        let window = Rc::new(el.create_window(platform::window_attributes(attrs)).map_err(|e| e.to_string())?);
+        platform::window_created(&window, &self.proxy);
+        if let Some(hz) = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
+            self.frame = Duration::from_secs_f64(1000.0 / f64::from(hz.clamp(50_000, 165_000)));
+        }
+
+        let scale = window.scale_factor();
+        let size = window.inner_size().to_logical::<f32>(scale);
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: platform::caption_buttons(),
+            left_inset: platform::left_inset(),
+            dark: self.wants_dark(&window),
+            metrics: DockMetrics::new(self.settings.dock_size, self.settings.dock_compact),
+            reduce_motion: self.settings.reduce_motion,
+            placeholder: self.placeholder(),
+        });
+        shell.resize(size.width, size.height, scale as f32);
+        shell.set_maximized(window.is_maximized());
+        let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
+        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview());
+        host.set_insets(shell.top_height(), shell.dock_height());
+        self.ui = Some(Ui { host, presenter, shell, window });
+        // The chrome is on screen before the engine has even started.
+        self.paint(true);
+
+        if self.settings.restore_session {
+            for t in session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url)) {
+                let id = self.tabs.open(&t.url, &t.title, Placement::End, false);
+                // Restored tabs load when they are first shown.
+                if let Some(tab) = self.tabs.get_mut(id) {
+                    tab.asleep = true;
+                }
+            }
+            if let Some(id) = self.tabs.tabs().get(session.active).or(self.tabs.tabs().last()).map(|t| t.id) {
+                self.tabs.activate(id);
+            }
+        }
+        for input in std::mem::take(&mut self.args.open) {
+            if let Some(target) = omnibox::resolve(&input, &self.settings.search_engine) {
+                self.tabs.open(&target.into_url(), "", Placement::End, true);
+            }
+        }
+        if self.tabs.is_empty() {
+            self.new_tab();
+        } else {
+            self.show_active();
+        }
+        Ok(())
+    }
+
+    // ----- drawing -----
+
+    fn paint(&mut self, force: bool) {
+        let Some(ui) = &mut self.ui else { return };
+        let repainted = if ui.shell.needs_paint() { ui.shell.paint() } else { (false, false) };
+        let url = self.tabs.active_tab().map_or("", |t| t.url.as_str());
+        let (r, g, b) = page_background(ui.shell.theme(), url);
+        let fill = u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
+        ui.presenter.present(&ui.shell, repainted, fill, force);
+    }
+
+    /// Bring the shell up to date with the tabs.
+    fn sync(&mut self) {
+        let Some(ui) = &mut self.ui else { return };
+        let views: Vec<TabView> = self
+            .tabs
+            .tabs()
+            .iter()
+            .map(|t| TabView {
+                id: t.id,
+                label: label(&self.i18n, t),
+                url: t.url.clone(),
+                loading: t.loading,
+                asleep: t.asleep,
+                audible: t.audible,
+            })
+            .collect();
+        ui.shell.set_tabs(&views, self.tabs.active());
+        let active = self.tabs.active_tab();
+        ui.shell.set_page(active.map_or_else(PageState::default, |t| PageState {
+            url: t.url.clone(),
+            loading: t.loading,
+            can_back: t.can_go_back,
+            can_forward: t.can_go_forward,
+            blocked: t.blocked,
+            // Shield arrives with the next milestone.
+            shield_on: false,
+        }));
+        let title = match active {
+            Some(t) if !is_new_tab(&t.url) => format!("{} - SKANPro", label(&self.i18n, t)),
+            _ => "SKANPro".to_string(),
+        };
+        if title != self.title {
+            ui.window.set_title(&title);
+            self.title = title;
+        }
+    }
+
+    /// Something worth remembering changed: save soon.
+    fn touch(&mut self) {
+        if self.save_at.is_none() {
+            self.save_at = Some(Instant::now() + SAVE_DELAY);
+        }
+    }
+
+    fn save(&mut self) {
+        self.save_at = None;
+        let session = Session {
+            tabs: self.tabs.tabs().iter().map(|t| SessionTab { url: t.url.clone(), title: t.title.clone() }).collect(),
+            active: self.tabs.active_index().unwrap_or(0),
+            window: self.geometry,
+        };
+        if let Err(e) = session.save(&self.dirs.session()) {
+            eprintln!("skanpro: could not save the session: {e}");
+        }
+        if let Err(e) = self.history.save_if_dirty(&self.dirs.history()) {
+            eprintln!("skanpro: could not save the history: {e}");
+        }
+    }
+
+    fn quit(&mut self, el: &ActiveEventLoop) {
+        if self.ui.is_some() {
+            self.save();
+            self.ui = None;
+        }
+        el.exit();
+    }
+
+    // ----- tabs -----
+
+    fn ensure_view(&mut self, id: TabId) {
+        let Some(ui) = &mut self.ui else { return };
+        if ui.host.has(id) {
+            return;
+        }
+        let Some(tab) = self.tabs.get_mut(id) else { return };
+        tab.asleep = false;
+        tab.loading = true;
+        if let Err(e) = ui.host.create(id, &tab.url, page_background(ui.shell.theme(), &tab.url)) {
+            tab.loading = false;
+            eprintln!("skanpro: could not open a page view: {e}");
+        }
+    }
+
+    /// Put the active tab on screen and the keyboard where it belongs.
+    fn show_active(&mut self) {
+        let Some(id) = self.tabs.active() else { return };
+        self.ensure_view(id);
+        if let Some(ui) = &mut self.ui {
+            ui.host.show(id);
+            // Whatever was being typed belonged to the tab left behind.
+            ui.shell.blur_address();
+        }
+        self.sync();
+        if self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
+            self.focus_address();
+        } else {
+            self.give_keyboard();
+        }
+        self.touch();
+    }
+
+    fn activate(&mut self, id: TabId) {
+        if self.tabs.active() != Some(id) && self.tabs.activate(id) {
+            self.show_active();
+        }
+    }
+
+    fn new_tab(&mut self) {
+        self.tabs.open(&omnibox::internal_url("newtab"), "", Placement::End, true);
+        self.show_active();
+    }
+
+    /// Show one of the browser's own pages, reusing its tab if it is open.
+    fn open_internal(&mut self, page: &str) {
+        if !INTERNAL_PAGES.contains(&page) {
+            return;
+        }
+        match self.tabs.tabs().iter().find(|t| omnibox::internal_page(&t.url) == Some(page)).map(|t| t.id) {
+            Some(id) => self.activate(id),
+            None => {
+                self.tabs.open(&omnibox::internal_url(page), "", Placement::End, true);
+                self.show_active();
+            }
+        }
+    }
+
+    fn close_tab(&mut self, el: &ActiveEventLoop, id: TabId) {
+        if self.tabs.len() == 1 && self.tabs.get(id).is_some() {
+            // Closing the last tab closes the browser, which remembers that
+            // tab like any other.
+            self.quit(el);
+            return;
+        }
+        let Some(outcome) = self.tabs.close(id) else { return };
+        self.pending.remove(&id);
+        if let Some(ui) = &mut self.ui {
+            ui.host.destroy(id);
+        }
+        if outcome.now_active.is_some() {
+            self.show_active();
+        } else {
+            self.sync();
+            self.touch();
+        }
+    }
+
+    fn load(&mut self, id: TabId, url: &str) {
+        self.ensure_view(id);
+        let Some(ui) = &mut self.ui else { return };
+        let Some(tab) = self.tabs.get_mut(id) else { return };
+        tab.url = url.to_string();
+        tab.title.clear();
+        tab.loading = true;
+        tab.blocked = 0;
+        self.pending.insert(id);
+        ui.host.load(id, url);
+        self.sync();
+        self.touch();
+    }
+
+    /// Ask the engine where a tab really is and what it can do.
+    fn refresh(&mut self, id: TabId) {
+        let Some(ui) = &self.ui else { return };
+        let url = ui.host.url(id);
+        let (back, forward) = ui.host.nav_state(id);
+        let Some(tab) = self.tabs.get_mut(id) else { return };
+        tab.can_go_back = back;
+        tab.can_go_forward = forward;
+        if let Some(url) = url.filter(|u| *u != tab.url && !self.pending.contains(&id)) {
+            // The page moved without loading a new document (a video site
+            // going from one video to the next).
+            tab.url = url;
+            if is_web(&tab.url) {
+                self.history.record(&tab.url, &tab.title, now_secs());
+            }
+            self.touch();
+        }
+        self.sync();
+    }
+
+    // ----- the keyboard -----
+
+    /// The address bar wants the keyboard: take it from the page.
+    fn take_keyboard(&mut self) {
+        let Some(ui) = &mut self.ui else { return };
+        ui.host.focus_shell();
+        ui.window.set_ime_allowed(true);
+        self.place_ime();
+    }
+
+    /// Hand the keyboard to the page.
+    fn give_keyboard(&mut self) {
+        let Some(ui) = &mut self.ui else { return };
+        ui.window.set_ime_allowed(false);
+        if let Some(id) = self.tabs.active() {
+            ui.host.focus(id);
+        }
+    }
+
+    fn focus_address(&mut self) {
+        if let Some(ui) = &mut self.ui {
+            ui.shell.focus_address();
+        }
+        self.take_keyboard();
+    }
+
+    /// Tell the input method where the caret is.
+    fn place_ime(&mut self) {
+        let Some(ui) = &mut self.ui else { return };
+        if let Some(r) = ui.shell.caret_rect() {
+            ui.window.set_ime_cursor_area(LogicalPosition::new(r.x, r.y), LogicalSize::new(r.w, r.h));
+        }
+    }
+
+    fn input(&mut self, input: Input) {
+        if let Some(ui) = &mut self.ui {
+            ui.shell.input(input, &mut self.clipboard);
+        }
+    }
+
+    fn on_key(&mut self, el: &ActiveEventLoop, event: &KeyEvent) {
+        if event.state != ElementState::Pressed {
+            return;
+        }
+        let m = self.mods;
+        let mac = cfg!(target_os = "macos");
+        let primary = if mac { m.super_key() } else { m.control_key() };
+        let chord = Chord { primary, shift: m.shift_key(), alt: m.alt_key(), ctrl: m.control_key() };
+        let key = key_of(event);
+        let editing = self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused());
+
+        if editing {
+            if let Some(edit) = edit_key(event, key, chord) {
+                let word = if mac { m.alt_key() } else { m.control_key() };
+                self.input(Input::Key { key: edit, mods: Mods { shift: m.shift_key(), primary, word } });
+                return;
+            }
+        }
+        if let Some(command) = key.and_then(|k| keys::command_for(k, chord)) {
+            if !event.repeat {
+                self.run(el, command);
+            }
+            return;
+        }
+        if editing {
+            // Ctrl or Command with a key is a shortcut we do not have, not
+            // text. Ctrl+Alt is AltGr, which does type.
+            let shortcut = (primary && !m.alt_key()) || (mac && m.control_key());
+            let typed: String = event.text.as_deref().unwrap_or("").chars().filter(|c| !c.is_control()).collect();
+            if !shortcut && !typed.is_empty() {
+                self.input(Input::Text(typed));
+            }
+        } else if key == Some(keys::Key::Escape) {
+            self.run(el, Command::Stop);
+        }
+    }
+
+    fn run(&mut self, el: &ActiveEventLoop, command: Command) {
+        let active = self.tabs.active();
+        match command {
+            Command::NewTab => self.new_tab(),
+            Command::CloseTab => {
+                if let Some(id) = active {
+                    self.close_tab(el, id);
+                }
+            }
+            Command::ReopenTab => {
+                if let Some(closed) = self.tabs.pop_closed() {
+                    self.tabs.open(&closed.url, &closed.title, Placement::Index(closed.index), true);
+                    self.show_active();
+                }
+            }
+            Command::NextTab | Command::PrevTab => {
+                if let Some(id) = self.tabs.neighbour(command == Command::NextTab) {
+                    self.activate(id);
+                }
+            }
+            Command::SelectTab(n) => {
+                if let Some(id) = self.tabs.nth(usize::from(n)) {
+                    self.activate(id);
+                }
+            }
+            Command::FocusAddress => self.focus_address(),
+            Command::Reload | Command::Stop | Command::Back | Command::Forward | Command::DevTools => {
+                let (Some(id), Some(ui)) = (active, &self.ui) else { return };
+                match command {
+                    Command::Reload => ui.host.reload(id),
+                    Command::Stop => ui.host.stop(id),
+                    Command::Back => ui.host.back(id),
+                    Command::Forward => ui.host.forward(id),
+                    _ => ui.host.devtools(id),
+                }
+            }
+            Command::Settings => self.open_internal("settings"),
+            Command::History => self.open_internal("history"),
+            Command::Downloads => self.open_internal("downloads"),
+            // The mini player arrives with its milestone.
+            Command::MiniPlayer => {}
+            Command::Quit => self.quit(el),
+        }
+    }
+
+    // ----- what the shell asks for -----
+
+    fn drain_actions(&mut self, el: &ActiveEventLoop) {
+        loop {
+            let actions = match &mut self.ui {
+                Some(ui) => ui.shell.take_actions(),
+                None => return,
+            };
+            if actions.is_empty() {
+                return;
+            }
+            for action in actions {
+                self.act(el, action);
+            }
+        }
+    }
+
+    fn act(&mut self, el: &ActiveEventLoop, action: UiAction) {
+        match action {
+            UiAction::Navigate(text) => {
+                if let (Some(target), Some(id)) = (omnibox::resolve(&text, &self.settings.search_engine), self.tabs.active()) {
+                    self.load(id, &target.into_url());
+                }
+                self.give_keyboard();
+            }
+            UiAction::Typed(text) => {
+                if let (Some(completion), Some(ui)) = (self.history.complete(&text), &mut self.ui) {
+                    ui.shell.offer_completion(&completion.text);
+                }
+            }
+            UiAction::Back => self.run(el, Command::Back),
+            UiAction::Forward => self.run(el, Command::Forward),
+            UiAction::Reload => self.run(el, Command::Reload),
+            UiAction::Stop => self.run(el, Command::Stop),
+            UiAction::ActivateTab(id) => self.activate(id),
+            UiAction::CloseTab(id) => self.close_tab(el, id),
+            UiAction::NewTab => self.new_tab(),
+            UiAction::MoveTab(id, index) => {
+                self.tabs.move_to(id, index);
+                self.sync();
+                self.touch();
+            }
+            // The menus arrive with the per-platform passes; until then the
+            // menu button opens the settings.
+            UiAction::MainMenu => self.open_internal("settings"),
+            UiAction::TabMenu(_) | UiAction::ShieldMenu => {}
+            UiAction::CloseWindow => self.quit(el),
+            UiAction::FocusAddress => self.take_keyboard(),
+            UiAction::FocusPage => self.give_keyboard(),
+            UiAction::Minimize | UiAction::ToggleMaximize | UiAction::DragWindow => {
+                let Some(ui) = &self.ui else { return };
+                match action {
+                    UiAction::Minimize => ui.window.set_minimized(true),
+                    UiAction::ToggleMaximize => ui.window.set_maximized(!ui.window.is_maximized()),
+                    _ => {
+                        let _ = ui.window.drag_window();
+                    }
+                }
+            }
+        }
+    }
+
+    // ----- what the pages report -----
+
+    fn on_web(&mut self, el: &ActiveEventLoop, id: TabId, event: WebEvent) {
+        if self.tabs.get(id).is_none() {
+            return;
+        }
+        match event {
+            WebEvent::Title(title) => {
+                let Some(tab) = self.tabs.get_mut(id) else { return };
+                if !omnibox::is_internal(&tab.url) {
+                    tab.title = title.trim().chars().take(300).collect();
+                    self.history.set_title(&tab.url, &tab.title);
+                    self.touch();
+                }
+                self.refresh(id);
+            }
+            WebEvent::LoadStarted(url) | WebEvent::LoadFinished(url) if url.is_empty() => {
+                let _ = url;
+            }
+            WebEvent::LoadStarted(url) => {
+                self.pending.remove(&id);
+                let Some(tab) = self.tabs.get_mut(id) else { return };
+                if tab.url != url {
+                    tab.title.clear();
+                }
+                tab.url = url;
+                tab.loading = true;
+                tab.blocked = 0;
+                if let Some(ui) = &self.ui {
+                    ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
+                }
+                self.refresh(id);
+                self.touch();
+            }
+            WebEvent::LoadFinished(url) => {
+                self.pending.remove(&id);
+                let Some(tab) = self.tabs.get_mut(id) else { return };
+                tab.url = url;
+                tab.loading = false;
+                if is_web(&tab.url) {
+                    self.history.record(&tab.url, &tab.title, now_secs());
+                }
+                self.refresh(id);
+                self.touch();
+            }
+            WebEvent::NewWindow(url) => {
+                let Some(opener) = self.tabs.get(id) else { return };
+                let allowed = is_web(&url) || (omnibox::is_internal(&opener.url) && omnibox::is_internal(&url));
+                if !allowed {
+                    return;
+                }
+                let foreground = self.tabs.active() == Some(id);
+                let at = self.tabs.index_of(id).map_or(Placement::End, |i| Placement::Index(i + 1));
+                let new = self.tabs.open(&url, "", at, foreground);
+                if foreground {
+                    self.show_active();
+                } else {
+                    // A tab in the background may not take the screen.
+                    self.ensure_view(new);
+                    self.sync();
+                    self.touch();
+                }
+            }
+            WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
+        }
+    }
+
+    /// A message from script in a page. Any page can send anything, so the
+    /// first three kinds are only hints to look at what the engine itself
+    /// says; the rest are honoured for the browser's own pages alone.
+    fn on_message(&mut self, el: &ActiveEventLoop, id: TabId, source: &str, body: &str) {
+        if body.len() > MAX_IPC {
+            return;
+        }
+        let Ok(message) = serde_json::from_str::<Value>(body) else { return };
+        let text = |name: &str| message.get(name).and_then(Value::as_str);
+        match text("t").unwrap_or("") {
+            // The pointer went down inside the page: it has the keyboard now.
+            "focus" => {
+                if self.tabs.active() == Some(id) {
+                    if let Some(ui) = &mut self.ui {
+                        ui.shell.blur_address();
+                        ui.window.set_ime_allowed(false);
+                    }
+                }
+            }
+            "url" => self.refresh(id),
+            // Site icons arrive with the history milestone.
+            "icon" => {}
+            #[cfg(target_os = "linux")]
+            "key" => {
+                let held = |name: &str| message.get(name).and_then(Value::as_bool).unwrap_or(false);
+                let chord = Chord { primary: held("ctrl"), shift: held("shift"), alt: held("alt"), ctrl: held("ctrl") };
+                let command = text("code").and_then(keys::Key::from_code).and_then(|k| keys::command_for(k, chord));
+                match command {
+                    // WebKitGTK reloads by itself.
+                    Some(Command::Reload) | None => {}
+                    Some(command) if self.tabs.active() == Some(id) => self.run(el, command),
+                    Some(_) => {}
+                }
+            }
+            kind => {
+                let _ = el;
+                let ours = omnibox::is_internal(source)
+                    && self.ui.as_ref().and_then(|ui| ui.host.url(id)).is_some_and(|u| omnibox::is_internal(&u));
+                if !ours {
+                    return;
+                }
+                match kind {
+                    "page.hello" => self.boot_page(id),
+                    "settings.set" => {
+                        if let (Some(key), Some(value)) = (text("key"), message.get("value")) {
+                            self.change_setting(key, value.clone());
+                        }
+                    }
+                    // A key pressed on the new tab page belongs in the address bar.
+                    "page.type" => {
+                        let typed: String = text("text").unwrap_or("").chars().filter(|c| !c.is_control()).take(8).collect();
+                        if !typed.is_empty() && self.tabs.active() == Some(id) {
+                            if !self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
+                                self.focus_address();
+                            }
+                            self.input(Input::Text(typed));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    // ----- the browser's own pages -----
+
+    fn sites(&self, theme: &Theme) -> Vec<Value> {
+        let mut sites: Vec<(String, String, String)> =
+            self.history.top_sites(MAX_SITES).into_iter().map(|s| (s.host, s.url, s.title)).collect();
+        for (name, url) in STARTER_SITES {
+            if sites.len() >= STARTER_SITES.len() {
+                break;
+            }
+            if !sites.iter().any(|s| s.0.ends_with(name)) {
+                sites.push((name.to_string(), url.replace("{lang}", self.i18n.lang()), String::new()));
+            }
+        }
+        sites
+            .into_iter()
+            .map(|(host, url, title)| {
+                let letter: String = host.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                json!({ "name": host, "url": url, "title": title, "letter": letter, "tint": css(theme.tint_for(&host)) })
+            })
+            .collect()
+    }
+
+    /// Everything a page of ours needs to draw itself.
+    fn page_data(&self, theme: &Theme) -> Value {
+        // Text on the accent: dark on a light accent, white on a dark one.
+        let a = theme.accent;
+        let luma = 0.2126 * f32::from(a.0) + 0.7152 * f32::from(a.1) + 0.0722 * f32::from(a.2);
+        json!({
+            "lang": self.i18n.lang(),
+            "strings": serde_json::from_str::<Value>(&self.i18n.json()).unwrap_or(Value::Null),
+            "version": env!("CARGO_PKG_VERSION"),
+            "theme": {
+                "dark": theme.dark,
+                "bg": css(theme.bg_top),
+                "surface": css(theme.chip),
+                "ink": css(theme.ink),
+                "ink2": css(theme.ink2),
+                "ink3": css(theme.ink3),
+                "hairline": css(theme.hairline),
+                "hover": css(theme.hover),
+                "accent": css(a),
+                "on_accent": if luma > 150.0 { "#101014" } else { "#FFFFFF" },
+            },
+            "settings": self.settings,
+            "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
+            "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
+            // Parts of the settings page that have nothing behind them yet stay hidden.
+            "features": { "shield": false, "sleep": false },
+            "sites": self.sites(theme),
+            "blocked": 0,
+        })
+    }
+
+    fn boot_page(&self, id: TabId) {
+        let Some(ui) = &self.ui else { return };
+        if !ui.host.url(id).is_some_and(|u| omnibox::is_internal(&u)) {
+            return;
+        }
+        // The check inside the script keeps the data away from any other
+        // document, should the tab move on before the script runs.
+        let data = self.page_data(ui.shell.theme());
+        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproBoot({data});"));
+    }
+
+    fn boot_pages(&self) {
+        let Some(ui) = &self.ui else { return };
+        for id in ui.host.ids() {
+            self.boot_page(id);
+        }
+    }
+
+    fn change_setting(&mut self, key: &str, value: Value) {
+        let before = self.settings.clone();
+        if self.settings.set(key, value).is_ok() && self.settings != before {
+            if let Err(e) = self.settings.save(&self.dirs.settings()) {
+                eprintln!("skanpro: could not save the settings: {e}");
+            }
+            self.apply_settings(&before);
+        }
+        // Also after a refused change, so the control shows the truth again.
+        self.boot_pages();
+    }
+
+    fn apply_settings(&mut self, before: &Settings) {
+        if before.language != self.settings.language {
+            self.i18n = I18n::new(&self.settings.language);
+        }
+        let placeholder = self.placeholder();
+        let Some(ui) = &mut self.ui else { return };
+        ui.shell.set_placeholder(&placeholder);
+        ui.shell.set_reduce_motion(self.settings.reduce_motion);
+        if before.theme != self.settings.theme {
+            ui.window.set_theme(window_theme(self.settings.theme));
+            let dark = match self.settings.theme {
+                ThemeMode::Dark => true,
+                ThemeMode::Light => false,
+                ThemeMode::System => ui.window.theme() == Some(WindowTheme::Dark),
+            };
+            self.set_dark(dark);
+        }
+        let Some(ui) = &mut self.ui else { return };
+        if (before.dock_size, before.dock_compact) != (self.settings.dock_size, self.settings.dock_compact) {
+            ui.shell.set_dock_metrics(DockMetrics::new(self.settings.dock_size, self.settings.dock_compact));
+            ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+        }
+        self.sync();
+        self.paint(true);
+    }
+
+    fn set_dark(&mut self, dark: bool) {
+        let Some(ui) = &mut self.ui else { return };
+        ui.shell.set_dark(dark);
+        for id in ui.host.ids() {
+            if let Some(tab) = self.tabs.get(id).filter(|t| omnibox::is_internal(&t.url)) {
+                ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
+            }
+        }
+    }
+
+    // ----- the window -----
+
+    fn on_resize(&mut self) {
+        let Some(ui) = &mut self.ui else { return };
+        let scale = ui.window.scale_factor();
+        let size = ui.window.inner_size().to_logical::<f32>(scale);
+        if size.width < 1.0 || size.height < 1.0 {
+            return;
+        }
+        ui.shell.resize(size.width, size.height, scale as f32);
+        ui.shell.set_maximized(ui.window.is_maximized());
+        ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+        self.remember_geometry();
+        // Painted here, not on the next turn of the loop: while the user
+        // drags a window edge the loop does not turn.
+        self.paint(true);
+    }
+
+    fn remember_geometry(&mut self) {
+        let Some(ui) = &self.ui else { return };
+        let maximized = ui.window.is_maximized();
+        if ui.window.is_minimized() == Some(true) {
+            return;
+        }
+        if maximized {
+            if let Some(g) = &mut self.geometry {
+                g.maximized = true;
+            }
+        } else {
+            let size = ui.window.inner_size().to_logical::<u32>(ui.window.scale_factor());
+            let old = self.geometry.unwrap_or_default();
+            let position = ui.window.outer_position().map_or((old.x, old.y), |p| (p.x, p.y));
+            self.geometry = Some(WindowGeometry { x: position.0, y: position.1, width: size.width, height: size.height, maximized: false });
+        }
+        self.touch();
+    }
+
+    fn click_count(&mut self, button: Button) -> u8 {
+        let now = Instant::now();
+        let (x, y) = self.pointer;
+        let count = match &self.click {
+            Some(c) if c.button == button && now.duration_since(c.at) < DOUBLE_CLICK && (c.x - x).abs() < 4.0 && (c.y - y).abs() < 4.0 => {
+                c.count % 3 + 1
+            }
+            _ => 1,
+        };
+        self.click = Some(Click { at: now, x, y, button, count });
+        count
+    }
+}
+
+impl ApplicationHandler<UserEvent> for App {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.ui.is_none() {
+            if let Err(e) = self.open_window(el) {
+                eprintln!("skanpro: could not open the window: {e}");
+                el.exit();
+            }
+        }
+    }
+
+    fn user_event(&mut self, el: &ActiveEventLoop, event: UserEvent) {
+        match event {
+            UserEvent::Web(id, event) => self.on_web(el, id, event),
+        }
+    }
+
+    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        let Some(ui) = &mut self.ui else { return };
+        match event {
+            WindowEvent::CloseRequested => self.quit(el),
+            WindowEvent::RedrawRequested => self.paint(true),
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => self.on_resize(),
+            WindowEvent::Moved(_) => self.remember_geometry(),
+            WindowEvent::ThemeChanged(theme) => {
+                if self.settings.theme == ThemeMode::System {
+                    self.set_dark(theme == WindowTheme::Dark);
+                    self.boot_pages();
+                }
+            }
+            WindowEvent::Focused(focused) => {
+                if focused {
+                    // Windows gives the keyboard back to the window itself,
+                    // not to the page that had it.
+                    if !ui.shell.address_focused() {
+                        self.give_keyboard();
+                    }
+                } else if platform::focus_went_to_page(&ui.window) {
+                    ui.shell.blur_address();
+                }
+            }
+            WindowEvent::ModifiersChanged(mods) => self.mods = mods.state(),
+            WindowEvent::KeyboardInput { event, .. } => self.on_key(el, &event),
+            WindowEvent::Ime(Ime::Preedit(text, _)) => self.input(Input::Preedit(text)),
+            WindowEvent::Ime(Ime::Commit(text)) => {
+                self.input(Input::Preedit(String::new()));
+                self.input(Input::Text(text));
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let p = position.to_logical::<f32>(ui.window.scale_factor());
+                self.pointer = (p.x, p.y);
+                ui.shell.input(Input::Move { x: p.x, y: p.y }, &mut self.clipboard);
+                let cursor = ui.shell.cursor();
+                if cursor != self.cursor {
+                    self.cursor = cursor;
+                    ui.window.set_cursor(match cursor {
+                        CursorKind::Text => CursorIcon::Text,
+                        CursorKind::Default => CursorIcon::Default,
+                    });
+                }
+            }
+            WindowEvent::CursorLeft { .. } => self.input(Input::Leave),
+            WindowEvent::MouseInput { state, button, .. } => {
+                let button = match button {
+                    MouseButton::Left => Button::Left,
+                    MouseButton::Middle => Button::Middle,
+                    MouseButton::Right => Button::Right,
+                    MouseButton::Back | MouseButton::Forward => {
+                        if state == ElementState::Pressed {
+                            self.run(el, if button == MouseButton::Back { Command::Back } else { Command::Forward });
+                        }
+                        return;
+                    }
+                    MouseButton::Other(_) => return,
+                };
+                match state {
+                    ElementState::Pressed => {
+                        let clicks = self.click_count(button);
+                        self.input(Input::Down { button, clicks, shift: self.mods.shift_key() });
+                    }
+                    ElementState::Released => self.input(Input::Up { button }),
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (dx, dy) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (x * WHEEL_LINE, y * WHEEL_LINE),
+                    MouseScrollDelta::PixelDelta(p) => {
+                        let p = p.to_logical::<f32>(ui.window.scale_factor());
+                        (p.x, p.y)
+                    }
+                };
+                self.input(Input::Wheel { dx, dy });
+            }
+            _ => {}
+        }
+    }
+
+    /// Runs after every batch of events and at every deadline. Animation is
+    /// driven from here: one tick and one repaint per frame while something
+    /// moves, and no wake-ups at all while nothing does (except the caret's
+    /// blink).
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        platform::pump();
+        self.drain_actions(el);
+        let now = Instant::now();
+        let mut deadline = None;
+        if self.ui.is_some() && now >= self.next_frame {
+            let dt = now.duration_since(self.last_tick).as_secs_f32();
+            self.last_tick = now;
+            self.next_frame = now + self.frame;
+            if let Some(ui) = &mut self.ui {
+                self.moving = ui.shell.tick(dt);
+            }
+            self.paint(false);
+            self.place_ime();
+        }
+        if let Some(ui) = &self.ui {
+            deadline = if self.moving || ui.shell.needs_paint() {
+                Some(self.next_frame)
+            } else {
+                ui.shell.idle_wake_seconds().map(|s| now + Duration::from_secs_f32(s))
+            };
+        }
+        if let Some(at) = self.save_at {
+            if now >= at {
+                self.save();
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
+        if let Some(wait) = platform::idle_wait() {
+            deadline = Some(deadline.map_or(now + wait, |d| d.min(now + wait)));
+        }
+        el.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+    }
+
+    fn exiting(&mut self, _el: &ActiveEventLoop) {
+        if self.ui.is_some() {
+            self.save();
+            self.ui = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use winit::keyboard::KeyCode;
+
+    /// `key_of` relies on winit printing key codes as the W3C names.
+    #[test]
+    fn winit_key_codes_print_as_dom_code_names() {
+        use crate::keys::Key;
+        for (code, key) in [
+            (KeyCode::KeyT, Key::Letter('T')),
+            (KeyCode::Digit9, Key::Digit(9)),
+            (KeyCode::ArrowLeft, Key::Left),
+            (KeyCode::BracketRight, Key::BracketRight),
+            (KeyCode::Comma, Key::Comma),
+            (KeyCode::F12, Key::F12),
+            (KeyCode::Tab, Key::Tab),
+            (KeyCode::Escape, Key::Escape),
+        ] {
+            assert_eq!(Key::from_code(&format!("{code:?}")), Some(key));
+        }
+    }
+}

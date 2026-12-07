@@ -1,0 +1,75 @@
+//! The browser's own pages (new tab, settings, ...): static files compiled
+//! into the binary and served at `skanpro://localhost/<name>`.
+//!
+//! The protocol handler is stateless on purpose. Anything dynamic (strings
+//! in the current language, settings, history) travels over IPC, where the
+//! sender can be checked. A web page can at most fetch these static files,
+//! which contain nothing private.
+
+use std::borrow::Cow;
+use wry::http::{header, Request, Response, StatusCode};
+
+const CSP: &str = "default-src 'none'; script-src skanpro: https://skanpro.localhost; \
+style-src skanpro: https://skanpro.localhost 'unsafe-inline'; img-src skanpro: https://skanpro.localhost data:; \
+frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
+    const HTML: &str = "text/html; charset=utf-8";
+    Some(match path {
+        "/newtab" | "/" => (HTML, include_bytes!("../../../assets/pages/newtab.html")),
+        "/settings" => (HTML, include_bytes!("../../../assets/pages/settings.html")),
+        "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),
+        "/pages.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/pages.js")),
+        _ => return None,
+    })
+}
+
+pub fn respond(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+    // On Windows the engine hands over every `https://skanpro.*` request;
+    // only the internal host gets an answer.
+    let ours = request.uri().host() == Some("localhost");
+    let found = if ours { asset(request.uri().path()) } else { None };
+    let (status, mime, body) = match found {
+        Some((mime, body)) => (StatusCode::OK, mime, body),
+        None => (StatusCode::NOT_FOUND, "text/plain; charset=utf-8", &b"Not found"[..]),
+    };
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, mime)
+        .header("Content-Security-Policy", CSP)
+        .header("X-Content-Type-Options", "nosniff")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Cow::Borrowed(body))
+        .expect("static response")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn get(path: &str) -> Response<Cow<'static, [u8]>> {
+        respond(&Request::builder().uri(format!("skanpro://localhost{path}")).body(Vec::new()).unwrap())
+    }
+
+    #[test]
+    fn serves_known_pages_and_nothing_else() {
+        assert_eq!(get("/newtab").status(), StatusCode::OK);
+        assert_eq!(get("/pages.css").headers()[header::CONTENT_TYPE], "text/css; charset=utf-8");
+        assert_eq!(get("/../../etc/passwd").status(), StatusCode::NOT_FOUND);
+        assert_eq!(get("/nope").status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn other_hosts_get_nothing() {
+        let request = Request::builder().uri("skanpro://evil.example/newtab").body(Vec::new()).unwrap();
+        assert_eq!(respond(&request).status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn every_response_forbids_framing() {
+        for path in ["/newtab", "/settings", "/nope"] {
+            let csp = get(path).headers()["Content-Security-Policy"].to_str().unwrap().to_string();
+            assert!(csp.contains("frame-ancestors 'none'"), "{path}");
+        }
+    }
+}

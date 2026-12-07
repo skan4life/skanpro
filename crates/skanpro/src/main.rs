@@ -1,87 +1,96 @@
-//! Spike: one window, one software-drawn band, one child webview.
-use std::num::NonZeroU32;
-use std::rc::Rc;
-use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalPosition, LogicalSize};
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::window::{Window, WindowId};
-use wry::{Rect, WebView, WebViewBuilder};
+//! SKANPro: a fast, light web browser. Start with CLAUDE.md and docs/.
 
-#[derive(Default)]
-struct App {
-    window: Option<Rc<Window>>,
-    surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
-    webview: Option<WebView>,
+// A release build on Windows is a GUI program: no console window behind it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod app;
+mod keys;
+mod pages;
+mod platform;
+mod present;
+mod web;
+
+use skanpro_core::TabId;
+use std::path::PathBuf;
+use winit::event_loop::EventLoop;
+
+/// Everything that reaches the event loop from outside winit.
+#[derive(Debug)]
+pub enum UserEvent {
+    /// Something happened in a tab's page.
+    Web(TabId, web::WebEvent),
 }
 
-impl App {
-    fn layout(&self) {
-        let (Some(w), Some(wv)) = (&self.window, &self.webview) else { return };
-        let size = w.inner_size().to_logical::<f64>(w.scale_factor());
-        let _ = wv.set_bounds(Rect {
-            position: LogicalPosition::new(0.0, 40.0).into(),
-            size: LogicalSize::new(size.width, (size.height - 104.0).max(1.0)).into(),
-        });
-    }
+/// What the command line asked for.
+#[derive(Debug, Default, PartialEq)]
+pub struct Args {
+    /// Keep the profile here instead of the per-user default.
+    pub data_dir: Option<PathBuf>,
+    /// Window size in logical pixels (the automated smoke tests use it).
+    pub window_size: Option<(u32, u32)>,
+    /// Addresses or search terms to open, one tab each.
+    pub open: Vec<String>,
 }
 
-impl ApplicationHandler for App {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
-        let window = Rc::new(
-            el.create_window(Window::default_attributes().with_title("SKANPro").with_inner_size(LogicalSize::new(1100.0, 720.0)))
-                .expect("window"),
-        );
-        let context = softbuffer::Context::new(window.clone()).expect("context");
-        self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
-        let url = std::env::args().skip(1).filter(|a| a.contains("://")).last().unwrap_or_else(|| "https://example.com".into());
-        self.webview = Some(WebViewBuilder::new().with_url(url).build_as_child(&window).expect("webview"));
-        self.window = Some(window);
-        self.layout();
-    }
-
-    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        match event {
-            WindowEvent::CloseRequested => el.exit(),
-            WindowEvent::Resized(_) => {
-                self.layout();
-                if let Some(w) = &self.window {
-                    w.request_redraw();
+impl Args {
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut out = Self::default();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--data-dir" => {
+                    out.data_dir = Some(args.next().ok_or("--data-dir needs a folder")?.into());
                 }
+                "--window-size" => {
+                    let value = args.next().ok_or("--window-size needs WIDTHxHEIGHT")?;
+                    let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+                    out.window_size = Some(size.ok_or("--window-size needs WIDTHxHEIGHT, for example 1280x800")?);
+                }
+                flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
+                _ => out.open.push(arg),
             }
-            WindowEvent::RedrawRequested => {
-                let (Some(w), Some(s)) = (&self.window, &mut self.surface) else { return };
-                let size = w.inner_size();
-                let (Some(nw), Some(nh)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
-                s.resize(nw, nh).expect("resize");
-                let mut buf = s.buffer_mut().expect("buffer");
-                buf.fill(0x00F3_F1EC);
-                buf.present().expect("present");
-            }
-            _ => {}
         }
-    }
-
-    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        #[cfg(target_os = "linux")]
-        {
-            while gtk::events_pending() {
-                gtk::main_iteration_do(false);
-            }
-            el.set_control_flow(ControlFlow::wait_duration(std::time::Duration::from_millis(8)));
-        }
-        #[cfg(not(target_os = "linux"))]
-        el.set_control_flow(ControlFlow::Wait);
+        Ok(out)
     }
 }
 
 fn main() {
-    #[cfg(target_os = "linux")]
-    gtk::init().expect("gtk");
-    let event_loop = EventLoop::new().expect("event loop");
-    let mut app = App::default();
-    event_loop.run_app(&mut app).expect("run");
+    let args = match Args::parse(std::env::args().skip(1)) {
+        Ok(args) => args,
+        Err(message) => {
+            eprintln!("skanpro: {message}");
+            std::process::exit(2);
+        }
+    };
+    platform::init();
+    let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
+    let mut app = app::App::new(args, event_loop.create_proxy());
+    if let Err(error) = event_loop.run_app(&mut app) {
+        eprintln!("skanpro: {error}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Args, String> {
+        Args::parse(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn addresses_and_options_in_any_order() {
+        let args = parse(&["vnexpress.net", "--data-dir", "/tmp/p", "--window-size", "1024x700", "https://a.vn/"]).unwrap();
+        assert_eq!(args.data_dir, Some(PathBuf::from("/tmp/p")));
+        assert_eq!(args.window_size, Some((1024, 700)));
+        assert_eq!(args.open, ["vnexpress.net", "https://a.vn/"]);
+    }
+
+    #[test]
+    fn mistakes_are_reported() {
+        assert!(parse(&["--window-size", "big"]).is_err());
+        assert!(parse(&["--data-dir"]).is_err());
+        assert!(parse(&["--frobnicate"]).is_err());
+        assert_eq!(parse(&[]).unwrap(), Args::default());
+    }
 }

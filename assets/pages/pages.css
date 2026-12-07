@@ -1,0 +1,157 @@
+/* SKANPro's own pages (new tab, settings).
+   Colours are the native chrome's tokens: the app sends them when a page
+   boots and pages.js sets them on <html>. The values below are only the
+   fallback for the light theme. Nothing is shown before the page has booted,
+   so a forced theme never flashes the wrong colours. */
+:root {
+  --bg: #F4F4F6;
+  --surface: #FFFFFF;
+  --ink: #1B1B1F;
+  --ink2: #62626B;
+  --ink3: #9898A1;
+  --hairline: rgba(27, 27, 31, .09);
+  --hover: rgba(27, 27, 31, .06);
+  --accent: #0067C0;
+  --on-accent: #FFFFFF;
+  --spring: cubic-bezier(.3, 1.5, .5, 1);
+  color-scheme: light;
+}
+html[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+html { background: var(--bg); }
+html:not([data-ready]) { background: transparent; }
+html:not([data-ready]) body { visibility: hidden; }
+body {
+  color: var(--ink);
+  font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", "Noto Sans", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- New tab ---------- */
+.newtab { min-height: 100%; display: grid; grid-template-rows: 1fr auto; }
+.sites {
+  align-self: start;
+  justify-self: center;
+  width: min(100%, 696px);
+  margin-top: clamp(40px, 20vh, 200px);
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 100px);
+  justify-content: center;
+  gap: 14px 8px;
+}
+.site {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 12px 4px 10px;
+  border-radius: 14px;
+  color: var(--ink2);
+  text-decoration: none;
+  -webkit-user-drag: none;
+}
+.site .tile {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--tint, var(--ink3));
+  color: #FFFFFF;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  transition: transform .5s var(--spring);
+}
+.site:hover .tile, .site:focus-visible .tile { transform: translateY(-4px) scale(1.1); }
+.site:active .tile { transform: scale(.93); transition-duration: .1s; }
+.site:hover, .site:focus-visible { color: var(--ink); }
+.site .name { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.status { margin: 0; padding: 0 18px 12px; min-height: 30px; color: var(--ink3); font-size: 12px; }
+
+/* ---------- Settings ---------- */
+.settings { width: min(100%, 760px); margin: 0 auto; padding: 44px 32px 72px; }
+.settings h1 { margin: 0 0 30px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.settings section { display: grid; grid-template-columns: 168px 1fr; column-gap: 24px; padding-bottom: 34px; }
+.settings h2 { margin: 0; padding-top: 13px; font-size: 13px; font-weight: 600; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 46px;
+  padding: 8px 0;
+  border-top: 1px solid var(--hairline);
+}
+.row:first-child { border-top: 0; }
+.row .text { display: grid; gap: 1px; }
+.row .hint { color: var(--ink2); font-size: 12px; }
+.row.plain { color: var(--ink2); }
+[hidden] { display: none !important; }
+
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--hover); }
+.seg label { position: relative; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 4px 12px; border-radius: 7px; color: var(--ink2); white-space: nowrap; }
+.seg input:checked + span { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, .08); }
+.seg input:checked + span.pop { animation: pop .42s var(--spring); }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+@keyframes pop { from { transform: scale(.9); } to { transform: scale(1); } }
+
+.switch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: 11px;
+  background: var(--ink3);
+  cursor: pointer;
+  transition: background-color .18s;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  transition: transform .42s var(--spring);
+}
+.switch:checked { background: var(--accent); }
+.switch:checked::before { transform: translateX(16px); }
+
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  max-width: 220px;
+  padding: 5px 30px 5px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238A8A93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (max-width: 620px) {
+  .settings { padding: 28px 20px 56px; }
+  .settings section { grid-template-columns: 1fr; }
+  .settings h2 { padding: 0 0 4px; }
+}
+html[data-reduce-motion] * { transition: none !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

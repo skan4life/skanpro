@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="vi" data-title="settings.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKANPro</title>
+<link rel="stylesheet" href="/pages.css">
+</head>
+<body data-page="settings">
+<main class="settings">
+  <h1 data-i18n="settings.title"></h1>
+
+  <section>
+    <h2 data-i18n="settings.appearance"></h2>
+    <div class="rows">
+      <div class="row">
+        <span id="l-theme" data-i18n="settings.theme"></span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-theme" data-setting="theme">
+          <label><input type="radio" name="theme" value="system"><span data-i18n="settings.theme.system"></span></label>
+          <label><input type="radio" name="theme" value="light"><span data-i18n="settings.theme.light"></span></label>
+          <label><input type="radio" name="theme" value="dark"><span data-i18n="settings.theme.dark"></span></label>
+        </div>
+      </div>
+      <div class="row">
+        <span id="l-dock" data-i18n="settings.dock_size"></span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-dock" data-setting="dock_size">
+          <label><input type="radio" name="dock_size" value="small"><span data-i18n="settings.dock_size.small"></span></label>
+          <label><input type="radio" name="dock_size" value="medium"><span data-i18n="settings.dock_size.medium"></span></label>
+          <label><input type="radio" name="dock_size" value="large"><span data-i18n="settings.dock_size.large"></span></label>
+        </div>
+      </div>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.dock_compact"></span><span class="hint" data-i18n="settings.dock_compact.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-setting="dock_compact">
+      </label>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.reduce_motion"></span><span class="hint" data-i18n="settings.reduce_motion.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-setting="reduce_motion">
+      </label>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-i18n="settings.general"></h2>
+    <div class="rows">
+      <label class="row">
+        <span data-i18n="settings.language"></span>
+        <select id="language" data-setting="language"></select>
+      </label>
+      <label class="row">
+        <span data-i18n="settings.search_engine"></span>
+        <select id="search_engine" data-setting="search_engine"></select>
+      </label>
+      <label class="row">
+        <span data-i18n="settings.restore_session"></span>
+        <input class="switch" type="checkbox" role="switch" data-setting="restore_session">
+      </label>
+    </div>
+  </section>
+
+  <section data-needs="sleep">
+    <h2 data-i18n="settings.performance"></h2>
+    <div class="rows">
+      <label class="row">
+        <span class="text"><span data-i18n="settings.sleep_tabs"></span><span class="hint" data-i18n="settings.sleep_tabs.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-setting="sleep_tabs">
+      </label>
+      <label class="row">
+        <span data-i18n="settings.discard_after"></span>
+        <select id="discard_after_minutes" data-setting="discard_after_minutes" data-number></select>
+      </label>
+    </div>
+  </section>
+
+  <section data-needs="shield">
+    <h2 data-i18n="settings.shield"></h2>
+    <div class="rows">
+      <label class="row">
+        <span data-i18n="settings.shield.enabled"></span>
+        <input class="switch" type="checkbox" role="switch" data-setting="shield.enabled">
+      </label>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.shield.youtube"></span><span class="hint" data-i18n="settings.shield.youtube.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-setting="shield.youtube_guard">
+      </label>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.shield.diagnostics"></span><span class="hint" data-i18n="settings.shield.diagnostics.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-setting="shield.diagnostics">
+      </label>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-i18n="settings.about"></h2>
+    <div class="rows">
+      <div class="row plain"><span id="version"></span><span data-i18n="settings.about.promise"></span></div>
+    </div>
+  </section>
+</main>
+<script src="/pages.js"></script>
+</body>
+</html>
