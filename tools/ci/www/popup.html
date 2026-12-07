@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- Test page for the smoke tests: the window that opener.html opens. -->
+<meta charset="utf-8">
+<title>Popup</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; background: #dfe; }
+  #close { position: fixed; left: 20px; top: 20px; width: 360px; height: 50px; font-size: 17px; }
+  #info { position: fixed; left: 20px; top: 90px; }
+</style>
+<button id="close" onclick="window.close()">window.close()</button>
+<p id="info"></p>
+<script>
+document.getElementById('info').textContent = 'opener: ' + (window.opener ? 'yes' : 'no') + ' ' + location.search;
+if (window.opener) window.opener.postMessage(location.search, '*');
+if (location.search.indexOf('autoclose') >= 0) setTimeout(function () { window.close(); }, 1500);
+</script>

@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Test page for the smoke tests: a page that opens other windows. Every
+     control sits at a fixed place so that a script can click it blind, and
+     the last thing that happened is in the title, where a script can read it. -->
+<meta charset="utf-8">
+<title>Opener</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; }
+  .b { position: fixed; left: 20px; width: 360px; height: 50px; font-size: 17px; box-sizing: border-box;
+       display: block; text-align: center; line-height: 46px; border: 2px solid #446; border-radius: 8px;
+       background: #eef; color: #113; text-decoration: none; padding: 0; }
+  #log { position: fixed; left: 20px; right: 20px; top: 300px; white-space: pre; font: 14px monospace; }
+</style>
+<button class="b" id="open" style="top:20px">window.open</button>
+<button class="b" id="blank" style="top:90px">open an empty window and write into it</button>
+<button class="b" id="auto" style="top:160px">open a window that closes itself</button>
+<a class="b" id="link" style="top:230px" href="popup.html?from=link" target="_blank">a link with target=_blank</a>
+<div id="log"></div>
+<script>
+var w;
+function log(s) { document.getElementById('log').textContent += s + '\n'; document.title = 'Opener: ' + s; }
+function opened(what, win) { log(what + ' returned ' + (win ? 'a window' : win)); return win; }
+document.getElementById('open').onclick = function () { w = opened('open', window.open('popup.html?from=open')); };
+document.getElementById('auto').onclick = function () { w = opened('auto', window.open('popup.html?from=auto&autoclose=1')); };
+document.getElementById('blank').onclick = function () {
+  w = opened('blank', window.open('', 'signin', 'width=400,height=500'));
+  if (w) { w.document.write('<title>Filled in</title><h1>written by the opener</h1>'); w.document.close(); }
+};
+addEventListener('message', function (e) { log('message ' + e.data + ' from the popup: ' + (e.source === w)); });
+// A window nobody asked for, the way advertisements open them.
+if (location.search.indexOf('nogesture') >= 0) setTimeout(function () { opened('timer', window.open('popup.html?from=timer')); }, 800);
+</script>
