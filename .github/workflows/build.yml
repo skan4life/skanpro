@@ -1,0 +1,67 @@
+# Builds SKANPro on real Windows and macOS machines and smoke-tests it.
+#
+# Hosted macOS minutes are billed at ten times the Linux rate on private
+# repositories, so nothing here runs on ordinary pushes. To request a build,
+# push the commit to one of these branches:
+#   build/windows   build/macos   build/all
+# Results (binaries, logs, a screenshot of the running app) are force-pushed
+# to the `dist-windows` / `dist-macos` branches so they can be fetched with
+# plain git.
+name: build
+
+on:
+  push:
+    branches: ["build/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  windows:
+    if: github.ref_name != 'build/macos'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+      - name: Build
+        run: cargo build --release -p skanpro
+      - name: Smoke test
+        shell: pwsh
+        run: ./tools/ci/smoke-windows.ps1
+      - name: Publish to dist-windows
+        if: always()
+        shell: bash
+        run: ./tools/ci/publish.sh dist-windows out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  macos:
+    if: github.ref_name != 'build/windows'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos
+      - name: Build
+        run: cargo build --release -p skanpro
+      - name: Smoke test
+        run: ./tools/ci/smoke-macos.sh
+      - name: Publish to dist-macos
+        if: always()
+        run: ./tools/ci/publish.sh dist-macos out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
