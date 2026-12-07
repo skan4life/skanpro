@@ -72,15 +72,13 @@ const TRUSTED: u8 = 1;
 
 pub struct Shield {
     engine: Engine,
-    /// The YouTube watch is part of what pages get.
-    guard: bool,
     /// Problems met while building, for the diagnostics log.
     pub problems: Vec<String>,
 }
 
 impl std::fmt::Debug for Shield {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Shield").field("guard", &self.guard).field("problems", &self.problems).finish_non_exhaustive()
+        f.debug_struct("Shield").field("problems", &self.problems).finish_non_exhaustive()
     }
 }
 
@@ -90,7 +88,7 @@ impl Shield {
     /// are still blocked and elements hidden, but nothing runs inside
     /// pages. Takes around a tenth of a second for the default lists, so
     /// it belongs on a worker thread.
-    pub fn build(sources: Vec<Source>, resources: Option<&str>, target: Target, guard: bool) -> Self {
+    pub fn build(sources: Vec<Source>, resources: Option<&str>, target: Target) -> Self {
         let mut problems = Vec::new();
         let mut set = FilterSet::new(false);
         for source in sources {
@@ -110,7 +108,7 @@ impl Shield {
             Some(Err(e)) => problems.push(format!("the resource pack could not be read: {e}")),
             None => problems.push("no resource pack: nothing runs inside pages".to_string()),
         }
-        Self { engine, guard, problems }
+        Self { engine, problems }
     }
 
     /// May a page at `document` ask for `url`? Both are full addresses.
@@ -127,10 +125,10 @@ impl Shield {
     }
 
     /// What the pages of the site at `url` get, or nothing when `url` is
-    /// not a web address.
-    pub fn page(&self, url: &str) -> Option<Page> {
+    /// not a web address. `guard`: with the extra watch on YouTube's player.
+    pub fn page(&self, url: &str, guard: bool) -> Option<Page> {
         let host = host_of(url)?;
-        Some(page::assemble(&host, self.engine.url_cosmetic_resources(url), self.guard))
+        Some(page::assemble(&host, self.engine.url_cosmetic_resources(url), guard))
     }
 
     /// The selectors to hide for the classes and ids a page says it uses.
@@ -196,7 +194,7 @@ video.example##+js(trusted-set, secret, 1)
 
     fn shield(trusted: bool) -> Shield {
         let source = Source { text: LIST.to_string(), trusted, format: Format::Adblock };
-        Shield::build(vec![source], Some(&pack()), Target::Chromium, true)
+        Shield::build(vec![source], Some(&pack()), Target::Chromium)
     }
 
     #[test]
@@ -230,7 +228,7 @@ video.example##+js(trusted-set, secret, 1)
     #[test]
     fn what_a_site_gets() {
         let s = shield(true);
-        let page = s.page("https://news.example/story?x=1").unwrap();
+        let page = s.page("https://news.example/story?x=1", true).unwrap();
         assert_eq!(page.host, "news.example");
         assert!(page.script.contains(r#""hide":[".sponsored"]"#), "{}", page.script);
         assert!(page.script.contains(r#"[".wide","width: 10px !important"]"#), "{}", page.script);
@@ -238,18 +236,18 @@ video.example##+js(trusted-set, secret, 1)
         assert!(page.exceptions.contains(".house-ad"), "{:?}", page.exceptions);
         assert!(page.generic);
         // The same site gets the same script every time.
-        assert_eq!(page.script, s.page("https://news.example/other").unwrap().script);
-        assert!(s.page("skanpro://localhost/settings").is_none());
-        assert!(s.page("about:blank").is_none());
+        assert_eq!(page.script, s.page("https://news.example/other", true).unwrap().script);
+        assert!(s.page("skanpro://localhost/settings", true).is_none());
+        assert!(s.page("about:blank", true).is_none());
     }
 
     #[test]
     fn scriptlets_and_who_may_use_which() {
-        let page = shield(true).page("https://video.example/watch").unwrap();
+        let page = shield(true).page("https://video.example/watch", true).unwrap();
         assert!(page.script.contains(r#"setConstant("adsEnabled", "false")"#), "{}", page.script);
         assert!(page.script.contains(r#"trustedSet("secret", "1")"#), "{}", page.script);
         // A list that is not trusted does not get the scriptlets that are.
-        let page = shield(false).page("https://video.example/watch").unwrap();
+        let page = shield(false).page("https://video.example/watch", true).unwrap();
         assert!(page.script.contains("setConstant("), "{}", page.script);
         assert!(!page.script.contains("trustedSet("), "{}", page.script);
     }
@@ -257,11 +255,9 @@ video.example##+js(trusted-set, secret, 1)
     #[test]
     fn the_youtube_watch_goes_to_youtube_only() {
         let s = shield(true);
-        assert!(s.page("https://www.youtube.com/watch?v=x").unwrap().script.contains(r#""guard":"youtube""#));
-        assert!(s.page("https://news.example/").unwrap().script.contains(r#""guard":null"#));
-        let source = Source { text: LIST.to_string(), trusted: true, format: Format::Adblock };
-        let off = Shield::build(vec![source], Some(&pack()), Target::Chromium, false);
-        assert!(off.page("https://www.youtube.com/watch?v=x").unwrap().script.contains(r#""guard":null"#));
+        assert!(s.page("https://www.youtube.com/watch?v=x", true).unwrap().script.contains(r#""guard":"youtube""#));
+        assert!(s.page("https://news.example/", true).unwrap().script.contains(r#""guard":null"#));
+        assert!(s.page("https://www.youtube.com/watch?v=x", false).unwrap().script.contains(r#""guard":null"#));
     }
 
     #[test]
@@ -274,7 +270,7 @@ video.example##+js(trusted-set, secret, 1)
         found.sort();
         assert_eq!(found, ["#taboola-below", ".ad-banner", ".house-ad"]);
         // The site that asked for an exception keeps its own element.
-        let page = s.page("https://news.example/").unwrap();
+        let page = s.page("https://news.example/", true).unwrap();
         let mut found = s.generic(&classes, &ids, &page.exceptions);
         found.sort();
         assert_eq!(found, ["#taboola-below", ".ad-banner"]);
@@ -283,7 +279,7 @@ video.example##+js(trusted-set, secret, 1)
     #[test]
     fn a_hosts_file_is_a_list_too() {
         let source = Source { text: "# comment\n127.0.0.1 ads.example\n0.0.0.0 tracker.example\n".to_string(), trusted: false, format: Format::Hosts };
-        let s = Shield::build(vec![source], None, Target::Chromium, true);
+        let s = Shield::build(vec![source], None, Target::Chromium);
         assert_eq!(s.check("https://ads.example/a.js", "https://news.example/", Kind::Script), Verdict::Block);
         assert_eq!(s.check("https://news.example/a.js", "https://news.example/", Kind::Script), Verdict::Allow);
         assert_eq!(s.problems.len(), 1);
@@ -292,7 +288,7 @@ video.example##+js(trusted-set, secret, 1)
     #[test]
     fn a_broken_pack_is_reported_and_blocking_goes_on() {
         let source = Source { text: LIST.to_string(), trusted: true, format: Format::Adblock };
-        let s = Shield::build(vec![source], Some("{ not json"), Target::Chromium, true);
+        let s = Shield::build(vec![source], Some("{ not json"), Target::Chromium);
         assert_eq!(s.problems.len(), 1);
         assert_eq!(s.check("https://ads.example/show.js", "https://news.example/", Kind::Script), Verdict::Block);
     }

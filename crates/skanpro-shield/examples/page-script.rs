@@ -40,10 +40,10 @@ fn main() {
         sources.push(Source { text, trusted: true, format: Format::Adblock });
     }
     let began = Instant::now();
-    let shield = Shield::build(sources, store.resources().as_deref(), Target::Chromium, true);
+    let shield = Shield::build(sources, store.resources().as_deref(), Target::Chromium);
     let build_ms = began.elapsed().as_secs_f64() * 1000.0;
     let began = Instant::now();
-    let page = shield.page(&url).expect("a web address");
+    let page = shield.page(&url, true).expect("a web address");
     let page_ms = began.elapsed().as_secs_f64() * 1000.0;
     let hide = hide_script(&shield.generic(&classes, &ids, &page.exceptions));
     let verdicts: Vec<_> = checks

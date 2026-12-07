@@ -7,6 +7,8 @@
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The file is cut back to its newer half when it passes this size.
@@ -23,23 +25,25 @@ pub struct Entry {
     pub detail: String,
 }
 
-#[derive(Debug)]
+/// The log. Copies write to the same file and share the switch, so the
+/// thread that fetches lists and the one that watches pages each hold one.
+#[derive(Clone, Debug)]
 pub struct Diagnostics {
     path: PathBuf,
-    on: bool,
+    on: Arc<AtomicBool>,
 }
 
 impl Diagnostics {
     pub fn new(path: PathBuf, on: bool) -> Self {
-        Self { path, on }
+        Self { path, on: Arc::new(AtomicBool::new(on)) }
     }
 
-    pub fn set_on(&mut self, on: bool) {
-        self.on = on;
+    pub fn set_on(&self, on: bool) {
+        self.on.store(on, Ordering::Relaxed);
     }
 
     pub fn note(&self, kind: &str, host: &str, detail: &str) {
-        if !self.on {
+        if !self.on.load(Ordering::Relaxed) {
             return;
         }
         let entry = Entry {
@@ -107,11 +111,13 @@ mod tests {
     #[test]
     fn switched_off_it_writes_nothing() {
         let root = scratch("diag-off");
-        let mut log = Diagnostics::new(root.join("log.jsonl"), false);
-        log.note("slip", "a", "b");
+        let log = Diagnostics::new(root.join("log.jsonl"), false);
+        let copy = log.clone();
+        copy.note("slip", "a", "b");
         assert!(!root.join("log.jsonl").exists());
+        // The switch is one for all copies.
         log.set_on(true);
-        log.note("slip", "a", "b");
+        copy.note("slip", "a", "b");
         assert_eq!(log.recent(5).len(), 1);
         let _ = std::fs::remove_dir_all(root);
     }
