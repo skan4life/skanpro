@@ -20,6 +20,8 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/newtab" | "/" => (HTML, include_bytes!("../../../assets/pages/newtab.html")),
         "/settings" => (HTML, include_bytes!("../../../assets/pages/settings.html")),
         "/tasks" => (HTML, include_bytes!("../../../assets/pages/tasks.html")),
+        "/history" => (HTML, include_bytes!("../../../assets/pages/history.html")),
+        "/downloads" => (HTML, include_bytes!("../../../assets/pages/downloads.html")),
         "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),
         "/pages.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/pages.js")),
         // The logo (tools/icon/make.py): whole, and in the two layers of the
@@ -80,6 +82,35 @@ mod tests {
             let address = &part[..part.find('"').unwrap()];
             if address.starts_with('/') {
                 assert_eq!(get(address).status(), StatusCode::OK, "{address}");
+            }
+        }
+    }
+
+    /// Every page the app opens (skanpro://<name>) is there.
+    #[test]
+    fn every_page_of_ours_is_served() {
+        for name in crate::app::INTERNAL_PAGES {
+            let answer = get(&format!("/{name}"));
+            assert_eq!(answer.status(), StatusCode::OK, "{name}");
+            let page = std::str::from_utf8(answer.body()).unwrap();
+            assert!(page.contains(&format!(r#"data-page="{name}""#)), "{name} does not say which page it is");
+        }
+    }
+
+    /// Every string a page shows has words in every language.
+    #[test]
+    fn every_string_of_the_pages_is_translated() {
+        let languages: Vec<_> = ["en", "vi"].into_iter().map(skanpro_core::i18n::I18n::new).collect();
+        for name in crate::app::INTERNAL_PAGES {
+            let answer = get(&format!("/{name}"));
+            let page = std::str::from_utf8(answer.body()).unwrap();
+            for attribute in ["data-i18n", "data-i18n-label", "data-i18n-placeholder", "data-title"] {
+                for part in page.split(&format!(r#" {attribute}=""#)).skip(1) {
+                    let key = &part[..part.find('"').unwrap()];
+                    for words in &languages {
+                        assert_ne!(words.t(key), key, "{name}: no words for `{key}` in {}", words.lang());
+                    }
+                }
             }
         }
     }

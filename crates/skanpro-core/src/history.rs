@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
-const CAP: usize = 5000;
+/// Visits kept at most.
+pub const CAP: usize = 5000;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Visit {
@@ -211,6 +212,20 @@ impl History {
         self.items.clear();
     }
 
+    /// Forget the pages visited at or after `since` (Unix seconds; 0 is
+    /// all of them). A page is one entry however often it was visited, so
+    /// a page last seen in that time goes, its older visits with it.
+    pub fn clear_since(&mut self, since: u64) {
+        let before = self.items.len();
+        self.items.retain(|v| v.last < since);
+        self.dirty |= self.items.len() != before;
+    }
+
+    /// The sites (`site_of`) of the pages in the history.
+    pub fn sites(&self) -> std::collections::HashSet<String> {
+        self.items.iter().filter_map(|v| site_of(&v.url)).collect()
+    }
+
     /// Take a site off the new tab page, or (`false`) put it back.
     pub fn hide(&mut self, site: &str, hidden: bool) {
         let site = site.to_ascii_lowercase();
@@ -228,6 +243,21 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_a_time_range_keeps_older_pages() {
+        let mut h = History::default();
+        h.record("https://old.example/", "Old", 100);
+        h.record("https://new.example/", "New", 200);
+        h.record("https://both.example/", "Both", 50);
+        h.record("https://both.example/", "Both", 250);
+        h.clear_since(150);
+        let left: Vec<&str> = h.recent("", 10).iter().map(|v| v.url.as_str()).collect();
+        assert_eq!(left, ["https://old.example/"]);
+        assert_eq!(h.sites(), ["old.example".to_string()].into_iter().collect());
+        h.clear_since(0);
+        assert!(h.is_empty());
+    }
 
     fn sample() -> History {
         let mut h = History::default();

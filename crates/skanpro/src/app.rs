@@ -24,7 +24,7 @@ use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
 use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, ShieldInfo, SuggestRow, TabView, Theme, UiAction};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -34,6 +34,8 @@ use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, W
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
+
+mod downloads;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
@@ -58,7 +60,9 @@ const MAX_IPC: usize = 16 * 1024;
 /// Tiles on the new tab page: two rows of four.
 const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
-const INTERNAL_PAGES: [&str; 3] = ["newtab", "settings", "tasks"];
+pub(crate) const INTERNAL_PAGES: [&str; 5] = ["newtab", "settings", "tasks", "history", "downloads"];
+/// Visits the history page shows at a time.
+const HISTORY_PAGE: usize = 150;
 
 /// The window and everything attached to it. Fields drop in this order:
 /// the pages go first, the window last.
@@ -111,11 +115,30 @@ pub struct App {
     args: Args,
     proxy: EventLoopProxy<UserEvent>,
     dirs: DataDirs,
+    /// An incognito window (D-074): nothing it sees is written down.
+    incognito: bool,
     settings: Settings,
     i18n: I18n,
     history: History,
     /// The icons of the sites on the new tab page.
     site_icons: SiteIcons,
+    /// The downloads list (D-073).
+    downloads: skanpro_core::downloads::Downloads,
+    /// The engine's keys of the downloads it still has, to our ids.
+    download_keys: HashMap<u64, u64>,
+    /// The top bar's downloads button is there (from the first download
+    /// since the window opened).
+    downloads_shown: bool,
+    /// When the downloads page last heard of progress.
+    downloads_told_at: Option<Instant>,
+    /// What the downloads page searches for.
+    downloads_query: String,
+    /// Tabs opened to download a file again, which close once it starts.
+    retry_tabs: Vec<(TabId, Instant)>,
+    /// Finished downloads whose files have gone, as last looked for.
+    downloads_missing: HashSet<u64>,
+    /// A look for them is under way.
+    looking_for_missing: bool,
     shield: Rc<Runtime>,
     tabs: TabStrip,
     ui: Option<Ui>,
@@ -312,14 +335,21 @@ impl App {
             let _ = found.send(MoreFonts::find());
             let _ = wake.send_event(UserEvent::MoreFonts);
         });
-        let settings = Settings::load(&dirs.settings());
+        let incognito = args.incognito;
+        // An incognito window borrows the person's settings, in a dark coat,
+        // and keeps no history.
+        let settings = match incognito {
+            true => Settings { theme: ThemeMode::Dark, ..Settings::load(&DataDirs::resolve(args.data_dir.clone()).settings()) },
+            false => Settings::load(&dirs.settings()),
+        };
         let i18n = I18n::new(&settings.language);
-        let history = History::load(&dirs.history());
-        let site_icons = SiteIcons::load(&dirs.site_icons());
+        let history = if incognito { History::default() } else { History::load(&dirs.history()) };
+        let site_icons = if incognito { SiteIcons::default() } else { SiteIcons::load(&dirs.site_icons()) };
+        let downloads = if incognito { Default::default() } else { skanpro_core::downloads::Downloads::load(&dirs.downloads()) };
         // Shield starts building its engine now, beside everything else:
         // by the time a page asks, it is there.
         let wake = proxy.clone();
-        let shield = Runtime::start(dirs.shield(), shield::find_pack(), &settings.shield, !args.no_updates, move |news| {
+        let shield = Runtime::start(dirs.shield(), shield::find_pack(), &settings.shield, !args.no_updates && !incognito, move |news| {
             let _ = wake.send_event(UserEvent::Shield(news));
         });
         trace::note("shield-started");
@@ -328,10 +358,19 @@ impl App {
             args,
             proxy: proxy.clone(),
             dirs,
+            incognito,
             settings,
             i18n,
             history,
             site_icons,
+            downloads,
+            download_keys: HashMap::new(),
+            downloads_shown: false,
+            downloads_told_at: None,
+            downloads_query: String::new(),
+            retry_tabs: Vec::new(),
+            downloads_missing: HashSet::new(),
+            looking_for_missing: false,
             shield,
             tabs: TabStrip::new(),
             ui: None,
@@ -423,7 +462,7 @@ impl App {
         let scale = window.scale_factor();
         let size = window.inner_size().to_logical::<f32>(scale);
         let dark = self.wants_dark(&window);
-        let accent = platform::accent(dark);
+        let accent = self.accent(dark);
         trace::note("colours-read");
         let overlay = platform::Overlay::new(el, &window);
         let suggest_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
@@ -443,8 +482,9 @@ impl App {
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
         let labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
-        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone(), &self.args.sound_from, crate::web::page_script(&labels));
+        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.incognito, self.shield.clone(), &self.args.sound_from, crate::web::page_script(&labels));
         host.set_insets(shell.top_height(), shell.page_bottom());
+        host.set_download_rule(self.download_rule());
         self.scale = scale;
         self.ui = Some(Ui { host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
         trace::note("host-ready");
@@ -677,9 +717,10 @@ impl App {
             blocked: t.blocked,
             shield_on: self.shield.active_on(&t.url),
         }));
+        let app = if self.incognito { format!("SKANPro ({})", self.i18n.t("window.incognito")) } else { "SKANPro".to_string() };
         let title = match active {
-            Some(t) if !is_new_tab(&t.url) => format!("{} - SKANPro", label(&self.i18n, t)),
-            _ => "SKANPro".to_string(),
+            Some(t) if !is_new_tab(&t.url) => format!("{} - {app}", label(&self.i18n, t)),
+            _ => app,
         };
         if title != self.title {
             ui.window.set_title(&title);
@@ -710,6 +751,9 @@ impl App {
 
     fn save(&mut self) {
         self.save_at = None;
+        if self.incognito {
+            return;
+        }
         let session = Session {
             tabs: self.tabs.tabs().iter().map(|t| SessionTab { url: t.url.clone(), title: t.title.clone() }).collect(),
             active: self.tabs.active_index().unwrap_or(0),
@@ -723,6 +767,9 @@ impl App {
         }
         if let Err(e) = self.site_icons.save_if_dirty(&self.dirs.site_icons()) {
             eprintln!("skanpro: could not save the site icons: {e}");
+        }
+        if let Err(e) = self.downloads.save_if_dirty(&self.dirs.downloads()) {
+            eprintln!("skanpro: could not save the downloads list: {e}");
         }
     }
 
@@ -917,6 +964,14 @@ impl App {
             self.quit(el);
             return;
         }
+        self.drop_tab(id);
+    }
+
+    /// Close a tab that is not the last one.
+    fn drop_tab(&mut self, id: TabId) {
+        if self.tabs.len() < 2 {
+            return;
+        }
         let Some(outcome) = self.tabs.close(id) else { return };
         self.icons.remove(&id);
         self.mini.gone(id);
@@ -956,7 +1011,7 @@ impl App {
             // The page moved without loading a new document (a video site
             // going from one video to the next).
             tab.url = url;
-            if is_web(&tab.url) {
+            if is_web(&tab.url) && !self.incognito {
                 self.history.record(&tab.url, &tab.title, now_secs());
             }
             self.touch();
@@ -1124,6 +1179,31 @@ impl App {
                 let ask = self.mini.toggle(front);
                 self.ask_mini(front, ask);
             }
+            Command::NewIncognito => self.open_incognito(),
+            Command::ClearData => self.open_settings_at("privacy"),
+            Command::Home => {
+                if let Some(id) = active {
+                    self.load(id, &omnibox::internal_url("newtab"));
+                }
+            }
+            Command::Fullscreen => {
+                if self.fullscreen.is_some() {
+                    self.end_fullscreen();
+                } else if let Some(id) = active {
+                    self.set_fullscreen(Some(id));
+                }
+            }
+            Command::MoveTabLeft | Command::MoveTabRight => {
+                let (Some(id), Some(index)) = (active, active.and_then(|id| self.tabs.index_of(id))) else { return };
+                let to = if command == Command::MoveTabLeft { index.checked_sub(1) } else { Some(index + 1).filter(|i| *i < self.tabs.len()) };
+                if let Some(to) = to {
+                    self.tabs.move_to(id, to);
+                    self.sync();
+                    self.touch();
+                }
+            }
+            Command::Menu => self.show_menu(el, Menu::Main),
+            Command::Search => self.focus_address(),
             Command::Quit => self.quit(el),
         }
     }
@@ -1211,6 +1291,8 @@ impl App {
                     }
                 }
             }
+            UiAction::DownloadsButton => self.downloads_button(),
+            UiAction::Downloads(part) => self.downloads_part(part),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::CloseWindow => self.quit(el),
             UiAction::FocusAddress => self.take_keyboard(),
@@ -1423,15 +1505,35 @@ impl App {
 
     /// The settings, at Shield's part of them.
     fn open_shield(&mut self) {
+        self.open_settings_at("shield");
+    }
+
+    /// A new incognito window: SKANPro started once more, on its own (D-074).
+    /// Inside one, the keys open another tab of it.
+    fn open_incognito(&mut self) {
+        if self.incognito {
+            self.new_tab();
+            return;
+        }
+        let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--incognito").arg("--data-dir").arg(&self.dirs.root).spawn());
+        match started {
+            Ok(_) => trace::note("incognito\tstarted"),
+            Err(e) => eprintln!("skanpro: could not open an incognito window: {e}"),
+        }
+    }
+
+    /// The settings, at one of their parts (`settings#privacy`): in the tab
+    /// that already shows them, or a new one.
+    fn open_settings_at(&mut self, part: &'static str) {
         match self.tabs.tabs().iter().find(|tab| omnibox::internal_page(&tab.url) == Some("settings")).map(|tab| tab.id) {
             Some(id) => {
                 self.activate(id);
                 if let Some(ui) = &self.ui {
-                    ui.host.eval(id, "location.hash = 'shield'; document.getElementById('shield')?.scrollIntoView();");
+                    ui.host.eval(id, &format!("location.hash = '{part}';"));
                 }
             }
             None => {
-                self.tabs.open(&format!("{}#shield", omnibox::internal_url("settings")), "", Placement::End, true);
+                self.tabs.open(&format!("{}#{part}", omnibox::internal_url("settings")), "", Placement::End, true);
                 self.show_active();
             }
         }
@@ -1484,7 +1586,7 @@ impl App {
                 let kept_out = self.ui.as_ref().and_then(|ui| ui.host.shield(id)).map(|view| view.blocked());
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 if tab.journey_ended(url) {
-                    if is_web(&tab.url) {
+                    if is_web(&tab.url) && !self.incognito {
                         self.history.record(&tab.url, &tab.title, now_secs());
                     }
                 } else if let Some(count) = kept_out {
@@ -1572,7 +1674,7 @@ impl App {
                 };
                 // Kept for the new tab page's tile of this site.
                 let site = self.tabs.get(id).and_then(|t| skanpro_core::history::site_of(&t.url));
-                if let (Some(site), Some(png)) = (site, icon.as_deref().and_then(skanpro_ui::icon_png)) {
+                if let (Some(site), Some(png), false) = (site, icon.as_deref().and_then(skanpro_ui::icon_png), self.incognito) {
                     self.site_icons.set(&site, &png, now_secs());
                     self.touch();
                 }
@@ -1751,6 +1853,18 @@ impl App {
                     _ => self.shield.page_error(view, source, text("what").unwrap_or("")),
                 }
             }
+            // A key the page in front had the first say on and left alone
+            // (page.js). Only those keys count; on Linux every key comes
+            // through "key" already.
+            #[cfg(not(target_os = "linux"))]
+            "pagekey" => {
+                let chord = Chord { primary: message.get(if cfg!(target_os = "macos") { "meta" } else { "ctrl" }).and_then(Value::as_bool).unwrap_or(false), shift: false, alt: false, ctrl: message.get("ctrl").and_then(Value::as_bool).unwrap_or(false) };
+                let command = text("code").and_then(keys::Key::from_code).and_then(|k| keys::command_for(k, chord)).filter(|c| c.page_first());
+                if let (Some(command), true) = (command, self.tabs.active() == Some(id)) {
+                    self.trace_key("page", format_args!("command {command:?}"));
+                    self.run(el, command);
+                }
+            }
             #[cfg(target_os = "linux")]
             "key" => {
                 let held = |name: &str| message.get(name).and_then(Value::as_bool).unwrap_or(false);
@@ -1774,12 +1888,31 @@ impl App {
                     return;
                 }
                 match kind {
-                    "page.hello" => self.boot_page(id),
+                    "page.hello" => {
+                        self.boot_page(id);
+                        if omnibox::internal_page(source) == Some("downloads") {
+                            self.look_for_missing();
+                        }
+                    }
                     "settings.set" => {
                         if let (Some(key), Some(value)) = (text("key"), message.get("value")) {
+                            // The folder comes from the folder dialog; a
+                            // page may only put it back to the default.
+                            if key == "downloads.folder" && value.as_str() != Some("") {
+                                return;
+                            }
                             self.change_setting(key, value.clone());
                         }
                     }
+                    "downloads.pick" => self.pick_download_folder(),
+                    "privacy.clear" => {
+                        let kinds = message.get("kinds");
+                        let flag = |k: &str| kinds.and_then(|v| v.get(k)).and_then(Value::as_bool).unwrap_or(false);
+                        let what = platform::Clear { cookies: flag("cookies"), cache: flag("cache"), history: flag("history"), downloads: flag("downloads") };
+                        let range = message.get("since").and_then(Value::as_u64).unwrap_or(0);
+                        self.clear_browsing_data(what, range);
+                    }
+                    kind if kind.starts_with("downloads.") => self.downloads_page(id, kind, &message),
                     // A group of filter lists on or off.
                     "shield.group" => {
                         let on = message.get("on").and_then(Value::as_bool);
@@ -1808,6 +1941,21 @@ impl App {
                     "shield.log.clear" => {
                         self.shield.clear_log();
                         self.boot_pages();
+                    }
+                    // The history page asks for what matches its search box,
+                    // or for the next visits further down.
+                    "history.search" => {
+                        let Some(ui) = &self.ui else { return };
+                        let query: String = text("q").unwrap_or("").chars().take(200).collect();
+                        let offset = message.get("offset").and_then(Value::as_u64).map_or(0, |n| (n as usize).min(skanpro_core::history::CAP));
+                        let data = self.history_view(ui.shell.theme(), &query, offset);
+                        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproHistory && window.__skanproHistory({data});"));
+                    }
+                    "history.remove" => {
+                        if let Some(url) = text("url") {
+                            self.history.remove(url);
+                            self.touch();
+                        }
                     }
                     // The new tab page's search box is the address bar's stand-in.
                     "page.focus_address" => {
@@ -1937,18 +2085,49 @@ impl App {
                 "hairline": css(theme.hairline),
                 "hover": css(theme.hover),
                 "accent": css(a),
+                "danger": css(theme.danger),
                 "on_accent": if luma > 150.0 { "#101014" } else { "#FFFFFF" },
             },
             "settings": self.settings,
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player() },
-            "sites": self.sites(theme),
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs() },
+            "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
+            "downloads_folder": self.download_rule().folder().to_string_lossy(),
+            "sites": if self.incognito { Vec::new() } else { self.sites(theme) },
+            "incognito": self.incognito,
             "blocked": self.shield.total(),
             // Read from disk in part, so only for the page that shows it.
             "shield": if page == "settings" { self.shield.status(&self.settings.shield) } else { Value::Null },
+            "history": if page == "history" { self.history_view(theme, "", 0) } else { Value::Null },
+            "downloads": if page == "downloads" { self.downloads_view(theme, &self.downloads_query) } else { Value::Null },
         })
+    }
+
+    /// What the history page shows: visits matching `query` (all when it
+    /// is empty), newest first, `HISTORY_PAGE` of them from `offset`, and
+    /// the icon of each site among them, once.
+    fn history_view(&self, theme: &Theme, query: &str, offset: usize) -> Value {
+        let found = self.history.recent(query, offset + HISTORY_PAGE + 1);
+        let more = found.len() > offset + HISTORY_PAGE;
+        let mut icons = serde_json::Map::new();
+        let items: Vec<Value> = found
+            .into_iter()
+            .skip(offset)
+            .take(HISTORY_PAGE)
+            .map(|visit| {
+                let site = skanpro_core::history::site_of(&visit.url).unwrap_or_default();
+                if !icons.contains_key(&site) {
+                    if let Some(icon) = self.site_icons.data_url(&site) {
+                        icons.insert(site.clone(), Value::String(icon));
+                    }
+                }
+                let letter: String = site.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                json!({ "url": visit.url, "title": visit.title, "last": visit.last, "site": site, "letter": letter, "tint": css(theme.tint_for(&site)) })
+            })
+            .collect();
+        json!({ "q": query, "offset": offset, "items": items, "more": more, "icons": icons })
     }
 
     fn boot_page(&self, id: TabId) {
@@ -1982,8 +2161,11 @@ impl App {
         if self.settings == *before {
             return;
         }
-        if let Err(e) = self.settings.save(&self.dirs.settings()) {
-            eprintln!("skanpro: could not save the settings: {e}");
+        // An incognito window's changes last as long as the window.
+        if !self.incognito {
+            if let Err(e) = self.settings.save(&self.dirs.settings()) {
+                eprintln!("skanpro: could not save the settings: {e}");
+            }
         }
         self.apply_settings(before);
     }
@@ -2002,7 +2184,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         ui.shell.set_placeholder(&placeholder);
         ui.shell.set_reduce_motion(self.settings.reduce_motion);
-        if before.theme != self.settings.theme {
+        if before.theme != self.settings.theme || before.accent != self.settings.accent {
             ui.window.set_theme(window_theme(self.settings.theme));
             let dark = match self.settings.theme {
                 ThemeMode::Dark => true,
@@ -2010,6 +2192,11 @@ impl App {
                 ThemeMode::System => ui.window.theme() == Some(WindowTheme::Dark),
             };
             self.set_dark(dark);
+        }
+        if before.downloads != self.settings.downloads {
+            if let Some(ui) = &self.ui {
+                ui.host.set_download_rule(self.download_rule());
+            }
         }
         let Some(ui) = &mut self.ui else { return };
         if (before.dock_size, before.dock_compact) != (self.settings.dock_size, self.settings.dock_compact) {
@@ -2021,9 +2208,16 @@ impl App {
         self.paint(true);
     }
 
+    /// The accent colour: the one chosen in the settings, else the
+    /// system's.
+    fn accent(&self, dark: bool) -> Option<Rgba> {
+        self.settings.accent_rgb().map(Rgba::hex).or_else(|| platform::accent(dark))
+    }
+
     fn set_dark(&mut self, dark: bool) {
+        let accent = self.accent(dark);
         let Some(ui) = &mut self.ui else { return };
-        ui.shell.set_theme(dark, platform::accent(dark));
+        ui.shell.set_theme(dark, accent);
         for id in ui.host.ids() {
             if let Some(tab) = self.tabs.get(id).filter(|t| omnibox::is_internal(&t.url)) {
                 ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
@@ -2149,6 +2343,11 @@ impl ApplicationHandler<UserEvent> for App {
                     self.show_suggestions(&list);
                 }
             }
+            UserEvent::Download(news) => self.on_download(news),
+            UserEvent::SavedAs(key, path) => self.saved_as(key, path),
+            UserEvent::FolderPicked(path) => self.folder_picked(path),
+            UserEvent::Cleared(ok) => self.cleared(ok),
+            UserEvent::Missing(ids) => self.found_missing(ids),
         }
         self.trace_address();
     }

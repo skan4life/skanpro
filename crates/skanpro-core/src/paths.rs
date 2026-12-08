@@ -46,6 +46,9 @@ impl DataDirs {
     pub fn site_icons(&self) -> PathBuf {
         self.root.join("site-icons.json")
     }
+    pub fn downloads(&self) -> PathBuf {
+        self.root.join("downloads.json")
+    }
 }
 
 fn default_root() -> PathBuf {

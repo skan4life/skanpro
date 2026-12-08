@@ -3,7 +3,10 @@
 
 use crate::platform::{Asked, MenuLine, MenuPlace};
 use crate::trace;
+use crate::download::{Action, News, Rule, WryDownloads};
+use crate::platform::Clear;
 use crate::web::{FrameHook, Judge, Send, WebEvent, WorkerHook};
+use std::path::{Path, PathBuf};
 use crate::UserEvent;
 use gtk::gdk::ModifierType;
 use gtk::glib::Propagation;
@@ -19,15 +22,29 @@ use winit::window::{Window, WindowAttributes};
 use webkit2gtk::{UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript, UserScriptInjectionTime, WebViewExt};
 use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
-pub struct Engine {}
+pub struct Engine {
+    downloads: Rc<WryDownloads>,
+}
 
 impl Engine {
     /// (Only WebView2 has service workers that need stopping, and only
     /// WebView2 can let single sites start sound by themselves: this
     /// engine has one answer for every site, which is no.)
-    pub fn new(_worker_stopped: WorkerHook, _sound: Vec<String>) -> Self {
-        Self {}
+    pub fn new(_worker_stopped: WorkerHook, _sound: Vec<String>, downloads: Box<dyn Fn(News)>) -> Self {
+        Self { downloads: WryDownloads::new(downloads) }
     }
+
+    pub fn set_download_rule(&self, rule: Rule) {
+        self.downloads.set_rule(rule);
+    }
+
+    /// wry can neither pause nor cancel a download.
+    pub fn download_action(&self, _key: u64, _action: Action) -> bool {
+        false
+    }
+
+    /// (Never asked: `has_file_dialogs` is false.)
+    pub fn answer_download(&self, _key: u64, _path: Option<PathBuf>) {}
 
     /// This engine does not say which of its processes serves which page:
     /// SKANPro's own process alone, where the system says what it costs.
@@ -216,7 +233,8 @@ pub fn accent(_dark: bool) -> Option<Rgba> {
     None
 }
 
-pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine, popup: Option<&NewWindowFeatures>) -> WebViewBuilder<'a> {
+pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup: Option<&NewWindowFeatures>) -> WebViewBuilder<'a> {
+    let builder = engine.downloads.configure(builder);
     match popup {
         Some(features) => builder.with_related_view(features.opener.webview.clone()),
         None => builder,
@@ -330,3 +348,34 @@ impl Overlay {
 
 /// (Only WebView2 can be asked to keep a hidden page small.)
 pub fn set_in_front(_webview: &WebView, _front: bool) {}
+
+/// (For development: WebKitGTK through wry clears everything or nothing,
+/// so only "all time" clears.)
+pub fn clear_data(webview: &WebView, what: Clear, since: u64, done: Box<dyn FnOnce(bool)>) {
+    // WebKitGTK through wry clears everything or nothing: a time range
+    // cannot be honoured, and the page hears that it was not done.
+    let ok = !(what.cookies || what.cache) || (since == 0 && webview.clear_all_browsing_data().is_ok());
+    done(ok);
+}
+
+pub fn has_file_dialogs() -> bool {
+    false
+}
+
+pub fn pick_folder(_window: &Window, _start: &Path, done: Box<dyn FnOnce(Option<PathBuf>) + std::marker::Send>) {
+    done(None);
+}
+
+pub fn save_as(_window: &Window, _suggested: &Path, done: Box<dyn FnOnce(Option<PathBuf>) + std::marker::Send>) {
+    done(None);
+}
+
+pub fn open_file(path: &Path) {
+    let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+}
+
+pub fn show_in_folder(path: &Path) {
+    if let Some(dir) = path.parent() {
+        let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+    }
+}

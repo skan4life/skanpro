@@ -1,5 +1,6 @@
 //! Windows (WebView2).
 
+mod files;
 mod frame;
 mod menu;
 mod overlay;
@@ -7,6 +8,7 @@ mod procs;
 mod single;
 mod workers;
 
+pub use files::{clear_data, has_file_dialogs, open_file, pick_folder, save_as, show_in_folder};
 pub use menu::popup_menu;
 pub use overlay::Overlay;
 pub use procs::main_frame_id;
@@ -70,6 +72,7 @@ pub struct Engine {
     views: Cell<u32>,
     /// The sites that may start sound by themselves, as origins.
     sound: Vec<String>,
+    downloads: Rc<files::Downloads>,
 }
 
 impl Engine {
@@ -78,8 +81,20 @@ impl Engine {
         procs::processes(self.environment.get(), done);
     }
 
-    pub fn new(worker_stopped: WorkerHook, sound: Vec<String>) -> Self {
-        Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped), views: Cell::new(0), sound }
+    pub fn new(worker_stopped: WorkerHook, sound: Vec<String>, downloads: Box<dyn Fn(crate::download::News)>) -> Self {
+        Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped), views: Cell::new(0), sound, downloads: files::Downloads::new(downloads) }
+    }
+
+    pub fn set_download_rule(&self, rule: crate::download::Rule) {
+        self.downloads.set_rule(rule);
+    }
+
+    pub fn download_action(&self, key: u64, action: crate::download::Action) -> bool {
+        self.downloads.act(key, action)
+    }
+
+    pub fn answer_download(&self, key: u64, path: Option<std::path::PathBuf>) {
+        self.downloads.answer(key, path);
     }
 }
 
@@ -480,6 +495,9 @@ pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &
     }
     if let Err(e) = unsafe { hook(webview, send, state) } {
         eprintln!("skanpro: could not listen to the engine: {e}");
+    }
+    if let Err(e) = unsafe { webview.controller().CoreWebView2().and_then(|core| engine.downloads.listen(&core)) } {
+        eprintln!("skanpro: could not hear the view's downloads: {e}");
     }
     if let Err(e) = unsafe { follow(webview, state, on_frame) } {
         eprintln!("skanpro: Shield could not follow the view: {e}");
@@ -893,7 +911,9 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                 let Some(command) = Key::from_virtual_key(key).and_then(|key| keys::command_for(key, held())) else {
                     return Ok(());
                 };
-                if command.engine_does_it() {
+                // The engine's own, and the page's first (page.js reports
+                // the press when the page leaves it alone).
+                if command.engine_does_it() || command.page_first() {
                     return Ok(());
                 }
                 // Ours, held down or not; but a held key acts once.

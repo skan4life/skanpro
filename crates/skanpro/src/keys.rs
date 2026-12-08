@@ -22,6 +22,21 @@ pub enum Command {
     DevTools,
     MiniPlayer,
     TaskManager,
+    /// A window of its own that keeps nothing (D-074).
+    NewIncognito,
+    /// The settings, at "Clear browsing data".
+    ClearData,
+    /// The new tab page, in the tab in front (Chrome's Alt+Home).
+    Home,
+    /// The page alone on the whole screen, or back.
+    Fullscreen,
+    MoveTabLeft,
+    MoveTabRight,
+    /// The menu behind the three dots.
+    Menu,
+    /// The address bar, to search: Chrome's Ctrl+K and Ctrl+E. Many web
+    /// apps use these keys, so the page has the first say (`page_first`).
+    Search,
     Quit,
 }
 
@@ -32,6 +47,13 @@ impl Command {
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn engine_does_it(self) -> bool {
         matches!(self, Command::Reload | Command::DevTools)
+    }
+
+    /// The page in front gets these keys first, as in Chrome: a web app
+    /// that uses them for itself keeps them, and when it does not, the
+    /// page's script (page.js) reports the press and the browser acts.
+    pub fn page_first(self) -> bool {
+        matches!(self, Command::Search)
     }
 }
 
@@ -46,9 +68,15 @@ pub enum Key {
     F4,
     F5,
     F6,
+    F11,
     F12,
     Left,
     Right,
+    Home,
+    PageUp,
+    PageDown,
+    Delete,
+    Backspace,
     Comma,
     BracketLeft,
     BracketRight,
@@ -74,9 +102,15 @@ impl Key {
             "F4" => Key::F4,
             "F5" => Key::F5,
             "F6" => Key::F6,
+            "F11" => Key::F11,
             "F12" => Key::F12,
             "ArrowLeft" => Key::Left,
             "ArrowRight" => Key::Right,
+            "Home" => Key::Home,
+            "PageUp" => Key::PageUp,
+            "PageDown" => Key::PageDown,
+            "Delete" => Key::Delete,
+            "Backspace" => Key::Backspace,
             "Comma" => Key::Comma,
             "BracketLeft" => Key::BracketLeft,
             "BracketRight" => Key::BracketRight,
@@ -98,9 +132,15 @@ impl Key {
             0x73 => Key::F4,
             0x74 => Key::F5,
             0x75 => Key::F6,
+            0x7A => Key::F11,
             0x7B => Key::F12,
             0x25 => Key::Left,
             0x27 => Key::Right,
+            0x24 => Key::Home,
+            0x21 => Key::PageUp,
+            0x22 => Key::PageDown,
+            0x2E => Key::Delete,
+            0x08 => Key::Backspace,
             0xBC => Key::Comma,
             0xDB => Key::BracketLeft,
             0xDD => Key::BracketRight,
@@ -119,6 +159,10 @@ pub struct Chord {
     pub ctrl: bool,
 }
 
+/// The shortcuts of Chrome and Edge (and of Chrome on the Mac), so that
+/// hands that know those know these. SKANPro has one window: Ctrl+N opens a
+/// tab, and Ctrl+Shift+W closes the window, which ends the browser (its
+/// tabs come back at the next start).
 pub fn command_for(key: Key, m: Chord) -> Option<Command> {
     use Command::*;
     let mac = cfg!(target_os = "macos");
@@ -127,18 +171,33 @@ pub fn command_for(key: Key, m: Chord) -> Option<Command> {
     Some(match key {
         Key::Letter('T') if primary && m.shift => ReopenTab,
         Key::Letter('T') if primary => NewTab,
-        Key::Letter('W') if primary && !m.shift => CloseTab,
+        Key::Letter('N') if primary && m.shift => NewIncognito,
+        Key::Letter('N') if primary => NewTab,
+        Key::Letter('W') if primary && m.shift => Quit,
+        Key::Letter('W') if primary => CloseTab,
         Key::F4 if primary => CloseTab,
         Key::Tab if m.ctrl && m.shift => PrevTab,
         Key::Tab if m.ctrl => NextTab,
+        Key::PageDown if m.ctrl && m.shift && !m.alt => MoveTabRight,
+        Key::PageUp if m.ctrl && m.shift && !m.alt => MoveTabLeft,
+        Key::PageDown if m.ctrl && !m.alt => NextTab,
+        Key::PageUp if m.ctrl && !m.alt => PrevTab,
+        // The Mac's own: Command+Option+arrows and Command+Shift+brackets.
+        Key::Right if mac && m.primary && m.alt && !m.shift => NextTab,
+        Key::Left if mac && m.primary && m.alt && !m.shift => PrevTab,
+        Key::BracketRight if mac && primary && m.shift => NextTab,
+        Key::BracketLeft if mac && primary && m.shift => PrevTab,
         Key::Digit(n @ 1..=9) if primary && !m.shift => SelectTab(n),
         Key::Letter('L') if primary && !m.shift => FocusAddress,
         Key::Letter('D') if m.alt && !m.primary => FocusAddress,
         Key::F6 if plain => FocusAddress,
+        Key::Letter('K' | 'E') if primary && !m.shift && !mac => Search,
         Key::Letter('R') if primary => Reload,
         Key::F5 if !m.alt => Reload,
         Key::Left if m.alt && !m.primary => Back,
         Key::Right if m.alt && !m.primary => Forward,
+        Key::Home if m.alt && !m.primary && !mac => Home,
+        Key::Letter('H') if mac && primary && m.shift => Home,
         // The Mac's own habits. Elsewhere these keys belong to pages
         // (Ctrl+Y is redo, Ctrl+[ outdents in editors).
         Key::BracketLeft if primary && mac => Back,
@@ -152,9 +211,15 @@ pub fn command_for(key: Key, m: Chord) -> Option<Command> {
         // Command+H hides the application on a Mac.
         Key::Letter('H') if primary && !m.shift && !mac => History,
         Key::Letter('J') if primary && !m.shift && !mac => Downloads,
+        Key::Delete if primary && m.shift && !mac => ClearData,
+        Key::Backspace if primary && m.shift && mac => ClearData,
         Key::Comma if primary => Settings,
         Key::Letter('I') if primary && m.shift => DevTools,
+        Key::Letter('I') if mac && m.primary && m.alt && !m.shift => DevTools,
         Key::F12 if plain => DevTools,
+        Key::F11 if plain && !mac => Fullscreen,
+        Key::Letter('F') if mac && m.primary && m.ctrl && !m.alt => Fullscreen,
+        Key::Letter('F' | 'E') if m.alt && !m.primary && !m.shift && !mac => Menu,
         // Option+P types a character on a Mac.
         Key::Letter('P') if m.alt && !m.primary && !mac => MiniPlayer,
         // As in Chrome and Edge.
@@ -185,6 +250,34 @@ mod tests {
         assert_eq!(command_for(Key::F5, NONE), Some(Command::Reload));
     }
 
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_shortcuts_of_chrome_and_edge() {
+        let ctrl_shift = PS;
+        assert_eq!(command_for(Key::Letter('H'), P), Some(Command::History));
+        assert_eq!(command_for(Key::Letter('J'), P), Some(Command::Downloads));
+        assert_eq!(command_for(Key::Letter('N'), ctrl_shift), Some(Command::NewIncognito));
+        assert_eq!(command_for(Key::Letter('N'), P), Some(Command::NewTab));
+        assert_eq!(command_for(Key::Letter('W'), ctrl_shift), Some(Command::Quit));
+        assert_eq!(command_for(Key::Delete, ctrl_shift), Some(Command::ClearData));
+        assert_eq!(command_for(Key::PageDown, P), Some(Command::NextTab));
+        assert_eq!(command_for(Key::PageUp, P), Some(Command::PrevTab));
+        assert_eq!(command_for(Key::PageDown, ctrl_shift), Some(Command::MoveTabRight));
+        assert_eq!(command_for(Key::PageUp, ctrl_shift), Some(Command::MoveTabLeft));
+        assert_eq!(command_for(Key::Home, ALT), Some(Command::Home));
+        assert_eq!(command_for(Key::F11, NONE), Some(Command::Fullscreen));
+        assert_eq!(command_for(Key::Letter('F'), ALT), Some(Command::Menu));
+        assert_eq!(command_for(Key::Letter('E'), ALT), Some(Command::Menu));
+        assert_eq!(command_for(Key::Letter('K'), P), Some(Command::Search));
+        assert_eq!(command_for(Key::Letter('E'), P), Some(Command::Search));
+        assert!(Command::Search.page_first());
+        assert!(!Command::History.page_first());
+        // Delete and Home alone are for the page.
+        assert_eq!(command_for(Key::Delete, NONE), None);
+        assert_eq!(command_for(Key::Home, NONE), None);
+        assert_eq!(command_for(Key::Home, P), None);
+    }
+
     #[test]
     fn plain_typing_is_never_a_shortcut() {
         for c in 'A'..='Z' {
@@ -212,6 +305,11 @@ mod tests {
         assert_eq!(Key::from_virtual_key(0x61), Some(Key::Digit(1)));
         assert_eq!(Key::from_virtual_key(0x09), Some(Key::Tab));
         assert_eq!(Key::from_virtual_key(0x25), Some(Key::Left));
+        assert_eq!(Key::from_virtual_key(0x7A), Some(Key::F11));
+        assert_eq!(Key::from_virtual_key(0x22), Some(Key::PageDown));
+        assert_eq!(Key::from_virtual_key(0x2E), Some(Key::Delete));
+        assert_eq!(Key::from_code("PageDown"), Some(Key::PageDown));
+        assert_eq!(Key::from_code("F11"), Some(Key::F11));
         assert_eq!(Key::from_virtual_key(0x20), None);
         assert_eq!(Key::from_virtual_key(0x10), None);
     }

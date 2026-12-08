@@ -1,11 +1,12 @@
 //! Platform-independent logic for SKANPro: settings, text catalogs, the
 //! address bar's parsing rules, the tab strip, what a click asks for, when a
-//! video goes into the mini player, dock layout, spring physics, history, site icons
-//! and session files. Nothing here touches a window or a webview,
+//! video goes into the mini player, dock layout, spring physics, history, site icons,
+//! downloads and session files. Nothing here touches a window or a webview,
 //! so everything is unit-tested.
 
 pub mod clicks;
 pub mod dock;
+pub mod downloads;
 pub mod history;
 pub mod i18n;
 pub mod mini;

@@ -84,6 +84,13 @@ impl SiteIcons {
         }
     }
 
+    /// Keep only the icons of the hosts `keep` says yes to.
+    pub fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) {
+        let before = self.map.len();
+        self.map.retain(|host, _| keep(host));
+        self.dirty |= self.map.len() != before;
+    }
+
     pub fn len(&self) -> usize {
         self.map.len()
     }

@@ -28,8 +28,8 @@ function check(name, ok, detail) {
 
 // The shell's two themes (crates/skanpro-ui/src/theme.rs), as page_data sends them.
 const THEMES = {
-  light: { dark: false, bg: '#F4F4F6', surface: '#FFFFFF', ink: '#1B1B1F', ink2: '#62626B', ink3: '#9898A1', hairline: 'rgba(27,27,31,0.09)', hover: 'rgba(27,27,31,0.06)', accent: '#0067C0', on_accent: '#FFFFFF' },
-  dark: { dark: true, bg: '#232326', surface: '#3B3B40', ink: '#EDEDF0', ink2: '#A2A2AB', ink3: '#70707A', hairline: 'rgba(237,237,240,0.10)', hover: 'rgba(237,237,240,0.08)', accent: '#4CC2FF', on_accent: '#101014' },
+  light: { dark: false, bg: '#F4F4F6', surface: '#FFFFFF', ink: '#1B1B1F', ink2: '#62626B', ink3: '#9898A1', hairline: 'rgba(27,27,31,0.09)', hover: 'rgba(27,27,31,0.06)', accent: '#0067C0', danger: '#D93025', on_accent: '#FFFFFF' },
+  dark: { dark: true, bg: '#232326', surface: '#3B3B40', ink: '#EDEDF0', ink2: '#A2A2AB', ink3: '#70707A', hairline: 'rgba(237,237,240,0.10)', hover: 'rgba(237,237,240,0.08)', accent: '#4CC2FF', danger: '#F2675C', on_accent: '#101014' },
 };
 const TINTS = ['#C2573A', '#3A7CA5', '#4E8D5B', '#8C5BA8', '#B8862B', '#3F8F8A', '#A84F6C', '#5F6CAF'];
 
@@ -38,23 +38,45 @@ function site(host, i, title = '') {
 }
 const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 'tuoitre.vn', 'shopee.vn', 'zingmp3.vn', 'docs.rs'].map((h, i) => site(h, i));
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false } = {}) {
+// Settings as serde writes them (crates/skanpro-core/src/settings.rs).
+function settings({ lang = 'vi', reduce = false, accent = '' } = {}) {
+  return {
+    language: lang, theme: 'system', accent, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
+    search_engine: 'google', restore_session: true, sleep_tabs: true, discard_after_minutes: 30,
+    mini_on_tab_switch: false, youtube_dislikes: true,
+    shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
+    downloads: { folder: '', ask: false },
+  };
+}
+const NOW = Math.floor(Date.now() / 1000);
+const SHIELD = {
+  groups: ['ads', 'privacy', 'malware', 'vietnamese', 'youtube-cookies', 'cookies', 'annoyances'].map(id => ({ id, on: !['cookies', 'annoyances'].includes(id), lists: 2 })),
+  checked: NOW - 3600, ready: true, paused: ['vnexpress.net'], since: NOW - 86400 * 9,
+  log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
+};
+
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
     version: '0.1.0',
     theme: THEMES[theme],
-    settings: { search_engine: 'google', reduce_motion: reduce, language: lang },
+    settings: settings({ lang, reduce, accent }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
-    features: { shield: true, sleep: true, mini: true },
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick },
+    platform: 'windows',
+    downloads_folder: 'C:\\Users\\An\\Downloads',
     sites,
     blocked,
-    shield: null,
+    incognito,
+    shield: page === 'settings' ? SHIELD : null,
+    history: page === 'history' ? history : null,
+    downloads: page === 'downloads' ? downloads : null,
   };
 }
 
-const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html' };
+const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html' };
 const browser = await chromium.launch();
 
 /** A page of ours, booted with `data`. */
@@ -152,6 +174,15 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
 }
 
 {
+  const { page, close } = await open('newtab', boot({ theme: 'dark', sites: [], blocked: 0, incognito: true }));
+  check('an incognito window says what it keeps and what it does not', await page.locator('#incognito').isVisible() && (await page.locator('#incognito h1').textContent()) === 'Bạn đang ẩn danh');
+  check('it shows no sites and no line about them', (await page.locator('.site').count()) === 0 && !(await page.locator('#empty').isVisible()));
+  check('the glasses are sunglasses there', await page.evaluate(() => getComputedStyle(document.querySelector('.mascot .shades')).display !== 'none'));
+  await page.screenshot({ path: path.join(out, 'newtab-incognito.png') });
+  await close();
+}
+
+{
   const { page, close } = await open('newtab', boot({ theme: 'dark' }), { scale: 1.5 });
   await page.screenshot({ path: path.join(out, 'newtab-dark.png') });
   await close();
@@ -172,6 +203,252 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   const { page, close } = await open('newtab', boot({ lang: 'en' }), { width: 480, height: 760 });
   check('English words in English', (await page.locator('#search-text').textContent()) === 'Search Google or type an address');
   await page.screenshot({ path: path.join(out, 'newtab-narrow-en.png') });
+  await close();
+}
+
+// ---------- settings ----------
+{
+  const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
+  check('settings: ten accent choices (the system\'s, eight, any other)', (await page.locator('#accent .swatch').count()) === 10);
+  check('settings: the system\'s accent is the one chosen', (await page.locator('#accent .swatch.system').getAttribute('aria-checked')) === 'true');
+  await page.locator('#accent .swatch[aria-label="#30A46C"]').click();
+  check('settings: a swatch asks for its colour', (await said()).some(m => m.t === 'settings.set' && m.key === 'accent' && m.value === '#30A46C'));
+  check('settings: the download folder is shown', (await page.locator('#downloads-folder').textContent()) === 'C:\\Users\\An\\Downloads');
+  await page.click('#downloads-change');
+  check('settings: "Change…" asks for the folder dialog', (await said()).some(m => m.t === 'downloads.pick'));
+  check('settings: the shortcut for history is Chrome\'s', await page.locator('#shortcut-list .row', { hasText: STRINGS.vi['shortcut.history'] }).locator('kbd').textContent() === 'CtrlH');
+  check('settings: a paused site has a button that looks like one', (await page.locator('#shield-paused-list .btn.small').count()) === 1);
+  await page.screenshot({ path: path.join(out, 'settings-light.png') });
+
+  // Clearing browsing data.
+  await page.locator('#privacy').scrollIntoViewIfNeeded();
+  await page.locator('[data-clear="history"]').uncheck();
+  await page.locator('[data-clear="cookies"]').check();
+  await page.selectOption('#clear-range', '86400');
+  await page.click('#clear-go');
+  const asked = (await said()).find(m => m.t === 'privacy.clear');
+  check('settings: clearing names what and from when', asked && asked.since === 86400 && asked.kinds.history === false && asked.kinds.cookies === true && asked.kinds.cache === true && asked.kinds.downloads === false, asked);
+  check('settings: and the button says it is at work', (await page.locator('#clear-go').isDisabled()) && (await page.locator('#clear-go').textContent()) === STRINGS.vi['settings.privacy.clearing']);
+  await page.evaluate(() => window.__skanproDone('cleared'));
+  check('settings: done, it says so', (await page.locator('#toast-text').textContent()) === STRINGS.vi['settings.privacy.cleared'] && !(await page.locator('#clear-go').isDisabled()));
+  await page.screenshot({ path: path.join(out, 'settings-privacy.png') });
+  await page.click('#clear-go');
+  await page.evaluate(() => window.__skanproDone('clear-failed'));
+  check('settings: a failure is said too', (await page.locator('#toast-text').textContent()) === STRINGS.vi['settings.privacy.clear_failed'] && !(await page.locator('#clear-go').isDisabled()));
+  await page.locator('#downloads').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+  const plate = await page.evaluate(() => {
+    const lit = document.querySelector('.side .nav[aria-current="true"]');
+    const a = lit.getBoundingClientRect(), b = document.querySelector('.side .pill').getBoundingClientRect();
+    return { lit: lit.getAttribute('href'), off: Math.abs(a.top - b.top) + Math.abs(a.left - b.left) + Math.abs(a.width - b.width) };
+  });
+  check('settings: the plate in the list springs to the part in sight', plate.lit !== '#appearance' && plate.off < 1, plate);
+  check('settings: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, errors, close } = await open('settings', boot({ page: 'settings', theme: 'dark', accent: '#D6409F', pick: false }), { scale: 1.5 });
+  check('settings: a chosen accent is marked', (await page.locator('#accent .swatch[aria-label="#D6409F"]').getAttribute('aria-checked')) === 'true');
+  check('settings: without a folder dialog, no "Change…" and no "ask where"', !(await page.locator('#downloads-change').isVisible()) && !(await page.locator('label.row[data-needs="pick_folder"]').isVisible()));
+  await page.locator('#downloads').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: path.join(out, 'settings-dark.png') });
+  check('settings (dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// ---------- history ----------
+{
+  const visit = (url, title, ago, i) => ({ url, title, last: NOW - ago, site: new URL(url).hostname, letter: new URL(url).hostname[0].toUpperCase(), tint: TINTS[i % TINTS.length] });
+  const HISTORY = {
+    q: '', offset: 0, more: true, icons: { 'github.com': ICONS['github.com'] ?? undefined },
+    items: [
+      visit('https://github.com/skanpro', 'SKANPro trên GitHub', 120, 1),
+      visit('https://vnexpress.net/', 'VnExpress - Báo tiếng Việt nhiều người xem nhất', 3600, 0),
+      visit('https://vi.wikipedia.org/wiki/Rust', 'Rust (ngôn ngữ lập trình) – Wikipedia tiếng Việt', 86400 + 200, 2),
+    ],
+  };
+  const { page, said, errors, close } = await open('history', boot({ page: 'history', history: HISTORY }));
+  check('history: three visits over two days', (await page.locator('.visit').count()) === 3 && (await page.locator('.day').count()) === 2);
+  check('history: today is called today', (await page.locator('.day h2').first().textContent()).startsWith(STRINGS.vi['history.today']));
+  await page.fill('#history-q', 'rust');
+  await page.waitForTimeout(250);
+  check('history: a search asks the app', (await said()).some(m => m.t === 'history.search' && m.q === 'rust' && m.offset === 0));
+  await page.evaluate(d => window.__skanproHistory(d), { ...HISTORY, q: 'rust', more: false, items: HISTORY.items.slice(2) });
+  check('history: and shows what it found', (await page.locator('.visit').count()) === 1);
+  await page.fill('#history-q', '');
+  await page.waitForTimeout(250);
+  await page.evaluate(d => window.__skanproHistory(d), HISTORY);
+  await page.locator('.visit').nth(1).hover();
+  await page.screenshot({ path: path.join(out, 'history-light.png') });
+  await page.locator('.visit').nth(1).locator('.drop').click();
+  await page.waitForTimeout(260);
+  check('history: a visit taken off is named to the app', (await said()).some(m => m.t === 'history.remove' && m.url === 'https://vnexpress.net/'));
+  check('history: and leaves the list', (await page.locator('.visit').count()) === 2);
+  check('history: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// ---------- downloads ----------
+function dl(id, name, state, extra = {}) {
+  const parts = name.split('.');
+  const ext = parts.length > 1 ? parts.pop().toUpperCase() : '';
+  return { id, name, url: `https://files.example.org/${name}`, host: 'files.example.org', state, missing: false, fraction: null, status: '', started: NOW - id * 60, can_pause: true, ext: ext.length <= 4 ? ext : '', tint: TINTS[id % TINTS.length], ...extra };
+}
+const V = STRINGS.vi;
+const DOWNLOADS = {
+  q: '', folder: 'C:\\Users\\An\\Downloads',
+  items: [
+    dl(9, 'SKANPro-ban-thu-4-windows.zip', 'running', { fraction: 0.42, status: '34,2 MB / 81,5 MB, còn 12 giây', host: 'github.com' }),
+    dl(8, 'bai-giang-tuan-3.pdf', 'paused', { fraction: 0.7, status: `${V['downloads.paused']}, 2,1 MB / 3 MB` }),
+    dl(7, 'video-ky-niem.mp4', 'running', { status: '120 MB' }),
+    dl(6, 'hoa-don-thang-11.pdf', 'done', { fraction: 1, status: '412 KB' }),
+    dl(5, 'setup.exe', 'failed', { status: V['downloads.failed.network'] }),
+    dl(4, 'anh-cuoi-tuan.jpg', 'done', { fraction: 1, status: V['downloads.missing'], missing: true }),
+    dl(3, 'README', 'cancelled', { status: V['downloads.cancelled'] }),
+    dl(2, 'bang-luong.xlsx', 'done', { fraction: 1, status: '88,4 KB', started: NOW - 86400 - 3600 }),
+  ],
+};
+const row = (page, id) => page.locator('.dl').filter({ has: page.locator('.name', { hasText: DOWNLOADS.items.find(i => i.id === id)?.name ?? `#${id}` }) });
+
+{
+  const { page, said, errors, close } = await open('downloads', boot({ page: 'downloads', downloads: DOWNLOADS }));
+  check('downloads: eight files over two days', (await page.locator('.dl').count()) === 8 && (await page.locator('.day').count()) === 2);
+  check('downloads: where they are saved is said', (await page.locator('#downloads-where').textContent()) === V['downloads.saved_to'].replace('{folder}', 'C:\\Users\\An\\Downloads'));
+  check('downloads: "Change…" leads to the settings', (await page.locator('#downloads-change').getAttribute('href')) === 'settings#downloads' && await page.locator('#downloads-change').isVisible());
+  const fill = await row(page, 9).locator('.fill').evaluate(el => el.style.transform);
+  check('downloads: a file coming has its bar', fill === 'scaleX(0.42)', fill);
+  check('downloads: one of no known size has the moving bar', await row(page, 7).evaluate(el => el.classList.contains('unknown')));
+  check('downloads: its ending is on its tile', (await row(page, 6).locator('.kind').textContent()) === 'PDF');
+  check('downloads: a file with no ending gets an arrow', (await row(page, 3).locator('.kind svg').count()) === 1);
+  check('downloads: a file that has gone is struck through', await row(page, 4).evaluate(el => el.classList.contains('missing') && getComputedStyle(el.querySelector('.name')).textDecorationLine === 'line-through'));
+  const words = async id => (await row(page, id).locator('.actions .btn').allTextContents()).join('|');
+  check('downloads: the buttons fit the state', (await words(9)) === `${V['downloads.pause']}|${V['downloads.cancel']}` && (await words(8)) === `${V['downloads.resume']}|${V['downloads.cancel']}`
+    && (await words(6)) === V['downloads.show_in_folder'] && (await words(5)) === V['downloads.retry'] && (await words(4)) === V['downloads.retry'], [await words(9), await words(8), await words(6), await words(5), await words(4)]);
+  check('downloads: a file still coming cannot be taken off the list', !(await row(page, 9).locator('.drop').isVisible()));
+  await page.screenshot({ path: path.join(out, 'downloads-light.png') });
+
+  await row(page, 6).locator('.dl-file').click();
+  check('downloads: a press on a finished file opens it', (await said()).some(m => m.t === 'downloads.open' && m.id === 6));
+  const before = (await said()).length;
+  await row(page, 9).locator('.dl-file').click({ force: true });
+  check('downloads: a press on one still coming does nothing', (await said()).length === before);
+  await row(page, 9).locator('.actions .btn').first().click();
+  check('downloads: Pause asks for it', (await said()).some(m => m.t === 'downloads.pause' && m.id === 9));
+  check('downloads: and waits for the answer', await row(page, 9).locator('.actions .btn').first().isDisabled());
+  await row(page, 4).locator('.actions .btn').click();
+  check('downloads: a file that has gone can be downloaded again', (await said()).some(m => m.t === 'downloads.retry' && m.id === 4));
+  await row(page, 6).locator('.actions .btn').click();
+  check('downloads: "Show in folder" asks for it', (await said()).some(m => m.t === 'downloads.show' && m.id === 6));
+
+  // News from the app: the rows change in place.
+  await page.evaluate(() => { document.querySelectorAll('.dl').forEach((el, i) => { el.dataset.mark = String(i); }); });
+  const update = (items, q = '') => page.evaluate(d => window.__skanproDownloads(d), { ...DOWNLOADS, q, items });
+  await update(DOWNLOADS.items.map(i => (i.id === 9 ? { ...i, fraction: 0.8, status: '65,2 MB / 81,5 MB, còn 4 giây' } : i)));
+  check('downloads: progress moves the bar of the same row', (await row(page, 9).evaluate(el => el.dataset.mark)) === '0' && (await row(page, 9).locator('.fill').evaluate(el => el.style.transform)) === 'scaleX(0.8)');
+  await update(DOWNLOADS.items.map(i => (i.id === 9 ? { ...i, state: 'done', fraction: 1, status: '81,5 MB' } : i)));
+  check('downloads: a file that has come lands with a hop', await row(page, 9).evaluate(el => el.classList.contains('landed')));
+  check('downloads: and offers to show it', (await words(9)) === V['downloads.show_in_folder'] && !(await row(page, 9).locator('.bar').isVisible()));
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: path.join(out, 'downloads-landed.png') });
+  const arriving = [dl(10, 'tai-lieu-moi.docx', 'running', { fraction: 0.05, status: '120 KB / 2,4 MB' }), ...DOWNLOADS.items.map(i => (i.id === 9 ? { ...i, state: 'done', fraction: 1, status: '81,5 MB' } : i))];
+  await update(arriving);
+  check('downloads: a new download comes in on top', (await page.locator('.dl').first().locator('.name').textContent()) === 'tai-lieu-moi.docx' && await page.locator('.dl').first().evaluate(el => el.classList.contains('arriving')));
+  check('downloads: the others are the same rows', (await row(page, 6).evaluate(el => el.dataset.mark)) === '3');
+
+  // Taking one off: it slides away, then the app hears.
+  await row(page, 6).hover();
+  await row(page, 6).locator('.drop').click();
+  check('downloads: the app hears only once it has slid away', !(await said()).some(m => m.t === 'downloads.remove'));
+  await update(arriving);
+  await page.waitForTimeout(260);
+  check('downloads: then it is named to the app', (await said()).some(m => m.t === 'downloads.remove' && m.id === 6));
+  check('downloads: and gone from the page', (await page.locator('.dl').count()) === 8);
+  await update(arriving);
+  check('downloads: an update still holding it does not bring it back', (await page.locator('.dl').count()) === 8);
+
+  // Searching.
+  await page.fill('#downloads-q', 'pdf');
+  await page.waitForTimeout(250);
+  check('downloads: a search asks the app', (await said()).some(m => m.t === 'downloads.search' && m.q === 'pdf'));
+  await update(arriving);
+  check('downloads: news for another search is not shown', (await page.locator('.dl').count()) === 8);
+  await update(DOWNLOADS.items.filter(i => i.name.endsWith('.pdf') && i.id !== 6), 'pdf');
+  check('downloads: what was found is shown', (await page.locator('.dl').count()) === 1);
+  check('downloads: "Clear list" is not offered while searching', !(await page.locator('#downloads-clear').isVisible()));
+  await page.fill('#downloads-q', 'khong-co');
+  await page.waitForTimeout(250);
+  await update([], 'khong-co');
+  check('downloads: nothing found says so', (await page.locator('#downloads-empty').textContent()) === V['downloads.none_found'].replace('{q}', 'khong-co'));
+  await page.fill('#downloads-q', '');
+  await page.waitForTimeout(250);
+  await update(arriving);
+
+  await page.click('#downloads-clear');
+  check('downloads: "Clear list" asks for it', (await said()).some(m => m.t === 'downloads.clear'));
+  check('downloads: and says the files stay', (await page.locator('#toast-text').textContent()) === V['downloads.cleared']);
+  await page.evaluate(() => window.__skanproDone('missing'));
+  check('downloads: a file that cannot be opened is said to have gone', (await page.locator('#toast-text').textContent()) === V['downloads.missing']);
+  await page.click('#downloads-folder');
+  check('downloads: the folder button opens the folder', (await said()).some(m => m.t === 'downloads.folder'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  check('downloads: back in sight, it asks the app to look for files that went', (await said()).some(m => m.t === 'downloads.look'));
+  check('downloads: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  // The app still holds an earlier page's search: a fresh page asks again.
+  const { page, said, close } = await open('downloads', boot({ page: 'downloads', downloads: { ...DOWNLOADS, q: 'zip', items: DOWNLOADS.items.slice(0, 1) } }));
+  check('downloads: a fresh page does not show an old search', (await said()).some(m => m.t === 'downloads.search' && m.q === ''));
+  await close();
+}
+
+{
+  const { page, errors, close } = await open('downloads', boot({ page: 'downloads', theme: 'dark', downloads: DOWNLOADS }), { scale: 1.5 });
+  await row(page, 9).hover();
+  await page.screenshot({ path: path.join(out, 'downloads-dark.png') });
+  check('downloads (dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('downloads', boot({ page: 'downloads', downloads: { ...DOWNLOADS, items: [] }, pick: false }));
+  check('downloads: an empty list says what will be there', (await page.locator('#downloads-empty').textContent()) === V['downloads.empty.page']);
+  check('downloads: nothing to clear, no "Clear list"', !(await page.locator('#downloads-clear').isVisible()));
+  check('downloads: without a folder dialog, no "Change…"', !(await page.locator('#downloads-change').isVisible()));
+  await page.screenshot({ path: path.join(out, 'downloads-empty.png') });
+  await close();
+}
+
+{
+  const { page, close } = await open('downloads', boot({ page: 'downloads', lang: 'en', downloads: { ...DOWNLOADS, items: DOWNLOADS.items.map(i => ({ ...i, status: i.status.replace('còn', 'about').replace(/,(\d)/g, '.$1') })) } }), { width: 520, height: 760 });
+  await page.screenshot({ path: path.join(out, 'downloads-narrow-en.png') });
+  await close();
+}
+
+// ---------- the task manager ----------
+{
+  const { page, said, errors, close } = await open('tasks', boot({ page: 'tasks' }));
+  await page.waitForTimeout(120);
+  check('tasks: the page asks to be measured', (await said()).some(m => m.t === 'tasks.ask'));
+  const MB = 1048576;
+  await page.evaluate(d => window.__skanproTasks(d), {
+    measured: true, memory: 612 * MB, cpu: 4.2, asleep: [1, 2],
+    rows: [
+      { kind: 'page', tabs: ['YouTube', 'GitHub'], memory: 401 * MB, cpu: 3.1 },
+      { kind: 'gpu', tabs: [], memory: 132 * MB, cpu: 12.4 },
+      { kind: 'browser', tabs: [], memory: 41 * MB, cpu: 0.3 },
+      { kind: 'app', tabs: [], memory: 38 * MB, cpu: null },
+    ],
+  });
+  check('tasks: a row for each part', (await page.locator('#tasks tbody tr').count()) === 4);
+  check('tasks: the busy one stands out', (await page.locator('#tasks tbody tr.busy').count()) === 1);
+  await page.screenshot({ path: path.join(out, 'tasks-light.png') });
+  await page.evaluate(() => window.__skanproTasks({ measured: false, memory: 0, cpu: 0, rows: [], asleep: [] }));
+  check('tasks: unmeasured, it says so and shows no table', await page.locator('#tasks-none').isVisible() && !(await page.locator('#tasks-box').isVisible()));
+  check('tasks: no errors in the page', errors.length === 0, errors);
   await close();
 }
 

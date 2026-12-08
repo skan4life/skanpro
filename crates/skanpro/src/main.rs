@@ -5,6 +5,8 @@
 
 mod app;
 mod dislikes;
+mod download;
+mod incognito;
 mod instance;
 mod keys;
 mod menus;
@@ -54,6 +56,17 @@ pub enum UserEvent {
     Tasks(TabId, Vec<tasks::ProcessUse>),
     /// A YouTube video's dislike count for a tab's page (`dislikes.rs`).
     Dislikes(TabId, String, u64),
+    /// What the engine says about a download (`download.rs`).
+    Download(download::News),
+    /// The folder the person picked for downloads, if they did.
+    FolderPicked(Option<PathBuf>),
+    /// Where the person said a download goes (`None`: nowhere).
+    SavedAs(u64, Option<PathBuf>),
+    /// The engine is done clearing its data, and whether it could.
+    Cleared(bool),
+    /// Finished downloads whose files are no longer where they were saved
+    /// (looked for away from the main thread: a disk may be asleep).
+    Missing(Vec<u64>),
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -90,6 +103,11 @@ pub struct Args {
     pub sound_from: Vec<String>,
     /// Addresses or search terms to open, one tab each.
     pub open: Vec<String>,
+    /// A window that keeps nothing (D-074): its own process, a profile in
+    /// a fresh temporary folder that is deleted at the end, the engine in
+    /// InPrivate mode, no history, no session. `data_dir` then names the
+    /// person's profile, whose settings it borrows without writing them.
+    pub incognito: bool,
 }
 
 impl Args {
@@ -109,6 +127,7 @@ impl Args {
                     out.trace = Some(args.next().ok_or("--trace needs a file")?.into());
                 }
                 "--no-updates" => out.no_updates = true,
+                "--incognito" => out.incognito = true,
                 "--sound-from" => {
                     out.sound_from.push(args.next().ok_or("--sound-from needs a site, for example https://example.com")?);
                 }
@@ -136,9 +155,29 @@ fn main() {
         trace::begin(path, started);
     }
     trace::note("main");
+    let home = DataDirs::resolve(args.data_dir.clone());
+    // Folders of incognito windows that ended without tidying up.
+    std::thread::spawn(incognito::sweep);
+    if args.incognito {
+        // An incognito window is a program of its own: it never hands over
+        // to the browser that runs, and nothing hands over to it.
+        let dirs = incognito::folder();
+        let _ = std::fs::create_dir_all(&dirs.root);
+        platform::init();
+        let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
+        let mut app = app::App::new(args, dirs.clone(), event_loop.create_proxy());
+        let result = event_loop.run_app(&mut app);
+        drop(app);
+        incognito::remove(&dirs.root);
+        if let Err(error) = result {
+            eprintln!("skanpro: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // One SKANPro per profile. If another one has this profile, it takes
     // what this start was asked to open, and this start is over.
-    let dirs = DataDirs::resolve(args.data_dir.clone());
+    let dirs = home;
     let _ = std::fs::create_dir_all(&dirs.root);
     let name = instance::name(&dirs.root);
     if !platform::claim_profile(&name, &args.open) {
@@ -171,6 +210,8 @@ mod tests {
         assert_eq!(args.open, ["vnexpress.net", "https://a.vn/"]);
         assert!(!args.no_updates);
         assert!(parse(&["--no-updates", "a.vn"]).unwrap().no_updates);
+        assert!(!args.incognito);
+        assert!(parse(&["--incognito"]).unwrap().incognito);
     }
 
     #[test]

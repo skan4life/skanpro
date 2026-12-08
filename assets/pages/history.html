@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi" data-title="history.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKANPro</title>
+<link rel="stylesheet" href="/pages.css">
+</head>
+<body data-page="history">
+<main class="page">
+  <header class="page-head">
+    <h1 data-i18n="history.title"></h1>
+    <label class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="M13 13l4.25 4.25"/></svg>
+      <input id="history-q" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="history.search" data-i18n-label="history.search">
+    </label>
+    <a class="btn" href="settings#privacy" data-i18n="history.clear"></a>
+  </header>
+  <div id="history-days" class="days"></div>
+  <p id="history-empty" class="empty" hidden></p>
+  <div class="more"><button id="history-more" type="button" class="btn" data-i18n="history.more" hidden></button></div>
+</main>
+<div id="toast" class="toast" role="status" hidden><span id="toast-text"></span></div>
+<script src="/pages.js"></script>
+</body>
+</html>

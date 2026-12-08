@@ -25,7 +25,7 @@
   function applyTheme() {
     var theme = state.theme;
     root.dataset.theme = theme.dark ? 'dark' : 'light';
-    ['bg', 'surface', 'ink', 'ink2', 'ink3', 'hairline', 'hover', 'accent'].forEach(function (name) {
+    ['bg', 'surface', 'ink', 'ink2', 'ink3', 'hairline', 'hover', 'accent', 'danger'].forEach(function (name) {
       root.style.setProperty('--' + name, theme[name]);
     });
     root.style.setProperty('--on-accent', theme.on_accent);
@@ -37,6 +37,7 @@
     document.title = t(root.dataset.title || 'app.name');
     document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-label]').forEach(function (el) { el.setAttribute('aria-label', t(el.dataset.i18nLabel)); });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) { el.placeholder = t(el.dataset.i18nPlaceholder); });
   }
 
   var render = {};
@@ -95,7 +96,10 @@
       cell.append(link, drop);
       grid.append(cell);
     });
-    document.getElementById('empty').hidden = state.sites.length > 0;
+    var incognito = !!state.incognito;
+    if (incognito) root.dataset.incognito = '1'; else delete root.dataset.incognito;
+    document.getElementById('incognito').hidden = !incognito;
+    document.getElementById('empty').hidden = incognito || state.sites.length > 0;
     var blocked = state.blocked || 0;
     document.getElementById('status').textContent =
       blocked > 0 ? t('newtab.blocked', { n: new Intl.NumberFormat(state.lang).format(blocked) }) : '';
@@ -183,6 +187,354 @@
     });
   }
 
+  // ----- the history page -----
+  var historyQuery = '';
+  render.history = function () {
+    var box = document.getElementById('history-q');
+    // Booted again (a setting changed): keep what is being searched for.
+    if (box.value.trim() !== '') { askHistory(box.value.trim(), 0); return; }
+    showHistory(state.history, false);
+  };
+  function askHistory(q, offset) {
+    historyQuery = q;
+    post({ t: 'history.search', q: q, offset: offset });
+  }
+  window.__skanproHistory = function (data) {
+    if (!state || data.q !== historyQuery) return;
+    showHistory(data, data.offset > 0);
+  };
+  function dayName(date) {
+    var today = new Date();
+    var yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    var long = new Intl.DateTimeFormat(state.lang, { weekday: 'long', day: 'numeric', month: 'long', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined }).format(date);
+    if (date.toDateString() === today.toDateString()) return t('history.today') + ' – ' + long;
+    if (date.toDateString() === yesterday.toDateString()) return t('history.yesterday') + ' – ' + long;
+    return long.charAt(0).toUpperCase() + long.slice(1);
+  }
+  function showHistory(data, adding) {
+    var days = document.getElementById('history-days');
+    if (!adding) days.textContent = '';
+    var clock = new Intl.DateTimeFormat(state.lang, { hour: '2-digit', minute: '2-digit' });
+    var group = adding ? days.querySelector('.day:last-child .group') : null;
+    var lastDay = adding && days.lastElementChild ? days.lastElementChild.dataset.day : '';
+    data.items.forEach(function (visit) {
+      var at = new Date(visit.last * 1000);
+      var key = at.toDateString();
+      if (key !== lastDay) {
+        lastDay = key;
+        var section = document.createElement('section');
+        section.className = 'day';
+        section.dataset.day = key;
+        var h = document.createElement('h2');
+        h.textContent = dayName(at);
+        group = document.createElement('div');
+        group.className = 'group';
+        section.append(h, group);
+        days.append(section);
+      }
+      var row = document.createElement('div');
+      row.className = 'visit';
+      var time = document.createElement('time');
+      time.textContent = clock.format(at);
+      var link = document.createElement('a');
+      link.href = visit.url;
+      link.draggable = false;
+      var icon = document.createElement('span');
+      icon.className = 'favicon';
+      var letter = document.createElement('span');
+      letter.className = 'letter';
+      letter.style.setProperty('--tint', visit.tint);
+      letter.textContent = visit.letter || '·';
+      var src = data.icons[visit.site];
+      if (src) {
+        var img = document.createElement('img');
+        img.alt = '';
+        img.src = src;
+        img.addEventListener('error', function () { img.replaceWith(letter); });
+        icon.append(img);
+      } else {
+        icon.append(letter);
+      }
+      var title = document.createElement('span');
+      title.className = 'title';
+      title.textContent = visit.title || visit.url;
+      var host = document.createElement('span');
+      host.className = 'host';
+      host.textContent = visit.site;
+      link.append(icon, title, host);
+      var drop = document.createElement('button');
+      drop.type = 'button';
+      drop.className = 'drop';
+      drop.title = t('history.remove');
+      drop.setAttribute('aria-label', t('history.remove'));
+      drop.append(cross());
+      drop.addEventListener('click', function () {
+        post({ t: 'history.remove', url: visit.url });
+        row.classList.add('leaving');
+        setTimeout(function () {
+          var g = row.parentElement;
+          row.remove();
+          if (g && !g.children.length) g.parentElement.remove();
+          if (!days.children.length) showEmpty();
+        }, reduced() ? 0 : 180);
+      });
+      row.append(time, link, drop);
+      group.append(row);
+    });
+    var more = document.getElementById('history-more');
+    more.hidden = !data.more;
+    more.dataset.next = String(data.offset + data.items.length);
+    if (!days.children.length) showEmpty(); else document.getElementById('history-empty').hidden = true;
+  }
+  function showEmpty() {
+    var empty = document.getElementById('history-empty');
+    empty.textContent = historyQuery ? t('history.none_found', { q: historyQuery }) : t('history.empty');
+    empty.hidden = false;
+  }
+  function bindHistory() {
+    var box = document.getElementById('history-q');
+    var timer = 0;
+    box.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { askHistory(box.value.trim(), 0); }, 120);
+    });
+    document.getElementById('history-more').addEventListener('click', function (e) {
+      askHistory(historyQuery, Number(e.currentTarget.dataset.next));
+    });
+  }
+
+  // ----- the downloads page -----
+  // While something downloads the app sends the list again, at most every
+  // 0.4 s. Rows are kept and changed in place, so a press, the pointer and
+  // the bars' motion are not lost to each update.
+  var downloadsQuery = '';
+  var downloadRows = {};
+  var downloadsGone = {};
+  var downloadsShown = false;
+  render.downloads = function () {
+    // Booted (again): new words, so new rows.
+    downloadRows = {};
+    downloadsShown = false;
+    document.getElementById('downloads-days').textContent = '';
+    var q = document.getElementById('downloads-q').value.trim();
+    downloadsQuery = q;
+    // The app may still hold what an earlier page searched for.
+    if (state.downloads.q !== q) { post({ t: 'downloads.search', q: q }); return; }
+    showDownloads(state.downloads);
+  };
+  window.__skanproDownloads = function (data) {
+    if (!state || data.q !== downloadsQuery) return;
+    showDownloads(data);
+  };
+
+  // What can be done with a download, in the order the buttons stand.
+  function downloadActions(item) {
+    if (item.state === 'running') return item.can_pause ? ['pause', 'cancel'] : ['cancel'];
+    if (item.state === 'paused') return ['resume', 'cancel'];
+    if (item.state === 'done' && !item.missing) return ['show'];
+    return ['retry'];
+  }
+  var ACTION_WORDS = { pause: 'downloads.pause', resume: 'downloads.resume', cancel: 'downloads.cancel', show: 'downloads.show_in_folder', retry: 'downloads.retry' };
+
+  function arrowDown() {
+    var svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', 'M10 3.5v9M6 9l4 4 4-4M4.5 16.5h11');
+    svg.append(path);
+    return svg;
+  }
+
+  function newDownloadRow(item) {
+    var row = document.createElement('div');
+    row.className = 'dl';
+    var file = document.createElement('button');
+    file.type = 'button';
+    file.className = 'dl-file';
+    var kind = document.createElement('span');
+    kind.className = 'kind';
+    kind.setAttribute('aria-hidden', 'true');
+    var text = document.createElement('span');
+    text.className = 'text';
+    var name = document.createElement('span');
+    name.className = 'name';
+    var bar = document.createElement('span');
+    bar.className = 'bar';
+    var fill = document.createElement('span');
+    fill.className = 'fill';
+    bar.append(fill);
+    var line = document.createElement('span');
+    line.className = 'line';
+    var status = document.createElement('span');
+    status.className = 'dl-status';
+    var host = document.createElement('span');
+    host.className = 'host';
+    line.append(status, host);
+    text.append(name, bar, line);
+    file.append(kind, text);
+    var actions = document.createElement('span');
+    actions.className = 'actions';
+    var drop = document.createElement('button');
+    drop.type = 'button';
+    drop.className = 'drop';
+    drop.title = t('downloads.remove');
+    drop.setAttribute('aria-label', t('downloads.remove'));
+    drop.append(cross());
+    row.append(file, actions, drop);
+    var parts = { id: item.id, row: row, file: file, kind: kind, name: name, fill: fill, status: status, host: host, actions: actions, drop: drop, state: '', key: null, ext: null };
+    file.addEventListener('click', function () {
+      if (row.dataset.state === 'done' && !row.classList.contains('missing')) post({ t: 'downloads.open', id: parts.id });
+    });
+    // The row slides away first; the app hears of it once it has gone, so
+    // an update meanwhile does not cut the slide short.
+    drop.addEventListener('click', function () {
+      if (parts.leaving) return;
+      parts.leaving = true;
+      row.classList.add('leaving');
+      setTimeout(function () {
+        downloadsGone[parts.id] = true;
+        post({ t: 'downloads.remove', id: parts.id });
+        var group = row.parentElement;
+        row.remove();
+        delete downloadRows[parts.id];
+        if (group && !group.children.length) group.parentElement.remove();
+        if (!document.getElementById('downloads-days').children.length) showDownloadsEmpty();
+      }, reduced() ? 0 : 180);
+    });
+    // A row is laid out again when the list changes; what it did once
+    // (arrive, land) must not play again then.
+    row.addEventListener('animationend', function (e) {
+      if (e.animationName === 'dl-arrive') row.classList.remove('arriving');
+      if (e.animationName === 'dl-land') row.classList.remove('landed');
+    });
+    downloadRows[item.id] = parts;
+    return parts;
+  }
+
+  function fillDownloadRow(p, item) {
+    var row = p.row;
+    var was = p.state;
+    row.dataset.state = item.state;
+    row.classList.toggle('missing', !!item.missing);
+    row.classList.toggle('unknown', item.fraction == null);
+    if (p.name.textContent !== item.name) p.name.textContent = item.name;
+    p.status.textContent = item.status;
+    p.host.textContent = item.host;
+    if (p.ext !== item.ext) {
+      p.ext = item.ext;
+      p.kind.textContent = item.ext;
+      if (!item.ext) p.kind.append(arrowDown());
+    }
+    p.kind.style.setProperty('--tint', item.tint);
+    var openable = item.state === 'done' && !item.missing;
+    p.file.disabled = !openable;
+    p.file.title = openable ? t('downloads.open') : '';
+    if (item.fraction != null) p.fill.style.transform = 'scaleX(' + Math.max(0.015, Math.min(1, item.fraction)) + ')';
+    var wanted = downloadActions(item);
+    var key = wanted.join(' ');
+    if (p.key !== key) {
+      p.key = key;
+      p.actions.textContent = '';
+      wanted.forEach(function (what) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn small' + (what === 'resume' || what === 'retry' ? ' tinted' : '');
+        b.textContent = t(ACTION_WORDS[what]);
+        b.addEventListener('click', function () {
+          post({ t: 'downloads.' + what, id: p.id });
+          if (what === 'show') return;
+          // Until the app answers with the new state.
+          b.disabled = true;
+          setTimeout(function () { b.disabled = false; }, 1500);
+        });
+        p.actions.append(b);
+      });
+    }
+    // A download that has just finished lands: its tile gives a little hop.
+    if (was === 'running' && item.state === 'done') {
+      row.classList.remove('landed');
+      void row.offsetWidth;
+      row.classList.add('landed');
+    }
+    p.state = item.state;
+  }
+
+  function showDownloads(data) {
+    var days = document.getElementById('downloads-days');
+    document.getElementById('downloads-where').textContent = t('downloads.saved_to', { folder: data.folder });
+    var items = data.items.filter(function (item) { return !downloadsGone[item.id]; });
+    var order = items.map(function (item) { return item.id; }).join(' ');
+    if (order !== days.dataset.order) {
+      // Something came, went or moved: lay the days out again, with the
+      // rows there already moved rather than made anew.
+      days.dataset.order = order;
+      var keep = {};
+      days.textContent = '';
+      var lastDay = '';
+      var group = null;
+      items.forEach(function (item) {
+        var at = new Date(item.started * 1000);
+        var key = at.toDateString();
+        if (key !== lastDay) {
+          lastDay = key;
+          var section = document.createElement('section');
+          section.className = 'day';
+          var h = document.createElement('h2');
+          h.textContent = dayName(at);
+          group = document.createElement('div');
+          group.className = 'group';
+          section.append(h, group);
+          days.append(section);
+        }
+        var p = downloadRows[item.id];
+        if (!p) {
+          p = newDownloadRow(item);
+          if (downloadsShown) p.row.classList.add('arriving');
+        }
+        keep[item.id] = p;
+        group.append(p.row);
+      });
+      Object.keys(downloadRows).forEach(function (id) { if (!keep[id]) delete downloadRows[id]; });
+    }
+    items.forEach(function (item) { fillDownloadRow(downloadRows[item.id], item); });
+    downloadsShown = true;
+    var clearable = items.some(function (item) { return item.state !== 'running' && item.state !== 'paused'; });
+    document.getElementById('downloads-clear').hidden = !clearable || downloadsQuery !== '';
+    if (!items.length) showDownloadsEmpty(); else document.getElementById('downloads-empty').hidden = true;
+  }
+  function showDownloadsEmpty() {
+    var empty = document.getElementById('downloads-empty');
+    empty.textContent = downloadsQuery ? t('downloads.none_found', { q: downloadsQuery }) : t('downloads.empty.page');
+    empty.hidden = false;
+    document.getElementById('downloads-clear').hidden = true;
+  }
+  function bindDownloads() {
+    var box = document.getElementById('downloads-q');
+    var timer = 0;
+    box.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        downloadsQuery = box.value.trim();
+        post({ t: 'downloads.search', q: downloadsQuery });
+      }, 120);
+    });
+    document.getElementById('downloads-folder').addEventListener('click', function () { post({ t: 'downloads.folder' }); });
+    document.getElementById('downloads-clear').addEventListener('click', function () {
+      post({ t: 'downloads.clear' });
+      say(t('downloads.cleared'));
+    });
+    // Back in sight: files may have been moved or deleted meanwhile.
+    var looked = 0;
+    var look = function () {
+      if (document.hidden || Date.now() - looked < 2000) return;
+      looked = Date.now();
+      post({ t: 'downloads.look' });
+    };
+    document.addEventListener('visibilitychange', look);
+    addEventListener('focus', look);
+  }
+
   function get(object, path) {
     return path.split('.').reduce(function (o, key) { return o == null ? o : o[key]; }, object);
   }
@@ -218,7 +570,162 @@
     });
     document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
     document.getElementById('version').textContent = t('settings.about.version', { v: state.version });
+    document.getElementById('downloads-folder').textContent = state.downloads_folder || '';
+    renderAccents();
+    renderShortcuts();
+    document.querySelectorAll('.seg').forEach(placeThumb);
     if (state.features.shield && state.shield) renderShield();
+  };
+
+  // The thumb under the chosen part of a segmented control. It slides to
+  // a new choice (CSS springs it); the first time it is just put there.
+  function placeThumb(seg) {
+    var thumb = seg.querySelector('.thumb');
+    var fresh = !thumb;
+    if (fresh) {
+      thumb = document.createElement('span');
+      thumb.className = 'thumb';
+      seg.prepend(thumb);
+      seg.dataset.thumb = '1';
+    }
+    var chosen = seg.querySelector('input:checked');
+    thumb.hidden = !chosen;
+    if (!chosen) return;
+    var label = chosen.parentElement;
+    if (fresh) thumb.style.transition = 'none';
+    thumb.style.width = label.offsetWidth + 'px';
+    thumb.style.transform = 'translateX(' + label.offsetLeft + 'px)';
+    if (fresh) { void thumb.offsetWidth; thumb.style.transition = ''; }
+  }
+
+  // The accent colours: the system's own, a few of ours, or any other.
+  var ACCENTS = ['#E5484D', '#F76B15', '#E2A336', '#30A46C', '#12A594', '#0090FF', '#6E56CF', '#D6409F'];
+  function renderAccents() {
+    var box = document.getElementById('accent');
+    var current = (state.settings.accent || '').toUpperCase();
+    box.textContent = '';
+    var add = function (value, className, label) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch' + (className ? ' ' + className : '');
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-label', label);
+      b.title = label;
+      if (value) b.style.setProperty('--c', value);
+      b.setAttribute('aria-checked', String(value === current));
+      b.addEventListener('click', function () { post({ t: 'settings.set', key: 'accent', value: value }); });
+      box.append(b);
+      return b;
+    };
+    add('', 'system', t('settings.theme.system'));
+    ACCENTS.forEach(function (c) { add(c, '', c); });
+    var custom = ACCENTS.indexOf(current) < 0 && current !== '';
+    var other = document.createElement('label');
+    other.className = 'swatch custom';
+    other.title = t('settings.accent.custom');
+    other.setAttribute('role', 'radio');
+    other.setAttribute('aria-checked', String(custom));
+    if (custom) { other.style.setProperty('--c', current); other.style.background = current; other.classList.remove('custom'); }
+    var picker = document.createElement('input');
+    picker.type = 'color';
+    picker.value = custom ? current.toLowerCase() : '#888888';
+    picker.setAttribute('aria-label', t('settings.accent.custom'));
+    picker.addEventListener('change', function () { post({ t: 'settings.set', key: 'accent', value: picker.value.toUpperCase() }); });
+    other.append(picker);
+    box.append(other);
+  }
+
+  // What the keys do, as in Chrome and Edge (keys.rs). Shown, not set.
+  var SHORTCUTS = [
+    ['new_tab', 'Ctrl+T', '⌘T'], ['new_incognito', 'Ctrl+Shift+N', '⌘⇧N'], ['reopen', 'Ctrl+Shift+T', '⌘⇧T'],
+    ['close_tab', 'Ctrl+W', '⌘W'], ['next_tab', 'Ctrl+Tab', '⌃Tab'], ['prev_tab', 'Ctrl+Shift+Tab', '⌃⇧Tab'],
+    ['tab_n', 'Ctrl+1 … 8', '⌘1 … 8'], ['last_tab', 'Ctrl+9', '⌘9'], ['address', 'Ctrl+L', '⌘L'],
+    ['search', 'Ctrl+K', ''], ['back', 'Alt+←', '⌘['], ['forward', 'Alt+→', '⌘]'], ['reload', 'Ctrl+R', '⌘R'],
+    ['home', 'Alt+Home', '⌘⇧H'], ['history', 'Ctrl+H', '⌘Y'], ['downloads', 'Ctrl+J', '⌘⇧J'],
+    ['clear', 'Ctrl+Shift+Delete', '⌘⇧⌫'], ['find', 'Ctrl+F', '⌘F'], ['zoom', 'Ctrl + / −', '⌘ + / −'],
+    ['zoom_reset', 'Ctrl+0', '⌘0'], ['print', 'Ctrl+P', '⌘P'], ['fullscreen', 'F11', '⌃⌘F'], ['mini', 'Alt+P', ''],
+    ['menu', 'Alt+F', ''], ['tasks', 'Shift+Esc', ''], ['devtools', 'F12', '⌥⌘I'], ['quit', 'Ctrl+Shift+W', '⌘Q'],
+  ];
+  function renderShortcuts() {
+    var list = document.getElementById('shortcut-list');
+    var mac = state.platform === 'macos';
+    list.textContent = '';
+    SHORTCUTS.forEach(function (row) {
+      var keys = mac ? row[2] : row[1];
+      if (!keys) return;
+      var line = document.createElement('div');
+      line.className = 'row';
+      var what = document.createElement('span');
+      what.textContent = t('shortcut.' + row[0]);
+      var kbd = document.createElement('kbd');
+      (mac || / /.test(keys) ? [keys] : keys.split('+')).forEach(function (part) {
+        var k = document.createElement('span');
+        k.textContent = part.trim();
+        kbd.append(k);
+      });
+      line.append(what, kbd);
+      list.append(line);
+    });
+  }
+
+  // The part of the settings in sight is the one lit in the list beside.
+  function bindSide() {
+    var links = Array.prototype.slice.call(document.querySelectorAll('.side .nav'));
+    var pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.style.opacity = '0';
+    document.getElementById('side').append(pill);
+    var lit = null;
+    var place = function (jump) {
+      if (!lit) return;
+      if (jump) pill.style.transition = 'none';
+      pill.style.width = lit.offsetWidth + 'px';
+      pill.style.height = lit.offsetHeight + 'px';
+      pill.style.transform = 'translate(' + lit.offsetLeft + 'px, ' + lit.offsetTop + 'px)';
+      pill.style.opacity = '1';
+      if (jump) { void pill.offsetWidth; pill.style.transition = ''; }
+    };
+    var light = function (id) {
+      var first = !lit;
+      links.forEach(function (a) {
+        if (a.getAttribute('href') === '#' + id) { a.setAttribute('aria-current', 'true'); lit = a; } else a.removeAttribute('aria-current');
+      });
+      place(first);
+    };
+    addEventListener('resize', function () { place(true); });
+    var seen = {};
+    var watcher = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting ? e.intersectionRatio : 0; });
+      var best = null;
+      document.querySelectorAll('.part').forEach(function (part) { if (!best && seen[part.id] > 0) best = part.id; });
+      if (best) light(best);
+    }, { rootMargin: '-10% 0px -55% 0px', threshold: [0, 0.01, 0.5, 1] });
+    document.querySelectorAll('.part').forEach(function (part) { watcher.observe(part); });
+    addEventListener('hashchange', function () { var id = location.hash.slice(1); var part = document.getElementById(id); if (part) { part.scrollIntoView(); light(id); } });
+    light('appearance');
+  }
+
+  var toastTimer2 = 0;
+  function say(text) {
+    var toast = document.getElementById('toast');
+    if (!toast) return;
+    document.getElementById('toast-text').textContent = text;
+    toast.hidden = true;
+    void toast.offsetWidth;
+    toast.hidden = false;
+    clearTimeout(toastTimer2);
+    toastTimer2 = setTimeout(function () { toast.hidden = true; }, 3200);
+  }
+
+  // The app says that something asked for is done.
+  window.__skanproDone = function (what) {
+    if (what === 'cleared' || what === 'clear-failed') {
+      var go = document.getElementById('clear-go');
+      if (go) { go.disabled = false; go.textContent = t('settings.privacy.clear.button'); }
+      say(t(what === 'cleared' ? 'settings.privacy.cleared' : 'settings.privacy.clear_failed'));
+    } else if (what === 'missing') {
+      say(t('downloads.missing'));
+    }
   };
 
   // A moment as a person would say it: the day alone, or (with the time)
@@ -264,7 +771,7 @@
       name.textContent = site;
       var button = document.createElement('button');
       button.type = 'button';
-      button.className = 'small';
+      button.className = 'btn small';
       button.textContent = t('settings.shield.resume');
       button.addEventListener('click', function () { post({ t: 'shield.resume', host: site }); });
       item.append(name, button);
@@ -305,6 +812,16 @@
       post({ t: 'shield.update' });
     });
     document.getElementById('shield-log-clear').addEventListener('click', function () { post({ t: 'shield.log.clear' }); });
+    document.getElementById('clear-go').addEventListener('click', function (e) {
+      var kinds = {};
+      document.querySelectorAll('[data-clear]').forEach(function (box) { kinds[box.dataset.clear] = box.checked; });
+      if (!kinds.history && !kinds.cookies && !kinds.cache && !kinds.downloads) return;
+      e.currentTarget.disabled = true;
+      e.currentTarget.textContent = t('settings.privacy.clearing');
+      post({ t: 'privacy.clear', kinds: kinds, since: Number(document.getElementById('clear-range').value) });
+    });
+    document.getElementById('downloads-change').addEventListener('click', function () { post({ t: 'downloads.pick' }); });
+    bindSide();
     document.addEventListener('change', function (e) {
       var el = e.target;
       if (el.dataset.group) {
@@ -318,10 +835,8 @@
       else if (el.type === 'radio') value = el.value;
       else value = el.dataset.number !== undefined ? Number(el.value) : el.value;
       if (el.type === 'radio') {
-        var chip = el.nextElementSibling;
-        chip.classList.remove('pop');
-        void chip.offsetWidth;
-        chip.classList.add('pop');
+        var seg = el.closest('.seg');
+        if (seg) placeThumb(seg);
       }
       post({ t: 'settings.set', key: holder.dataset.setting, value: value });
     });
@@ -360,6 +875,8 @@
     state = data;
     applyTheme();
     applyStrings();
+    // Parts with nothing behind them on this system stay hidden.
+    document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
     if (render[page]) render[page]();
     root.dataset.ready = '1';
     if (!shown) { shown = true; showPart(); }
@@ -371,11 +888,15 @@
     var mb = function (bytes) {
       return new Intl.NumberFormat(state ? state.lang : 'vi', { maximumFractionDigits: bytes < 100 * 1048576 ? 1 : 0 }).format(bytes / 1048576) + ' MB';
     };
+    var one = function (n) {
+      return new Intl.NumberFormat(state ? state.lang : 'vi', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n);
+    };
     window.__skanproTasks = function (data) {
       if (!state) return;
       document.getElementById('tasks-memory').textContent = data.measured ? t('tasks.total_memory', { n: mb(data.memory) }) : '';
-      document.getElementById('tasks-cpu').textContent = data.measured ? t('tasks.total_cpu', { n: data.cpu.toFixed(1) }) : '';
+      document.getElementById('tasks-cpu').textContent = data.measured ? t('tasks.total_cpu', { n: one(data.cpu) }) : '';
       document.getElementById('tasks-none').hidden = data.measured;
+      document.getElementById('tasks-box').hidden = !data.measured;
       var body = document.querySelector('#tasks tbody');
       body.textContent = '';
       data.rows.forEach(function (row) {
@@ -401,7 +922,7 @@
         memory.textContent = mb(row.memory);
         var cpu = document.createElement('td');
         cpu.className = 'num';
-        cpu.textContent = row.cpu == null ? '…' : row.cpu.toFixed(1) + ' %';
+        cpu.textContent = row.cpu == null ? '…' : one(row.cpu) + ' %';
         tr.append(what, memory, cpu);
         body.append(tr);
       });
@@ -414,6 +935,8 @@
   }
 
   if (page === 'settings') bindSettings();
+  if (page === 'history') bindHistory();
+  if (page === 'downloads') bindDownloads();
   if (page === 'newtab') bindNewTab();
   addEventListener('contextmenu', function (e) { e.preventDefault(); });
   post({ t: 'page.hello', page: page });

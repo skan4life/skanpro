@@ -492,3 +492,98 @@ fn the_shield_panel() {
         assert!(!shell.panel_open());
     }
 }
+
+fn downloads_info() -> DownloadsInfo {
+    let row = |id: u64, name: &str, status: &str, state: RowState, fraction: Option<f32>| DownloadRow { id, name: name.into(), status: status.into(), state, fraction, can_pause: true };
+    DownloadsInfo {
+        title: "Tải xuống".into(),
+        rows: vec![
+            row(4, "SKANPro-ban-thu-4-windows.zip", "12,4 MB / 29,8 MB, còn 8 giây", RowState::Running, Some(0.42)),
+            row(3, "Bao cao quy 3.pdf", "Đã tạm dừng, 1,1 MB / 4,0 MB", RowState::Paused, Some(0.27)),
+            row(2, "anh-gia-dinh.jpg", "2,3 MB", RowState::Done, Some(1.0)),
+            row(1, "setup.exe", "Lỗi mạng", RowState::Failed, None),
+        ],
+        empty: "Chưa tải gì".into(),
+        open_folder: "Mở thư mục tải về".into(),
+        show_all: "Tất cả tải xuống".into(),
+        labels: ["Tạm dừng".into(), "Tiếp tục".into(), "Hủy".into(), "Thử lại".into(), "Hiện trong thư mục".into()],
+    }
+}
+
+#[test]
+fn the_downloads_button_and_panel() {
+    for (name, dark) in [("downloads-light", false), ("downloads-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            dark,
+            accent: None,
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 560.0, 2.0);
+        shell.set_page(youtube_page());
+        let mut clip = MemoryClipboard::default();
+        assert!(shell.downloads_button().is_none(), "no button before a download");
+        assert!(!shell.open_downloads(downloads_info()), "nor a panel");
+        let field_before = shell.top.field_rect();
+        shell.set_downloads(DownloadBadge { shown: true, active: 2, fraction: Some(0.42) });
+        let button = shell.downloads_button().unwrap();
+        assert!(button.right() <= shell.menu_anchor(true).x, "left of the shield");
+        assert!(shell.top.field_rect().right() < button.x, "the pill keeps clear of it");
+        assert!(shell.top.field_rect().w <= field_before.w);
+        for _ in 0..90 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        shell.top_pixels().save_png(dir.join(format!("{name}-bar.png"))).unwrap();
+        // The button asks for the panel.
+        shell.input(Input::Move { x: button.cx(), y: button.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::DownloadsButton]);
+        assert!(shell.open_downloads(downloads_info()));
+        assert!(shell.downloads_open() && !shell.shield_panel_open());
+        let r = shell.panel_rect().unwrap();
+        assert!(r.y < topbar::HEIGHT && r.x < button.x);
+        for _ in 0..90 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        assert!(shell.take_panel_fresh());
+        shell.panel_pixels().save_png(dir.join(format!("{name}-panel.png"))).unwrap();
+        // Its parts do what they say.
+        let parts = shell.panel_parts();
+        for (part, want) in [("pause(4)", DownloadsPart::Pause(4)), ("showinfolder(2)", DownloadsPart::ShowInFolder(2)), ("open(2)", DownloadsPart::Open(2)), ("retry(1)", DownloadsPart::Retry(1)), ("showall", DownloadsPart::ShowAll)] {
+            let rect = parts.iter().find(|(n, _)| n == part).unwrap_or_else(|| panic!("{part} in {parts:?}")).1;
+            let (x, y) = if part.starts_with("open") { (rect.x + 30.0, rect.cy()) } else { (rect.cx(), rect.cy()) };
+            shell.input(Input::Move { x, y }, &mut clip);
+            shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+            shell.input(Input::Up { button: Button::Left }, &mut clip);
+            assert_eq!(shell.take_actions(), vec![UiAction::Downloads(want)], "{part}");
+        }
+        // The shield panel takes its place, and the other way round.
+        shell.open_panel(panel_info(true));
+        assert!(shell.shield_panel_open() && !shell.downloads_open());
+        assert!(shell.open_downloads(downloads_info()));
+        assert!(!shell.shield_panel_open());
+        // A press on its button closes it without opening it again.
+        shell.input(Input::Move { x: button.cx(), y: button.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![]);
+        assert!(!shell.panel_open());
+        // All done: the tick, and the ring goes.
+        shell.set_downloads(DownloadBadge { shown: true, active: 0, fraction: None });
+        shell.download_done();
+        for _ in 0..12 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.top_pixels().save_png(dir.join(format!("{name}-done.png"))).unwrap();
+    }
+}

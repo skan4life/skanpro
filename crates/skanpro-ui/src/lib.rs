@@ -6,6 +6,7 @@
 
 pub mod canvas;
 pub mod dockbar;
+pub mod downloadspanel;
 pub mod field;
 pub mod icons;
 pub mod shieldpanel;
@@ -16,7 +17,9 @@ pub mod topbar;
 
 pub use canvas::RectF;
 pub use dockbar::TabView;
+pub use downloadspanel::{DownloadRow, DownloadsInfo, DownloadsPart, RowState};
 pub use shieldpanel::{PanelPart, ShieldInfo};
+pub use topbar::DownloadBadge;
 pub use suggestbox::SuggestRow;
 pub use text::MoreFonts;
 pub use theme::{Rgba, Theme};
@@ -24,6 +27,7 @@ pub use tiny_skia::Pixmap;
 
 use canvas::Canvas;
 use dockbar::Dock;
+use downloadspanel::DownloadsPanel;
 use field::FieldEvent;
 use shieldpanel::ShieldPanel;
 use suggestbox::SuggestBox;
@@ -128,6 +132,10 @@ pub enum UiAction {
     Pick(usize),
     /// A part of SKANFkinAD's panel was pressed.
     Panel(PanelPart),
+    /// The downloads button was pressed.
+    DownloadsButton,
+    /// A part of the downloads panel was pressed.
+    Downloads(DownloadsPart),
     Back,
     Forward,
     Reload,
@@ -233,6 +241,9 @@ pub struct Shell {
     suggest_fresh: bool,
     suggest_dirty: bool,
     panel: ShieldPanel,
+    /// The downloads panel: in the same window as SKANFkinAD's, never
+    /// open at the same time.
+    dl_panel: DownloadsPanel,
     panel_px: Pixmap,
     panel_fresh: bool,
     panel_dirty: bool,
@@ -277,6 +288,7 @@ impl Shell {
             suggest_fresh: false,
             suggest_dirty: false,
             panel: ShieldPanel::default(),
+            dl_panel: DownloadsPanel::default(),
             panel_px: pixmap(1.0, 1.0, 1.0),
             panel_fresh: false,
             panel_dirty: false,
@@ -301,7 +313,7 @@ impl Shell {
         self.dock_px = pixmap(width, self.dock.height(), scale);
         let (w, h) = self.suggest.size(self.top.field_full().w);
         self.suggest_px = pixmap(w, h, scale);
-        let (w, h) = self.panel.size();
+        let (w, h) = self.panel_size();
         self.panel_px = pixmap(w, h, scale);
         self.dirty();
     }
@@ -310,7 +322,7 @@ impl Shell {
         self.top_dirty = true;
         self.dock_dirty = true;
         self.suggest_dirty = !self.suggest.rows.is_empty();
-        self.panel_dirty = self.panel.open;
+        self.panel_dirty = self.panel_open();
     }
 
     /// The fonts for emoji and for scripts the UI font lacks have been
@@ -395,10 +407,75 @@ impl Shell {
             return;
         }
         self.blur_address();
+        self.dl_panel.close();
         self.panel.open_with(info, self.reduce_motion);
-        let (w, h) = self.panel.size();
+        let (w, h) = self.panel_size();
         self.panel_px = pixmap(w, h, self.scale);
         self.panel_dirty = true;
+    }
+
+    /// Open the downloads panel under its button (where the dock floats,
+    /// like SKANFkinAD's). False where it cannot open.
+    pub fn open_downloads(&mut self, info: DownloadsInfo) -> bool {
+        if !self.dock.floating || !self.top.downloads.shown {
+            return false;
+        }
+        self.blur_address();
+        self.panel.close();
+        self.dl_panel.open_with(info, self.reduce_motion);
+        let (w, h) = self.panel_size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+        true
+    }
+
+    /// New rows for the open downloads panel.
+    pub fn update_downloads(&mut self, info: DownloadsInfo) {
+        if self.dl_panel.open && info != self.dl_panel.info {
+            if self.dl_panel.update(info) {
+                let (w, h) = self.panel_size();
+                self.panel_px = pixmap(w, h, self.scale);
+            }
+            self.panel_dirty = true;
+        }
+    }
+
+    pub fn downloads_open(&self) -> bool {
+        self.dl_panel.open
+    }
+
+    pub fn shield_panel_open(&self) -> bool {
+        self.panel.open
+    }
+
+    /// What the downloads button shows.
+    pub fn set_downloads(&mut self, badge: DownloadBadge) {
+        if badge == self.top.downloads {
+            return;
+        }
+        if self.top.set_downloads(badge) {
+            self.top.layout(self.width);
+        }
+        if self.reduce_motion {
+            self.top.settle_downloads();
+        }
+        if !badge.shown {
+            self.dl_panel.close();
+        }
+        self.top_dirty = true;
+        self.panel_dirty |= self.dl_panel.open;
+    }
+
+    /// A download is complete: the button says so for a moment.
+    pub fn download_done(&mut self) {
+        if self.top.downloads.shown && !self.reduce_motion {
+            self.top.download_done();
+            self.top_dirty = true;
+        }
+    }
+
+    fn panel_size(&self) -> (f32, f32) {
+        if self.dl_panel.open { self.dl_panel.size() } else { self.panel.size() }
     }
 
     /// New numbers for the open panel (it keeps its place and its size).
@@ -414,28 +491,32 @@ impl Shell {
         }
     }
 
+    /// Close whichever panel is open.
     pub fn close_panel(&mut self) {
-        if self.panel.open {
+        if self.panel.open || self.dl_panel.open {
             self.panel.close();
+            self.dl_panel.close();
             self.panel_dirty = true;
         }
     }
 
+    /// Either panel is open.
     pub fn panel_open(&self) -> bool {
-        self.panel.open
+        self.panel.open || self.dl_panel.open
     }
 
     /// Where the panel's picture goes, in window coordinates (its shadow
     /// included), while it is open: under the shield button, right edges
     /// in line.
     pub fn panel_rect(&self) -> Option<RectF> {
-        if !self.panel.open || self.hidden {
+        if !self.panel_open() || self.hidden {
             return None;
         }
-        let button = self.top.rect_of(TopButton::Shield);
-        let (w, h) = self.panel.size();
+        let button = self.top.rect_of(if self.dl_panel.open { TopButton::Downloads } else { TopButton::Shield });
+        let (w, h) = self.panel_size();
+        // Both panels leave the same room for their shadows.
         let right = (button.right() + 40.0).min(self.width - 6.0) + shieldpanel::MARGIN;
-        Some(RectF::new(right - w, topbar::HEIGHT + 2.0 - shieldpanel::MARGIN, w, h))
+        Some(RectF::new((right - w).max(6.0 - shieldpanel::MARGIN), topbar::HEIGHT + 2.0 - shieldpanel::MARGIN, w, h))
     }
 
     pub fn panel_pixels(&self) -> &Pixmap {
@@ -449,25 +530,35 @@ impl Shell {
     /// The panel's parts by name, in window coordinates (for the trace).
     pub fn panel_parts(&self) -> Vec<(String, RectF)> {
         let Some(r) = self.panel_rect() else { return Vec::new() };
+        if self.dl_panel.open {
+            return self.dl_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect.offset(r.x, r.y))).collect();
+        }
         self.panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect.offset(r.x, r.y))).collect()
     }
 
     fn in_panel(&self, x: f32, y: f32) -> bool {
-        self.panel_rect().is_some_and(|r| self.panel.panel().offset(r.x, r.y).contains(x, y))
+        let inner = if self.dl_panel.open { self.dl_panel.panel() } else { self.panel.panel() };
+        self.panel_rect().is_some_and(|r| inner.offset(r.x, r.y).contains(x, y))
     }
 
     /// A press outside the open panel closes it. Returns false: the press
     /// goes on to do what it does there (except on the shield button,
     /// whose press would only open the panel again).
     fn close_panel_for(&mut self, band: Band) -> bool {
+        let own = if self.dl_panel.open { TopButton::Downloads } else { TopButton::Shield };
         self.close_panel();
         let (x, y) = self.pointer;
-        band == Band::Top && self.top.button_at(x, y) == Some(TopButton::Shield)
+        band == Band::Top && self.top.button_at(x, y) == Some(own)
     }
 
     fn panel_part_at(&self, x: f32, y: f32) -> Option<PanelPart> {
-        let r = self.panel_rect()?;
+        let r = self.panel_rect().filter(|_| self.panel.open)?;
         self.panel.part_at(x - r.x, y - r.y)
+    }
+
+    fn downloads_part_at(&self, x: f32, y: f32) -> Option<DownloadsPart> {
+        let r = self.panel_rect().filter(|_| self.dl_panel.open)?;
+        self.dl_panel.part_at(x - r.x, y - r.y)
     }
 
     pub fn set_placeholder(&mut self, text: &str) {
@@ -632,6 +723,11 @@ impl Shell {
                     self.panel.hover = part;
                     self.panel_dirty = true;
                 }
+                let part = self.downloads_part_at(x, y);
+                if part != self.dl_panel.hover {
+                    self.dl_panel.hover = part;
+                    self.panel_dirty = true;
+                }
             }
             Input::Leave => {
                 if self.suggest.hover.take().is_some() {
@@ -645,12 +741,13 @@ impl Shell {
                 Band::Panel => {
                     if button == Button::Left {
                         self.panel.pressed = self.panel_part_at(x, y);
+                        self.dl_panel.pressed = self.downloads_part_at(x, y);
                         self.panel_dirty = true;
                     }
                 }
                 // A press anywhere else of ours closes the panel (and then
                 // does what it does).
-                band if self.panel.open && self.close_panel_for(band) => {}
+                band if self.panel_open() && self.close_panel_for(band) => {}
                 Band::Top => {
                     if let Some(b) = self.top.button_at(x, y) {
                         if button == Button::Left {
@@ -694,6 +791,12 @@ impl Shell {
                     }
                     self.panel_dirty = true;
                 }
+                if let (Button::Left, Some(part)) = (button, self.dl_panel.pressed.take()) {
+                    if self.downloads_part_at(x, y) == Some(part) {
+                        self.actions.push(UiAction::Downloads(part));
+                    }
+                    self.panel_dirty = true;
+                }
                 if button == Button::Left {
                     if let Some(b) = self.top.pressed.take() {
                         if self.top.button_at(x, y) == Some(b) {
@@ -703,6 +806,7 @@ impl Shell {
                                 TopButton::Reload if self.top.page.loading => UiAction::Stop,
                                 TopButton::Reload => UiAction::Reload,
                                 TopButton::Shield => UiAction::ShieldMenu,
+                                TopButton::Downloads => UiAction::DownloadsButton,
                                 TopButton::Menu => UiAction::MainMenu,
                                 TopButton::Minimize => UiAction::Minimize,
                                 TopButton::Maximize => UiAction::ToggleMaximize,
@@ -803,7 +907,7 @@ impl Shell {
         let motion_dt = if self.moving { dt } else { 0.0 };
         let top = self.top.tick(motion_dt);
         let dock = self.dock.tick(motion_dt);
-        let panel = self.panel.open && self.panel.tick(motion_dt, self.reduce_motion);
+        let panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion)) | (self.dl_panel.open && self.dl_panel.tick(motion_dt, self.reduce_motion));
         self.panel_dirty |= panel;
         self.top_dirty |= top;
         self.dock_dirty |= dock;
@@ -837,7 +941,11 @@ impl Shell {
         }
         if self.panel_dirty {
             let mut canvas = Canvas::new(&mut self.panel_px, self.scale);
-            self.panel.paint(&mut canvas, &mut self.engine, &self.theme);
+            if self.dl_panel.open {
+                self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme);
+            } else {
+                self.panel.paint(&mut canvas, &mut self.engine, &self.theme);
+            }
             self.panel_dirty = false;
             self.panel_fresh = true;
         }
@@ -925,6 +1033,11 @@ impl Shell {
     /// Where a top bar button is in window coordinates (to anchor its menu).
     pub fn menu_anchor(&self, shield: bool) -> RectF {
         self.top.rect_of(if shield { TopButton::Shield } else { TopButton::Menu })
+    }
+
+    /// Where the downloads button is, while it is there.
+    pub fn downloads_button(&self) -> Option<RectF> {
+        self.top.downloads.shown.then(|| self.top.rect_of(TopButton::Downloads))
     }
 }
 

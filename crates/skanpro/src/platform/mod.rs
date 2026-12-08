@@ -16,6 +16,10 @@
 //!   for what pages load
 //! - `popup_menu()` puts a menu on the screen and says what was picked;
 //!   `has_menus()` says whether this system's has been written yet
+//! - downloads (`Engine::set_download_rule()`, `download_action()`,
+//!   `answer_download()`), `clear_data()`, the file dialogs
+//!   (`pick_folder()`, `save_as()`, `has_file_dialogs()`), `open_file()`
+//!   and `show_in_folder()`
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -42,6 +46,20 @@ pub struct Asked {
     /// The click asks for a tab behind the page in front: the middle
     /// button, or Ctrl with a click (`skanpro_core::clicks`).
     pub behind: bool,
+}
+
+/// What to clear of what the engine keeps of the pages
+/// (`clear_data`). The browser's own history and downloads lists are the
+/// app's to clear.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Clear {
+    /// Cookies and everything else sites store.
+    pub cookies: bool,
+    /// Pictures and files kept to load pages faster.
+    pub cache: bool,
+    /// The engine's own note of visited pages.
+    pub history: bool,
+    pub downloads: bool,
 }
 
 /// A line of a menu, as the system is to show it.

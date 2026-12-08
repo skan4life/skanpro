@@ -5,6 +5,7 @@
 //! decisions that must be answered on the spot (may this navigation go
 //! ahead? may this window open?) read a small per-view `Shared` cell.
 
+use crate::download;
 use crate::keys::Command;
 use crate::pages;
 use crate::platform;
@@ -265,6 +266,7 @@ struct Maker {
     next_key: Cell<u64>,
     /// `page_script`, filled in.
     page_script: String,
+    incognito: bool,
 }
 
 impl Maker {
@@ -298,6 +300,7 @@ impl Maker {
             .with_autoplay(false)
             .with_devtools(true)
             .with_hotkeys_zoom(true)
+            .with_incognito(self.incognito)
             .with_initialization_script(&self.page_script)
             .with_ipc_handler(move |request| {
                 let source = request.uri().to_string();
@@ -467,19 +470,25 @@ pub struct TabHost {
 impl TabHost {
     /// `sound_from`: sites that may start sound by themselves beside
     /// `SOUND_SITES` (the command line names them, for tests).
-    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, shield: Rc<Runtime>, sound_from: &[String], page_script: String) -> Self {
+    /// `incognito`: the engine keeps nothing of the pages (InPrivate).
+    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, incognito: bool, shield: Rc<Runtime>, sound_from: &[String], page_script: String) -> Self {
         let log = shield.clone();
         let sound = SOUND_SITES.iter().map(|site| site.to_string()).chain(sound_from.iter().cloned()).collect();
+        let to_app = proxy.clone();
+        let downloads: Box<dyn Fn(download::News)> = Box::new(move |news| {
+            let _ = to_app.send_event(UserEvent::Download(news));
+        });
         Self {
             maker: Rc::new(Maker {
                 window,
                 proxy,
                 context: RefCell::new(WebContext::new(Some(profile))),
-                engine: platform::Engine::new(Box::new(move |script, waited| log.worker_stopped(script, waited)), sound),
+                engine: platform::Engine::new(Box::new(move |script, waited| log.worker_stopped(script, waited)), sound, downloads),
                 shield,
                 parked: RefCell::new(Vec::new()),
                 next_key: Cell::new(0),
                 page_script,
+                incognito,
             }),
             views: HashMap::new(),
             visible: None,
@@ -508,6 +517,30 @@ impl TabHost {
     /// The engine's processes, measured, for the task manager page.
     pub fn processes(&self, done: Box<dyn FnOnce(Vec<crate::tasks::ProcessUse>)>) {
         self.maker.engine.processes(done);
+    }
+
+    /// Where downloads go from now on.
+    pub fn set_download_rule(&self, rule: download::Rule) {
+        self.maker.engine.set_download_rule(rule);
+    }
+
+    /// Pause, go on with or cancel a download; false when that cannot be.
+    pub fn download_action(&self, key: u64, action: download::Action) -> bool {
+        self.maker.engine.download_action(key, action)
+    }
+
+    /// Where the file the engine asked about goes (`None`: nowhere).
+    pub fn answer_download(&self, key: u64, path: Option<PathBuf>) {
+        self.maker.engine.answer_download(key, path);
+    }
+
+    /// Clear what the engine keeps of the pages (all views share it).
+    /// `done` runs on this thread, with whether it worked.
+    pub fn clear_data(&self, what: platform::Clear, since: u64, done: Box<dyn FnOnce(bool)>) {
+        match self.views.values().next() {
+            Some(view) => platform::clear_data(&view.webview, what, since, done),
+            None => done(false),
+        }
     }
 
     /// The id the engine's process list gives the tab's page.

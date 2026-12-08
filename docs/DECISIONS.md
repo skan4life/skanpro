@@ -1303,3 +1303,73 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Tiles show the site's icon when SKANPro has seen one (WebView2's favicon,
   scaled to 64 px and kept as PNG in `site-icons.json`, the 96 most
   recently seen hosts); otherwise the host's first letter in its tint.
+
+## D-073 Downloads are SKANPro's own: a button, a panel, a page, a folder (accepted, owner asked)
+
+- The owner (preview 3): a download showed nothing like other browsers do,
+  no way to see it going or to choose where it goes; he wants animations
+  and the feeling of pressing on each part.
+- Windows: SKANPro takes WebView2's `DownloadStarting` (`SetHandled(true)`,
+  so Edge's own flyout never shows) and sets the file's place: the folder
+  in the settings (`downloads.folder`, empty = the system's Downloads
+  folder, which is also used when the chosen one has gone), a name made
+  safe (no folders, no `<>:"/\|?*`, no device names such as CON) and made
+  unique (`name (2).ext`). "Ask where to save each file" opens the
+  system's save dialog on a thread of its own, holding the engine's
+  deferral meanwhile. Progress comes from `BytesReceivedChanged` (at most
+  every 150 ms per file) and `StateChanged`; pause, resume and cancel go
+  to the download operation. The engine's reasons for a failure are put
+  in nine words (network, disk full, denied, ...).
+- macOS and Linux: wry's start and end handlers, so the place and the end
+  are known but not the progress, and there is no pause; there is no
+  folder dialog yet there, so "Change…" and "ask where" are not shown.
+- The list is `downloads.json` in the profile (300 newest). A download
+  still going when SKANPro closes is kept as stopped ("Bị dừng khi đóng
+  SKANPro"). An incognito window keeps none.
+- The top bar gets a downloads button with the first download of a
+  window, left of the shield: a ring of the overall progress (an arc that
+  turns when the size is unknown), the arrow falling in when one starts, a
+  check for 1.6 s when one ends. Its panel (the shield panel's place and
+  spring) shows the 5 newest with their own buttons, then the folder and
+  "All downloads". Ctrl+J and the menu open the page.
+- The page (`skanpro://downloads`): grouped by day, searchable, a press on
+  a finished file opens it, "Show in folder", pause, resume, cancel,
+  "Try again" (resumes when the engine still can, else downloads the
+  address again in a tab behind that closes once the download has
+  started), taken off the list one by one or all (the files stay). The app
+  sends the list again at most every 0.4 s; rows change in place, so a
+  press or the pointer is never lost to an update. A file that has just
+  come gives a little hop; one taken off slides away first.
+- Files moved or deleted since are looked for on a thread of its own (a
+  disk asleep can take seconds to answer) when the panel opens, and when
+  the page opens or comes back into sight; they are struck through, say
+  so, and offer "Try again".
+- Clearing browsing data (settings, Privacy; Ctrl+Shift+Delete): history,
+  cookies and site data, cached files, the download list, over the last
+  hour, day, week, four weeks or all time. The engine's part goes through
+  `ClearBrowsingDataInTimeRange` (WebView2) or `WKWebsiteDataStore
+  removeDataOfTypes:modifiedSince:` (macOS); on Linux only all time is
+  offered by the engine. The page hears when it is done, or that it could
+  not be.
+
+## D-074 An incognito window is a SKANPro of its own that leaves nothing behind (accepted, owner asked)
+
+- The owner: there was no incognito. Ctrl+Shift+N (Chrome's and Edge's
+  key) and the menu start `skanpro --incognito --data-dir <profile>`: a
+  second process, never joined to the running browser, with the engine's
+  data in a fresh folder in the system's temporary folder
+  (`SKANPro-incognito-<pid>-<n>`) and the engine in its private mode
+  (`with_incognito`). When the window closes the folder is deleted (20
+  tries in 5 s while the engine lets go of its files); folders left by a
+  crash or a power cut are swept, once older than 10 minutes, the next
+  time SKANPro starts.
+- It writes nothing: no history, no session, no site icons, no download
+  list, no settings (it borrows the person's, in the dark look, and a
+  change lasts as long as the window). Shield fetches no lists there and
+  uses the pack beside the program. The title says "SKANPro (Ẩn danh)";
+  the new tab page puts sunglasses on the logo and says what is kept
+  (downloaded files) and who can still see where one goes.
+- Why a process of its own rather than a second profile in the same one:
+  the engine's private mode and its data folder belong to the engine's
+  environment, and a separate process keeps the person's windows, profile
+  and session out of reach; closing the window is the end of it.

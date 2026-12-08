@@ -62,6 +62,13 @@
     var r = el.getBoundingClientRect();
     if (r.height > 0 && r.bottom > innerHeight - 120) dock('hide', 'field');
   }, true);
+  // Keys the page has the first say on (keys.rs, `page_first`): Chrome's
+  // Ctrl+K and Ctrl+E go to the address bar unless the page used them (a
+  // web app's own search box, say).
+  addEventListener('keydown', function (e) {
+    if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return;
+    if (e.code === 'KeyK' || e.code === 'KeyE') post({ t: 'pagekey', code: e.code, ctrl: e.ctrlKey, meta: e.metaKey });
+  });
   var edge = false;
   addEventListener('mousemove', function (e) {
     var near = e.clientY >= innerHeight - 4;

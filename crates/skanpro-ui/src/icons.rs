@@ -23,6 +23,11 @@ pub enum Icon {
     Clock,
     Download,
     Speaker,
+    Check,
+    Folder,
+    Pause,
+    Play,
+    List,
     WinMinimize,
     WinMaximize,
     WinRestore,
@@ -189,6 +194,51 @@ pub fn draw(canvas: &mut Canvas, icon: Icon, rect: RectF, size: f32, color: Rgba
             arc(&mut w, 8.6, 8.0, 3.0, -50.0, 50.0, true);
             arc(&mut w, 8.6, 8.0, 5.4, -50.0, 50.0, true);
             st(canvas, place, k, color, w, 1.3);
+        }
+        Icon::Check => st(canvas, place, k, color, polyline(&[(3.4, 8.4), (6.6, 11.4), (12.8, 4.8)]), 1.8),
+        Icon::Folder => {
+            let mut p = PathBuilder::new();
+            p.move_to(2.4, 4.6);
+            p.cubic_to(2.4, 3.9, 2.9, 3.4, 3.6, 3.4);
+            p.line_to(6.3, 3.4);
+            p.line_to(7.8, 5.0);
+            p.line_to(12.4, 5.0);
+            p.cubic_to(13.1, 5.0, 13.6, 5.5, 13.6, 6.2);
+            p.line_to(13.6, 11.6);
+            p.cubic_to(13.6, 12.3, 13.1, 12.8, 12.4, 12.8);
+            p.line_to(3.6, 12.8);
+            p.cubic_to(2.9, 12.8, 2.4, 12.3, 2.4, 11.6);
+            p.close();
+            st(canvas, place, k, color, p, 1.4);
+        }
+        Icon::Pause => {
+            let mut p = polyline(&[(5.8, 4.0), (5.8, 12.0)]);
+            p.move_to(10.2, 4.0);
+            p.line_to(10.2, 12.0);
+            st(canvas, place, k, color, p, 1.9);
+        }
+        Icon::Play => {
+            let mut p = PathBuilder::new();
+            p.move_to(5.4, 3.6);
+            p.line_to(12.4, 8.0);
+            p.line_to(5.4, 12.4);
+            p.close();
+            if let Some(path) = p.finish() {
+                canvas.fill(&path, place, color);
+            }
+        }
+        Icon::List => {
+            let mut p = PathBuilder::new();
+            for y in [4.5, 8.0, 11.5] {
+                p.move_to(6.0, y);
+                p.line_to(13.2, y);
+            }
+            st(canvas, place, k, color, p, width);
+            for y in [4.5, 8.0, 11.5] {
+                if let Some(path) = PathBuilder::from_circle(3.0, y, 0.95) {
+                    canvas.fill(&path, place, color);
+                }
+            }
         }
         // Caption glyphs follow Windows 11: 10 px shapes, 1 px lines.
         Icon::WinMinimize => st(canvas, place, k, color, polyline(&[(3.0, 8.5), (13.0, 8.5)]), 1.0),

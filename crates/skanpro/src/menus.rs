@@ -58,7 +58,11 @@ pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine) -> Vec<Entry> {
     let mini_label = t.t(if mini == MiniLine::Back { "menu.mini_player_back" } else { "menu.mini_player" });
     vec![
         line(t.t("menu.new_tab"), "Ctrl+T", Pick::Run(Command::NewTab)),
+        line(t.t("menu.new_incognito"), "Ctrl+Shift+N", Pick::Run(Command::NewIncognito)),
         only_if(line(t.t("menu.reopen_tab"), "Ctrl+Shift+T", Pick::Run(Command::ReopenTab)), can_reopen),
+        Entry::Rule,
+        line(t.t("menu.history"), "Ctrl+H", Pick::Run(Command::History)),
+        line(t.t("menu.downloads"), "Ctrl+J", Pick::Run(Command::Downloads)),
         Entry::Rule,
         only_if(line(mini_label, "Alt+P", Pick::Run(Command::MiniPlayer)), mini != MiniLine::Unavailable),
         Entry::Rule,
@@ -129,29 +133,36 @@ mod tests {
     fn the_main_menu_offers_what_works_and_names_the_shortcuts() {
         let t = I18n::new("en");
         let menu = main(&t, false, MiniLine::Open);
-        assert_eq!(labels(&menu), ["New tab", "Reopen closed tab", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Task manager", "Settings", "-", "Quit SKANPro"]);
+        assert_eq!(
+            labels(&menu),
+            ["New tab", "New incognito window", "Reopen closed tab", "-", "History", "Downloads", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Task manager", "Settings", "-", "Quit SKANPro"]
+        );
         assert_eq!(menu[0], Entry::Line { label: "New tab".into(), keys: "Ctrl+T", pick: Pick::Run(Command::NewTab), enabled: true });
+        assert_eq!(menu[4], Entry::Line { label: "History".into(), keys: "Ctrl+H", pick: Pick::Run(Command::History), enabled: true });
         // Nothing to reopen: the line is there, and cannot be picked.
-        assert!(matches!(&menu[1], Entry::Line { enabled: false, .. }));
-        assert!(matches!(&main(&t, true, MiniLine::Open)[1], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
+        assert!(matches!(&menu[2], Entry::Line { enabled: false, .. }));
+        assert!(matches!(&main(&t, true, MiniLine::Open)[2], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
     }
 
     #[test]
     fn the_mini_player_line_says_which_way_the_video_goes() {
+        // Where the line stands: after the new tab, incognito and reopen
+        // lines, a rule, history, downloads and a rule.
+        const MINI: usize = 7;
         let t = I18n::new("en");
         assert_eq!(
-            main(&t, false, MiniLine::Open)[3],
+            main(&t, false, MiniLine::Open)[MINI],
             Entry::Line { label: "Mini player".into(), keys: "Alt+P", pick: Pick::Run(Command::MiniPlayer), enabled: true }
         );
         assert_eq!(
-            main(&t, false, MiniLine::Back)[3],
+            main(&t, false, MiniLine::Back)[MINI],
             Entry::Line { label: "Put the video back".into(), keys: "Alt+P", pick: Pick::Run(Command::MiniPlayer), enabled: true }
         );
         // No web page in front, or an engine without the window.
-        assert!(matches!(&main(&t, false, MiniLine::Unavailable)[3], Entry::Line { enabled: false, pick: Pick::Run(Command::MiniPlayer), .. }));
+        assert!(matches!(&main(&t, false, MiniLine::Unavailable)[MINI], Entry::Line { enabled: false, pick: Pick::Run(Command::MiniPlayer), .. }));
         let vi = I18n::new("vi");
-        assert_eq!(labels(&main(&vi, false, MiniLine::Open))[3], "Video thu nhỏ");
-        assert_eq!(labels(&main(&vi, false, MiniLine::Back))[3], "Đưa video về trang");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Open))[MINI], "Video thu nhỏ");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Back))[MINI], "Đưa video về trang");
     }
 
     #[test]

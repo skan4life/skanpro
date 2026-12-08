@@ -1,5 +1,6 @@
 //! The top bar: navigation, the address pill (the chrome's focal point),
-//! the Shield counter, the menu button and, on Windows, the caption buttons.
+//! the downloads button (once something is downloaded), the Shield
+//! counter, the menu button and, on Windows, the caption buttons.
 
 use crate::canvas::{Canvas, RectF};
 use crate::field::TextField;
@@ -32,18 +33,33 @@ pub enum TopButton {
     Minimize,
     Maximize,
     Close,
+    Downloads,
 }
 
-const BUTTONS: [TopButton; 8] = [
+const BUTTONS: [TopButton; 9] = [
     TopButton::Back,
     TopButton::Forward,
     TopButton::Reload,
+    TopButton::Downloads,
     TopButton::Shield,
     TopButton::Menu,
     TopButton::Minimize,
     TopButton::Maximize,
     TopButton::Close,
 ];
+
+/// What the downloads button shows (D-073).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DownloadBadge {
+    /// The button is there: something was downloaded since the window
+    /// opened, as in Chrome and Edge.
+    pub shown: bool,
+    /// Downloads going now (running or paused).
+    pub active: usize,
+    /// How far along the running ones are together; None while none of
+    /// them knows its size.
+    pub fraction: Option<f32>,
+}
 
 pub struct TopBar {
     /// Draw our own minimize / maximize / close (Windows).
@@ -56,17 +72,30 @@ pub struct TopBar {
     pub placeholder: String,
     pub maximized: bool,
     width: f32,
-    rects: [RectF; 8],
+    rects: [RectF; 9],
     /// The pill at rest and while typing; it springs between the two.
     field_rest: RectF,
     field_full: RectF,
     /// Hover glow per button, 0 to 1.
-    glow: [Spring; 8],
+    glow: [Spring; 9],
     pub hover: Option<TopButton>,
     pub pressed: Option<TopButton>,
     focus: Spring,
     loading: Spring,
     phase: f32,
+    pub downloads: DownloadBadge,
+    /// The button's size: it pops in, and bounces when a download starts.
+    dl_pop: Spring,
+    /// The arrow's drop when a download starts, 1 at the bottom.
+    dl_drop: Spring,
+    /// The ring's progress, following the downloads' smoothly.
+    dl_ring: Spring,
+    /// How much of the ring shows (it fades out when all are done).
+    dl_ring_alpha: Spring,
+    /// Where the turning arc is, for downloads of unknown size.
+    dl_spin: f32,
+    /// Seconds left of the tick shown when a download is complete.
+    dl_done: f32,
 }
 
 impl TopBar {
@@ -80,16 +109,64 @@ impl TopBar {
             placeholder: String::new(),
             maximized: false,
             width: 0.0,
-            rects: [RectF::default(); 8],
+            rects: [RectF::default(); 9],
             field_rest: RectF::default(),
             field_full: RectF::default(),
-            glow: [Spring::snappy(0.0); 8],
+            glow: [Spring::snappy(0.0); 9],
             hover: None,
             pressed: None,
             focus: Spring::snappy(0.0),
             loading: Spring::snappy(0.0),
             phase: 0.0,
+            downloads: DownloadBadge::default(),
+            dl_pop: Spring::bouncy(0.0),
+            dl_drop: Spring::bouncy(0.0),
+            dl_ring: Spring::snappy(0.0),
+            dl_ring_alpha: Spring::snappy(0.0),
+            dl_spin: 0.0,
+            dl_done: 0.0,
         }
+    }
+
+    /// New numbers for the downloads button. True when it came or went,
+    /// which changes the layout.
+    pub fn set_downloads(&mut self, badge: DownloadBadge) -> bool {
+        let before = self.downloads;
+        self.downloads = badge;
+        if badge.shown && !before.shown {
+            self.dl_pop = Spring { target: 1.0, ..Spring::bouncy(0.35) };
+        }
+        if !badge.shown {
+            self.dl_pop.jump(0.0);
+        }
+        if badge.active > before.active {
+            // A new download: the arrow drops into the tray and the button
+            // gives a little bounce.
+            self.dl_drop.jump(1.0);
+            self.dl_drop.set(0.0);
+            self.dl_pop = Spring { target: 1.0, velocity: 6.0, ..Spring::bouncy(self.dl_pop.value.max(0.88)) };
+            if before.active == 0 {
+                self.dl_ring.jump(badge.fraction.unwrap_or(0.0));
+            }
+        }
+        self.dl_ring.set(badge.fraction.unwrap_or(0.0));
+        self.dl_ring_alpha.set(if badge.active > 0 { 1.0 } else { 0.0 });
+        badge.shown != before.shown
+    }
+
+    /// Put the downloads button's springs where they are going (reduced
+    /// motion).
+    pub fn settle_downloads(&mut self) {
+        for spring in [&mut self.dl_pop, &mut self.dl_drop, &mut self.dl_ring, &mut self.dl_ring_alpha] {
+            spring.jump(spring.target);
+        }
+    }
+
+    /// A download is complete: the tick shows for a moment.
+    pub fn download_done(&mut self) {
+        self.dl_done = 1.6;
+        self.dl_ring.set(1.0);
+        self.dl_pop = Spring { target: 1.0, velocity: 5.0, ..Spring::bouncy(self.dl_pop.value.max(0.9)) };
     }
 
     pub fn layout(&mut self, width: f32) {
@@ -115,12 +192,20 @@ impl TopBar {
         self.rects[TopButton::Menu as usize] = RectF::new(right - BUTTON, y, BUTTON, BUTTON);
         let shield_x = right - BUTTON - 2.0 - SHIELD_RESERVED;
         self.rects[TopButton::Shield as usize] = RectF::new(shield_x, y, SHIELD_RESERVED, BUTTON);
+        let right_group = if self.downloads.shown {
+            let x = shield_x - BUTTON - 2.0;
+            self.rects[TopButton::Downloads as usize] = RectF::new(x, y, BUTTON, BUTTON);
+            x
+        } else {
+            self.rects[TopButton::Downloads as usize] = RectF::default();
+            shield_x
+        };
 
         // The address pill: centred on the window when there is room,
         // otherwise centred in what is left between the two button groups.
         // It never takes the whole bar: the empty space beside it is what the
         // user grabs to move the window.
-        let (min_x, max_x) = (left_end + 24.0, shield_x - 12.0);
+        let (min_x, max_x) = (left_end + 24.0, right_group - 12.0);
         let place = |want: f32| {
             let w = want.min(max_x - min_x).max(40.0);
             let x = ((width - w) / 2.0).clamp(min_x, (max_x - w).max(min_x));
@@ -179,6 +264,7 @@ impl TopBar {
             TopButton::Back => self.page.can_back,
             TopButton::Forward => self.page.can_forward,
             TopButton::Minimize | TopButton::Maximize | TopButton::Close => self.caption_buttons,
+            TopButton::Downloads => self.downloads.shown,
             _ => true,
         }
     }
@@ -221,6 +307,19 @@ impl TopBar {
             self.phase = (self.phase + dt * 0.85) % 1.0;
             moving = true;
         }
+        if self.downloads.shown {
+            for spring in [&mut self.dl_pop, &mut self.dl_drop, &mut self.dl_ring, &mut self.dl_ring_alpha] {
+                moving |= spring.step(dt);
+            }
+            if self.downloads.active > 0 && self.downloads.fraction.is_none() {
+                self.dl_spin = (self.dl_spin + dt * 1.1) % 1.0;
+                moving = true;
+            }
+            if self.dl_done > 0.0 {
+                self.dl_done = (self.dl_done - dt).max(0.0);
+                moving = true;
+            }
+        }
         moving
     }
 
@@ -247,6 +346,9 @@ impl TopBar {
         self.icon_button(canvas, theme, TopButton::Reload, reload, theme.ink);
 
         self.paint_field(canvas, engine, theme);
+        if self.downloads.shown {
+            self.paint_downloads(canvas, theme);
+        }
         self.paint_shield(canvas, engine, theme);
         self.icon_button(canvas, theme, TopButton::Menu, Icon::Menu, theme.ink);
 
@@ -269,6 +371,67 @@ impl TopBar {
                 }
                 icons::draw(canvas, icon, r, 16.0, color);
             }
+        }
+    }
+
+    /// The downloads button: the arrow into a tray, a ring around it while
+    /// something downloads (a turning arc when the size is not known), a
+    /// tick for a moment when a download is complete.
+    fn paint_downloads(&self, canvas: &mut Canvas, theme: &Theme) {
+        let b = TopButton::Downloads;
+        let pop = self.dl_pop.value.clamp(0.0, 1.3);
+        if pop < 0.02 {
+            return;
+        }
+        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
+        let r = self.rects[b as usize];
+        let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        if glow > 0.01 {
+            let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
+            canvas.rrect(r.inset(1.0).scaled(squash), 9.0, fill.alpha(glow));
+        }
+        let (cx, cy) = (r.cx(), r.cy());
+        let ring = self.dl_ring_alpha.value.clamp(0.0, 1.0);
+        if ring > 0.01 {
+            let radius = 11.0 * pop * squash;
+            let mut track = tiny_skia::PathBuilder::new();
+            track.push_circle(cx, cy, radius);
+            if let Some(path) = track.finish() {
+                canvas.stroke(&path, tiny_skia::Transform::identity(), 2.0, theme.hairline.alpha(ring * 1.6));
+            }
+            let (from, sweep) = match self.downloads.fraction {
+                Some(_) => (-90.0, 360.0 * self.dl_ring.value.clamp(0.0, 1.0)),
+                None => (self.dl_spin * 360.0 - 90.0, 100.0),
+            };
+            if sweep > 1.0 {
+                let mut arc = tiny_skia::PathBuilder::new();
+                let steps = (sweep / 6.0).ceil().max(2.0) as usize;
+                for i in 0..=steps {
+                    let a = (from + sweep * i as f32 / steps as f32).to_radians();
+                    let (x, y) = (cx + radius * a.cos(), cy + radius * a.sin());
+                    if i == 0 {
+                        arc.move_to(x, y);
+                    } else {
+                        arc.line_to(x, y);
+                    }
+                }
+                if let Some(path) = arc.finish() {
+                    canvas.stroke(&path, tiny_skia::Transform::identity(), 2.0, theme.accent.alpha(ring));
+                }
+            }
+        }
+        let size = 16.0 * pop.min(1.15) * squash;
+        if self.dl_done > 0.0 {
+            // The tick grows in, then gives way to the arrow again.
+            let t = self.dl_done.min(1.6);
+            let fade = (t / 0.3).min(1.0);
+            let grow = ((1.6 - t) / 0.18).min(1.0);
+            icons::draw(canvas, Icon::Check, r, size * (0.6 + 0.4 * grow), theme.ok.alpha(fade));
+            icons::draw(canvas, Icon::Download, r, size, theme.ink.alpha(1.0 - fade));
+        } else {
+            // The arrow falls into the tray from a little above.
+            let drop = -self.dl_drop.value * 4.0;
+            icons::draw(canvas, Icon::Download, r.offset(0.0, drop), size, if self.downloads.active > 0 { theme.accent } else { theme.ink });
         }
     }
 

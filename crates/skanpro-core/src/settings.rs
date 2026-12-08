@@ -44,12 +44,24 @@ impl Default for ShieldSettings {
     }
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct DownloadSettings {
+    /// Where downloads are saved: an absolute path, or empty for the
+    /// system's Downloads folder. Set by the folder picker, never typed.
+    pub folder: String,
+    /// Ask where to save each file, as Chrome and Edge can.
+    pub ask: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
     /// UI language code. Vietnamese is the shipped default.
     pub language: String,
     pub theme: ThemeMode,
+    /// The accent colour as `#RRGGBB`; empty for the system's own.
+    pub accent: String,
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
@@ -73,6 +85,7 @@ pub struct Settings {
     /// service, which the switch's hint says).
     pub youtube_dislikes: bool,
     pub shield: ShieldSettings,
+    pub downloads: DownloadSettings,
 }
 
 impl Default for Settings {
@@ -80,6 +93,7 @@ impl Default for Settings {
         Self {
             language: "vi".into(),
             theme: ThemeMode::System,
+            accent: String::new(),
             dock_size: DockSize::Medium,
             dock_compact: false,
             reduce_motion: false,
@@ -90,6 +104,7 @@ impl Default for Settings {
             mini_on_tab_switch: false,
             youtube_dislikes: true,
             shield: ShieldSettings::default(),
+            downloads: DownloadSettings::default(),
         }
     }
 }
@@ -152,7 +167,28 @@ impl Settings {
             self.search_engine = Self::default().search_engine;
         }
         self.discard_after_minutes = self.discard_after_minutes.clamp(5, 24 * 60);
+        self.accent = match parse_hex(self.accent.trim()) {
+            Some(rgb) => format!("#{rgb:06X}"),
+            None => String::new(),
+        };
+        if !Path::new(&self.downloads.folder).is_absolute() {
+            self.downloads.folder.clear();
+        }
     }
+
+    /// The chosen accent colour as `0xRRGGBB`, if one is chosen.
+    pub fn accent_rgb(&self) -> Option<u32> {
+        parse_hex(&self.accent)
+    }
+}
+
+/// `#RRGGBB` (any case) as `0xRRGGBB`.
+fn parse_hex(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(digits, 16).ok()
 }
 
 #[cfg(test)]
@@ -213,5 +249,32 @@ mod tests {
         assert_eq!(s.search_engine, "google");
         s.set("discard_after_minutes", json!(0)).unwrap();
         assert_eq!(s.discard_after_minutes, 5);
+    }
+
+    #[test]
+    fn the_accent_is_a_colour_or_the_systems() {
+        let mut s = Settings::default();
+        assert_eq!(s.accent_rgb(), None, "the system's own by default");
+        s.set("accent", json!("#30a46c")).unwrap();
+        assert_eq!(s.accent, "#30A46C");
+        assert_eq!(s.accent_rgb(), Some(0x30A46C));
+        for bad in ["30A46C", "#30A46", "#30A46CFF", "#GGGGGG", "red", "url(x)"] {
+            s.set("accent", json!(bad)).unwrap();
+            assert_eq!(s.accent, "", "{bad}");
+        }
+        assert!(s.set("accent", json!(5)).is_err());
+    }
+
+    #[test]
+    fn the_download_folder_is_absolute_or_the_default() {
+        let mut s = Settings::default();
+        assert_eq!(s.downloads, DownloadSettings::default());
+        s.set("downloads.ask", json!(true)).unwrap();
+        assert!(s.downloads.ask);
+        s.set("downloads.folder", json!("relative/dir")).unwrap();
+        assert_eq!(s.downloads.folder, "");
+        let absolute = if cfg!(windows) { r"E:\Downloads" } else { "/data/downloads" };
+        s.set("downloads.folder", json!(absolute)).unwrap();
+        assert_eq!(s.downloads.folder, absolute);
     }
 }
