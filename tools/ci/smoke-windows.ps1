@@ -318,29 +318,31 @@ Shot "01-newtab"
 Memory "memory, new tab page only:"
 
 # ----- the program's face: its icon, and what it says about itself -----
-# How much of a picture is the yellow of our icon's hopping tab, and how
-# much the dark of its plate: yellow, dark and all pixels.
+# How much of a picture is the red of our icon's glasses (the owner's logo,
+# from preview 4 on), and how much the white of its eyes: red, white and
+# all pixels. Transparent pixels count as neither.
 function IconColours($picture) {
-    $yellow = 0; $dark = 0
+    $red = 0; $white = 0
     foreach ($y in 0..($picture.Height - 1)) {
         foreach ($x in 0..($picture.Width - 1)) {
             $c = $picture.GetPixel($x, $y)
-            if ($c.R -gt 200 -and $c.G -gt 120 -and $c.G -lt 230 -and $c.B -lt 120) { $yellow++ }
-            if ($c.R -lt 80 -and $c.G -lt 80 -and $c.B -lt 80) { $dark++ }
+            if ($c.A -lt 128) { continue }
+            if ($c.R -gt 170 -and $c.G -lt 110 -and $c.B -lt 110) { $red++ }
+            if ($c.R -gt 200 -and $c.G -gt 200 -and $c.B -gt 200) { $white++ }
         }
     }
-    @($yellow, $dark, ($picture.Width * $picture.Height))
+    @($red, $white, ($picture.Width * $picture.Height))
 }
-# Saves an icon as out\<name>.png and says whether it is ours: no other
-# icon is mostly dark with a patch of that yellow.
+# Saves an icon as out\<name>.png and says whether it is ours: red glasses
+# with white eyes (at 32 pixels, a tenth of it red and a fourteenth white).
 function OurIcon($icon, $name) {
     if (-not $icon) { Say "note: ${name}: no icon"; return $false }
     try {
         $picture = $icon.ToBitmap()
         $picture.Save((Join-Path $PWD "out\$name.png"))
         $c = IconColours $picture
-        Say "note: ${name}: $($picture.Width) x $($picture.Height), $($c[0]) yellow and $($c[1]) dark pixels of $($c[2])"
-        ($c[0] * 200 -ge $c[2] * 3) -and ($c[1] * 10 -ge $c[2] * 4)
+        Say "note: ${name}: $($picture.Width) x $($picture.Height), $($c[0]) red and $($c[1]) white pixels of $($c[2])"
+        ($c[0] * 100 -ge $c[2] * 6) -and ($c[1] * 100 -ge $c[2] * 3)
     } catch { Say "note: ${name}: $_"; $false }
 }
 $file = (Resolve-Path $exe).Path
@@ -1708,7 +1710,13 @@ Say "note: the video, asked to play as a click on it would: $(AskPage $Video $Vi
 Start-Sleep -Seconds 4
 Shot "21-youtube-after-click"
 Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
-Say "note: the dislike count (Return YouTube Dislike): answered '$(Last 'dislikes-answer')', failed '$(Last 'dislikes-failed')'; the dislike button says: '$(AskPage $Video "(document.querySelector('dislike-button-view-model, #segmented-dislike-button') || {}).innerText || ''" $false)'"
+# The count is written into the element SKANPro marks on the dislike button
+# (YouTube keeps other, hidden dislike buttons in the page too).
+$shown = AskPage $Video "(document.querySelector('[data-skanpro=dislikes]') || {}).textContent || ''" $false
+Say "note: the dislike count (Return YouTube Dislike): answered '$(Last 'dislikes-answer')', failed '$(Last 'dislikes-failed')'; beside the dislike button: '$shown'"
+if ((Last 'dislikes-answer') -and (Title) -like "* - YouTube - SKANPro") {
+    Check "the dislike count is shown beside the dislike button" ($shown -match '^[0-9][0-9.,]*\s?[KMBkmb]?$|^[0-9][0-9.,]*\s?\S{1,4}$') "beside the button: '$shown'"
+}
 Memory "memory, a YouTube video page:"
 
 # ----- the task manager -----
@@ -1857,6 +1865,9 @@ Sampled 25
 Shot "27-youtube-shield-paused"
 VideoNote "the same video with Shield paused on YouTube"
 Say "note: ... title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
+# Beside "memory, a YouTube video page" above: how much of the page's
+# process is Shield's own work inside the page (D-075).
+Memory "memory, the same video page with Shield paused on YouTube:"
 StopApp
 
 # ===== As a person keeps it and starts it =====
