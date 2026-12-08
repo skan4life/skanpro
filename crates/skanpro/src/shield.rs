@@ -570,8 +570,9 @@ impl Runtime {
     /// registered before the document arrives. `top`: is it the tab itself
     /// that moves, or a frame inside its page (`None` where the engine
     /// does not say). `add` registers a script with the web engine to run
-    /// at the start of every document; `remove` takes one back.
-    pub fn navigating<Id>(&self, view: &ViewShield<Id>, url: &str, top: Option<bool>, add: &dyn Fn(&str) -> Option<Id>, remove: &dyn Fn(Id)) {
+    /// at the start of every document (it is told the site the script is
+    /// for, then the script); `remove` takes one back.
+    pub fn navigating<Id>(&self, view: &ViewShield<Id>, url: &str, top: Option<bool>, add: &dyn Fn(&str, &str) -> Option<Id>, remove: &dyn Fn(Id)) {
         let engine = self.engine();
         self.sweep(view, remove);
         let (Some(engine), Some(host)) = (engine, web_host(url)) else { return };
@@ -614,7 +615,7 @@ impl Runtime {
         if let Some(entry) = replaced {
             remove(entry.id);
         }
-        let Some(id) = add(&page.script) else {
+        let Some(id) = add(&page.host, &page.script) else {
             self.log.note("script", &page.host, "the web engine did not take the script");
             return;
         };
@@ -676,6 +677,17 @@ impl Runtime {
         if self.page_may_note() {
             self.log.note("page-error", &host, what);
         }
+    }
+
+    /// The web engine's own fault (`crate::workers`): a service worker
+    /// hung while starting, for this long, and had to be stopped.
+    pub fn worker_stopped(&self, script: &str, waited: Duration) {
+        if !self.page_may_note() {
+            return;
+        }
+        let script = script.split(['?', '#']).next().unwrap_or_default();
+        let detail = format!("{script} was still starting after {:.1} s and was stopped", waited.as_secs_f64());
+        self.log.note("worker", &host_of(script).unwrap_or_default(), &detail);
     }
 
     /// Look for newer lists now.
@@ -769,14 +781,17 @@ mod tests {
     }
 
     impl Scripts {
-        fn add(&self, source: &str) -> Option<u32> {
+        fn add(&self, site: &str, source: &str) -> Option<u32> {
             if self.refuse.get() {
                 return None;
             }
             let id = self.next.get();
             self.next.set(id + 1);
-            // The host the script is for is the first thing filled in.
+            // The host the script is for is the first thing filled in, and
+            // the engine is told the same one (what waits for a script
+            // waits for it by that name).
             let host = source.split_once("})(\"").or(source.split_once("(\"")).map_or("?", |(_, rest)| rest.split('"').next().unwrap_or("?"));
+            assert_eq!(site, host);
             self.live.borrow_mut().push((id, host.to_string()));
             Some(id)
         }
@@ -791,7 +806,7 @@ mod tests {
     }
 
     fn go(runtime: &Runtime, view: &ViewShield<u32>, scripts: &Scripts, url: &str, top: Option<bool>) {
-        runtime.navigating(view, url, top, &|source| scripts.add(source), &|id| scripts.remove(id));
+        runtime.navigating(view, url, top, &|site, source| scripts.add(site, source), &|id| scripts.remove(id));
         if top != Some(false) {
             view.committed(url);
         }
@@ -991,6 +1006,23 @@ mod tests {
         let errors = log.iter().filter(|entry| entry.kind == "page-error").count() as u32;
         // Around a minute's turn the limit can count twice.
         assert!((1..=PAGE_NOTES_PER_MINUTE * 2 - 1).contains(&errors) && errors >= PAGE_NOTES_PER_MINUTE - 1, "{errors}");
+    }
+
+    #[test]
+    fn a_worker_that_had_to_be_stopped_goes_to_the_log() {
+        let (runtime, _orders) = runtime("workers", &ShieldSettings::default());
+        runtime.worker_stopped("https://mail.example/app/sw.js?v=3", Duration::from_millis(3020));
+        let log = runtime.log.recent(5);
+        let entry = log.iter().find(|entry| entry.kind == "worker").expect("a note");
+        assert_eq!(entry.host, "mail.example");
+        // Which script and for how long; what follows the `?` is nobody's business.
+        assert!(entry.detail.contains("https://mail.example/app/sw.js ") && entry.detail.contains("3.0 s") && !entry.detail.contains("v=3"), "{}", entry.detail);
+        // A site cannot fill the log with workers that hang.
+        for _ in 0..(PAGE_NOTES_PER_MINUTE * 3) {
+            runtime.worker_stopped("https://mail.example/app/sw.js", Duration::from_secs(3));
+        }
+        let notes = runtime.log.recent(1000).iter().filter(|entry| entry.kind == "worker").count() as u32;
+        assert!(notes <= PAGE_NOTES_PER_MINUTE * 2, "{notes}");
     }
 
     #[test]

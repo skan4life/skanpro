@@ -163,6 +163,15 @@ go "$SITE2/shield-opener.html"
 check "the page with the ways to shield.html loads" 10 title_is "Shield opener - SKANPro"
 page_button 1
 check "... and a page reached by a link" 20 shield_is "$FILTERED"
+# One site with several hosts: names that end in .localhost are this
+# machine, and the lists' exception for local addresses does not cover them.
+SITEA="http://a.shield.localhost:$PORT"
+go "$SITEA/shield.html"
+check "a page on a named host is filtered" 20 shield_is "$FILTERED"
+go "$SITEA/shield-opener.html"
+check "the page with the ways to shield.html loads there" 10 title_is "Shield opener - SKANPro"
+page_button 2
+check "... and a page reached by a link to another host of the same site" 20 shield_is "$FILTERED"
 go "$SITE/shield.html"
 check "the lists' own exception holds: no general rules on a local address, and none of our test rules either" 20 shield_is "start=false site=shown generic=shown late=shown plain=shown blank=false frame=start/hidden"
 

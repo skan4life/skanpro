@@ -6,12 +6,17 @@
 Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2 to 127.0.0.5 as
 well: four more sites for the Shield checks. (They cannot use 127.0.0.1 or
 localhost: the filter lists themselves switch their general rules off
-there.) Two addresses are not files: /go?to=ADDRESS answers with a
-redirect to ADDRESS, and /routed/data with a line of text (what the page
+there.) Names that end in .localhost lead here too, which gives the checks
+one site with several hosts (a.shield.localhost, b.shield.localhost, ...):
+browsers take such names for this machine without asking anybody, and try
+::1 first, so that address is served as well where the machine has it.
+Two addresses are not files: /go?to=ADDRESS answers with a redirect to
+ADDRESS, and /routed/data with a line of text (what the page
 www/routed/index.html asks for).
 """
 import functools
 import http.server
+import socket
 import sys
 import threading
 import urllib.parse
@@ -59,10 +64,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Server6(http.server.ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
 def main():
     port, folder = int(sys.argv[1]), sys.argv[2]
     handler = functools.partial(Handler, directory=folder)
     servers = [http.server.ThreadingHTTPServer((host, port), handler) for host in HOSTS]
+    try:
+        servers.append(Server6(("::1", port), handler))
+    except OSError:
+        # No such address here: the names are reached over 127.0.0.1, a
+        # moment later.
+        pass
     for server in servers[1:]:
         threading.Thread(target=server.serve_forever, daemon=True).start()
     servers[0].serve_forever()

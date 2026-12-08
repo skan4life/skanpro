@@ -12,7 +12,7 @@ use crate::shield::{Runtime, ViewShield};
 use crate::trace;
 use crate::UserEvent;
 use skanpro_core::{omnibox, TabId};
-use skanpro_shield::{Kind, Verdict};
+use skanpro_shield::{host_of, Kind, Verdict};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -72,6 +72,10 @@ pub type Judge = Box<dyn Fn(&str, Kind, Option<&str>) -> Verdict>;
 /// where the engine says so.
 pub type FrameHook = Box<dyn Fn(&str)>;
 
+/// Told of a service worker that hung while starting and was stopped for
+/// it: the address of its script, and for how long it had been starting.
+pub type WorkerHook = Box<dyn Fn(&str, Duration)>;
+
 /// How long after the browser's own Back or Forward a tab may land on one
 /// of the browser's pages.
 const HISTORY_GRACE: Duration = Duration::from_millis(1500);
@@ -127,11 +131,10 @@ impl Shared {
         if cfg!(target_os = "macos") {
             return;
         }
-        let add = |source: &str| {
-            let id = platform::add_script(&self.platform, source);
+        let add = |site: &str, source: &str| {
+            let id = platform::add_script(&self.platform, site, source);
             if trace::on() {
                 // Which site, how much script, and did the engine take it.
-                let site = omnibox::host(url).unwrap_or_default();
                 trace::note(&format!("shield-script\t{}\t{site}\t{}\t{}", if top == Some(false) { "frame" } else { "tab" }, source.len(), id.is_some()));
             }
             id
@@ -166,14 +169,16 @@ impl View {
     /// a script runs in the documents that start after that.
     fn load(&self, shield: &Runtime, url: &str) {
         self.shared.expect(url);
-        if !omnibox::is_web(url) {
+        let site = if omnibox::is_web(url) { host_of(url) } else { None };
+        let Some(site) = site else {
             let _ = self.webview.load_url(url);
             return;
-        }
+        };
         self.shared.heading_for(shield, url, TOP);
         let (webview, url) = (Rc::downgrade(&self.webview), url.to_string());
-        platform::when_scripts_ready(
+        platform::when_script_ready(
             &self.shared.platform,
+            &site,
             "tab",
             Box::new(move || {
                 if let Some(webview) = webview.upgrade() {
@@ -407,9 +412,9 @@ impl Maker {
         // The engine sends the window on its way as soon as it has it,
         // which is when this call returns: the script for the first page
         // goes in before that, and has to be confirmed before that.
-        if omnibox::is_web(&url) {
+        if let Some(site) = host_of(&url).filter(|_| omnibox::is_web(&url)) {
             view.shared.heading_for(&self.shield, &url, TOP);
-            platform::await_scripts(&view.shared.platform);
+            platform::await_script(&view.shared.platform, &site);
         }
         let response = platform::popup_response(&view.webview);
         let key = self.next_key.get();
@@ -430,12 +435,13 @@ pub struct TabHost {
 
 impl TabHost {
     pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, shield: Rc<Runtime>) -> Self {
+        let log = shield.clone();
         Self {
             maker: Rc::new(Maker {
                 window,
                 proxy,
                 context: RefCell::new(WebContext::new(Some(profile))),
-                engine: platform::Engine::default(),
+                engine: platform::Engine::new(Box::new(move |script, waited| log.worker_stopped(script, waited))),
                 shield,
                 parked: RefCell::new(Vec::new()),
                 next_key: Cell::new(0),
@@ -502,7 +508,9 @@ impl TabHost {
 
     /// Nobody wants the window that a page opened.
     pub fn discard(&mut self, key: u64) {
-        self.unpark(key);
+        if let Some(view) = self.unpark(key) {
+            platform::view_closing(&self.maker.engine, &view.shared.platform);
+        }
     }
 
     pub fn destroy(&mut self, id: TabId) {
@@ -512,7 +520,7 @@ impl TabHost {
         if let Some(view) = self.views.remove(&id) {
             // Whatever the engine says while the view goes away is not news.
             view.shared.tab.set(None);
-            platform::view_closing(&view.shared.platform);
+            platform::view_closing(&self.maker.engine, &view.shared.platform);
         }
     }
 

@@ -9,10 +9,14 @@
      does Shield) and a script on another site had sent the tab here:
      everything the page then asks for hangs (WebView2Feedback issue 5764).
 
+     The browser stops such a worker when it has been starting for three
+     seconds (crates/skanpro/src/workers.rs); what the page asked for then
+     arrives late, but arrives.
+
      The title says how the visit went:
        Routed: installed              the first visit, the worker is in place
-       Routed: data arrived (page by <where the page came from>)
-       Routed: data stuck             nothing came within ten seconds -->
+       Routed: data arrived after <ms> (page by <where the page came from>)
+       Routed: data stuck             nothing came within 25 seconds -->
 <meta charset="utf-8">
 <title>Routed: waiting</title>
 <script>
@@ -23,13 +27,15 @@ if (!navigator.serviceWorker) {
   // A visit under the worker: what the page asks for passes through it.
   var page = performance.getEntriesByType('navigation')[0] || {};
   var by = page.workerFinalSourceType || page.workerFinalRouterSource || 'the engine does not say';
-  var gaveUp = setTimeout(function () { say('data stuck (page by ' + by + ')'); }, 10000);
-  fetch('/routed/data?' + Date.now()).then(function (r) { return r.text(); }).then(function (text) {
+  var asked = Date.now();
+  var after = function () { return ' after ' + (Date.now() - asked) + ' ms (page by ' + by + ')'; };
+  var gaveUp = setTimeout(function () { say('data stuck' + after()); }, 25000);
+  fetch('/routed/data?' + asked).then(function (r) { return r.text(); }).then(function (text) {
     clearTimeout(gaveUp);
-    say((text.indexOf('routed data') >= 0 ? 'data arrived' : 'data wrong') + ' (page by ' + by + ')');
+    say((text.indexOf('routed data') >= 0 ? 'data arrived' : 'data wrong') + after());
   }, function () {
     clearTimeout(gaveUp);
-    say('data failed (page by ' + by + ')');
+    say('data failed' + after());
   });
 } else {
   navigator.serviceWorker.register('/routed-sw.js', { scope: '/routed/' })

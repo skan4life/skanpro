@@ -2,12 +2,14 @@
 
 mod frame;
 mod single;
+mod workers;
 
 pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};
 use crate::trace;
-use crate::web::{FrameHook, Judge, Send, WebEvent};
+use crate::waits::Waits;
+use crate::web::{FrameHook, Judge, Send, WebEvent, WorkerHook};
 use crate::UserEvent;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use skanpro_core::omnibox;
@@ -51,9 +53,16 @@ use winit::window::{Icon, Window, WindowAttributes};
 use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 /// All tabs share one WebView2 environment, hence one browser process.
-#[derive(Default)]
 pub struct Engine {
     environment: OnceCell<ICoreWebView2Environment>,
+    /// Stops service workers that hang while starting.
+    workers: Rc<workers::Watch>,
+}
+
+impl Engine {
+    pub fn new(worker_stopped: WorkerHook) -> Self {
+        Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped) }
+    }
 }
 
 /// An answer older than this belongs to a request that never reached us.
@@ -78,14 +87,16 @@ pub struct ViewState {
     /// Where frames inside the page last set off for. Their documents are
     /// judged like anything else the page loads.
     frames: RefCell<VecDeque<String>>,
-    /// Scripts handed to the engine that it has not confirmed yet. A script
-    /// runs in the documents that start after the engine has confirmed it,
-    /// and may miss one that was already on its way.
-    unconfirmed: Cell<u32>,
-    /// What waits for that confirmation (`when_scripts_ready`), and since
-    /// when.
-    waiting: RefCell<Vec<Box<dyn FnOnce()>>>,
-    waiting_since: Cell<Option<Instant>>,
+    /// The scripts handed to the engine that it has not confirmed yet, and
+    /// what waits for which of them (`when_script_ready`).
+    waits: RefCell<Waits<Held>>,
+}
+
+/// Something that waits for a script: whose it is (for the trace), and how
+/// it goes on.
+struct Held {
+    what: &'static str,
+    then: Box<dyn FnOnce()>,
 }
 
 /// How many frame navigations are remembered. A page with more frames on
@@ -113,44 +124,42 @@ fn without_fragment(url: &str) -> &str {
 /// the day it does not, so that a page then loads late rather than never.
 const SCRIPT_WAIT: Duration = Duration::from_millis(250);
 
+/// Timers are a few milliseconds early as often as late: a wait that is
+/// this close to the limit when its timer comes has reached it.
+const TIMER_SLACK: Duration = Duration::from_millis(20);
+
 thread_local! {
     /// The views with something waiting, for the timer that ends the wait.
     static WAITING: RefCell<Vec<Weak<ViewState>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Run `then` once the engine has confirmed every script handed to it for
-/// this view: at once when none is on its way. `what` names the one that
-/// waits, for the trace.
-pub fn when_scripts_ready(state: &Rc<ViewState>, what: &str, then: Box<dyn FnOnce()>) {
-    if state.unconfirmed.get() == 0 {
-        return then();
+/// Run `then` once the engine has confirmed the scripts handed to it for
+/// `site` in this view: at once when none is on its way. `what` names the
+/// one that waits, for the trace.
+pub fn when_script_ready(state: &Rc<ViewState>, site: &str, what: &'static str, then: Box<dyn FnOnce()>) {
+    // (Nothing of ours stays borrowed while `then` runs: it calls the engine.)
+    let back = state.waits.borrow_mut().wait(site, Instant::now(), Held { what, then });
+    if let Some(held) = back {
+        return (held.then)();
     }
     if trace::on() {
-        trace::note(&format!("held\t{what}"));
+        trace::note(&format!("held\t{what}\t{site}"));
     }
-    let first = {
-        let mut waiting = state.waiting.borrow_mut();
-        waiting.push(then);
-        waiting.len() == 1
-    };
-    if first {
-        state.waiting_since.set(Some(Instant::now()));
-        WAITING.with(|views| views.borrow_mut().push(Rc::downgrade(state)));
-        unsafe { SetTimer(None, 0, SCRIPT_WAIT.as_millis() as u32, Some(wait_over)) };
-    }
+    WAITING.with(|views| views.borrow_mut().push(Rc::downgrade(state)));
+    unsafe { SetTimer(None, 0, SCRIPT_WAIT.as_millis() as u32, Some(wait_over)) };
 }
 
 /// Wait right here, serving the engine's messages meanwhile, until it has
-/// confirmed the scripts handed to it for this view. For a window that a
-/// page opens: its scripts must be in place before the engine is given the
-/// window, and it is given the window when the call that asked for one
-/// returns.
-pub fn await_scripts(state: &Rc<ViewState>) {
+/// confirmed the scripts handed to it for `site` in this view. For a window
+/// that a page opens: its script must be in place before the engine is
+/// given the window, and it is given the window when the call that asked
+/// for one returns.
+pub fn await_script(state: &Rc<ViewState>, site: &str) {
     let done = Rc::new(Cell::new(false));
     let flag = done.clone();
-    when_scripts_ready(state, "window", Box::new(move || flag.set(true)));
+    when_script_ready(state, site, "window", Box::new(move || flag.set(true)));
     let mut message = MSG::default();
-    // (The limit of `when_scripts_ready` is a timer, which is a message
+    // (The limit of `when_script_ready` is a timer, which is a message
     // too: this never waits longer than that.)
     while !done.get() {
         unsafe {
@@ -164,54 +173,42 @@ pub fn await_scripts(state: &Rc<ViewState>) {
 }
 
 /// The limit of a wait has passed (a timer of this thread, set by
-/// `when_scripts_ready`).
+/// `when_script_ready`; every wait has one).
 unsafe extern "system" fn wait_over(_: HWND, _: u32, timer: usize, _: u32) {
     let _ = unsafe { KillTimer(None, timer) };
     let views = WAITING.with(|views| std::mem::take(&mut *views.borrow_mut()));
+    let mut still: Vec<Weak<ViewState>> = Vec::new();
     for view in views {
         let Some(state) = view.upgrade() else { continue };
-        match state.waiting_since.get() {
-            // (Timers are a few milliseconds early as often as late.)
-            Some(since) if since.elapsed() + Duration::from_millis(20) >= SCRIPT_WAIT => {
-                // Whatever the engine still owes us, nothing waits for it
-                // any more.
-                state.unconfirmed.set(0);
-                state.release("late");
-            }
-            // A later wait, which has a timer of its own.
-            Some(_) => WAITING.with(|views| views.borrow_mut().push(view)),
-            None => {}
+        let gone = state.waits.borrow_mut().overdue(Instant::now(), SCRIPT_WAIT.saturating_sub(TIMER_SLACK));
+        state.let_go(gone, "late");
+        // Younger waits stay, for the timers of their own.
+        if state.waits.borrow().is_waiting() && !still.iter().any(|one| one.ptr_eq(&view)) {
+            still.push(view);
         }
     }
+    WAITING.with(|views| views.borrow_mut().extend(still));
 }
 
 impl ViewState {
-    /// The engine has confirmed a script, `began` after it was handed over.
-    fn confirmed(&self, began: Instant) {
+    /// The engine has answered for a script of `site`, `began` after it
+    /// was handed over.
+    fn confirmed(&self, site: &str, began: Instant) {
         if trace::on() {
-            trace::note(&format!("shield-script-ready\t{:.1}", began.elapsed().as_secs_f64() * 1000.0));
+            trace::note(&format!("shield-script-ready\t{:.1}\t{site}", began.elapsed().as_secs_f64() * 1000.0));
         }
-        let left = self.unconfirmed.get().saturating_sub(1);
-        self.unconfirmed.set(left);
-        if left == 0 {
-            self.release("ready");
-        }
+        let gone = self.waits.borrow_mut().confirmed(site, Instant::now());
+        self.let_go(gone, "ready");
     }
 
-    /// Let everything go that waits for scripts.
-    fn release(&self, why: &str) {
-        // Nothing of ours stays borrowed while the engine is called.
-        let waiting = std::mem::take(&mut *self.waiting.borrow_mut());
-        let since = self.waiting_since.take();
-        if waiting.is_empty() {
-            return;
-        }
-        if trace::on() {
-            let waited = since.map_or(0.0, |at| at.elapsed().as_secs_f64() * 1000.0);
-            trace::note(&format!("released\t{}\t{why}\t{waited:.1}", waiting.len()));
-        }
-        for go in waiting {
-            go();
+    /// Let go what waited for a script. (Nothing of ours is borrowed here:
+    /// what goes on calls the engine.)
+    fn let_go(&self, gone: Vec<(Held, Duration)>, why: &str) {
+        for (held, waited) in gone {
+            if trace::on() {
+                trace::note(&format!("released\t{}\t{why}\t{:.1}", held.what, waited.as_secs_f64() * 1000.0));
+            }
+            (held.then)();
         }
     }
 
@@ -397,6 +394,7 @@ pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &
     if let Err(e) = unsafe { follow(webview, state, on_frame) } {
         eprintln!("skanpro: Shield could not follow the view: {e}");
     }
+    engine.workers.view_made(state);
 }
 
 /// From now on `judge` is asked about everything the view's page loads.
@@ -408,14 +406,14 @@ pub fn watch_requests(webview: &WebView, state: &Rc<ViewState>, judge: Judge) {
     }
 }
 
-/// Run `source` at the start of every document the view loads, in all its
-/// frames: of every document that starts after the engine has confirmed
-/// the script, that is (`when_scripts_ready`).
-pub fn add_script(state: &Rc<ViewState>, source: &str) -> Option<ScriptId> {
+/// Run `source`, the script for `site`, at the start of every document the
+/// view loads, in all its frames: of every document that starts after the
+/// engine has confirmed the script, that is (`when_script_ready`).
+pub fn add_script(state: &Rc<ViewState>, site: &str, source: &str) -> Option<ScriptId> {
     // Nothing of ours stays borrowed while the engine is called.
     let core = state.core.borrow().clone()?;
     let slot = Rc::new(Slot::default());
-    let (named, owner, view, began) = (slot.clone(), core.clone(), Rc::downgrade(state), Instant::now());
+    let (named, owner, view, began, of) = (slot.clone(), core.clone(), Rc::downgrade(state), Instant::now(), site.to_string());
     let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |result, name| {
         if result.is_ok() {
             if named.unwanted.get() {
@@ -426,13 +424,15 @@ pub fn add_script(state: &Rc<ViewState>, source: &str) -> Option<ScriptId> {
         }
         // Confirmed or refused: nothing waits for this one any longer.
         if let Some(view) = view.upgrade() {
-            view.confirmed(began);
+            view.confirmed(&of, began);
         }
         Ok(())
     }));
-    state.unconfirmed.set(state.unconfirmed.get() + 1);
+    state.waits.borrow_mut().handed(site);
     if unsafe { core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), &handler) }.is_err() {
-        state.unconfirmed.set(state.unconfirmed.get().saturating_sub(1));
+        // Refused on the spot: no answer will come.
+        let gone = state.waits.borrow_mut().confirmed(site, Instant::now());
+        state.let_go(gone, "refused");
         return None;
     }
     Some(ScriptId(slot))
@@ -453,23 +453,28 @@ pub fn remove_script(state: &ViewState, id: ScriptId) {
 
 /// The view is going away: let go of the engine, and of what waited for
 /// it (a document held back has nowhere to load any more).
-pub fn view_closing(state: &ViewState) {
+pub fn view_closing(engine: &Engine, state: &ViewState) {
+    engine.workers.view_gone(state);
     state.core.borrow_mut().take();
-    state.unconfirmed.set(0);
-    state.waiting_since.take();
-    let waiting = std::mem::take(&mut *state.waiting.borrow_mut());
-    drop(waiting);
+    state.waits.borrow_mut().clear();
 }
 
-/// A document on its way to the view waits here while a script it must
-/// start with is not confirmed. (`class`: whose document, for the trace.)
-fn hold(view: &Rc<ViewState>, args: &ICoreWebView2WebResourceRequestedEventArgs, class: &str) {
-    if view.unconfirmed.get() == 0 {
+/// A frame's document on its way to the view waits here while the script
+/// of its site is not confirmed. (`class`: whose document, for the trace.)
+///
+/// The tab's own document never waits. The engine confirms a script that
+/// was handed over while the tab was under way only once the tab has
+/// arrived, so that wait could only end at its limit; and the document
+/// gets the script regardless (RESEARCH.md 9, DECISIONS.md D-051).
+fn hold(view: &Rc<ViewState>, args: &ICoreWebView2WebResourceRequestedEventArgs, class: &'static str, uri: &str) {
+    let Some(site) = skanpro_shield::host_of(uri) else { return };
+    if !view.waits.borrow().awaited(&site) {
         return;
     }
     if let Ok(deferral) = unsafe { args.GetDeferral() } {
-        when_scripts_ready(
+        when_script_ready(
             view,
+            &site,
             class,
             Box::new(move || {
                 let _ = unsafe { deferral.Complete() };
@@ -664,11 +669,12 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                             if trace::on() {
                                 trace::note(&format!("doc-request\t{class}\t{uri}"));
                             }
-                            document = Some(class);
                             if class.starts_with("tab") {
-                                hold(&view, &args, class);
+                                // The person's own choice: never judged,
+                                // and never kept waiting (`hold`).
                                 return Ok(());
                             }
+                            document = Some(class);
                             Kind::Subdocument
                         }
                     };
@@ -677,7 +683,7 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                 match verdict {
                     Verdict::Allow => {
                         if let Some(class) = document {
-                            hold(&view, &args, class);
+                            hold(&view, &args, class, &uri);
                         }
                     }
                     Verdict::Block => {

@@ -74,6 +74,8 @@ function Tabs {
     $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "tabs" } | Select-Object -Last 1
     if ($line) { $f = $line -split "`t"; "$($f[2]) $($f[4])" } else { "" }
 }
+# How many tabs there are, by the same line.
+function TabCount { [int](((Tabs) -split " ")[0]) }
 # How many keys the app has had from the window ("shell") or handed over by
 # a page ("page"), of a kind: "text", "edit" or "command".
 function Keys($from, $kind) {
@@ -184,8 +186,6 @@ $ShieldFields = [ordered]@{
 }
 $Filtered = @{ start = "true"; site = "hidden"; generic = "hidden"; late = "hidden"; plain = "shown"; blank = "true"; frame = "start/hidden"; bframe = "blocked"; img = "blocked"; fetch = "blocked"; script = "stand-in"; worker = "blocked"; sw = "blocked" }
 $Untouched = @{ start = "false"; site = "shown"; generic = "shown"; late = "shown"; plain = "shown"; blank = "false"; frame = "late/shown"; bframe = "loaded"; img = "loaded"; fetch = "loaded"; script = "loaded"; worker = "loaded"; sw = "loaded" }
-# The title the page ends up with when it finds all of that.
-function ShieldTitle($expected) { "Shield: " + (@($ShieldFields.Keys | ForEach-Object { "$_=" + $expected[$_] }) -join " ") + " - SKANPro" }
 # What the page in front says it found, field by field.
 function ShieldSays {
     $found = @{}
@@ -194,12 +194,26 @@ function ShieldSays {
     }
     $found
 }
+# For reading, not judged: the page's service worker asks three times (at
+# once, 0.3 s and 1.5 s later; tools\ci\www\shield-sw.js says why), and
+# says for how long it had been running when the page asked.
+function ShieldWorkerNote($found) {
+    Say "note: the service worker's requests there: at once $($found['sw']), 0.3 s later $($found['sw2']), 1.5 s later $($found['sw3']); the worker had been running for $($found['swage']) ms"
+}
 # One check per thing Shield does, so that a run says which of them work.
 function ShieldChecks($when, $expected) {
     $found = ShieldSays
+    ShieldWorkerNote $found
     foreach ($field in $ShieldFields.Keys) {
         Check "${when}: Shield $($ShieldFields[$field])" ($found[$field] -eq $expected[$field]) "$field is '$($found[$field])', not '$($expected[$field])'"
     }
+}
+# Does the page in front say all of that, field for field?
+function ShieldIs($expected) {
+    $found = ShieldSays
+    ShieldWorkerNote $found
+    foreach ($field in $ShieldFields.Keys) { if ($found[$field] -ne $expected[$field]) { return $false } }
+    return $true
 }
 # Has shield.html said what it found? (Two and a half seconds after it
 # loaded at the earliest; until then its title is "Shield: waiting".)
@@ -574,16 +588,19 @@ $script:folder = $data
 # ===== A site that serves its pages from its service worker's cache =====
 # As Gmail does. WebView2 has left such a worker "starting" for ever after
 # a restart of the program, and everything the page asked for hung
-# (tools\ci\www\routed\index.html tells the story). One start installs the
-# worker; the starts after it are the ones that count.
+# (tools\ci\www\routed\index.html tells the story). The browser watches for
+# that and stops the worker after three seconds; what the page asked for
+# then arrives. One start installs the worker; the starts after it are the
+# ones that count.
 $script:folder = Join-Path $PWD "ci-data-routed"
 # One start: to the page by way of a script on another site, as in the
 # reports. Says what the page's title said in the end.
 function Routed($name) {
     StartApp $name @("--window-size", "900x620", "$site2/routed-start.html")
-    [void](WaitFor 40 { (Title) -like "Routed: installed*" -or (Title) -like "Routed: data*" -or (Title) -like "Routed: no*" })
+    [void](WaitFor 45 { (Title) -like "Routed: installed*" -or (Title) -like "Routed: data*" -or (Title) -like "Routed: no*" })
     $title = Title
-    Say "note: ${name}: '$title'; requests from workers seen: $(@(Lines 'worker-request').Count); documents held: $((Lines 'held') -join ', ')"
+    Say "note: ${name}: '$title'; the watch on workers: $((Lines 'workers-watch') -join ', '); reports about workers: $(@(Lines 'workers').Count); workers stopped (ms starting, version, script): $((Lines 'worker-stopped') -join '; '); answers: $((Lines 'worker-stop') -join '; '); requests from workers seen: $(@(Lines 'worker-request').Count)"
+    if (Traced "`tworker-stopped`t") { $script:stopped++ }
     # Closed the way a person closes it, so that the engine keeps the worker.
     $close = Center (Part "close")
     Click $close[0] $close[1]
@@ -592,12 +609,21 @@ function Routed($name) {
     Start-Sleep -Seconds 2
     $title
 }
+$script:stopped = 0
 $routed = @(Routed "routed1")[-1]
 Check "a site installs a worker that serves its pages from a cache" ($routed -like "Routed: installed*") "'$routed'"
+Check "the engine tells the browser about its service workers" (Traced "`tworkers-watch`ton") "the watch: $((Lines 'workers-watch') -join '; ')"
 $routed = @(Routed "routed2")[-1]
 Check "... and after a restart its page still gets what it asks for" ($routed -like "Routed: data arrived*") "'$routed'"
 $routed = @(Routed "routed3")[-1]
 Check "... and after another restart" ($routed -like "Routed: data arrived*") "'$routed'"
+# A worker that had to be stopped is in Shield's log, for the person to see.
+$shieldLog = Join-Path $script:folder "shield\log.jsonl"
+if ($script:stopped -gt 0) {
+    Check "a worker that hung and was stopped is noted in Shield's log" ((Test-Path $shieldLog) -and [bool](Select-String -Path $shieldLog -Pattern '"kind":"worker"' -Quiet)) "the log: $((Get-Content $shieldLog -ErrorAction Ignore) -join ' | ')"
+} else {
+    Say "note: no worker hung in these starts, so none was stopped"
+}
 $script:folder = $data
 
 # ===== 5. Five starts in a row =====
@@ -643,13 +669,13 @@ Check "... and the count stands beside the shield" ($badge -and $badge[2] -gt 32
 Shot "15-shield"
 Memory "memory, the Shield test page:"
 ShieldVisit "$site2/shield.html"
-Check "a second visit is filtered the same" ((Title) -eq (ShieldTitle $Filtered)) (State)
+Check "a second visit is filtered the same" (ShieldIs $Filtered) (State)
 ShieldVisit "$site3/shield.html"
-Check "... and so is the first page of the next site in the same tab" ((Title) -eq (ShieldTitle $Filtered)) (State)
+Check "... and so is the first page of the next site in the same tab" (ShieldIs $Filtered) (State)
 # By way of a redirect: the site the page ends at is one this tab has not
 # been to.
 ShieldVisit "$site2/go?to=$site4/shield.html"
-Check "... and a page reached through a redirect" ((Title) -eq (ShieldTitle $Filtered)) (State)
+Check "... and a page reached through a redirect" (ShieldIs $Filtered) (State)
 # By a link in a page: of that journey the browser only hears when it has
 # begun, and it ends on a site this tab has not been to.
 Go "$site2/shield-opener.html"
@@ -659,7 +685,7 @@ PageButton 1
 [void](WaitFor 20 { (Loads) -gt $before })
 Start-Sleep -Milliseconds 500
 [void](WaitFor 15 $ShieldSaid)
-Check "... and a page reached by a link" ((Title) -eq (ShieldTitle $Filtered)) (State)
+Check "... and a page reached by a link" (ShieldIs $Filtered) (State)
 # In a window that a page opens: a view of its own, which has seen no site
 # at all, and which the engine sends on its way itself.
 Go "$site2/shield-opener.html"
@@ -667,7 +693,7 @@ Go "$site2/shield-opener.html"
 PageButton 0
 [void](WaitFor 15 { (Tabs) -eq "2 1" })
 [void](WaitFor 20 $ShieldSaid)
-Check "... and a page in a window that a page opened" (((Tabs) -eq "2 1") -and ((Title) -eq (ShieldTitle $Filtered))) (State)
+Check "... and a page in a window that a page opened" (((Tabs) -eq "2 1") -and (ShieldIs $Filtered)) (State)
 CloseExtraTab
 [void](WaitFor 5 { (Tabs) -eq "1 0" })
 # What the person asks for by its address is never kept from loading, even
@@ -675,12 +701,56 @@ CloseExtraTab
 Go "$site3/shield-blocked-frame.html"
 Check "an address the person typed loads, though the filters block it as a frame" (WaitFor 15 { (Title) -eq "frame alone: start/hidden - SKANPro" }) (State)
 Say "note: how the documents were told apart: $((Lines 'doc-request') -join '; ')"
-# A page waits for the engine to confirm the script it must start with, for
-# a quarter of a second at most. That limit is for an engine that never
-# answers: here it must not be what lets a page go.
-Check "no page was let go before the engine had confirmed its script" (-not (Traced "released`t\d+`tlate")) "let go: $((Lines 'released') -join '; ')"
+# What waits for the engine to confirm a script (a frame's document, a
+# journey the browser starts, a window a page opens) waits a quarter of a
+# second at most. That limit is for an engine that never answers: here it
+# must not be what lets anything go.
+Check "nothing was let go before the engine had confirmed its script" (-not (Traced "`treleased`t[^`t]+`tlate`t")) "let go: $((Lines 'released') -join '; ')"
 Say "note: the engine confirmed scripts after (ms): $((Lines 'shield-script-ready') -join ', '); what waited for that: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 Say "note: what workers asked for: $((Lines 'worker-request') -join '; ')"
+StopApp
+
+# A tab's very first journey that ends somewhere else than it set off for.
+# The script for the site it ends at can only be handed to the engine when
+# the journey is under way, and the view has never shown anything.
+StartApp "shield-hop" @("--window-size", "900x620", "$site2/go?to=$site5/shield.html")
+[void](WaitFor 40 $ShieldSaid)
+Check "the first page of a tab is filtered when a redirect led to it" (ShieldIs $Filtered) (State)
+# The same for a window that a page opens.
+Go "$site2/shield-opener.html"
+[void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
+$had = TabCount
+PageButton 3
+[void](WaitFor 15 { (TabCount) -eq ($had + 1) })
+[void](WaitFor 20 $ShieldSaid)
+Check "... and so is a page in a window that a page opened, when a redirect led to it" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
+if ((TabCount) -gt $had) { Ctrl "W" }
+[void](WaitFor 5 { (TabCount) -eq $had })
+Say "note: journeys through a redirect: $((Lines 'nav-start') -join '; ')"
+Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
+StopApp
+
+# One site with several hosts (names that end in .localhost are this
+# machine). A journey from one host to another stays inside the site, and
+# between the pages of one site the engine may keep more than it does
+# between sites.
+$siteA = "http://a.shield.localhost:8017"; $siteB = "http://b.shield.localhost:8017"
+StartApp "shield-hosts" @("--window-size", "900x620", "$siteA/go?to=$siteB/shield.html")
+[void](WaitFor 40 $ShieldSaid)
+Check "... and the first page of a tab when the redirect led to another host of the same site" (ShieldIs $Filtered) (State)
+ShieldVisit "$siteA/shield.html"
+Check "a page on another host of the site the tab is on is filtered" (ShieldIs $Filtered) (State)
+# By a link, to a host of the site that this tab has not been to.
+Go "$siteA/shield-opener.html"
+[void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
+$before = Loads
+PageButton 2
+[void](WaitFor 20 { (Loads) -gt $before })
+Start-Sleep -Milliseconds 500
+[void](WaitFor 15 $ShieldSaid)
+Check "... and so is one reached by a link from another host of its site" (ShieldIs $Filtered) (State)
+Say "note: journeys inside one site: $((Lines 'nav-start') -join '; ')"
+Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 StopApp
 
 # Paused on a site: nothing is done to its pages, their frames and their
@@ -689,12 +759,12 @@ StopApp
 Settings '{"shield":{"allowlist":["127.0.0.2"]}}'
 StartApp "shield2" @("--window-size", "900x620", "$site2/shield.html")
 [void](WaitFor 40 $ShieldSaid)
-Check "a paused site is left alone, its frames and its workers too" ((Title) -eq (ShieldTitle $Untouched)) (State)
+Check "a paused site is left alone, its frames and its workers too" (ShieldIs $Untouched) (State)
 $badge = Part "shield"
 Check "... and nothing is counted there" ((Last "blocked") -eq "" -and $badge -and $badge[2] -le 32) "blocked: '$(Last 'blocked')', the shield's part of the top bar: $($badge -join ' ')"
 Shot "16-shield-paused"
 ShieldVisit "$site3/shield.html"
-Check "... while other sites are filtered, also where they frame the paused one" ((Title) -eq (ShieldTitle $Filtered)) (State)
+Check "... while other sites are filtered, also where they frame the paused one" (ShieldIs $Filtered) (State)
 # For reading: the same on another site whose service worker dates from the
 # run before, and on this one a second time.
 ShieldVisit "$site4/shield.html"
@@ -708,7 +778,7 @@ StopApp
 Settings '{"shield":{"enabled":false}}'
 StartApp "shield3" @("--window-size", "900x620", "$site2/shield.html")
 [void](WaitFor 40 $ShieldSaid)
-Check "with Shield turned off nothing is touched" ((Title) -eq (ShieldTitle $Untouched)) (State)
+Check "with Shield turned off nothing is touched" (ShieldIs $Untouched) (State)
 Check "... and no engine is built" (-not (Traced "shield-ready"))
 StopApp
 

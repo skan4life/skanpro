@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- Test page for the Shield checks: two ways to shield.html that the
-     browser does not start itself. The controls sit where opener.html has
-     its first two, so that a script can click them blind. -->
+<!-- Test page for the Shield checks: ways to shield.html that the browser
+     does not start itself. The controls sit where opener.html has its
+     own, so that a script can click them blind. -->
 <meta charset="utf-8">
 <title>Shield opener</title>
 <style>
@@ -12,11 +12,20 @@
 </style>
 <button class="b" id="open" style="top:20px">shield.html of another site, in a new window</button>
 <a class="b" id="link" style="top:90px" href="#">a link to shield.html of yet another site</a>
+<a class="b" id="sibling" style="top:160px" href="#">a link to shield.html on another host of one site</a>
+<button class="b" id="hop" style="top:230px">shield.html in a new window, through a redirect</button>
 <script>
 // A window of its own is a view of its own, which has seen no site at all;
 // the link leads this tab to a site it has not been to (127.0.0.5 is kept
-// for that).
+// for that). The second link is for this page on a.shield.localhost: it
+// leads to another host of the same site, one this tab has not been to
+// either (c.shield.localhost is kept for that). The second window sets
+// off for one site and is sent on to another.
 var port = location.port ? ':' + location.port : '';
 document.getElementById('open').onclick = function () { window.open('http://127.0.0.3' + port + '/shield.html'); };
 document.getElementById('link').href = 'http://127.0.0.5' + port + '/shield.html';
+document.getElementById('sibling').href = 'http://c.shield.localhost' + port + '/shield.html';
+document.getElementById('hop').onclick = function () {
+  window.open('http://127.0.0.3' + port + '/go?to=' + encodeURIComponent('http://127.0.0.4' + port + '/shield.html'));
+};
 </script>

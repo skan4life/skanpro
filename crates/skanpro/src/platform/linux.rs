@@ -1,7 +1,7 @@
 //! Linux (X11 + WebKitGTK). Not a deliverable: it exists so the shared code
 //! can be run and tested in the cloud container (DECISIONS.md, D-016).
 
-use crate::web::{FrameHook, Judge, Send, WebEvent};
+use crate::web::{FrameHook, Judge, Send, WebEvent, WorkerHook};
 use crate::UserEvent;
 use gtk::prelude::WidgetExt;
 use skanpro_ui::{FrameMap, Rgba};
@@ -14,8 +14,14 @@ use winit::window::{Window, WindowAttributes};
 use webkit2gtk::{UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript, UserScriptInjectionTime, WebViewExt};
 use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
-#[derive(Default)]
 pub struct Engine {}
+
+impl Engine {
+    /// (Only WebView2 has service workers that need stopping.)
+    pub fn new(_worker_stopped: WorkerHook) -> Self {
+        Self {}
+    }
+}
 
 #[derive(Default)]
 pub struct ViewState {
@@ -140,17 +146,17 @@ pub fn webview_created(webview: &WebView, _engine: &Engine, send: &Send, state: 
 /// WebKitGTK does not show us what a page loads.
 pub fn watch_requests(_webview: &WebView, _state: &Rc<ViewState>, _judge: Judge) {}
 
-/// Run `then` once the scripts handed to the engine are in place, which
-/// here they are as soon as they are handed over.
-pub fn when_scripts_ready(_state: &Rc<ViewState>, _what: &str, then: Box<dyn FnOnce()>) {
+/// Run `then` once the scripts handed to the engine for `site` are in
+/// place, which here they are as soon as they are handed over.
+pub fn when_script_ready(_state: &Rc<ViewState>, _site: &str, _what: &'static str, then: Box<dyn FnOnce()>) {
     then();
 }
 
-pub fn await_scripts(_state: &Rc<ViewState>) {}
+pub fn await_script(_state: &Rc<ViewState>, _site: &str) {}
 
-/// Run `source` at the start of every document the view loads from now on,
-/// in all its frames.
-pub fn add_script(state: &ViewState, source: &str) -> Option<ScriptId> {
+/// Run `source`, the script for `site`, at the start of every document the
+/// view loads from now on, in all its frames.
+pub fn add_script(state: &ViewState, _site: &str, source: &str) -> Option<ScriptId> {
     let script = UserScript::new(source, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, &[], &[]);
     state.scripts.get()?.add_script(&script);
     Some(ScriptId(script))
@@ -162,7 +168,7 @@ pub fn remove_script(state: &ViewState, id: ScriptId) {
     }
 }
 
-pub fn view_closing(_state: &ViewState) {}
+pub fn view_closing(_engine: &Engine, _state: &ViewState) {}
 
 /// Hand a view made for `window.open` to the engine.
 pub fn popup_response(webview: &WebView) -> NewWindowResponse {

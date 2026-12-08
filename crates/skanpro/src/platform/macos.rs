@@ -1,6 +1,6 @@
 //! macOS (WKWebView).
 
-use crate::web::{FrameHook, Judge, Send};
+use crate::web::{FrameHook, Judge, Send, WorkerHook};
 use crate::UserEvent;
 use skanpro_ui::{FrameMap, Rgba};
 use std::rc::Rc;
@@ -11,8 +11,14 @@ use winit::platform::macos::WindowAttributesExtMacOS;
 use winit::window::{Window, WindowAttributes};
 use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtMacos, WebViewExtMacOS};
 
-#[derive(Default)]
 pub struct Engine {}
+
+impl Engine {
+    /// (Only WebView2 has service workers that need stopping.)
+    pub fn new(_worker_stopped: WorkerHook) -> Self {
+        Self {}
+    }
+}
 
 #[derive(Default)]
 pub struct ViewState {}
@@ -121,19 +127,19 @@ pub fn webview_created(_webview: &WebView, _engine: &Engine, _send: &Send, _stat
 
 pub fn watch_requests(_webview: &WebView, _state: &Rc<ViewState>, _judge: Judge) {}
 
-pub fn when_scripts_ready(_state: &Rc<ViewState>, _what: &str, then: Box<dyn FnOnce()>) {
+pub fn when_script_ready(_state: &Rc<ViewState>, _site: &str, _what: &'static str, then: Box<dyn FnOnce()>) {
     then();
 }
 
-pub fn await_scripts(_state: &Rc<ViewState>) {}
+pub fn await_script(_state: &Rc<ViewState>, _site: &str) {}
 
-pub fn add_script(_state: &ViewState, _source: &str) -> Option<ScriptId> {
+pub fn add_script(_state: &ViewState, _site: &str, _source: &str) -> Option<ScriptId> {
     None
 }
 
 pub fn remove_script(_state: &ViewState, _id: ScriptId) {}
 
-pub fn view_closing(_state: &ViewState) {}
+pub fn view_closing(_engine: &Engine, _state: &ViewState) {}
 
 /// Hand a view made for `window.open` to the engine.
 pub fn popup_response(webview: &WebView) -> NewWindowResponse {

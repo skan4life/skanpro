@@ -88,6 +88,7 @@
   "shield.log.page-error": "Shield's script failed in a page",
   "shield.log.build": "A problem while loading the filters",
   "shield.log.script": "Shield could not get into a page",
+  "shield.log.worker": "A site's background script hung and was stopped so the page could load",
   "settings.about": "About",
   "settings.about.version": "Version {v}",
   "settings.about.promise": "No AI. No data collection."

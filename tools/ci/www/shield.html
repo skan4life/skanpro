@@ -34,6 +34,9 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
 //   script   a script the filters replace with an empty stand-in
 //   worker   a request the filters block, made by a worker of this page
 //   sw       ... and by the site's service worker
+// and, for reading only (shield-sw.js says what for):
+//   sw2, sw3  the same request again, 0.3 and 1.5 seconds later
+//   swage     for how long the service worker had been running, ms
 (function () {
   // The sites of the Shield checks are 127.0.0.2 to 127.0.0.5 (see
   // tools/ci/serve.py); the frames come from another one than the page.
@@ -67,14 +70,16 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
   s.onerror = function () { out.script = 'blocked'; };
   s.src = '/shield-standin.js?' + Date.now();
   document.head.appendChild(s);
-  out.worker = out.sw = 'none';
+  out.worker = out.sw = out.sw2 = out.sw3 = out.swage = 'none';
   try {
     var worker = new Worker('/shield-worker.js');
     worker.onmessage = function (e) { out.worker = e.data; };
     worker.onerror = function () { out.worker = 'error'; };
   } catch (e) { out.worker = 'error'; }
   if (navigator.serviceWorker) {
-    navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.shieldSw) out.sw = e.data.shieldSw; });
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && e.data.shieldSw) { out[e.data.shieldSw] = e.data.state; out.swage = e.data.age; }
+    });
     navigator.serviceWorker.register('/shield-sw.js')
       .then(function () { return navigator.serviceWorker.ready; })
       .then(function (registration) { registration.active.postMessage('ask'); }, function () { out.sw = 'error'; });
@@ -82,17 +87,18 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
 
   function shown(id) { var el = document.getElementById(id); return el && getComputedStyle(el).display !== 'none' ? 'shown' : 'hidden'; }
   // After two and a half seconds everything has had its time; the workers
-  // get a few more on a machine that is slow to start them.
+  // get a few more on a machine that is slow to start them (the service
+  // worker's last answer comes a second and a half after its first).
   var began = Date.now();
   (function report() {
     var age = Date.now() - began;
-    var waiting = out.worker === 'none' || (navigator.serviceWorker && out.sw === 'none');
-    if (age < 2500 || (waiting && age < 6000)) { setTimeout(report, 100); return; }
+    var waiting = out.worker === 'none' || (navigator.serviceWorker && (out.sw === 'none' || out.sw3 === 'none'));
+    if (age < 2500 || (waiting && age < 8000)) { setTimeout(report, 100); return; }
     ['site', 'generic', 'late', 'plain'].forEach(function (id) { out[id] = shown(id); });
     try { out.blank = blank.contentWindow.shieldTestFlag === true; } catch (e) { out.blank = 'error'; }
     out.frame = frames.other ? (frames.other.start ? 'start' : 'late') + '/' + frames.other.site : 'none';
     out.bframe = frames.blocked ? 'loaded' : 'blocked';
-    var order = ['start', 'site', 'generic', 'late', 'plain', 'blank', 'frame', 'bframe', 'img', 'fetch', 'script', 'worker', 'sw'];
+    var order = ['start', 'site', 'generic', 'late', 'plain', 'blank', 'frame', 'bframe', 'img', 'fetch', 'script', 'worker', 'sw', 'sw2', 'sw3', 'swage'];
     document.title = 'Shield: ' + order.map(function (k) { return k + '=' + out[k]; }).join(' ');
   })();
 })();

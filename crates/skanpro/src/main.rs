@@ -11,7 +11,13 @@ mod platform;
 mod present;
 mod shield;
 mod trace;
+// (Only WebView2 makes anything wait for a script; the tests run everywhere.)
+#[cfg(any(windows, test))]
+mod waits;
 mod web;
+// (The fault this is for is WebView2's.)
+#[cfg(any(windows, test))]
+mod workers;
 
 use skanpro_core::paths::DataDirs;
 use skanpro_core::TabId;

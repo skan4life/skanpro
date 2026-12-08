@@ -88,6 +88,7 @@
   "shield.log.page-error": "Mã của Khiên gặp lỗi trong trang",
   "shield.log.build": "Lỗi khi nạp bộ lọc",
   "shield.log.script": "Khiên không vào được một trang",
+  "shield.log.worker": "Kịch bản chạy ngầm của một trang bị treo, đã được dừng lại để trang tải tiếp",
   "settings.about": "Giới thiệu",
   "settings.about.version": "Phiên bản {v}",
   "settings.about.promise": "Không AI. Không thu thập dữ liệu."
