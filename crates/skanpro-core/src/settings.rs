@@ -62,6 +62,9 @@ pub struct Settings {
     pub sleep_tabs: bool,
     /// Minutes in the background before a tab's page is discarded.
     pub discard_after_minutes: u32,
+    /// A video that plays with sound goes into the mini player when the
+    /// person leaves its tab, and back when they return (D-063).
+    pub auto_mini_player: bool,
     pub shield: ShieldSettings,
 }
 
@@ -77,6 +80,7 @@ impl Default for Settings {
             restore_session: true,
             sleep_tabs: true,
             discard_after_minutes: 30,
+            auto_mini_player: true,
             shield: ShieldSettings::default(),
         }
     }
@@ -155,6 +159,18 @@ mod tests {
         assert_eq!(s.search_engine, "google");
         assert!(s.shield.enabled);
         assert_eq!(s.dock_size, DockSize::Medium);
+        // "thu nhỏ video có thể qua tab khác mà vẫn xem video được"
+        assert!(s.auto_mini_player);
+    }
+
+    #[test]
+    fn the_mini_player_switch_can_be_turned_off_and_a_file_without_it_keeps_it_on() {
+        let mut s = Settings::default();
+        s.set("auto_mini_player", json!(false)).unwrap();
+        assert!(!s.auto_mini_player);
+        assert!(s.set("auto_mini_player", json!("sometimes")).is_err());
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
+        assert!(older.auto_mini_player);
     }
 
     #[test]

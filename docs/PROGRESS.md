@@ -10,7 +10,7 @@ change as the work it describes. Newest log entry first.
 | M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
-| M4 Mini player, downloads, history, favicons, settings polish | not started |
+| M4 Mini player, downloads, history, favicons, settings polish | mini player in progress (D-063): its rules (`skanpro_core::mini`, 15 unit tests), the script that picks a page's video (`assets/scripts/mini.js`, 25 checks in a real Chromium) and the switch in the settings file are done; the app does not ask the engine yet, so the menu line "Video thu nhỏ" stays greyed everywhere. Downloads, history, favicons: not started |
 | M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
 
 ## Waiting on the owner
@@ -330,8 +330,44 @@ Everywhere:
    since run 17), each on its own: a tab made from the address alone for
    a plain link, with priming (D-053), which Shield then watches whole;
    a line for it in a link's menu. Neither is in the way of M4.
-3. M4's headline: the mini player that keeps playing across tabs; then
-   downloads, the history page, favicons.
+3. M4's headline, the mini player (D-063), test first. Done: the rules,
+   the script, the decision, the facts (RESEARCH.md 9.9). Left, in order:
+   - `web.rs`: `WebEvent::Mini { ask, answer }` and `TabHost::mini(id,
+     ask)`, which runs `mini_expression(ask)` in the view as a click
+     would and sends the answer (`Answer::from_word`) to the event loop.
+     Take the `#[allow(dead_code)]` off `MINI_SCRIPT`, `mini_expression`,
+     `devtools_answer` and `MiniLine::Open` then.
+   - `platform`: `has_mini_player()` (Windows yes; Linux and macOS no)
+     and `run_as_clicked(webview, expression, done)`. Windows:
+     `ICoreWebView2::CallDevToolsProtocolMethod("Runtime.evaluate",
+     {expression, userGesture: true, awaitPromise: true, returnByValue:
+     true})`, its report read by `devtools_answer`. Linux: wry's
+     `evaluate_script_with_callback` (the answer comes back as JSON
+     text; WebKitGTK says "unsupported"). macOS: answer "unsupported".
+   - `app.rs`: fields `mini: MiniPlayer` and `shown: Option<TabId>`;
+     `show_active` calls `mini.switched(from, to, auto, sounds)` with
+     `sounds` = the tab's `audible`; Alt+P (`Command::MiniPlayer`, which
+     does nothing today) asks `mini.toggle(front)`; `on_web` takes the
+     answer (`mini.answered`, which may ask once more) and traces
+     `mini-ask`, `mini`; the page's hint `{t:'mini', on}` goes to
+     `mini.told` (trace `mini-told`) before the catch-all for internal
+     pages; `close_tab` and `LoadStarted` call `mini.gone`; the menu
+     takes `mini_line()`; `page_data` features gain `"mini"`.
+   - Settings page: a switch in General with `data-needs="mini"` and
+     `data-setting="auto_mini_player"`; keys `settings.auto_mini_player`
+     and its `.hint` in en.json and vi.json.
+   - Tests: `tools/ci/serve.py` serves `.webm` (`video/webm`); a test page
+     `tools/ci/www/mini.html` with `clip.webm` (already there); the Linux
+     smoke test checks that Alt+P is answered "unsupported"; the Windows
+     smoke test takes the line out of brackets in `MainLines` and gets a
+     part of its own (Ctrl+T floats the playing video, Ctrl+1 brings it
+     back, Alt+P by hand stays across a switch, Alt+P closes; the trace
+     and the engine's "Picture in picture" window; a picture). Measure
+     there: does the window open for a view that has just been hidden,
+     and does the engine's window have a button back to the tab.
+   - Then one Windows run (run 18) and a third preview
+     (`SKANPro-ban-thu-3`, the exe's imports listed first, D-055).
+   Then downloads, the history page, favicons.
 4. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
    list above), then one macOS CI run. Nobody on the project has a Mac.
 5. M3: tab sleep ladder, Edge on the same runner for comparison, Mica,
@@ -349,6 +385,29 @@ and takes a few minutes; those runs are not counted here (the eleventh
 session used eight of them).
 
 ## Log
+### 2026-12-08 (thirteenth session)
+- A hand-over file for a new chat (`/mnt/project-files/skanpro/
+  handoff-skanpro.md`); the owner asked for it, and later the same day
+  for the work to go on in a new chat.
+- The mini player's way decided (D-063) and its facts written down
+  (RESEARCH.md 9.9): the engine's own picture-in-picture window, asked for
+  by the browser through the DevTools protocol as a click would ask; a
+  page cannot ask for it by itself.
+- Test first: the rules in `skanpro_core::mini` (15 unit tests), the
+  switch `auto_mini_player` in the settings file (on by default, an older
+  file keeps it on), the script `assets/scripts/mini.js` with
+  `tools/dev/mini-e2e.sh` (25 checks in a real Chromium; deliberately
+  broken ranking, live-stream skip and "forbidden" made five of them
+  fail). The page script moved out of `web.rs` into
+  `assets/scripts/page.js` and tells the browser when a video goes into
+  the window or comes out (`{t:'mini', on}`). `web.rs` can hand the
+  script its ask and read the engine's report of it (two tests).
+- The main menu has the line "Video thu nhỏ" (Alt+P), greyed until the
+  app asks the engine; both smoke tests expect it so. Linux smoke test
+  75 of 75; `cargo test --workspace` 194 passed; clippy clean for Linux,
+  Windows and macOS. No Windows run spent (still 17): the Windows smoke
+  test's two menu checks were changed but have not run on Windows.
+
 ### 2026-12-08 (twelfth session)
 - Tabs that open behind the page (D-062), test first: a link clicked
   with the middle button or with Ctrl opens behind, in the order clicked,

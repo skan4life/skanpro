@@ -772,6 +772,47 @@ For D-062 (a tab that opens behind its page).
   behind, after the last of the tabs in a row that came of that tab. The
   tab strip keeps for every tab which tab opened it.
 
+### 9.9 The mini window (picture-in-picture)
+For D-063. Read and measured 2026-12-08.
+- A page may open the window only with a click behind it ("user
+  activation"). Measured in the Chromium that comes with Playwright, in
+  the container: `video.requestPictureInPicture()` run through the
+  DevTools protocol (`Runtime.evaluate`) was refused with
+  `NotAllowedError`; the same with `userGesture: true` opened the window.
+  Run 17 had found the same on real Windows through the debugging port
+  (10.2): the browser can ask as a click would, the page by itself
+  cannot.
+- The page hears of it: `enterpictureinpicture` and
+  `leavepictureinpicture` reach a listener on the window (they bubble,
+  and a capturing listener hears them anyway). Closed by the page
+  (`document.exitPictureInPicture()`), the video plays on in the page.
+- Chromium's window has two ways out (source:
+  `content/browser/picture_in_picture/video_picture_in_picture_window_controller_impl.cc`,
+  main, read 2026-12-08): closing it may pause the video
+  (`Close(should_pause_video)`); the button back to the tab calls
+  `CloseAndFocusInitiator()`, which asks the page's `WebContents` to
+  `Activate()` and closes without pausing. Whether WebView2 shows that
+  button, and what becomes of the request (it has no tabs), is not known.
+- What others do when the person leaves a tab whose video plays:
+  - Chrome 134 (developer.chrome.com/blog/automatic-picture-in-picture-media-playback,
+    2025-02-05): it opens the window by itself for sites that ask for it
+    (the Media Session action `enterpictureinpicture`), when the video is
+    in the top frame, has been audible within the last two seconds, has
+    audio focus and plays, the site is safe by Safe Browsing and the
+    person has watched enough there; never while another window is open,
+    unless that one was opened by itself and is about to close. The
+    window closes by itself when the page is shown again. The first time
+    the person is asked whether to allow it for the site.
+  - Chrome 142 (developer.chrome.com/blog/automatic-picture-in-picture-initiated-by-the-browser,
+    2026-03-18): the same for any site, behind the flag "Browser
+    initiated automatic picture in picture", with more conditions: one
+    ordinary player only (not muted, has played, no `MediaStream`), a
+    picture, no camera or microphone in use.
+  - Opera 83 (ghacks.net, "Opera browser will automatically pop-out
+    videos when you switch to a different tab"): "Automatically pop out
+    videos when possible", on from the start; the video pops out when
+    another tab is chosen and goes back when its tab is.
+
 ## 10. A person's own Windows computer: what the trials showed
 The owner's computer, 2026-12-08, with `tools/pc/try-on-pc.ps1`
 (TESTING.md says how a round is run). Windows 11 Home build 26300, Intel

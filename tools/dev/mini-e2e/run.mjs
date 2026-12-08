@@ -1,0 +1,181 @@
+// Runs the mini player's script (assets/scripts/mini.js) in a real browser
+// engine (Chromium, through Playwright) the way the browser runs it: through
+// the engine's DevTools protocol, as a click in the page would (D-063). And
+// the part of the script every page gets that tells the browser when a
+// video goes into the mini window or leaves it (assets/scripts/page.js).
+//
+//   tools/dev/mini-e2e.sh
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const MINI = fs.readFileSync(path.join(root, 'assets/scripts/mini.js'), 'utf8');
+const PAGE = fs.readFileSync(path.join(root, 'assets/scripts/page.js'), 'utf8');
+const CLIP = fs.readFileSync(path.join(root, 'tools/ci/www/clip.webm'));
+
+let failures = 0;
+function check(name, ok, detail) {
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || detail === undefined ? '' : '  ' + JSON.stringify(detail)}`);
+}
+
+// A video of the test clip. `play`: started by the page; `muted`; `size`:
+// its width on the screen; `more`: other attributes.
+function video(id, { play = true, muted = false, size = 320, more = '' } = {}) {
+  return `<video id="${id}" src="/clip.webm" loop ${play ? 'autoplay' : 'preload="auto"'} ${muted ? 'muted' : ''} width="${size}" ${more}></video>`;
+}
+
+// The engine's sound rule is set aside (`--autoplay-policy`), as YouTube's
+// is in the browser (D-058): a video plays with sound with nobody clicking.
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+
+/** A page made of `body`, with what the browser puts into every page;
+ * `frame`: the body of a page of the same site that `body` may show in a
+ * frame (`/frame.html`). Waits until its videos are where `ready` says. */
+async function open(body, { frame = '', ready = 'true' } = {}) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  // The message channel the web view library defines before any script of
+  // ours. What is sent stays in the page until it is read: a binding of
+  // Playwright's would answer each message with a script run as a click
+  // would run it, and the page would count as clicked.
+  await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(s); } }) });");
+  await context.addInitScript(PAGE);
+  await context.route('**/*', route => {
+    const address = new URL(route.request().url());
+    if (address.pathname === '/clip.webm') return route.fulfill({ contentType: 'video/webm', body: CLIP });
+    if (address.pathname === '/frame.html') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><body>${frame}` });
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><body>${body}` });
+  });
+  await page.goto('http://site.test/');
+  const cdp = await context.newCDPSession(page);
+  // (Not with Playwright's own waiting: it runs its scripts as a click
+  // would, and the page would count as clicked for a few seconds after.)
+  for (let waited = 0; ; waited += 100) {
+    const now = await cdp.send('Runtime.evaluate', { expression: ready, returnByValue: true });
+    if (now.result.value === true) break;
+    if (waited > 10000) throw new Error(`the page never got ready: ${ready}`);
+    await new Promise(done => setTimeout(done, 100));
+  }
+  /** The browser's ask, and the page's answer (or why there is none). */
+  const ask = async (word, gesture = true) => {
+    const answer = await cdp.send('Runtime.evaluate', { expression: `(${MINI}\n)(${JSON.stringify(word)})`, userGesture: gesture, awaitPromise: true, returnByValue: true });
+    return answer.exceptionDetails ? `threw: ${answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text}` : answer.result.value;
+  };
+  /** A script's value, run with no click behind it. */
+  const value = async expression => (await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+  /** The id of the video in the window, in the page or in its frames. */
+  const inWindow = () => value("(() => { const docs = [document, ...[...document.querySelectorAll('iframe')].map(f => f.contentDocument).filter(Boolean)]; const v = docs.map(d => d.pictureInPictureElement).find(Boolean); return v ? v.id : ''; })()");
+  /** What the page has said to the browser so far. */
+  const said = async () => (await value('JSON.stringify(window.__said)') ? JSON.parse(await value('JSON.stringify(window.__said)')).map(text => JSON.parse(text)) : []);
+  return { page, ask, value, inWindow, said, close: () => context.close() };
+}
+
+// Every video of the page has data to show, and plays where it should.
+const playing = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { const v = document.getElementById(id); return v && v.readyState > 2 && !v.paused; })`;
+const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { const v = document.getElementById(id); return v && v.readyState > 2; })`;
+
+// ----- one video -----
+{
+  const p = await open(video('main'), { ready: playing(['main']) });
+  let said = await p.ask('open', false);
+  check('without a click behind it the engine refuses the window', said === 'refused: NotAllowedError', said);
+  said = await p.ask('open');
+  check('asked as a click would ask, the video goes into the window', said === 'opened', said);
+  check('... the page\'s video', (await p.inWindow()) === 'main');
+  check('... and the page tells the browser', (await p.said()).some(m => m.t === 'mini' && m.on === true), await p.said());
+  check('asked again, it says it is there already', (await p.ask('open')) === 'already');
+  check('... and so it does for the automatic way', (await p.ask('auto')) === 'already');
+  check('asked to close, it comes back into the page', (await p.ask('close')) === 'closed');
+  check('... and plays on there', await p.value("!document.getElementById('main').paused && !document.pictureInPictureElement"));
+  check('... and the page tells the browser', (await p.said()).some(m => m.t === 'mini' && m.on === false), await p.said());
+  check('asked to close again, there is nothing to close', (await p.ask('close')) === 'none');
+  check('leaving the tab, a video that plays with sound goes into the window by itself', (await p.ask('auto')) === 'opened');
+  check('the page\'s own way out is heard too', await (async () => {
+    const before = (await p.said()).length;
+    await p.value('document.exitPictureInPicture()');
+    await p.page.waitForTimeout(200);
+    return (await p.said()).slice(before).some(m => m.t === 'mini' && m.on === false);
+  })(), await p.said());
+  await p.close();
+}
+
+// ----- which video -----
+{
+  const p = await open(video('big-paused', { play: false, size: 640 }) + video('small-playing', { size: 200 }), { ready: `${loaded(['big-paused'])} && ${playing(['small-playing'])}` });
+  check('a video that plays comes before a larger one that stands still', (await p.ask('open')) === 'opened' && (await p.inWindow()) === 'small-playing', await p.inWindow());
+  await p.close();
+}
+{
+  const p = await open(video('big-muted', { muted: true, size: 640 }) + video('small-sounding', { size: 200 }), { ready: playing(['big-muted', 'small-sounding']) });
+  check('a video that sounds comes before a larger muted one', (await p.ask('open')) === 'opened' && (await p.inWindow()) === 'small-sounding', await p.inWindow());
+  await p.close();
+}
+{
+  const p = await open(video('small', { size: 200 }) + video('large', { size: 480 }), { ready: playing(['small', 'large']) });
+  check('of two that play with sound, the larger on the screen', (await p.ask('open')) === 'opened' && (await p.inWindow()) === 'large', await p.inWindow());
+  await p.close();
+}
+
+// ----- what the automatic way leaves alone -----
+{
+  const p = await open(video('paused', { play: false }), { ready: loaded(['paused']) });
+  check('the automatic way leaves a video that stands still', (await p.ask('auto')) === 'none');
+  check('... which the person can still put there by hand', (await p.ask('open')) === 'opened' && (await p.inWindow()) === 'paused');
+  await p.close();
+}
+{
+  const p = await open(video('muted', { muted: true }), { ready: playing(['muted']) });
+  check('the automatic way leaves a muted video', (await p.ask('auto')) === 'none');
+  await p.close();
+}
+{
+  // A live picture (a camera, a call) is a stream, not a file.
+  const p = await open(`<canvas id="c" width="160" height="90"></canvas><video id="live" autoplay width="320"></video>
+    <script>
+      const c = document.getElementById('c'), g = c.getContext('2d');
+      setInterval(() => { g.fillStyle = '#' + Math.floor(Math.random() * 4095).toString(16).padStart(3, '0'); g.fillRect(0, 0, 160, 90); }, 50);
+      document.getElementById('live').srcObject = c.captureStream(15);
+    </script>`, { ready: playing(['live']) });
+  check('the automatic way leaves a live stream (a call would not want it floated)', (await p.ask('auto')) === 'none');
+  check('... which the person can put there by hand', (await p.ask('open')) === 'opened');
+  await p.close();
+}
+
+// ----- what the page says -----
+{
+  const p = await open(video('main', { more: 'disablepictureinpicture' }), { ready: playing(['main']) });
+  check('a video whose page forbids the window stays in the page', (await p.ask('open')) === 'forbidden' && (await p.inWindow()) === '');
+  await p.close();
+}
+{
+  const p = await open('<p>No video here.</p><audio src="/clip.webm" autoplay loop></audio>');
+  await p.page.waitForTimeout(500);
+  check('a page without a video (sound alone has no picture) has none to give', (await p.ask('open')) === 'none' && (await p.ask('auto')) === 'none');
+  await p.close();
+}
+{
+  const p = await open(video('main'), { ready: playing(['main']) });
+  await p.value("Object.defineProperty(Document.prototype, 'pictureInPictureEnabled', { get: () => false }), true");
+  check('an engine without the window says so', (await p.ask('open')) === 'unsupported');
+  await p.close();
+}
+
+// ----- a frame of the same site -----
+{
+  const p = await open('<iframe id="f" src="/frame.html" width="700" height="420"></iframe>', {
+    frame: video('framed', { size: 640 }),
+    ready: "(() => { const d = document.getElementById('f').contentDocument; const v = d && d.getElementById('framed'); return !!v && v.readyState > 2 && !v.paused; })()",
+  });
+  check('a video in a frame of the same site goes into the window', (await p.ask('auto')) === 'opened' && (await p.inWindow()) === 'framed', await p.inWindow());
+  check('... and comes back', (await p.ask('close')) === 'closed' && (await p.inWindow()) === '');
+  await p.close();
+}
+
+await browser.close();
+console.log(`${failures} failed`);
+process.exit(failures ? 1 : 0);

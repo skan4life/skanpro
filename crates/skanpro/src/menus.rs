@@ -41,12 +41,28 @@ fn only_if(entry: Entry, on: bool) -> Entry {
     }
 }
 
+/// What the mini player's line can do for the tab in front (D-063).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MiniLine {
+    /// Nothing: no web page in front, or no such window on this system.
+    Unavailable,
+    /// Put the page's video into the window.
+    // Until the app asks the engine for the window (D-063, docs/PROGRESS.md).
+    #[allow(dead_code)]
+    Open,
+    /// The page's video is in the window: bring it back.
+    Back,
+}
+
 /// The menu behind the three dots. Only what the browser can do today
 /// stands in it: a line that does nothing teaches people not to look.
-pub fn main(t: &I18n, can_reopen: bool) -> Vec<Entry> {
+pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine) -> Vec<Entry> {
+    let mini_label = t.t(if mini == MiniLine::Back { "menu.mini_player_back" } else { "menu.mini_player" });
     vec![
         line(t.t("menu.new_tab"), "Ctrl+T", Pick::Run(Command::NewTab)),
         only_if(line(t.t("menu.reopen_tab"), "Ctrl+Shift+T", Pick::Run(Command::ReopenTab)), can_reopen),
+        Entry::Rule,
+        only_if(line(mini_label, "Alt+P", Pick::Run(Command::MiniPlayer)), mini != MiniLine::Unavailable),
         Entry::Rule,
         line(t.t("menu.shield"), "", Pick::OpenShield),
         line(t.t("menu.settings"), "Ctrl+,", Pick::Run(Command::Settings)),
@@ -113,18 +129,36 @@ mod tests {
     #[test]
     fn the_main_menu_offers_what_works_and_names_the_shortcuts() {
         let t = I18n::new("en");
-        let menu = main(&t, false);
-        assert_eq!(labels(&menu), ["New tab", "Reopen closed tab", "-", "Shield", "Settings", "-", "Quit SKANPro"]);
+        let menu = main(&t, false, MiniLine::Open);
+        assert_eq!(labels(&menu), ["New tab", "Reopen closed tab", "-", "Mini player", "-", "Shield", "Settings", "-", "Quit SKANPro"]);
         assert_eq!(menu[0], Entry::Line { label: "New tab".into(), keys: "Ctrl+T", pick: Pick::Run(Command::NewTab), enabled: true });
         // Nothing to reopen: the line is there, and cannot be picked.
         assert!(matches!(&menu[1], Entry::Line { enabled: false, .. }));
-        assert!(matches!(&main(&t, true)[1], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
+        assert!(matches!(&main(&t, true, MiniLine::Open)[1], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
+    }
+
+    #[test]
+    fn the_mini_player_line_says_which_way_the_video_goes() {
+        let t = I18n::new("en");
+        assert_eq!(
+            main(&t, false, MiniLine::Open)[3],
+            Entry::Line { label: "Mini player".into(), keys: "Alt+P", pick: Pick::Run(Command::MiniPlayer), enabled: true }
+        );
+        assert_eq!(
+            main(&t, false, MiniLine::Back)[3],
+            Entry::Line { label: "Put the video back".into(), keys: "Alt+P", pick: Pick::Run(Command::MiniPlayer), enabled: true }
+        );
+        // No web page in front, or an engine without the window.
+        assert!(matches!(&main(&t, false, MiniLine::Unavailable)[3], Entry::Line { enabled: false, pick: Pick::Run(Command::MiniPlayer), .. }));
+        let vi = I18n::new("vi");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Open))[3], "Video thu nhỏ");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Back))[3], "Đưa video về trang");
     }
 
     #[test]
     fn menus_speak_the_language_of_the_browser() {
         let t = I18n::new("vi");
-        assert_eq!(labels(&main(&t, true))[0], "Thẻ mới");
+        assert_eq!(labels(&main(&t, true, MiniLine::Open))[0], "Thẻ mới");
         assert_eq!(labels(&tab(&t, TabId(1), true)), ["Tải lại", "Nhân đôi thẻ", "-", "Đóng thẻ", "Đóng các thẻ khác"]);
     }
 

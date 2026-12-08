@@ -950,7 +950,7 @@ impl App {
             return;
         }
         let (name, entries) = match which {
-            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed())),
+            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), menus::MiniLine::Unavailable)),
             Menu::Tab(id) => {
                 // (The trace names the tab by its place in the dock.)
                 let Some(index) = self.tabs.index_of(id) else { return };

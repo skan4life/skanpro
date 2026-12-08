@@ -11,6 +11,7 @@ use crate::platform;
 use crate::shield::{Runtime, ViewShield};
 use crate::trace;
 use crate::UserEvent;
+use skanpro_core::mini::Ask;
 use skanpro_core::{omnibox, TabId};
 use skanpro_shield::{host_of, Kind, Verdict};
 use std::cell::{Cell, RefCell};
@@ -213,26 +214,7 @@ impl View {
 /// Runs in every top-level page before its own scripts. Reports what the
 /// engine does not tell us natively. Everything it sends is treated as
 /// untrusted by the receiver.
-const PAGE_SCRIPT: &str = r#"(function () {
-  'use strict';
-  if (window.top !== window) return;
-  var post = function (o) { try { window.ipc.postMessage(JSON.stringify(o)); } catch (e) {} };
-  addEventListener('pointerdown', function () { post({ t: 'focus' }); }, true);
-  var last = location.href;
-  var moved = function () { if (location.href !== last) { last = location.href; post({ t: 'url', href: last }); } };
-  ['pushState', 'replaceState'].forEach(function (name) {
-    var original = history[name];
-    history[name] = function () { var r = original.apply(this, arguments); moved(); return r; };
-  });
-  addEventListener('popstate', moved);
-  addEventListener('hashchange', moved);
-  var icon = function () {
-    var el = document.querySelector('link[rel~="icon"]') || document.querySelector('link[rel="apple-touch-icon"]');
-    post({ t: 'icon', href: el && el.href ? el.href : location.origin + '/favicon.ico' });
-  };
-  addEventListener('DOMContentLoaded', icon);
-  addEventListener('load', icon);
-})();"#;
+const PAGE_SCRIPT: &str = include_str!("../../../assets/scripts/page.js");
 
 /// WebKitGTK gives the application no hook for key presses that happen
 /// inside a page, so on Linux (a development platform only) the page reports
@@ -692,5 +674,58 @@ impl TabHost {
         for (_, view) in self.maker.parked.borrow().iter() {
             view.shared.sweep(&self.maker.shield);
         }
+    }
+}
+
+/// The mini player's script (D-063), run in a page only when the browser
+/// asks something of its video.
+// The three items below wait for `TabHost::mini` (D-063, docs/PROGRESS.md).
+#[allow(dead_code)]
+const MINI_SCRIPT: &str = include_str!("../../../assets/scripts/mini.js");
+
+/// The script for one ask: the mini player's script, handed the ask's word.
+#[allow(dead_code)]
+fn mini_expression(ask: Ask) -> String {
+    // The script opens with a line comment: the closing bracket goes on a
+    // line of its own.
+    format!("({MINI_SCRIPT}\n)({:?})", ask.word())
+}
+
+/// The page's answer out of what the engine's DevTools protocol says of a
+/// script it ran (`Runtime.evaluate`): the word, or why there is none.
+#[allow(dead_code)]
+pub fn devtools_answer(json: &str) -> Result<String, String> {
+    let report: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("the engine's report reads as nothing: {e}"))?;
+    if let Some(details) = report.get("exceptionDetails") {
+        let why = details.pointer("/exception/description").or_else(|| details.get("text"));
+        return Err(why.and_then(|why| why.as_str()).unwrap_or("the script threw").to_string());
+    }
+    match report.pointer("/result/value") {
+        Some(serde_json::Value::String(word)) => Ok(word.clone()),
+        _ => Err(format!("not a word: {}", report.pointer("/result/type").and_then(|kind| kind.as_str()).unwrap_or("nothing"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mini_player_script_is_handed_the_ask() {
+        let script = mini_expression(Ask::Auto);
+        assert!(script.starts_with("(// The mini player"), "{}", &script[..40.min(script.len())]);
+        assert!(script.ends_with("\n)(\"auto\")"), "{}", &script[script.len().saturating_sub(40)..]);
+        assert!(mini_expression(Ask::Close).ends_with(")(\"close\")"));
+    }
+
+    #[test]
+    fn the_engine_s_report_of_a_script_gives_the_page_s_word() {
+        assert_eq!(devtools_answer(r#"{"result":{"type":"string","value":"opened"}}"#), Ok("opened".to_string()));
+        // The page threw: no word, and why.
+        let threw = r#"{"result":{"type":"object","subtype":"error","className":"TypeError","description":"TypeError: x is not a function"},"exceptionDetails":{"exceptionId":1,"text":"Uncaught","lineNumber":0,"columnNumber":0,"exception":{"type":"object","description":"TypeError: x is not a function"}}}"#;
+        assert_eq!(devtools_answer(threw), Err("TypeError: x is not a function".to_string()));
+        // Something else than a word (a page can make its script return anything).
+        assert!(devtools_answer(r#"{"result":{"type":"number","value":3}}"#).is_err());
+        assert!(devtools_answer("not json").is_err());
     }
 }

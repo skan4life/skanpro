@@ -1022,3 +1022,92 @@ the row.
   of the 25 clicks over pages in the run's traces not one has a line of
   it; its lines come where the browser's own bar, frame and dock are
   clicked (RESEARCH.md 9.8). It is out of the trace again.
+
+## D-063 The mini player: the engine's own window, asked for by the browser as a click would ask (accepted)
+The owner's sixth point: "thu nhỏ video có thể qua tab khác mà vẫn xem
+video được" (shrink the video, go to another tab, and go on watching).
+R9: a video can be popped into a small player that stays above
+everything and keeps playing while other tabs are used.
+- What the person gets. While a video plays with sound in the tab in
+  front, going to another tab (a click in the dock, Ctrl+Tab, a new
+  tab, a link that opens in front) puts the video into a small window of
+  its own at the bottom right of the screen, above every other window;
+  it can be moved and made larger. Coming back to that tab puts the
+  video back into its page. A switch in the settings ("Tự thu nhỏ video
+  khi chuyển thẻ") turns that off; it is on from the start, because that
+  is the owner's own picture of the feature and because nothing has to
+  be found or learnt for it. Opera does the same, on from the start,
+  since its version 83; Chrome does it since 134 for sites that ask for
+  it and since 142, behind a flag, for any site (RESEARCH.md 9.9).
+- By hand: Alt+P, or the line "Video thu nhỏ" in the main menu, puts the
+  video of the tab in front into that window, or brings it back (the
+  line then says "Đưa video về trang"). A window opened by hand stays
+  when the person comes back to its tab.
+- One window at a time: the engine has one. A video that goes there by
+  itself never takes the place of one the person put there, nor of one
+  that still plays with sound; it does take the place of one that went
+  there by itself and has gone quiet (paused, or at its end). Asked by
+  hand, the video in front always gets the window.
+- The window is the engine's own picture-in-picture, as D-019 planned:
+  in WebView2 it plays on while the tab is hidden (RESEARCH.md 10.2, run
+  17). The fallback D-019 named, the tab's own view moved into a window
+  of ours, is not built: nothing needs it where the engine has a window.
+- How the browser asks. The engine opens that window for a page only
+  right after a click in the page; otherwise it refuses
+  (`NotAllowedError`). The browser asks through the engine's DevTools
+  protocol, `Runtime.evaluate` with `userGesture: true`, which is how the
+  engine's own tools act for a person: on Windows
+  `ICoreWebView2::CallDevToolsProtocolMethod`, as for the service
+  workers (D-052). Measured in a real Chromium: refused without it,
+  opened with it (RESEARCH.md 9.9). A page gains nothing it did not
+  have: only the browser can ask that way, and it asks only when the
+  person switches tabs or asks by hand.
+- Which video. One small script, `assets/mini.js`, run in the page at
+  that moment and nowhere else: among the videos of the page and of
+  frames of the same site, one that plays (not paused, not at its end,
+  with data) and sounds (not muted, volume above nought) comes first,
+  then the largest on the screen. A video with no picture is passed
+  over; so is, for the automatic way, any that does not play with sound
+  or that shows a live stream (a camera, a call: `srcObject`), which a
+  call site would not want floated. A page that forbids the window for a
+  video (`disablePictureInPicture`) is obeyed. The script answers with
+  one word: opened, closed, already, none, forbidden, unsupported, or
+  refused with the engine's reason.
+- When to ask, and what the answers change, is one piece of logic
+  without any engine in it (`skanpro_core::mini`): what a change of the
+  tab in front asks for, what Alt+P asks for, and how answers, the
+  page's word and closed or reloaded tabs change what is known of the
+  window. Whether a tab plays sound is the engine's word
+  (`IsDocumentPlayingAudio`), never the page's. A video that went into
+  the window by itself while its tab came back to the front in the
+  meantime is brought back at once.
+- The page tells when its video goes into the window or leaves it by
+  other ways (the window's own buttons, a button of the page): the
+  script every page gets listens for `enterpictureinpicture` and
+  `leavepictureinpicture` (both reach a listener on the window; measured
+  in Chromium) and says so to the browser. Like everything a page says
+  that is a hint. It changes only what is known of that one tab, and a
+  tab that is not in front cannot claim the window: a page can open it
+  only after a click in it, which is to say in front.
+- Linux (WebKitGTK, for development only) has no picture-in-picture:
+  the line is greyed there and the switch hidden. The Mac: later
+  (WebKit has its own way, without a gesture).
+- Not yet, each a step of its own:
+  - a video inside a frame from another site (a YouTube player on a news
+    site): the script cannot reach into it; the protocol could, through
+    a session for that frame;
+  - the window's button that leads back to the tab, where WebView2 shows
+    one: Chromium asks the engine to bring the tab forward and WebView2
+    has no tab to bring, so the video plays on in a hidden tab. To be
+    seen on a real machine first; then, perhaps, the browser brings
+    forward a tab whose page says its video left the window still
+    playing;
+  - minimising the browser's window does not float the video, only
+    leaving its tab does;
+  - the dock does not show which tab plays sound or has the window;
+  - asked by hand on a page with no video, nothing happens and nothing
+    says so.
+- Tested: `skanpro_core::mini` (unit tests), `assets/mini.js` in a real
+  Chromium (`tools/dev/mini-e2e.sh`), the menus and the settings in the
+  unit tests and the smoke tests, and the whole on real Windows in the
+  smoke test (TESTING.md).

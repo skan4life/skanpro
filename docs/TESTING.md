@@ -8,15 +8,29 @@ cargo clippy -p skanpro --target x86_64-pc-windows-gnu    # Windows glue
 tools/dev/check-macos.sh clippy                           # macOS glue
 tools/dev/smoke-linux.sh                                  # the app itself, about a minute
 python3 tools/dev/check-ps.py tools/pc/*.ps1 tools/ci/*.ps1   # after a change to a PowerShell script
+tools/dev/mini-e2e.sh                                     # after a change to assets/scripts/*.js, 10 s
 ```
 Pure logic (settings, i18n, omnibox, tab strip, dock layout, springs,
 history, session, the filter engine's wrapper, Shield's bookkeeping in the
 app, who waits for which script, which service workers have been starting
-for too long, what two starts of the program say to each other) is
-unit-tested in its own crate: 155 tests today (58 app, 47 core, 34
-shield, 16 UI).
+for too long, what two starts of the program say to each other, which
+click opens a tab behind, the mini player's rules) is unit-tested in its
+own crate: 194 tests today (64 app, 76 core, 38 shield, 16 UI; one more
+is ignored).
 After a change to anything Shield puts into pages, also run
 `tools/dev/shield-e2e.sh` (below).
+
+`tools/dev/mini-e2e.sh` runs the mini player's script
+(`assets/scripts/mini.js`) and the page script (`assets/scripts/page.js`)
+in a real Chromium (Playwright): 25 checks, about 10 s, no network. It
+asks as the browser asks, through the DevTools protocol's
+`Runtime.evaluate` with `userGesture: true`, and checks that without it
+the engine refuses. A trap it had to step around: Playwright's own
+`page.evaluate`, `waitForFunction` and the replies of `exposeBinding` run
+as a click would and lend the page user activation for about 5 s, which
+once made "refused without a click" read "opened". So the harness waits
+for the page over the DevTools protocol without a gesture, and the page's
+messages to the browser stay in the page (`window.__said`).
 
 A test that has never failed proves little. When a test is written after
 the code, break the code on purpose, once for every claim the test makes,

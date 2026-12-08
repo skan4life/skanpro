@@ -1070,7 +1070,10 @@ function Word($key) { "$($vi.$key)" }
 function MainLines($reopen) {
     $again = Word "menu.reopen_tab"
     if (-not $reopen) { $again = "($again)" }
-    @((Word "menu.new_tab"), $again, "-", (Word "menu.shield"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    # The mini player's line stays greyed until the app asks the engine for
+    # its window (D-063, docs/PROGRESS.md); then it can be picked here.
+    $mini = "(" + (Word "menu.mini_player") + ")"
+    @((Word "menu.new_tab"), $again, "-", $mini, "-", (Word "menu.shield"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 function TabLines($others) {
     $rest = Word "tabmenu.close_others"
@@ -1167,7 +1170,7 @@ $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
 Check "... and Windows has those lines on the screen, the one that cannot be picked greyed" ((MenuUp) -eq (MainLines $false)) "on the screen: '$(MenuUp)'"
-Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+T | - |  | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
+Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+T | - | Alt+P | - |  | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
 Check "... and holds the keyboard, as menus do" ((Keyboard) -match "a menu is open") (State)
 $b = Part "menu"; $want = ToScreen ($b[0] + $b[2]) ($b[1] + $b[3]); $m = [Native]::MenuRect($script:p.Id)
 Check "... under its button, their right edges in line" (($m.Count -eq 4) -and ([math]::Abs($m[0] + $m[2] - $want[0]) -le 8) -and ($m[1] -ge $want[1]) -and (($m[1] - $want[1]) -le 12)) "the menu (left, top, width, height): $($m -join ' '); the button's lower right corner: $($want -join ' ')"

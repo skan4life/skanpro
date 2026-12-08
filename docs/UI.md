@@ -67,10 +67,13 @@ its own.
 Three, and they are the system's own menus (D-056): they look and behave
 as menus do on the computer they run on, keys included, and nothing of
 ours has to float over the page.
-- The menu button (three dots): New tab, Reopen closed tab, a rule, Shield,
-  Settings, a rule, Quit. Each line names its shortcut at the right. Only
-  what the browser can do today stands in it: a line that does nothing
-  teaches people not to look.
+- The menu button (three dots): New tab, Reopen closed tab, a rule, Mini
+  player (Alt+P; "Put the video back" while the page's video is in the
+  window), a rule, Shield, Settings, a rule, Quit. Each line names its
+  shortcut at the right. Only what the browser can do today stands in it:
+  a line that does nothing teaches people not to look. The mini player's
+  line is greyed where the engine has no such window (Linux), and for now
+  everywhere until the app asks the engine for it (D-063).
 - A tab, by a right click: Reload, Duplicate, a rule, Close tab, Close
   other tabs. The click does not switch to that tab.
 - The shield: how much was kept out of the page in front (a line that only
