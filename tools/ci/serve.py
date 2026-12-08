@@ -6,8 +6,9 @@
 Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2 to 127.0.0.5 as
 well: four more sites for the Shield checks. (They cannot use 127.0.0.1 or
 localhost: the filter lists themselves switch their general rules off
-there.) One address is not a file: /go?to=ADDRESS answers with a
-redirect to ADDRESS.
+there.) Two addresses are not files: /go?to=ADDRESS answers with a
+redirect to ADDRESS, and /routed/data with a line of text (what the page
+www/routed/index.html asks for).
 """
 import functools
 import http.server
@@ -37,6 +38,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Location", to)
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        if parts.path == "/routed/data":
+            body = b"routed data\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
             return
         super().do_GET()
 

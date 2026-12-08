@@ -36,6 +36,18 @@ public static class Native {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint message, IntPtr w, IntPtr l, uint flags, uint wait, out IntPtr answer);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);
+    // The icon a window shows of itself: 0 the small one (lists of windows),
+    // 1 the large one (the taskbar, the window switcher). Zero: none of its
+    // own, or no answer within two seconds.
+    public static IntPtr WindowIcon(IntPtr h, int which) {
+        IntPtr icon;
+        if (SendMessageTimeout(h, 0x7F, (IntPtr)which, IntPtr.Zero, 2, 2000, out icon) == IntPtr.Zero) return IntPtr.Zero;
+        return icon;
+    }
+    // How many icons a program file carries.
+    public static uint IconsIn(string file) { return ExtractIconEx(file, -1, null, null, 0); }
     // Left, top, width, height of the whole window, in screen pixels.
     public static int[] WindowRect(IntPtr h) {
         RECT r; GetWindowRect(h, out r);

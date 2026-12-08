@@ -35,6 +35,16 @@ pub fn process_age() -> Option<Duration> {
     None
 }
 
+/// TODO(macOS pass): one SKANPro per profile. The system itself keeps an
+/// app to one copy and tells it what to open; that is not listened to yet.
+pub fn claim_profile(_name: &str, _open: &[String]) -> bool {
+    true
+}
+
+pub fn listen(_name: &str, _proxy: EventLoopProxy<UserEvent>) {}
+
+pub fn stop_listening() {}
+
 pub fn init() {}
 
 pub fn pump() {}

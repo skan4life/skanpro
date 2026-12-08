@@ -1,6 +1,9 @@
 //! Windows (WebView2).
 
 mod frame;
+mod single;
+
+pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};
 use crate::trace;
@@ -277,6 +280,7 @@ pub fn window_attributes(attrs: WindowAttributes) -> WindowAttributes {
 pub fn window_created(window: &Window, proxy: &EventLoopProxy<UserEvent>) {
     if let Some(hwnd) = hwnd_of(window) {
         frame::install(hwnd, proxy.clone());
+        single::main_window(hwnd);
     }
 }
 

@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- Test page for the smoke tests.
+
+     Its service worker (../routed-sw.js) has the engine serve this page
+     straight from the worker's cache, by a rule the engine applies without
+     starting the worker ("static routing"; Gmail does this). WebView2 has
+     left such a worker "starting" for ever when the program had been
+     restarted, a filter for requests was set (wry always sets one, and so
+     does Shield) and a script on another site had sent the tab here:
+     everything the page then asks for hangs (WebView2Feedback issue 5764).
+
+     The title says how the visit went:
+       Routed: installed              the first visit, the worker is in place
+       Routed: data arrived (page by <where the page came from>)
+       Routed: data stuck             nothing came within ten seconds -->
+<meta charset="utf-8">
+<title>Routed: waiting</title>
+<script>
+function say(text) { document.title = 'Routed: ' + text; }
+if (!navigator.serviceWorker) {
+  say('no service workers here');
+} else if (navigator.serviceWorker.controller) {
+  // A visit under the worker: what the page asks for passes through it.
+  var page = performance.getEntriesByType('navigation')[0] || {};
+  var by = page.workerFinalSourceType || page.workerFinalRouterSource || 'the engine does not say';
+  var gaveUp = setTimeout(function () { say('data stuck (page by ' + by + ')'); }, 10000);
+  fetch('/routed/data?' + Date.now()).then(function (r) { return r.text(); }).then(function (text) {
+    clearTimeout(gaveUp);
+    say((text.indexOf('routed data') >= 0 ? 'data arrived' : 'data wrong') + ' (page by ' + by + ')');
+  }, function () {
+    clearTimeout(gaveUp);
+    say('data failed (page by ' + by + ')');
+  });
+} else {
+  navigator.serviceWorker.register('/routed-sw.js', { scope: '/routed/' })
+    .then(function () { return navigator.serviceWorker.ready; })
+    .then(function () { say('installed'); }, function (e) { say('not installed: ' + e.message); });
+}
+</script>

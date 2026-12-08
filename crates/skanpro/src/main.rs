@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod instance;
 mod keys;
 mod pages;
 mod platform;
@@ -12,6 +13,7 @@ mod shield;
 mod trace;
 mod web;
 
+use skanpro_core::paths::DataDirs;
 use skanpro_core::TabId;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -30,6 +32,10 @@ pub enum UserEvent {
     MoreFonts,
     /// Shield's worker has news.
     Shield(shield::News),
+    /// Another start of the program has handed over what it was asked to
+    /// open (`instance.rs`).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Open(Vec<String>),
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -102,9 +108,19 @@ fn main() {
         trace::begin(path, started);
     }
     trace::note("main");
+    // One SKANPro per profile. If another one has this profile, it takes
+    // what this start was asked to open, and this start is over.
+    let dirs = DataDirs::resolve(args.data_dir.clone());
+    let _ = std::fs::create_dir_all(&dirs.root);
+    let name = instance::name(&dirs.root);
+    if !platform::claim_profile(&name, &args.open) {
+        trace::note("handed-over");
+        return;
+    }
     platform::init();
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
-    let mut app = app::App::new(args, event_loop.create_proxy());
+    platform::listen(&name, event_loop.create_proxy());
+    let mut app = app::App::new(args, dirs, event_loop.create_proxy());
     if let Err(error) = event_loop.run_app(&mut app) {
         eprintln!("skanpro: {error}");
         std::process::exit(1);

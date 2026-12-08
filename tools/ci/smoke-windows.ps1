@@ -1,8 +1,9 @@
 # Launch the freshly built app on the CI Windows machine and use it the way a
 # person would: type an address, press shortcuts inside a page, let pages
 # open and close windows, grab the window frame we draw ourselves, restart,
-# let Shield filter pages, visit real sites. Screenshots, memory use and
-# start-up timings are collected on the way.
+# start it a second time while it runs, let Shield filter pages, visit real
+# sites. Screenshots, memory use and start-up timings are collected on the
+# way.
 #
 # Never fails the job. The outcome is read from out\run.log (one PASS or FAIL
 # line per check, "note:" lines for things that are looked at, not judged),
@@ -238,6 +239,49 @@ Say "window handle $($script:h), dpi $dpi, title '$(Title)'"
 Shot "01-newtab"
 Memory "memory, new tab page only:"
 
+# ----- the program's face: its icon, and what it says about itself -----
+# How much of a picture is the yellow of our icon's hopping tab, and how
+# much the dark of its plate: yellow, dark and all pixels.
+function IconColours($picture) {
+    $yellow = 0; $dark = 0
+    foreach ($y in 0..($picture.Height - 1)) {
+        foreach ($x in 0..($picture.Width - 1)) {
+            $c = $picture.GetPixel($x, $y)
+            if ($c.R -gt 200 -and $c.G -gt 120 -and $c.G -lt 230 -and $c.B -lt 120) { $yellow++ }
+            if ($c.R -lt 80 -and $c.G -lt 80 -and $c.B -lt 80) { $dark++ }
+        }
+    }
+    @($yellow, $dark, ($picture.Width * $picture.Height))
+}
+# Saves an icon as out\<name>.png and says whether it is ours: no other
+# icon is mostly dark with a patch of that yellow.
+function OurIcon($icon, $name) {
+    if (-not $icon) { Say "note: ${name}: no icon"; return $false }
+    try {
+        $picture = $icon.ToBitmap()
+        $picture.Save((Join-Path $PWD "out\$name.png"))
+        $c = IconColours $picture
+        Say "note: ${name}: $($picture.Width) x $($picture.Height), $($c[0]) yellow and $($c[1]) dark pixels of $($c[2])"
+        ($c[0] * 200 -ge $c[2] * 3) -and ($c[1] * 10 -ge $c[2] * 4)
+    } catch { Say "note: ${name}: $_"; $false }
+}
+$file = (Resolve-Path $exe).Path
+Say "note: the exe carries $([Native]::IconsIn($file)) icon(s)"
+Check "the exe shows our icon" (OurIcon ([System.Drawing.Icon]::ExtractAssociatedIcon($file)) "icon-exe")
+$small = [Native]::WindowIcon($script:h, 0); $large = [Native]::WindowIcon($script:h, 1)
+Check "the window shows it too, in lists of windows" (($small -ne [IntPtr]::Zero) -and (OurIcon ([System.Drawing.Icon]::FromHandle($small)) "icon-window-small"))
+Check "... and on the taskbar" (($large -ne [IntPtr]::Zero) -and (OurIcon ([System.Drawing.Icon]::FromHandle($large)) "icon-window-large"))
+$about = (Get-Item $exe).VersionInfo
+Check "the exe says what it is" ($about.FileDescription -eq "SKANPro" -and $about.ProductName -eq "SKANPro" -and $about.ProductVersion -match '^\d+\.\d+\.\d+') "description '$($about.FileDescription)', product '$($about.ProductName)', version '$($about.ProductVersion)'"
+# The manifest lies in the exe as the text it is.
+$inside = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($file))
+Check "... and carries its manifest, with the version filled in" ($inside.Contains('name="SKANPro" version="' + $about.ProductVersion + '.0"') -and $inside.Contains("PerMonitorV2") -and $inside.Contains("SegmentHeap"))
+# Windows hands its current controls only to a program whose manifest asks.
+try {
+    $controls = @($script:p.Modules | Where-Object { $_.ModuleName -eq "comctl32.dll" } | ForEach-Object { $_.FileName }) -join ", "
+    Say "note: the system's controls (comctl32.dll) come from: '$controls'"
+} catch { Say "note: could not list the program's libraries: $_" }
+
 $w = [Native]::WindowRect($script:h); $c = [Native]::ClientRect($script:h)
 $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 Say "window $($w -join ' '), content $($c -join ' '), work area $($area.X) $($area.Y) $($area.Width) $($area.Height)"
@@ -469,6 +513,92 @@ Shot "14-window-menu"
 Press $Esc
 Note "after Esc"
 if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
+
+# ===== One SKANPro per profile =====
+# Started again while it runs, the program opens no second browser: the one
+# that runs gets what the new start was asked to open, as tabs, and comes
+# to the front. (In a profile of its own, so that nothing else is touched.)
+#
+# Start the program once more on the profile in use; true if it handed over
+# and left by itself.
+function Again($name, $arguments) {
+    $file = Join-Path $PWD "out\$name.txt"
+    $all = @("--data-dir", $script:folder, "--trace", $file, "--no-updates") + $arguments
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $other = Start-Process -FilePath $exe -ArgumentList $all -PassThru -RedirectStandardError "out\$name.stderr.log"
+    $left = $other.WaitForExit(15000)
+    $took = $watch.ElapsedMilliseconds
+    if (-not $left) { Stop-Process -Id $other.Id -Force }
+    $said = @(Get-Content $file -ErrorAction Ignore | ForEach-Object { ($_ -split "`t", 2) -join " " }) -join "; "
+    Say "note: start '$name': gone by itself: $left, after $took ms; its trace: $said"
+    $left -and ($said -match "handed-over")
+}
+$script:folder = Join-Path $PWD "ci-data-again"
+StartApp "again" @("--window-size", "900x620", "$site/opener.html")
+[void](WaitFor 30 { (Title) -eq "Opener - SKANPro" })
+$handed = Again "again1" @("$site/popup.html?one")
+Check "started again with an address, the program hands it over and leaves" $handed
+Check "... and the address opens as a tab of the browser that runs" (WaitFor 15 { (Title) -eq "Popup - SKANPro" -and (Tabs) -eq "2 1" }) (State)
+$running = @(Get-Process skanpro -ErrorAction Ignore).Count
+Check "... which is still the only one" ($running -eq 1) "$running running"
+$handed = Again "again2" @("$site/popup.html?two", "$site/fullscreen.html")
+Check "two addresses open two tabs, the last one in front" ($handed -and (WaitFor 15 { (Title) -like "Fullscreen*" -and (Tabs) -eq "4 3" })) (State)
+Shot "14b-handed-over"
+[void][Native]::ShowWindow($script:h, 6)
+[void](WaitFor 5 { [Native]::IsIconic($script:h) })
+$handed = Again "again3" @()
+Check "started again with nothing to open, it brings the minimised browser back" ($handed -and (WaitFor 5 { -not [Native]::IsIconic($script:h) })) (State)
+Start-Sleep -Milliseconds 500
+Check "... and opens nothing" ((Tabs) -eq "4 3") (State)
+Say "note: the browser is in front after that: $([Native]::GetForegroundWindow() -eq $script:h)"
+# Another profile is another browser.
+$one = @($script:p, $script:trace, $script:folder)
+$script:folder = Join-Path $PWD "ci-data-other"
+Launch "again-other" @("--window-size", "700x500")
+Check "a start on another profile is a browser of its own" (WaitFor 25 { Traced "window-shown" })
+if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
+[void]$script:p.WaitForExit(5000)
+$script:p = $one[0]; $script:trace = $one[1]; $script:folder = $one[2]
+# Once the browser is closed, its profile is free for the next start.
+$gap = Gap; Click $gap[0] $gap[1]
+$close = Center (Part "close")
+Click $close[0] $close[1]
+Launch "again-next" @("--window-size", "900x620")
+Check "a start right after the browser was closed is a browser again" (WaitFor 25 { Traced "window-shown" })
+Check "... with the tabs that were open" (WaitFor 10 { (Tabs) -like "4 *" }) (State)
+Say "--- that start, by the app's clock (ms) ---"
+Startup "again-next.txt"
+StopApp
+$script:folder = $data
+
+# ===== A site that serves its pages from its service worker's cache =====
+# As Gmail does. WebView2 has left such a worker "starting" for ever after
+# a restart of the program, and everything the page asked for hung
+# (tools\ci\www\routed\index.html tells the story). One start installs the
+# worker; the starts after it are the ones that count.
+$script:folder = Join-Path $PWD "ci-data-routed"
+# One start: to the page by way of a script on another site, as in the
+# reports. Says what the page's title said in the end.
+function Routed($name) {
+    StartApp $name @("--window-size", "900x620", "$site2/routed-start.html")
+    [void](WaitFor 40 { (Title) -like "Routed: installed*" -or (Title) -like "Routed: data*" -or (Title) -like "Routed: no*" })
+    $title = Title
+    Say "note: ${name}: '$title'; requests from workers seen: $(@(Lines 'worker-request').Count); documents held: $((Lines 'held') -join ', ')"
+    # Closed the way a person closes it, so that the engine keeps the worker.
+    $close = Center (Part "close")
+    Click $close[0] $close[1]
+    [void](WaitFor 8 { $script:p.HasExited })
+    if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
+    Start-Sleep -Seconds 2
+    $title
+}
+$routed = @(Routed "routed1")[-1]
+Check "a site installs a worker that serves its pages from a cache" ($routed -like "Routed: installed*") "'$routed'"
+$routed = @(Routed "routed2")[-1]
+Check "... and after a restart its page still gets what it asks for" ($routed -like "Routed: data arrived*") "'$routed'"
+$routed = @(Routed "routed3")[-1]
+Check "... and after another restart" ($routed -like "Routed: data arrived*") "'$routed'"
+$script:folder = $data
 
 # ===== 5. Five starts in a row =====
 # One start says little on a shared machine; the middle one of five does.

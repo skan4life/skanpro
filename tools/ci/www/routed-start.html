@@ -1,0 +1,10 @@
+<!doctype html>
+<!-- Test page for the smoke tests: after a second, a script sends the tab
+     to routed/index.html on another site. That page says what this is for. -->
+<meta charset="utf-8">
+<title>Routed: on the way</title>
+<script>
+setTimeout(function () {
+  location.href = location.protocol + '//127.0.0.1:' + location.port + '/routed/index.html';
+}, 1000);
+</script>

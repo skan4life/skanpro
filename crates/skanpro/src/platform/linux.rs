@@ -39,6 +39,16 @@ pub fn process_age() -> Option<Duration> {
     None
 }
 
+/// One SKANPro per profile is only kept on Windows so far (`instance.rs`):
+/// here every start is the first.
+pub fn claim_profile(_name: &str, _open: &[String]) -> bool {
+    true
+}
+
+pub fn listen(_name: &str, _proxy: EventLoopProxy<UserEvent>) {}
+
+pub fn stop_listening() {}
+
 pub fn init() {
     gtk::init().expect("GTK is required on Linux");
 }

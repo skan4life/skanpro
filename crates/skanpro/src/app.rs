@@ -254,7 +254,8 @@ fn edit_key(event: &KeyEvent, key: Option<keys::Key>, chord: Chord) -> Option<Ed
 }
 
 impl App {
-    pub fn new(args: Args, proxy: EventLoopProxy<UserEvent>) -> Self {
+    /// `dirs`: the profile, whose folder is there.
+    pub fn new(args: Args, dirs: DataDirs, proxy: EventLoopProxy<UserEvent>) -> Self {
         trace::note("loop-ready");
         // Looked up while the window is being made: the first picture does
         // not wait for them.
@@ -264,8 +265,6 @@ impl App {
             let _ = found.send(MoreFonts::find());
             let _ = wake.send_event(UserEvent::MoreFonts);
         });
-        let dirs = DataDirs::resolve(args.data_dir.clone());
-        let _ = std::fs::create_dir_all(&dirs.root);
         let settings = Settings::load(&dirs.settings());
         let i18n = I18n::new(&settings.language);
         let history = History::load(&dirs.history());
@@ -508,12 +507,19 @@ impl App {
     }
 
     fn quit(&mut self, el: &ActiveEventLoop) {
+        self.shut();
+        el.exit();
+    }
+
+    /// The window goes, and what was open is written down.
+    fn shut(&mut self) {
         if self.ui.is_some() {
+            // Whoever starts SKANPro from now on gets a new one.
+            platform::stop_listening();
             self.save();
             self.shield.stop();
             self.ui = None;
         }
-        el.exit();
     }
 
     // ----- tabs -----
@@ -565,6 +571,28 @@ impl App {
     fn new_tab(&mut self) {
         self.tabs.open(&omnibox::internal_url("newtab"), "", Placement::End, true);
         self.show_active();
+    }
+
+    /// Another start of the program was asked to open these (addresses or
+    /// things to search for) and has handed them over: a tab each, the last
+    /// one in front. With nothing to open it only wanted the window, which
+    /// it has brought forward itself.
+    fn open_from_outside(&mut self, open: Vec<String>) {
+        trace::note(&format!("handed\t{}", open.len()));
+        if self.ui.is_none() {
+            // Before there is a window: they open with it.
+            self.args.open.extend(open);
+            return;
+        }
+        let before = self.tabs.tabs().len();
+        for input in open {
+            if let Some(target) = omnibox::resolve(&input, &self.settings.search_engine) {
+                self.tabs.open(&target.into_url(), "", Placement::End, true);
+            }
+        }
+        if self.tabs.tabs().len() != before {
+            self.show_active();
+        }
     }
 
     /// A tab's page fills the screen (a video, usually), or none does.
@@ -1411,6 +1439,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Frame(event) => self.on_frame(event),
             UserEvent::MoreFonts => self.add_more_fonts(),
             UserEvent::Shield(news) => self.on_shield(news),
+            UserEvent::Open(open) => self.open_from_outside(open),
         }
         self.trace_address();
     }
@@ -1564,11 +1593,7 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn exiting(&mut self, _el: &ActiveEventLoop) {
-        if self.ui.is_some() {
-            self.save();
-            self.shield.stop();
-            self.ui = None;
-        }
+        self.shut();
     }
 }
 
