@@ -731,3 +731,105 @@ picture of the download). Now the tab remembers what it left when it sets
 off (`Tab::set_off`), takes the new page's when one starts
 (`page_started`), and keeps its own when the journey ends without one
 (`journey_ended`); no visit is written to the history for such a journey.
+
+## D-057 YouTube's question about cookies is answered with yes (the owner's choice)
+In Europe YouTube asks people who are not signed in about cookies before
+it plays ("Before you continue to YouTube": Reject all, Accept all). On
+the owner's computer the question stood over every first video.
+- The owner chose, on 2026-12-08, among three: let the person press once
+  (what I recommended), accept by itself, reject by itself. His choice:
+  **accept by itself**. What he was told: no click is needed, and the
+  browser then agrees to Google's cookies for personal advertisements and
+  suggestions in the person's name.
+- A correction made the same day: the card he chose on called this "as it
+  is now". It was not. Builds up to e32205d press nothing (the lists
+  against cookie notices are off by default, and the question stood for 30
+  s untouched in the second trial on his computer). He was told so, and
+  that the choice is being built.
+- How: with the rules uBlock Origin keeps for this question (in "uBlock
+  filters - Cookie Notices": they press the button, on `www.`, `m.` and
+  `consent.youtube.com`). A list can now be used **in part**: its rules
+  for what is inside a page, where every site the rule names is one of the
+  part's sites or below one (`preprocess::part`, `catalog::PARTS`). What
+  the list says about other sites, about every site and about requests is
+  left out. The part has a switch of its own, **"YouTube's cookie
+  question", on by default** (my call: what is agreed to in a person's
+  name must be visible and must be undoable).
+- Not rules of our own: YouTube changes its buttons, and uBlock's
+  maintainers follow; their rules arrive with the list's updates.
+- Not the cookie itself, written by us: uBlock's list holds such a rule,
+  switched off by its authors; a cookie's value ages.
+- The switch "Cookie notices" stays off by default: what to do about the
+  cookie questions of other sites the owner has not decided. When it is
+  on, the whole list is in use, YouTube's rules among them; its hint says
+  so. (So turning "YouTube's cookie question" off while "Cookie notices"
+  is on changes nothing. Two switches that each mean what they say would
+  need "a list without a part"; not built until someone needs it.)
+- Known limits. uBlock's rule looks for the button for 12 s from the
+  page's start and then gives up: a question that comes later stays. It
+  came 2 to 4 s after the page's start on the owner's computer. And one of
+  five automatic answers there left YouTube on "Saving your choice" (the
+  answer was saved, the page did not load again): not understood yet, see
+  PROGRESS.md.
+- Measured on the owner's computer (trial rounds 3 and 4, results in the
+  project files under `pc/`): the button is pressed as soon as it is
+  there, YouTube keeps the answer (its cookie `SOCS` begins `CAI`) and
+  loads the page again.
+
+## D-058 YouTube may start its video by itself; other sites wait for a click (Windows)
+Found through D-057: after the automatic answer YouTube loads its page
+again, and the video then stood at 0:00 with the big Play button. The same
+when the browser was started a second time straight into a video
+("play() failed because the user didn't interact with the document
+first").
+- Why (RESEARCH.md 10): the engine lets a page start sound only after a
+  click or a key in it. Its exceptions are sites where it has seen people
+  play things, and a list of well-known video sites that comes with it,
+  YouTube among them. That list is read by a background job some time
+  after the engine starts, and a page that arrives before then is not
+  excepted: on the owner's computer the list was there for some starts and
+  not for others. The click that Shield makes on YouTube's question is no
+  click of a person, so the page that loads afterwards has none either.
+- So the browser names YouTube to the engine itself: the engine's own
+  switch for one site (`SetPermissionState`, kind autoplay, state allow;
+  "Media autoplay: allow" in Edge's settings) for `www.`, `m.` and
+  `music.youtube.com` (`web::SOUND_SITES`), told once per start when the
+  first view is made, before its first page sets off. The engine keeps it
+  in the profile.
+- Not the engine's switch for every site
+  (`--autoplay-policy=no-user-gesture-required`, which is also what wry
+  sets when nobody says otherwise): one line, and it worked in the trial.
+  But then every page may play aloud the moment it opens. Players on news
+  sites try exactly that and only fall back to silence when refused; no
+  browser people know lets them.
+- Not a click made up for the page through the debugging protocol: it
+  would open more than sound (windows, the clipboard, fullscreen).
+- macOS and Linux: WebKit, as wry sets it up, has one answer for every
+  site (`with_autoplay`), and it stays no: a video on YouTube waits for a
+  click there when its page was not reached by one. To be looked at in
+  the macOS pass.
+- `--sound-from <site>` names one more site, for the smoke test: a page
+  of its own stands in for YouTube. The test asks both ways, on Windows:
+  the same page plays on the named site and is refused on another. That
+  the engine's switch does what its documentation says has no other proof
+  than this test and the trial on a person's computer; their first
+  answers are in PROGRESS.md.
+- Debt: a site taken off the list later stays allowed in profiles that
+  were told. Then it has to be told "default" once.
+
+## D-059 Every journey the browser starts goes through one door; the browser's own pages are not the web
+Two faults of the shield's menu, found by run 14 on Windows.
+- "Turn Shield back on for this site" loaded the page again, unfiltered
+  from its start: the reload went straight to the engine, while the
+  site's script was only on its way there (D-046: a script runs in the
+  documents that start after the engine has it). Now a reload is a
+  journey like a new address: `View::set_off` hands the site's script to
+  the engine first and reloads when the engine has it. Whatever the
+  browser itself starts next (back and forward, when they come) has to go
+  the same way.
+- On one of the browser's own pages the shield's menu offered to pause
+  "the site". On Windows the engine spells these pages
+  `https://skanpro.localhost/...`, and `omnibox::is_web` only looked at
+  the `https`. It now says no to them (there, and only for `https`: that
+  is the one spelling the engine uses). The history stopped remembering
+  them by the same test.

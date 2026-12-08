@@ -22,8 +22,9 @@ use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_22, ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND,
-    COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
+    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2Profile4, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_13, ICoreWebView2_22,
+    ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
+    COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
@@ -33,7 +34,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
     ContentLoadingEventHandler, ExecuteScriptCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
+    NewWindowRequestedEventHandler, SetPermissionStateCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::{FILETIME, HWND, POINT, RECT};
@@ -61,11 +62,13 @@ pub struct Engine {
     workers: Rc<workers::Watch>,
     /// How many views have been made.
     views: Cell<u32>,
+    /// The sites that may start sound by themselves, as origins.
+    sound: Vec<String>,
 }
 
 impl Engine {
-    pub fn new(worker_stopped: WorkerHook) -> Self {
-        Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped), views: Cell::new(0) }
+    pub fn new(worker_stopped: WorkerHook, sound: Vec<String>) -> Self {
+        Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped), views: Cell::new(0), sound }
     }
 }
 
@@ -418,6 +421,14 @@ pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &
     if trace::on() {
         trace::note(&format!("view\t{}", state.number.get()));
     }
+    // Once is enough: the engine keeps what it is told in the profile, and
+    // the first view has not set off for its first page yet.
+    if state.number.get() == 1 {
+        if let Err(e) = unsafe { let_sound(webview, &engine.sound) } {
+            eprintln!("skanpro: the engine could not be told which sites may start sound: {e}");
+            trace::note("sound-from\t-\tnot told");
+        }
+    }
     if let Err(e) = unsafe { hook(webview, send, state) } {
         eprintln!("skanpro: could not listen to the engine: {e}");
     }
@@ -693,9 +704,9 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                 let mut uri = PWSTR::null();
                 request.Uri(&mut uri)?;
                 let uri = take_pwstr(uri);
-                // Not from the web, or one of the browser's own pages
-                // (which wry serves from this same event).
-                if !omnibox::is_web(&uri) || omnibox::is_internal(&uri) {
+                // Not from the web. The browser's own pages are not
+                // either: wry serves them from this same event.
+                if !omnibox::is_web(&uri) {
                     return Ok(());
                 }
                 let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
@@ -779,6 +790,26 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
             })),
             &mut token,
         )?;
+        Ok(())
+    }
+}
+
+/// Tell the engine the sites that may start sound by themselves: its own
+/// switch for one site ("Media autoplay: allow" in Edge's settings), which
+/// leaves every other site to its usual rule.
+unsafe fn let_sound(webview: &WebView, sites: &[String]) -> windows::core::Result<()> {
+    unsafe {
+        let profile: ICoreWebView2Profile4 = webview.controller().CoreWebView2()?.cast::<ICoreWebView2_13>()?.Profile()?.cast()?;
+        for site in sites {
+            let named = site.clone();
+            let handler = SetPermissionStateCompletedHandler::create(Box::new(move |result| {
+                if trace::on() {
+                    trace::note(&format!("sound-from\t{named}\t{}", if result.is_ok() { "yes" } else { "refused" }));
+                }
+                Ok(())
+            }));
+            profile.SetPermissionState(COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY, &HSTRING::from(site.as_str()), COREWEBVIEW2_PERMISSION_STATE_ALLOW, &handler)?;
+        }
         Ok(())
     }
 }

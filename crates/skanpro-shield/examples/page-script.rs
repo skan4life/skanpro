@@ -3,8 +3,8 @@
 //! browser engine.
 //!
 //!   cargo run -p skanpro-shield --example page-script -- \
-//!       --pack <folder> [--no-lists] [--user <filters.txt>] --url <address> \
-//!       [--classes a,b] [--ids c,d] [--check <address>,<kind>]...
+//!       --pack <folder> [--no-lists] [--on <group>]... [--off <group>]... [--user <filters.txt>] \
+//!       --url <address> [--classes a,b] [--ids c,d] [--check <address>,<kind>]...
 
 use skanpro_shield::catalog::{self, Format};
 use skanpro_shield::store::Store;
@@ -17,6 +17,8 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let (mut pack, mut user, mut url, mut lists) = (None, None, None, true);
     let (mut classes, mut ids, mut checks) = (Vec::new(), Vec::new(), Vec::new());
+    // The switches that differ from how the browser ships.
+    let mut switches = BTreeMap::new();
     let split = |s: String| s.split(',').filter(|p| !p.is_empty()).map(str::to_string).collect::<Vec<_>>();
     while let Some(arg) = args.next() {
         let mut value = || args.next().unwrap_or_else(|| panic!("{arg} needs a value"));
@@ -25,6 +27,8 @@ fn main() {
             "--user" => user = Some(PathBuf::from(value())),
             "--url" => url = Some(value()),
             "--no-lists" => lists = false,
+            "--on" => drop(switches.insert(value(), true)),
+            "--off" => drop(switches.insert(value(), false)),
             "--classes" => classes = split(value()),
             "--ids" => ids = split(value()),
             "--check" => checks.push(value()),
@@ -33,11 +37,11 @@ fn main() {
     }
     let url = url.expect("--url");
     let store = Store::new(std::env::temp_dir().join("skanpro-page-script-none"), pack);
-    let enabled = if lists { catalog::enabled(&BTreeMap::new()) } else { Vec::new() };
+    let enabled = if lists { catalog::in_use(&switches) } else { Vec::new() };
     let (mut sources, missing) = store.sources(&enabled);
     if let Some(user) = user {
         let text = std::fs::read_to_string(user).expect("the user filters can be read");
-        sources.push(Source { text, trusted: true, format: Format::Adblock });
+        sources.push(Source { text, trusted: true, format: Format::Adblock, only: None });
     }
     let began = Instant::now();
     let shield = Shield::build(sources, store.resources().as_deref(), Target::Chromium);

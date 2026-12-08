@@ -74,7 +74,7 @@ impl History {
 
     /// Record a page view. Only real web pages are remembered.
     pub fn record(&mut self, url: &str, title: &str, now: u64) {
-        if !(url.starts_with("http://") || url.starts_with("https://")) || crate::omnibox::is_internal(url) {
+        if !crate::omnibox::is_web(url) {
             return;
         }
         self.dirty = true;

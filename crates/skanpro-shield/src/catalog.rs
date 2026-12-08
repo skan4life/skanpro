@@ -34,11 +34,13 @@ pub struct Group {
     pub default_on: bool,
 }
 
-pub const GROUPS: [Group; 6] = [
+pub const GROUPS: [Group; 7] = [
     Group { id: "ads", default_on: true },
     Group { id: "privacy", default_on: true },
     Group { id: "malware", default_on: true },
     Group { id: "vietnamese", default_on: true },
+    // No list of its own: a part of one (`PARTS`).
+    Group { id: "youtube-cookies", default_on: true },
     Group { id: "cookies", default_on: false },
     Group { id: "annoyances", default_on: false },
 ];
@@ -99,9 +101,56 @@ pub fn group_on(group: &str, switches: &std::collections::BTreeMap<String, bool>
     }
 }
 
-/// The lists in use, given the switches the settings hold.
+/// The lists in use, whole or in part, given the switches the settings
+/// hold: the ones to keep fresh.
 pub fn enabled(switches: &std::collections::BTreeMap<String, bool>) -> Vec<&'static List> {
-    LISTS.iter().filter(|list| group_on(list.group, switches)).collect()
+    let mut lists: Vec<&'static List> = Vec::new();
+    for one in in_use(switches) {
+        if !lists.iter().any(|list| list.id == one.list.id) {
+            lists.push(one.list);
+        }
+    }
+    lists
+}
+
+/// Some of a list's rules with a switch of their own: the rules of `list`
+/// that are for `sites` alone are in use when `group` is on, even while the
+/// list's own group is off.
+#[derive(Debug)]
+pub struct Part {
+    pub group: &'static str,
+    pub list: &'static str,
+    pub sites: &'static [&'static str],
+}
+
+pub const PARTS: [Part; 1] = [
+    // YouTube asks people in Europe about cookies before it plays anything.
+    // The owner's choice (DECISIONS.md, D-057): the browser says yes for
+    // them, with the rules uBlock Origin keeps for that question.
+    Part { group: "youtube-cookies", list: "ublock-cookies", sites: &["youtube.com"] },
+];
+
+/// A list in use, and how much of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Use {
+    pub list: &'static List,
+    /// When set: of the list's rules, only those for these sites alone.
+    pub only: Option<&'static [&'static str]>,
+}
+
+/// The lists in use and how much of each, given the switches the settings
+/// hold.
+pub fn in_use(switches: &std::collections::BTreeMap<String, bool>) -> Vec<Use> {
+    let mut uses = Vec::new();
+    for list in &LISTS {
+        if group_on(list.group, switches) {
+            uses.push(Use { list, only: None });
+            continue;
+        }
+        let parts = PARTS.iter().filter(|part| part.list == list.id && group_on(part.group, switches));
+        uses.extend(parts.map(|part| Use { list, only: Some(part.sites) }));
+    }
+    uses
 }
 
 pub fn find(id: &str) -> Option<&'static List> {
@@ -140,5 +189,34 @@ mod tests {
         // A switch for a group that no longer exists changes nothing.
         switches.insert("gone".to_string(), true);
         assert_eq!(ids(&switches).len(), 2 + 2 + 1 + 1);
+    }
+
+    #[test]
+    fn a_part_of_a_list_has_a_switch_of_its_own() {
+        let cookies = |s: &BTreeMap<String, bool>| in_use(s).iter().filter(|u| u.list.id == "ublock-cookies").map(|u| u.only).collect::<Vec<_>>();
+        let youtube: &[&str] = &["youtube.com"];
+        let mut switches = BTreeMap::new();
+        // As the browser ships: of the list against cookie notices, what
+        // answers YouTube's question, and nothing else.
+        assert_eq!(cookies(&switches), [Some(youtube)]);
+        assert!(!enabled(&switches).iter().any(|l| l.id == "easylist-cookies"));
+        assert!(enabled(&switches).iter().any(|l| l.id == "ublock-cookies"), "a list used in part is kept fresh too");
+        // The whole list takes the place of its part.
+        switches.insert("cookies".to_string(), true);
+        assert_eq!(cookies(&switches), [None]);
+        // With its own switch off the part is not used, whatever else is.
+        switches.insert("cookies".to_string(), false);
+        switches.insert("youtube-cookies".to_string(), false);
+        assert_eq!(cookies(&switches), []);
+        switches.insert("cookies".to_string(), true);
+        assert_eq!(cookies(&switches), [None]);
+        // Every part names a list and a group that exist, and a group of
+        // its own.
+        for part in &PARTS {
+            assert!(find(part.list).is_some(), "{}", part.list);
+            assert!(GROUPS.iter().any(|g| g.id == part.group), "{}", part.group);
+            assert_ne!(find(part.list).unwrap().group, part.group);
+            assert!(!part.sites.is_empty());
+        }
     }
 }

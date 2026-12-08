@@ -190,6 +190,12 @@ check "a target=_blank link opens a tab" 8 title_is "Popup - SKANPro"
 over_bar; xdotool key ctrl+w
 check "... which closes" 5 tabs_are "1 0"
 
+# A page that starts sound when it opens, the way a video site starts its
+# video. On Windows the browser lets YouTube do that (web.rs, SOUND_SITES);
+# this engine has one answer for every site, and it stays no.
+go "$SITE/sound.html"
+check "a page nobody clicked on may not start sound" 10 title_is "Sound on 127.0.0.1: refused - SKANPro"
+
 go "$SITE/opener.html?nogesture"
 check "a window nobody clicked for is refused" 10 title_is "Opener: timer returned null - SKANPro"
 check "... and no tab appears" 2 tabs_are "1 0"

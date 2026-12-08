@@ -164,28 +164,46 @@ struct View {
 const TOP: Option<bool> = if cfg!(windows) { Some(true) } else { None };
 
 impl View {
-    /// Send the view to `url`. For a web page the site's script is handed
-    /// to the engine first, and the journey begins when the engine has it:
-    /// a script runs in the documents that start after that.
-    fn load(&self, shield: &Runtime, url: &str) {
-        self.shared.expect(url);
+    /// A journey that the browser itself starts, to the page at `url`. For
+    /// a web page the site's script is handed to the engine first, and
+    /// `go` is called when the engine has it: a script runs in the
+    /// documents that start after that. `what` names the journey in the
+    /// trace.
+    fn set_off(&self, shield: &Runtime, url: &str, what: &'static str, go: impl FnOnce(&WebView) + 'static) {
         let site = if omnibox::is_web(url) { host_of(url) } else { None };
-        let Some(site) = site else {
-            let _ = self.webview.load_url(url);
-            return;
-        };
+        let Some(site) = site else { return go(&self.webview) };
         self.shared.heading_for(shield, url, TOP);
-        let (webview, url) = (Rc::downgrade(&self.webview), url.to_string());
+        let webview = Rc::downgrade(&self.webview);
         platform::when_script_ready(
             &self.shared.platform,
             &site,
-            "tab",
+            what,
             Box::new(move || {
                 if let Some(webview) = webview.upgrade() {
-                    let _ = webview.load_url(&url);
+                    go(&webview);
                 }
             }),
         );
+    }
+
+    /// Send the view to `url`.
+    fn load(&self, shield: &Runtime, url: &str) {
+        self.shared.expect(url);
+        let to = url.to_string();
+        self.set_off(shield, url, "tab", move |webview| {
+            let _ = webview.load_url(&to);
+        });
+    }
+
+    /// Load the view's page again. The view may no longer hold the site's
+    /// script (Shield was paused there until now, or its lists changed
+    /// since the page came), and a script handed over once the page is on
+    /// its way comes too late for the page's start.
+    fn reload(&self, shield: &Runtime) {
+        let url = self.webview.url().unwrap_or_default();
+        self.set_off(shield, &url, "reload", |webview| {
+            let _ = webview.reload();
+        });
     }
 }
 
@@ -277,7 +295,8 @@ impl Maker {
             .with_visible(false)
             .with_focused(false)
             // wry's default lets any page start sound on its own. Keep the
-            // engine's normal policy (sound needs a user gesture).
+            // engine's normal policy (sound needs a user gesture); the
+            // sites that are let are named to the engine (`SOUND_SITES`).
             .with_autoplay(false)
             .with_devtools(true)
             .with_hotkeys_zoom(true)
@@ -365,8 +384,14 @@ impl Maker {
                     return shield.worker_request(url, site, kind);
                 }
                 let verdict = shield.request(&shared.shield, url, kind);
-                if verdict != Verdict::Allow && shared.shield.tell() {
-                    send(WebEvent::Blocked);
+                if verdict != Verdict::Allow {
+                    // For whoever reads up afterwards why a page went wrong.
+                    if trace::on() {
+                        trace::note(&format!("kept-out\t{}\t{url}", if verdict == Verdict::Block { "blocked" } else { "replaced" }));
+                    }
+                    if shared.shield.tell() {
+                        send(WebEvent::Blocked);
+                    }
                 }
                 verdict
             }
@@ -425,6 +450,13 @@ impl Maker {
     }
 }
 
+/// The sites that may start sound by themselves: on YouTube the video is
+/// what a person came for. Everywhere else a page has to wait for a click
+/// before it plays aloud, which is the engine's own rule; the engine's own
+/// exceptions to it are not ready in time when it has just started, and
+/// YouTube's video then stood still (DECISIONS.md, D-058).
+pub const SOUND_SITES: [&str; 3] = ["https://www.youtube.com", "https://m.youtube.com", "https://music.youtube.com"];
+
 pub struct TabHost {
     maker: Rc<Maker>,
     views: HashMap<TabId, View>,
@@ -434,14 +466,17 @@ pub struct TabHost {
 }
 
 impl TabHost {
-    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, shield: Rc<Runtime>) -> Self {
+    /// `sound_from`: sites that may start sound by themselves beside
+    /// `SOUND_SITES` (the command line names them, for tests).
+    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, shield: Rc<Runtime>, sound_from: &[String]) -> Self {
         let log = shield.clone();
+        let sound = SOUND_SITES.iter().map(|site| site.to_string()).chain(sound_from.iter().cloned()).collect();
         Self {
             maker: Rc::new(Maker {
                 window,
                 proxy,
                 context: RefCell::new(WebContext::new(Some(profile))),
-                engine: platform::Engine::new(Box::new(move |script, waited| log.worker_stopped(script, waited))),
+                engine: platform::Engine::new(Box::new(move |script, waited| log.worker_stopped(script, waited)), sound),
                 shield,
                 parked: RefCell::new(Vec::new()),
                 next_key: Cell::new(0),
@@ -609,7 +644,7 @@ impl TabHost {
 
     pub fn reload(&self, id: TabId) {
         if let Some(view) = self.views.get(&id) {
-            let _ = view.webview.reload();
+            view.reload(&self.maker.shield);
         }
     }
 

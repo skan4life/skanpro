@@ -7,8 +7,8 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows; the three menus (main, tab, shield) are written and pass on Linux, on Windows they wait for run 14; macOS glue compiles but has never run, and has no menus |
-| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows: 139 checks of the smoke test pass there, none fails (run 47992436051), VnExpress and YouTube included. Its limits are listed below. On macOS nothing is judged yet |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) included: 178 of 180 checks passed in run 14, and the two that failed are fixed and wait for run 15; macOS glue compiles but has never run, and has no menus |
+| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057); one in five of those answers hung on the owner's computer, see "Known limits". On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
 | M4 Mini player, downloads, history, favicons, settings polish | not started |
 | M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
@@ -21,8 +21,16 @@ Nothing blocks the work right now.
   of them, because no test machine can: real YouTube with their own
   account, Google sign-in, Vietnamese typing (Telex, Unikey), and how the
   browser looks on their screen.
-- The same day the owner offered their Windows PC for testing. What was
-  tried there is in the log.
+- The same day the owner offered their Windows PC for testing. Four
+  rounds were run there (RESEARCH.md 10; how, in TESTING.md). What only
+  he can try is still open: Google sign-in inside the browser, and typing
+  Vietnamese with UniKey in the address bar.
+- He decided one thing himself: YouTube's question about cookies is
+  answered with "Accept all", without a click (D-057). He has been told
+  that this is being built; he has not been told yet that it is built, nor
+  about the video that stood still (D-058). A second preview, with the
+  menus and both of these, goes to him when run 15 and a fifth round on
+  his computer are good.
 - Later: where Shield data updates are hosted if the public mirrors ever
   refuse us, and code signing (unsigned builds trigger SmartScreen and
   Gatekeeper warnings).
@@ -72,8 +80,11 @@ The shell (M1):
   yet.
 - Three menus, the system's own (D-056, UI.md): behind the menu button,
   on a tab by a right click, and behind the shield, where the count for
-  the page stands and the site in front can be paused. Linux and Windows
-  (there not run yet); macOS has none.
+  the page stands and the site in front can be paused. Linux and Windows;
+  macOS has none.
+- Sound: a page has to wait for a click before it plays aloud, the
+  engine's own rule. On Windows the browser names YouTube to the engine
+  as a site that may start by itself (D-058).
 - A tab whose journey ends on no new page (an address that is a file to
   keep) stays on its page, under its name and with its count.
 - The accent colour is the system's (D-032).
@@ -85,7 +96,9 @@ The shell (M1):
 
 Shield (M2), on by default:
 - Thirteen filter lists in six groups; nine are on from the start: ads,
-  trackers, harmful sites, Vietnamese sites (D-037). They ship beside the
+  trackers, harmful sites, Vietnamese sites (D-037). A seventh switch,
+  on from the start, uses a part of a tenth list: the rules that answer
+  YouTube's question about cookies with "Accept all" (D-057). They ship beside the
   program as a data pack with uBlock Origin's scriptlets (D-038), so a
   fresh install blocks from its first page, and they are kept fresh over
   the network, each list at its own rhythm (D-041).
@@ -100,8 +113,8 @@ Shield (M2), on by default:
   advertisement that got through and skips it (D-042, RESEARCH.md 4).
 - The count of what was kept out stands beside the shield in the top bar,
   per tab, and the settings page has the total since a date.
-- Settings page: Shield on or off, the YouTube guard, the six groups, the
-  paused sites, "update now" with the time of the last check, and the
+- Settings page: Shield on or off, the YouTube guard, the six groups and
+  "YouTube's cookie question", the paused sites, "update now" with the time of the last check, and the
   problem log (D-044, D-045). The site in front is paused from the
   shield's menu.
 - Shield writes down what went wrong, on this computer only: an
@@ -111,13 +124,13 @@ Shield (M2), on by default:
   loads is judged, because WebKitGTK does not show it to the application.
   macOS: not done, see "Known limits".
 
-Tests: 155 unit and snapshot tests (58 app, 47 core, 34 Shield, 16 UI), a
-Linux smoke test of 62 checks, 35 checks of Shield's page script in a real
+Tests: 162 unit and snapshot tests (60 app, 48 core, 38 Shield, 16 UI), a
+Linux smoke test of 63 checks, 35 checks of Shield's page script in a real
 Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
-(TESTING.md): 139 checks in its last run (47992436051). Written since
-and not run on Windows yet: the part about the menus (41 checks) and the
-new way of opening the engine's debugging port for the measurements on
-real sites, which run 13 could not make (RESEARCH.md 9.6).
+(TESTING.md): 180 checks in its last run (48001677935), 178 passed.
+Written since and not run on Windows yet: four checks (sound on a site
+the browser has named to the engine and on one it has not; the trace
+naming what Shield kept out), and the two fixes of D-059.
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
@@ -153,7 +166,29 @@ after 25 seconds, the video playing, no advertisement seen by the guard,
 Shield's log empty. (The runner is a signed-out machine in a data centre:
 what YouTube serves the owner at home may differ.)
 
+### On a person's own computer
+The owner's, 2026-12-08 (RESEARCH.md 10 has the rest): the window is on
+the screen after 68 to 82 ms and the new tab page loaded after about 0.52
+s. A new profile on a hard disk makes its first page wait 1 to 4 s (the
+engine sets the profile up); on an SSD 14 ms. One YouTube video: 576 MB
+in 9 processes, the same video in Edge 685 MB in 10. With Shield on,
+YouTube's player is told of no advertisement at all, and none showed.
+
 ## Known limits and debts
+YouTube's question about cookies (D-057):
+- One of five automatic answers on the owner's computer left the page on
+  "Saving your choice": the answer was saved, the page did not load
+  again, the video stood. Loading the page again by hand gets past it.
+  The cause is not known. Two guesses, neither tested: both of uBlock's
+  rules press the same button within the same moment, or something the
+  page waits for after the press is kept out by Shield. The trace now
+  names each request that is kept out, and the trial script's next
+  version writes down what the page sends and what comes back.
+- uBlock's rule gives up 12 s after the page's start. A question that
+  comes later stays on the screen.
+- YouTube speaks English to the browser: the engine is not told the
+  language the browser is set to.
+
 Shield, Windows:
 - In a tab that a page opened (a link that asks for a new tab, a pop-up)
   what the site's service worker fetches is not judged: WebView2 does not
@@ -194,6 +229,7 @@ Windows:
 macOS (compiles and lints from Linux, never run):
 - No menus: the menu button opens the settings, a tab and the shield
   have none (D-056).
+- No site may start sound by itself there, YouTube neither (D-058).
 - `javaScriptCanOpenWindowsAutomatically` must be turned off through
   `with_webview_configuration` (it defaults to on).
 - Shortcuts while the page has focus need a real menu bar (`muda`).
@@ -217,9 +253,14 @@ Everywhere:
   `cargo fmt` without a `rustfmt.toml` and a commit of its own.
 
 ## Next steps
-1. Run 14: the menus on real Windows and the measurements through the
-   engine's debugging port. Fix what it shows, then a second preview for
-   the owner, with the menus. What the owner's PC shows goes first.
+1. Run 15 on Windows: the two fixes of D-059, the sound checks (whether
+   the engine's switch for one site does what D-058 counts on), the
+   `kept-out` lines. Then a fifth round on the owner's computer with that
+   build: YouTube as the browser ships (the question answered, the page
+   loaded again, the video playing), the browser started again straight
+   into a video (it stood in round 4; it must play), and the same start
+   repeated with everything the page sends written down, to find out why
+   an answer hung. Then the second preview for the owner, with the menus.
 2. "Open in a new tab" (middle click, Ctrl+click, the tab menu) together
    with priming (D-053), which is what that feature needs.
 3. M4's headline: the mini player that keeps playing across tabs; then
@@ -233,11 +274,44 @@ Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback); only with the owner's
 word, since it is a message to the outside.
 
-CI budget: 13 Windows runs used so far (10 to 17 minutes each, billed
+CI budget: 14 Windows runs used so far (10 to 17 minutes each, billed
 double) and 2 macOS runs (the first window spike, a minute each, billed
 tenfold). The next Windows run should carry a whole batch.
 
 ## Log
+### 2026-12-08 (ninth session)
+- Run 14 on real Windows (48001677935, commit e32205d): 178 of 180 checks
+  pass, no script error. The three menus work there. The engine's
+  debugging port opens when the machine's policy names it (RESEARCH.md
+  9.6), so the real pages could be asked for the first time: the video
+  played with Shield on, no advertisement in 39 answers of the player;
+  the engine's mini video opened and went on with another tab in front; a
+  file a site offers lands in the Downloads folder. (The video began 7.8 s
+  after its page with Shield on and 2.8 s in a second start with Shield
+  paused: one sample each, the first with nothing cached. On the owner's
+  computer Shield made no such difference.)
+- Its two failures, both in the shield's menu, are fixed, tests first
+  where a test can reach (D-059): turning Shield back on for a site did
+  not filter the page from its start, and the browser's own pages were
+  offered a pause.
+- Four rounds on the owner's computer with `tools/pc/try-on-pc.ps1`
+  (TESTING.md; RESEARCH.md 10). What they showed: starts in 0.08 s; a new
+  profile on a hard disk is slow for its first page; less memory than
+  Edge on the same video; the mini video works; Shield empties YouTube's
+  plan of advertisements; YouTube's question about cookies stands over
+  the first video of every new profile in Europe.
+- The owner chose that the browser answers that question with "Accept
+  all" by itself (D-057). Built with uBlock Origin's own rules for it: a
+  list can be used in part, the part has a switch of its own on the
+  settings page, on by default. Checked against the real data pack: only
+  YouTube's pages get the rules, other sites nothing from that list.
+- The automatic answer uncovered that YouTube's video does not always
+  start by itself: the engine's exception for well-known video sites
+  depends on a list it reads some time after it starts (RESEARCH.md
+  10.5). The browser now names YouTube to the engine itself (D-058).
+  Whether that works is for run 15 and the fifth round to show.
+- One automatic answer in five hung on "Saving your choice". Open.
+
 ### 2026-12-08 (eighth session)
 - Run 13 on real Windows (47992436051, commit 948bb43): all 139 checks
   pass, no script error; the exe asks Windows for no runtime library

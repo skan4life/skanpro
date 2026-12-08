@@ -157,7 +157,7 @@ impl Worker {
 
     fn build(&mut self, now: u64) {
         let began = Instant::now();
-        let (sources, missing) = self.store.sources(&self.in_use());
+        let (sources, missing) = self.store.sources(&catalog::in_use(&self.lists));
         let lists = sources.len();
         let resources = self.store.resources();
         let shield = Shield::build(sources, resources.as_deref(), Target::current());
@@ -769,7 +769,7 @@ mod tests {
         let log = Diagnostics::new(store.log_path(), true);
         let (orders, inbox) = channel();
         let (engines, incoming) = channel();
-        let shield = Shield::build(vec![Source { text: RULES.to_string(), trusted: true, format: Format::Adblock }], None, Target::Chromium);
+        let shield = Shield::build(vec![Source { text: RULES.to_string(), trusted: true, format: Format::Adblock, only: None }], None, Target::Chromium);
         engines.send(Built { shield, millis: 1.0, lists: 1, missing: 0 }).unwrap();
         (Runtime::assemble(store, log, orders, incoming, settings), inbox)
     }

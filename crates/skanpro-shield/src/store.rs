@@ -12,7 +12,7 @@
 //! - `lists/<id>.txt`  the lists as they were when the pack was made, so
 //!   that the very first start blocks without waiting for a download
 
-use crate::catalog::{Format, List};
+use crate::catalog::{Format, Use};
 use crate::engine::Source;
 use serde::{Deserialize, Serialize};
 use skanpro_core::paths::write_atomic;
@@ -100,22 +100,22 @@ impl Store {
         std::fs::read_to_string(self.user_path()).unwrap_or_default()
     }
 
-    /// Everything the engine is built from: the given lists as far as they
-    /// are on disk, then the person's own filters. Also says which of the
-    /// lists were missing.
-    pub fn sources(&self, lists: &[&'static List]) -> (Vec<Source>, Vec<&'static str>) {
+    /// Everything the engine is built from: the lists in use as far as
+    /// they are on disk, each as much of it as is in use, then the person's
+    /// own filters. Also says which of the lists were missing.
+    pub fn sources(&self, uses: &[Use]) -> (Vec<Source>, Vec<&'static str>) {
         let mut sources = Vec::new();
         let mut missing = Vec::new();
-        for list in lists {
+        for Use { list, only } in uses {
             match self.list(list.id) {
-                Some(text) => sources.push(Source { text, trusted: list.trusted, format: list.format }),
+                Some(text) => sources.push(Source { text, trusted: list.trusted, format: list.format, only: *only }),
                 None => missing.push(list.id),
             }
         }
         let user = self.user_filters();
         if !user.trim().is_empty() {
             // Whoever can write to the profile can do more than a filter can.
-            sources.push(Source { text: user, trusted: true, format: Format::Adblock });
+            sources.push(Source { text: user, trusted: true, format: Format::Adblock, only: None });
         }
         (sources, missing)
     }
@@ -182,7 +182,7 @@ mod tests {
         let root = scratch("sources");
         let store = Store::new(root.clone(), None);
         store.save_list("easylist", "||ads.example^").unwrap();
-        let lists = [catalog::find("easylist").unwrap(), catalog::find("abpvn").unwrap()];
+        let lists = ["easylist", "abpvn"].map(|id| Use { list: catalog::find(id).unwrap(), only: None });
         let (sources, missing) = store.sources(&lists);
         assert_eq!(sources.len(), 1);
         assert_eq!(missing, ["abpvn"]);
@@ -191,6 +191,31 @@ mod tests {
         assert_eq!(sources.len(), 2);
         assert!(sources[1].trusted && !sources[0].trusted);
         assert_eq!(store.resources(), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn as_shipped_the_list_against_cookie_notices_answers_youtube_and_nothing_else() {
+        use crate::engine::Shield;
+        use crate::preprocess::Target;
+        let root = scratch("part");
+        let store = Store::new(root.clone(), None);
+        store.save_list("ublock-cookies", "www.youtube.com##.consent\nnews.example##.cookies\n##.cookie-banner\n").unwrap();
+        let hidden = |switches: &BTreeMap<String, bool>, url: &str| {
+            let (sources, _) = store.sources(&catalog::in_use(switches));
+            let shield = Shield::build(sources, None, Target::Chromium);
+            crate::page::filled_in(&shield.page(url, false).unwrap().script).1["hide"].clone()
+        };
+        let mut switches = BTreeMap::new();
+        assert_eq!(hidden(&switches, "https://www.youtube.com/watch?v=x"), serde_json::json!([".consent"]));
+        assert_eq!(hidden(&switches, "https://news.example/"), serde_json::json!([]));
+        // The switch of that part, off.
+        switches.insert("youtube-cookies".to_string(), false);
+        assert_eq!(hidden(&switches, "https://www.youtube.com/watch?v=x"), serde_json::json!([]));
+        // The whole list, for the person who asks for it.
+        switches.insert("cookies".to_string(), true);
+        assert_eq!(hidden(&switches, "https://news.example/"), serde_json::json!([".cookies"]));
+        assert_eq!(hidden(&switches, "https://www.youtube.com/watch?v=x"), serde_json::json!([".consent"]));
         let _ = std::fs::remove_dir_all(root);
     }
 

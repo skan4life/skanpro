@@ -65,6 +65,23 @@ mod tests {
         assert_eq!(respond(&request).status(), StatusCode::NOT_FOUND);
     }
 
+    /// A switch nobody can see is a choice nobody can undo.
+    #[test]
+    fn every_switch_of_the_shield_has_a_row_in_settings() {
+        let page = get("/settings");
+        let page = std::str::from_utf8(page.body()).unwrap();
+        for group in &skanpro_shield::catalog::GROUPS {
+            let id = group.id;
+            assert!(page.contains(&format!(r#"data-group="{id}""#)), "no switch for `{id}`");
+            for key in [format!("settings.shield.group.{id}"), format!("settings.shield.group.{id}.hint")] {
+                assert!(page.contains(&format!(r#"data-i18n="{key}""#)), "the page does not show `{key}`");
+                for lang in ["en", "vi"] {
+                    assert_ne!(skanpro_core::i18n::I18n::new(lang).t(&key), key, "no words for `{key}` in {lang}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn every_response_forbids_framing() {
         for path in ["/newtab", "/settings", "/nope"] {

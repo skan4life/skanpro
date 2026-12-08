@@ -383,7 +383,7 @@ impl App {
         trace::note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
-        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone());
+        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone(), &self.args.sound_from);
         host.set_insets(shell.top_height(), shell.dock_height());
         self.scale = scale;
         self.ui = Some(Ui { host, presenter, shell, window });

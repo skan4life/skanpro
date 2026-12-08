@@ -189,10 +189,12 @@ quick-fixes refresh, the immediate refresh on a slip, and the guard.
   bridge runs a Linux VM that cannot reach GitHub and cannot delete files.
 
 ## 6. Still unknown (verify on the owner's PC)
-- Does WebView2 allow native picture-in-picture for `<video>`? (Asked in
-  every Windows run since 13; that run could not ask, see 9.6.)
+- ~~Does WebView2 allow native picture-in-picture for `<video>`?~~ It
+  does: 10.2.
 - Cost of a wildcard `WebResourceRequested` filter on a heavy page.
-- Google sign-in inside WebView2 and WKWebView.
+- Google sign-in inside WebView2 and WKWebView (only the owner can try:
+  nobody types a password for him).
+- Typing Vietnamese with UniKey in the address bar (the same).
 - Mica through an alpha-aware GDI presenter.
 - Does `AcceleratorKeyPressed` see our shortcuts while devtools or a
   `<select>` popup has the keyboard? (It does while a page has it: 8.)
@@ -578,3 +580,116 @@ does. The page then waits for ever for what it asked.
 - WKWebView may tell nothing at all at the end of such a journey: to be
   looked at in the macOS pass.
 - What the app makes of it: D-056, last paragraph.
+
+## 10. A person's own Windows computer: what the trials showed
+The owner's computer, 2026-12-08, with `tools/pc/try-on-pc.ps1`
+(TESTING.md says how a round is run). Windows 11 Home build 26300, Intel
+i5-10300H, 32 GB, a GTX 1650 beside the Intel graphics, 1920 x 1080 at
+100 percent, an ordinary account (not an administrator), WebView2
+158.0.4370.61. The network there counts as Germany for YouTube. Each
+round's report, pictures and traces are in the project files under
+`pc/round1` to `pc/round4`. A number in brackets is the round.
+
+### 10.1 Starting
+- The window is on the screen 68 to 82 ms after Windows made the process;
+  the new tab page is loaded after about 0.52 s (the middle one of four
+  starts on an existing profile) [2].
+- **A new profile on a hard disk makes the first page wait.** The
+  project's folder is on `E:`, a hard disk (Seagate ST1000LM035); `C:` is
+  an NVMe SSD. On `E:` the first page of a profile that had just been made
+  began to arrive 1.1 to 4.2 s after it was sent for; in a new profile on
+  `C:` after 14 ms; in an existing profile on `E:` after 10 ms [2]. The
+  engine's own record of such a start shows it setting up the profile's
+  network folder and cookie database in that time. Not the proxy, not
+  background fetches, not the graphics card: each was switched off in a
+  start of its own and the wait stayed [2].
+- Memory, private bytes of the program and everything it started: the new
+  tab page alone 177 MB in 7 processes, of which `skanpro.exe` itself 18
+  MB. One YouTube video (cookies refused): 576 MB in 9 processes; the same
+  video in Microsoft Edge 158 on a guest profile: 685 MB in 10 [2].
+
+### 10.2 The mini video
+- The engine's own picture-in-picture works in WebView2 on a real
+  computer: asked for as a click in the page would, it opened (384 x 216),
+  and the video went on playing in it with another tab in front
+  (`document.hidden` true, the time moving) [1].
+
+### 10.3 YouTube's question about cookies
+- A profile that has never been to YouTube gets "Before you continue to
+  YouTube" there (`ytd-consent-bump-v2-lightbox`), 2 to 4 s after the
+  page's start, in English (we do not tell the engine a language yet).
+  While it stands the video does not play.
+- The answer is kept in the cookie `SOCS`: it begins `CAI` after "Accept
+  all", `CAE` after "Reject all". After either the page loads itself
+  again, about 0.2 s after the press [3, 4].
+- uBlock Origin's rules for it (list "uBlock filters - Cookie Notices",
+  seven rules that name only YouTube's hosts) press "Accept all" with the
+  scriptlet `trusted-click-element`. Read in its source: with a delay of
+  1000 it waits 1 s from the document's start, then looks for the button
+  for 11 s, watching every change to the page, and clicks it the moment it
+  exists. On an English page two of the rules name the same button, so it
+  is clicked twice in a row.
+- In five automatic answers one hung: the panel said "Saving your
+  choice" for the 24 s that were left, the cookie was saved (`CAI`), and
+  the page did not load again [4]. Not understood. The trace now names
+  every request Shield keeps out (`kept-out`), and the next round records
+  what the page sends.
+
+### 10.4 Shield and the advertisements YouTube plans
+- What YouTube's player is told to show (`ytInitialPlayerResponse`): with
+  Shield on, `adPlacements`, `adSlots` and `playerAds` are there and
+  empty; with Shield paused on YouTube, one placement [3]. No
+  advertisement showed in any of 83 answers of the player with Shield on.
+  The video began 7.5 to 9.7 s after the program's start with Shield on,
+  7.9 to 10.2 s with it paused, 6.8 s in Edge [2, 3]: Shield does not
+  slow it.
+
+### 10.5 Sound that nobody clicked for
+Why YouTube's video sometimes stood at 0:00 with the big Play button
+(D-058). Read in Chromium's source at tag 158.0.8127.135:
+- A page may start sound if its document has had a click or a key, or
+  was reached by one from a page of the same site, or carries one of
+  three marks from the browser: "force allow", "the user's exception",
+  "high media engagement" (`AutoplayPolicy::IsDocumentAllowedToPlay`,
+  `third_party/blink/renderer/core/html/media/autoplay_policy.cc`).
+  Otherwise `play()` fails with `NotAllowedError`.
+- A click carries over to the next page only when the page itself asked
+  for the journey, and to the same site
+  (`content/browser/renderer_host/navigation_request.cc`): never for an
+  address the browser was given, and not for a page that loads itself
+  again when nobody had clicked in it.
+- "High media engagement" is given when the page is about to arrive
+  (`MediaEngagementContentsObserver::ReadyToCommitNavigation`): to sites
+  where the profile has seen enough playing, and to the sites on a list
+  that comes with the browser, **once that list has been read**
+  (`MediaEngagementService::HasHighEngagement`,
+  `media_engagement_preloaded_list.cc`). The list is the component "MEI
+  Preload", file `preloaded_data.pb`, and it is read by a background job
+  of the lowest priority (`mei_preload_component_installer.cc`).
+- The engine's switch `--autoplay-policy=no-user-gesture-required`
+  overrules all of it (`media/base/media_switches.cc`).
+On the owner's computer:
+- WebView2 has the list: a folder `MEIPreload` in the runtime's own
+  folder and one in the profile's `EBWebView`, and the profile's
+  `Preferences` keep `media_engagement` for YouTube.
+- When the list was there the video started by itself (three first
+  starts of new profiles, where the page took seconds to arrive) [4].
+  When the browser was started again on that profile and reached YouTube
+  0.9 s after its start, the video stood: "the page counts as touched by
+  its user: false", and `play()` answered "NotAllowedError: play() failed
+  because the user didn't interact with the document first" [4]. In round
+  3 it stood in both starts that answered the question by themselves.
+- A click that Shield's rule makes is no touch: the page that loads after
+  "Accept all" had none [4].
+- With the engine started with the switch above, the video played after
+  the automatic answer [4].
+What wry does: when a program names engine switches of its own
+(`with_additional_browser_args`, as we do), wry leaves out the ones it
+would otherwise set, the autoplay switch among them. So `with_autoplay`
+changes nothing on Windows; the engine's own rule has been in force
+there all along.
+The engine's switch for one site: `ICoreWebView2Profile4::
+SetPermissionState` with `COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY` (the
+SDK's text: it "affects the autoplay attribute and play method of the
+audio and video HTML elements", and what is set "persists across
+sessions"). Microsoft's documentation says no more about it than that.

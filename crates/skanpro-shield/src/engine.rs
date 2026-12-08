@@ -8,7 +8,7 @@
 
 use crate::catalog::Format;
 use crate::page::{self, Page};
-use crate::preprocess::{preprocess, Target};
+use crate::preprocess::{part, preprocess, Target};
 use adblock::lists::{FilterFormat, FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::resources::{PermissionMask, Resource};
@@ -64,6 +64,9 @@ pub struct Source {
     pub text: String,
     pub trusted: bool,
     pub format: Format,
+    /// When set: of the list's rules, only those for these sites alone
+    /// (`preprocess::part`).
+    pub only: Option<&'static [&'static str]>,
 }
 
 /// The permission bit that lets a list use the scriptlets marked as
@@ -100,7 +103,14 @@ impl Shield {
                 permissions: if source.trusted { PermissionMask::from_bits(TRUSTED) } else { PermissionMask::default() },
                 ..ParseOptions::default()
             };
-            set.add_filter_list(preprocess(&source.text, target), options);
+            // (A part is taken once the list's sections are settled: a rule
+            // in a section for another browser is no rule here.)
+            let text = preprocess(&source.text, target);
+            let text = match source.only {
+                Some(sites) => part(&text, sites),
+                None => text,
+            };
+            set.add_filter_list(text, options);
         }
         let mut engine = Engine::new_with_filter_set(set);
         match resources.map(serde_json::from_str::<Vec<Resource>>) {
@@ -199,7 +209,7 @@ many.example##+js(set-constant, six, 6)
     }
 
     fn shield(trusted: bool) -> Shield {
-        let source = Source { text: LIST.to_string(), trusted, format: Format::Adblock };
+        let source = Source { text: LIST.to_string(), trusted, format: Format::Adblock, only: None };
         Shield::build(vec![source], Some(&pack()), Target::Chromium)
     }
 
@@ -304,8 +314,35 @@ many.example##+js(set-constant, six, 6)
     }
 
     #[test]
+    fn a_list_can_be_used_for_some_sites_alone() {
+        let text = "\
+||ads.example^
+news.example##.sponsored
+##.ad-banner
+video.example##+js(set-constant, adsEnabled, false)
+www.video.example##.box
+!#if env_firefox
+video.example##.for-another-browser
+!#endif
+";
+        let source = Source { text: text.to_string(), trusted: true, format: Format::Adblock, only: Some(&["video.example"]) };
+        let s = Shield::build(vec![source], Some(&pack()), Target::Chromium);
+        assert!(s.problems.is_empty(), "{:?}", s.problems);
+        // What the list says about those sites is in use ...
+        let page = s.page("https://www.video.example/watch", true).unwrap();
+        assert!(page.script.contains(r#"setConstant("adsEnabled", "false")"#), "{}", page.script);
+        assert_eq!(crate::page::filled_in(&page.script).1["hide"], serde_json::json!([".box"]));
+        // ... and nothing else of it: no request is kept back, no other
+        // site's page is touched, no general rule applies.
+        assert_eq!(s.check("https://ads.example/show.js", "https://news.example/", Kind::Script), Verdict::Allow);
+        let news = s.page("https://news.example/", true).unwrap();
+        assert_eq!(crate::page::filled_in(&news.script).1["hide"], serde_json::json!([]));
+        assert!(s.generic(&["ad-banner".to_string()], &[], &HashSet::new()).is_empty());
+    }
+
+    #[test]
     fn a_hosts_file_is_a_list_too() {
-        let source = Source { text: "# comment\n127.0.0.1 ads.example\n0.0.0.0 tracker.example\n".to_string(), trusted: false, format: Format::Hosts };
+        let source = Source { text: "# comment\n127.0.0.1 ads.example\n0.0.0.0 tracker.example\n".to_string(), trusted: false, format: Format::Hosts, only: None };
         let s = Shield::build(vec![source], None, Target::Chromium);
         assert_eq!(s.check("https://ads.example/a.js", "https://news.example/", Kind::Script), Verdict::Block);
         assert_eq!(s.check("https://news.example/a.js", "https://news.example/", Kind::Script), Verdict::Allow);
@@ -314,7 +351,7 @@ many.example##+js(set-constant, six, 6)
 
     #[test]
     fn a_broken_pack_is_reported_and_blocking_goes_on() {
-        let source = Source { text: LIST.to_string(), trusted: true, format: Format::Adblock };
+        let source = Source { text: LIST.to_string(), trusted: true, format: Format::Adblock, only: None };
         let s = Shield::build(vec![source], Some("{ not json"), Target::Chromium);
         assert_eq!(s.problems.len(), 1);
         assert_eq!(s.check("https://ads.example/show.js", "https://news.example/", Kind::Script), Verdict::Block);

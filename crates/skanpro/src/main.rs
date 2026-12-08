@@ -70,6 +70,10 @@ pub struct Args {
     /// Never fetch filter lists: use what is on this computer. (For tests,
     /// which must not depend on the network.)
     pub no_updates: bool,
+    /// Sites that may start sound by themselves, beside the ones the
+    /// browser lets (`web::SOUND_SITES`), each as `scheme://host[:port]`.
+    /// (For tests: a page of their own stands in for YouTube.)
+    pub sound_from: Vec<String>,
     /// Addresses or search terms to open, one tab each.
     pub open: Vec<String>,
 }
@@ -91,6 +95,9 @@ impl Args {
                     out.trace = Some(args.next().ok_or("--trace needs a file")?.into());
                 }
                 "--no-updates" => out.no_updates = true,
+                "--sound-from" => {
+                    out.sound_from.push(args.next().ok_or("--sound-from needs a site, for example https://example.com")?);
+                }
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
                 _ => out.open.push(arg),
             }
@@ -150,6 +157,14 @@ mod tests {
         assert_eq!(args.open, ["vnexpress.net", "https://a.vn/"]);
         assert!(!args.no_updates);
         assert!(parse(&["--no-updates", "a.vn"]).unwrap().no_updates);
+    }
+
+    #[test]
+    fn sites_that_may_start_sound_can_be_named() {
+        let args = parse(&["--sound-from", "http://127.0.0.2:8017", "a.vn", "--sound-from", "https://b.example"]).unwrap();
+        assert_eq!(args.sound_from, ["http://127.0.0.2:8017", "https://b.example"]);
+        assert_eq!(args.open, ["a.vn"]);
+        assert!(parse(&["--sound-from"]).is_err());
     }
 
     #[test]

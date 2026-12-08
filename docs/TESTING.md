@@ -124,9 +124,11 @@ Shield's lines:
         shield-seen     <classes>       <ids>   <bytes of script sent back>
         shield-slip                     (the YouTube guard saw an advertisement play)
         blocked <tab>   <count>         (the count beside the shield changed)
+        kept-out        blocked | replaced      <address>       (one request of a page that Shield did not let through; Windows only)
         audible <tab>   on | off        (the tab's page began or stopped making sound; Windows only so far)
 Windows only, the engine's side of it:
         view    <n>                     (a view was made: the first is 1, and so on)
+        sound-from      <site>  yes | refused   (the engine's answer to being told that the site may start sound by itself, D-058)
         nav-start       new | redirect  <address>       <view>  (the tab sets off)
         frame-start     <address>                       (a frame inside the page sets off)
         doc-request     tab | tab-... | frame | ...     <address>       (a document is sent for)
@@ -245,6 +247,48 @@ Shield turned off.
 | `shield.html` (+ `shield-*`) | everything Shield does, said in the title |
 | `shield-opener.html` | the ways to `shield.html` that a page starts: a window (of 127.0.0.3, or of the address given as `?to=`), a link to another site, a link to another host of the same site, a window that is sent on by a redirect, and the same in a window with no tie to the page (`noopener`, which is what a link that asks for a new tab gets) |
 | `routed-start.html`, `routed/`, `routed-sw.js` | a site whose service worker serves its pages from a cache by a static route, as Gmail does; entered from another site after a restart. This is where WebView2 has left workers "starting" for ever (WebView2Feedback issue 5764, D-052). The page says how long what it asked for took: `data arrived after 5 ms (page by cache)` in a plain Chromium (tried with `node` and Playwright) |
+
+## A person's own Windows computer
+What no test machine shows: real hardware, a real screen, the network of
+someone's home, YouTube as it treats a visitor there. The owner offered
+his computer for it (2026-12-08). `tools/pc/try-on-pc.ps1` is written for
+that and for nothing else:
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File try-on-pc.ps1 -Program <skanpro.exe> -Out <folder> -Parts <names>
+```
+- It starts the browser on profiles of its own, never on the person's,
+  and signs in to nothing. It sends no key and no click to the screen:
+  addresses are handed to the program the way another program hands over
+  a link. Its pictures are of the browser's own window, drawn by Windows
+  for the script, with nothing else of the screen in them.
+- Pages are asked through the engine's debugging port, which the script
+  opens for its own starts only, on 127.0.0.1, with the engine muted.
+  Nothing in the browser opens that port.
+- What it may do to YouTube's question about cookies is written at its
+  top: in its own profile it may answer "Reject all"; where the browser
+  is to answer, the script presses nothing.
+- Its parts (`-Parts`, by name): the computer and its disks; how fast the
+  browser starts; the first page of a new profile, with one thing about
+  the engine changed per start; YouTube with Shield on and with Shield
+  paused; `consent`, the browser answering YouTube's question; `autoplay`,
+  whether a video starts that nobody clicked on; `edge`, the same video
+  in Microsoft Edge on a guest profile, to weigh the two.
+- Everything is written to `<Out>\report.txt`, with pictures and traces
+  beside it.
+
+The computer has Windows PowerShell 5.1 and nothing newer, so the script
+is plain ASCII, uses no `&&` and no `? :`, and names its own folder
+itself (`$PSScriptRoot` is empty in the defaults of `param()` there). It
+cannot be run in the cloud container; before it is sent, its brackets are
+counted and it is searched for letters outside ASCII, and that is all the
+checking it gets. A slip shows as a script error in the report.
+
+A round, from the cloud container: the script and the build go to the
+folder `_pctest` inside the project's folder on the computer; a session
+on the computer runs the one command and reports; the report, pictures
+and traces are fetched back and read here, picture by picture. They are
+kept in the project files under `pc/round<n>/`, each with the script as
+it ran. What the rounds found is in RESEARCH.md 10.
 
 ## Real Windows and macOS: GitHub Actions
 `.github/workflows/build.yml` runs only when asked, because hosted Windows

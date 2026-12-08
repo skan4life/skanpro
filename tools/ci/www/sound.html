@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Test page for the smoke tests: a page that starts sound by itself, the
+     way a video site starts its video when its page opens. Nobody clicks
+     here. What came of it is in the title, where a script can read it,
+     with the name of the site: the same page is asked for on two of them. -->
+<meta charset="utf-8">
+<title>Sound</title>
+<script>
+// Half a second of a quiet tone, made here: a WAV file is the one kind of
+// sound that every engine plays with nothing more installed.
+function tone() {
+  var rate = 8000, n = rate / 2, bytes = new Uint8Array(44 + n), view = new DataView(bytes.buffer);
+  function text(at, s) { for (var i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); }
+  text(0, 'RIFF'); view.setUint32(4, 36 + n, true); text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+  text(36, 'data'); view.setUint32(40, n, true);
+  for (var i = 0; i < n; i++) bytes[44 + i] = 128 + Math.round(6 * Math.sin(i * 2 * Math.PI * 440 / rate));
+  return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+}
+var said = false;
+function say(s) { if (!said) { said = true; document.title = 'Sound on ' + location.hostname + ': ' + s; } }
+var sound = new Audio(tone());
+// The engine's own "no": NotAllowedError. Anything else is about the
+// machine (a test machine may have nothing to play sound with).
+sound.play().then(function () { say('plays'); }, function (e) { say(e.name === 'NotAllowedError' ? 'refused' : 'allowed, but ' + e.name); });
+setTimeout(function () { say('allowed, and waiting'); }, 4000);
+</script>

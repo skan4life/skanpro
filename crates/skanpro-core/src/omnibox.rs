@@ -155,7 +155,11 @@ fn page_name(rest: &str) -> Option<&str> {
 /// An ordinary web address (as opposed to our own pages, `about:`, `data:`
 /// and the rest).
 pub fn is_web(url: &str) -> bool {
-    url.starts_with("http://") || url.starts_with("https://")
+    web(url, cfg!(windows))
+}
+
+fn web(url: &str, webview2: bool) -> bool {
+    (url.starts_with("http://") || url.starts_with("https://")) && internal_rest(url, webview2).is_none()
 }
 
 pub fn internal_url(page: &str) -> String {
@@ -299,6 +303,25 @@ mod tests {
         assert_eq!(page("https://skanpro.localhost.evil.example/", true), None);
         assert_eq!(page("https://evil.example/skanpro.localhost/", true), None);
         assert_eq!(is_internal("https://skanpro.localhost/settings"), cfg!(windows));
+    }
+
+    #[test]
+    fn the_browsers_own_pages_are_not_the_web() {
+        // On Windows the engine spells our pages like any https address.
+        assert!(!web("https://skanpro.localhost/settings", true));
+        assert!(!web("https://skanpro.localhost/", true));
+        assert!(web("https://skanpro.localhost/settings", false), "elsewhere a program on the machine could serve it");
+        assert!(web("http://skanpro.localhost/settings", true), "the engine only ever uses https");
+        assert!(web("https://skanpro.localhost.evil.example/", true));
+        assert!(web("https://example.com/", true));
+        assert!(web("http://localhost:3000/", false));
+        for webview2 in [true, false] {
+            assert!(!web("skanpro://localhost/settings", webview2));
+            assert!(!web("about:blank", webview2));
+            assert!(!web("data:text/html,x", webview2));
+            assert!(!web("", webview2));
+        }
+        assert_eq!(is_web("https://skanpro.localhost/settings"), !cfg!(windows));
     }
 
     #[test]

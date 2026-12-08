@@ -15,8 +15,10 @@ use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebView
 pub struct Engine {}
 
 impl Engine {
-    /// (Only WebView2 has service workers that need stopping.)
-    pub fn new(_worker_stopped: WorkerHook) -> Self {
+    /// (Only WebView2 has service workers that need stopping, and only
+    /// WebView2 can let single sites start sound by themselves: this
+    /// engine has one answer for every site, which is no.)
+    pub fn new(_worker_stopped: WorkerHook, _sound: Vec<String>) -> Self {
         Self {}
     }
 }

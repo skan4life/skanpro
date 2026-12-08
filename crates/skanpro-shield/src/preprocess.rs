@@ -120,6 +120,31 @@ pub fn preprocess(text: &str, target: Target) -> String {
     out
 }
 
+/// The rules of a list that are for `sites` alone: the rules for what is
+/// inside a page (`host##...`) whose every host is one of the sites or
+/// below one. What the list says about other sites, about every site or
+/// about requests is left out.
+pub fn part(text: &str, sites: &[&str]) -> String {
+    let within = |host: &str| {
+        // (A name with anything else in it is `~not.here`, `any.*`, an
+        // expression or a comment.)
+        host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+            && sites.iter().any(|site| host.strip_suffix(site).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')))
+    };
+    let mut out = String::new();
+    for line in text.lines() {
+        let Some((hosts, rule)) = line.split_once('#') else { continue };
+        // The four ways such a rule is written: `##`, `#@#`, `#?#`, `#@?#`.
+        let rule = rule.strip_prefix('@').unwrap_or(rule);
+        let rule = rule.strip_prefix('?').unwrap_or(rule);
+        if rule.starts_with('#') && hosts.split(',').all(within) {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,6 +197,47 @@ mod tests {
     fn stray_directives_do_no_harm() {
         let list = "!#endif\n!#else\na\n!#include other.txt\nb\n!#if env_firefox\nnever closed\n";
         assert_eq!(kept(list, Target::Chromium), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_part_of_a_list_is_the_rules_for_its_sites_alone() {
+        let list = "\
+! Title: a list
+[Adblock Plus 2.0]
+||ads.example^
+##.cookie-banner
+youtube.com##.yt-consent
+www.youtube.com##+js(trusted-click-element, button[aria-label], , 1000)
+consent.youtube.com,m.youtube.com#@#.box
+youtube.com#?#.box:has-text(Cookies)
+! youtube.com##+js(trusted-set-cookie, SOCS, switched-off-by-its-authors)
+youtube.com,google.com##.both
+notyoutube.com##.other
+youtube.com.evil.example##.other
+~youtube.com##.everywhere-else
+example.com,~www.youtube.com##.not-there
+youtube.*##.any-ending
+pcgamer.com>>,~facebook.com,~youtube.com##+js(trusted-click-element, button)
+||youtube.com/consent^$xhr
+@@||youtube.com^$generichide
+youtube.com#notarule
+example.com##a[href=\"https://youtube.com##x\"]
+";
+        let kept = |sites: &[&str]| part(list, sites).lines().map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(
+            kept(&["youtube.com"]),
+            [
+                "youtube.com##.yt-consent",
+                "www.youtube.com##+js(trusted-click-element, button[aria-label], , 1000)",
+                "consent.youtube.com,m.youtube.com#@#.box",
+                "youtube.com#?#.box:has-text(Cookies)",
+            ]
+        );
+        // A rule for two sites belongs to the part that has both.
+        assert_eq!(kept(&["google.com", "youtube.com"]).len(), 5);
+        assert_eq!(kept(&["example.com"]), ["example.com##a[href=\"https://youtube.com##x\"]"]);
+        assert!(kept(&["tube.com"]).is_empty());
+        assert!(kept(&[]).is_empty());
     }
 
     #[test]

@@ -282,7 +282,9 @@ Say "note: this script, and so the program it starts, runs as an administrator: 
 
 # ===== 1. A fresh profile =====
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
-Launch "trace1" @("--window-size", "900x620")
+# (One of the test sites may start sound by itself, as YouTube may: see
+# "sound that nobody clicked for" below.)
+Launch "trace1" @("--window-size", "900x620", "--sound-from", $site5)
 Check "the window comes up" (WaitFor 20 { Traced "window-shown" })
 Say "window shown $($clock.ElapsedMilliseconds) ms after the launch, by this script's clock"
 Check "the new tab page loads" (WaitFor 30 { Traced "load-finished.*newtab" })
@@ -402,6 +404,22 @@ PageButton 3
 Check "a target=_blank link opens a tab" (WaitFor 10 { (Title) -eq "Popup - SKANPro" }) (State)
 CloseExtraTab
 Check "... which closes" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+# ----- sound that nobody clicked for -----
+# A page that starts sound when it opens, the way a video site starts its
+# video. The engine lets a site do that once it has seen people play things
+# there, or when the site is on a list of its own, which it has not always
+# read yet when it has just started: YouTube's video then stood still on a
+# person's computer. So the browser names YouTube to the engine (web.rs,
+# SOUND_SITES), and this start named one of the test sites the same way.
+Go "$site/sound.html"
+[void](WaitFor 12 { (Title) -like "Sound on 127.0.0.1: *" })
+Check "a page nobody clicked on may not start sound" ((Title) -eq "Sound on 127.0.0.1: refused - SKANPro") "title '$(Title)' $(State)"
+Go "$site5/sound.html"
+[void](WaitFor 12 { (Title) -like "Sound on 127.0.0.5: *" })
+Check "... but on a site the browser has named to the engine, it plays" ((Title) -eq "Sound on 127.0.0.5: plays - SKANPro") "title '$(Title)' $(State)"
+$named = @(Lines "sound-from")
+Check "... and the engine took every site it was told: YouTube's three and the test's" ($named.Count -eq 4 -and @($named | Where-Object { $_ -notlike "* yes" }).Count -eq 0 -and ($named -contains "sound-from https://www.youtube.com yes") -and ($named -contains "sound-from $site5 yes")) "sound-from: $($named -join '; ')"
+
 Go "$site/opener.html?nogesture"
 Check "a window nobody clicked for is refused" (WaitFor 12 { (Title) -eq "Opener: timer returned null - SKANPro" }) (State)
 Start-Sleep -Seconds 1
@@ -711,6 +729,7 @@ ShieldChecks "the first page of all" $Filtered
 Say "note: the first page waited $((Lines 'shield-waited') -join ', ') ms for the engine ($((Lines 'shield-ready') -join '; ')); scripts given: $((Lines 'shield-script') -join '; ')"
 $count = [int](((Last "blocked") -split " ")[1])
 Check "what was kept out is counted for the tab" ($count -ge 4) "blocked: '$(Last 'blocked')'"
+Check "... and the trace names each request that was kept out" ((Traced "kept-out`tblocked`t\S+/shield-blocked\.png") -and (Traced "kept-out`treplaced`t\S+/shield-standin\.js")) "kept-out: $((Lines 'kept-out') -join '; ')"
 $badge = Part "shield"
 Check "... and the count stands beside the shield" ($badge -and $badge[2] -gt 32) "the shield's part of the top bar: $($badge -join ' ')"
 Shot "15-shield"
