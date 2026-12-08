@@ -1279,3 +1279,27 @@ tabs should be dragged to reorder and should have their sites' icons.
 - The switch for the automatic way is renamed `mini_on_tab_switch` and is
   off by default; a settings file with the old `auto_mini_player` (on)
   does not keep it. Alt+P and the menu line stay.
+
+## D-072 The new tab page pins nothing and its logo looks where the pointer is (accepted, owner asked)
+
+- The owner: the page pinned YouTube for no reason and had no logo ("nhìn
+  phèn"). The four starter sites are gone: the tiles are the 8 most
+  visited sites (two rows of four), and a fresh profile shows a line
+  saying that they will come.
+- His logo sits above a search box. On this page the logo is two layers
+  (`tools/icon/make.py`): the glasses with the lenses filled in where the
+  pupils were (a Laplace fill from the pupils' edge, which leaves no seam
+  on the glass), and the pupils, clipped to the lenses, which a small
+  spring moves up to 36 x 26 units (of 1024) toward the pointer. A press
+  on the logo blinks it. Nothing moves with less motion asked for (the
+  system's or SKANPro's own setting), and nothing runs while the eyes are
+  still. This is the one thing on the page that moves of its own accord.
+- The search box is the address bar's stand-in, as in Chrome: a press
+  puts the caret in the address bar (`page.focus_address`); a key pressed
+  anywhere on the page already went there.
+- A tile can be taken off (x on hover or focus); a note offers Undo for 6 s.
+  Taken-off sites stay off when visited again and are kept in the history
+  file, which is now `{visits, hidden}` (the old bare list is still read).
+- Tiles show the site's icon when SKANPro has seen one (WebView2's favicon,
+  scaled to 64 px and kept as PNG in `site-icons.json`, the 96 most
+  recently seen hosts); otherwise the host's first letter in its tint.

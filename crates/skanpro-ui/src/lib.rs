@@ -951,6 +951,22 @@ pub fn decode_icon(bytes: &[u8]) -> Option<Pixmap> {
     Some(out)
 }
 
+/// A decoded icon as a PNG again, for places outside the shell (the new tab
+/// page's tiles). The icon is at most 64 px, so this stays small.
+pub fn icon_png(icon: &Pixmap) -> Option<Vec<u8>> {
+    let mut rgba = Vec::with_capacity(icon.data().len());
+    for p in icon.data().chunks_exact(4) {
+        // Back from premultiplied colour.
+        let a = u16::from(p[3]);
+        let undo = |c: u8| (u16::from(c) * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
+        rgba.extend_from_slice(&[undo(p[0]), undo(p[1]), undo(p[2]), p[3]]);
+    }
+    let picture = image::RgbaImage::from_raw(icon.width(), icon.height(), rgba)?;
+    let mut png = Vec::new();
+    picture.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    Some(png)
+}
+
 #[cfg(test)]
 mod icon_tests {
     #[test]
@@ -965,5 +981,18 @@ mod icon_tests {
         assert!((i32::from(p.red()) - 100).abs() <= 2, "premultiplied: {}", p.red());
         assert!(super::decode_icon(b"not an image").is_none());
         assert!(super::decode_icon(&[]).is_none());
+    }
+
+    #[test]
+    fn icons_go_back_to_png_with_their_colour() {
+        let mut png = Vec::new();
+        let picture = image::RgbaImage::from_pixel(16, 16, image::Rgba([200, 100, 50, 128]));
+        picture.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let again = super::icon_png(&super::decode_icon(&png).unwrap()).unwrap();
+        assert!(again.starts_with(b"\x89PNG"));
+        let back = image::load_from_memory(&again).unwrap().to_rgba8();
+        let p = back.get_pixel(3, 3).0;
+        assert_eq!(p[3], 128);
+        assert!((i32::from(p[0]) - 200).abs() <= 2 && (i32::from(p[1]) - 100).abs() <= 2, "{p:?}");
     }
 }

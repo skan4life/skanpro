@@ -15,12 +15,18 @@ frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     const HTML: &str = "text/html; charset=utf-8";
+    const WEBP: &str = "image/webp";
     Some(match path {
         "/newtab" | "/" => (HTML, include_bytes!("../../../assets/pages/newtab.html")),
         "/settings" => (HTML, include_bytes!("../../../assets/pages/settings.html")),
         "/tasks" => (HTML, include_bytes!("../../../assets/pages/tasks.html")),
         "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),
         "/pages.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/pages.js")),
+        // The logo (tools/icon/make.py): whole, and in the two layers of the
+        // new tab page's moving eyes.
+        "/logo.webp" => (WEBP, include_bytes!("../../../assets/pages/logo.webp")),
+        "/logo-lens.webp" => (WEBP, include_bytes!("../../../assets/pages/logo-lens.webp")),
+        "/logo-pupils.webp" => (WEBP, include_bytes!("../../../assets/pages/logo-pupils.webp")),
         _ => return None,
     })
 }
@@ -56,8 +62,26 @@ mod tests {
     fn serves_known_pages_and_nothing_else() {
         assert_eq!(get("/newtab").status(), StatusCode::OK);
         assert_eq!(get("/pages.css").headers()[header::CONTENT_TYPE], "text/css; charset=utf-8");
+        for logo in ["/logo.webp", "/logo-lens.webp", "/logo-pupils.webp"] {
+            let answer = get(logo);
+            assert_eq!(answer.headers()[header::CONTENT_TYPE], "image/webp", "{logo}");
+            assert_eq!(&answer.body()[8..12], b"WEBP", "{logo}");
+        }
         assert_eq!(get("/../../etc/passwd").status(), StatusCode::NOT_FOUND);
         assert_eq!(get("/nope").status(), StatusCode::NOT_FOUND);
+    }
+
+    /// Every address the new tab page asks for is one this handler answers.
+    #[test]
+    fn the_new_tab_page_finds_its_pictures() {
+        let page = get("/newtab");
+        let page = std::str::from_utf8(page.body()).unwrap();
+        for part in page.split("href=\"").skip(1) {
+            let address = &part[..part.find('"').unwrap()];
+            if address.starts_with('/') {
+                assert_eq!(get(address).status(), StatusCode::OK, "{address}");
+            }
+        }
     }
 
     #[test]

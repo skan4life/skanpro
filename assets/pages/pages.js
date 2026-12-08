@@ -41,29 +41,147 @@
 
   var render = {};
 
+  var SVG = 'http://www.w3.org/2000/svg';
+  function cross() {
+    var svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 10 10');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', 'M1.5 1.5l7 7M8.5 1.5l-7 7');
+    svg.append(path);
+    return svg;
+  }
+
   render.newtab = function () {
+    var engine = state.engines.filter(function (e) { return e.id === state.settings.search_engine; })[0];
+    document.getElementById('search-text').textContent = t('address.placeholder', { engine: engine ? engine.name : 'Google' });
+
     var grid = document.getElementById('sites');
     grid.textContent = '';
     state.sites.forEach(function (site) {
+      var cell = document.createElement('div');
+      cell.className = 'site';
       var link = document.createElement('a');
-      link.className = 'site';
       link.href = site.url;
       link.title = site.title || site.name;
       link.draggable = false;
-      var tile = document.createElement('span');
-      tile.className = 'tile';
-      tile.style.setProperty('--tint', site.tint);
-      tile.textContent = site.letter;
+      var plate = document.createElement('span');
+      plate.className = 'plate';
+      var letter = document.createElement('span');
+      letter.className = 'letter';
+      letter.style.setProperty('--tint', site.tint);
+      letter.textContent = site.letter;
+      if (site.icon) {
+        var img = document.createElement('img');
+        img.alt = '';
+        img.src = site.icon;
+        // A broken icon shows the letter instead.
+        img.addEventListener('error', function () { img.replaceWith(letter); });
+        plate.append(img);
+      } else {
+        plate.append(letter);
+      }
       var name = document.createElement('span');
       name.className = 'name';
       name.textContent = site.name;
-      link.append(tile, name);
-      grid.append(link);
+      link.append(plate, name);
+      var drop = document.createElement('button');
+      drop.type = 'button';
+      drop.className = 'drop';
+      drop.title = t('newtab.remove', { site: site.name });
+      drop.setAttribute('aria-label', drop.title);
+      drop.append(cross());
+      drop.addEventListener('click', function () { removeSite(cell, site.name); });
+      cell.append(link, drop);
+      grid.append(cell);
     });
+    document.getElementById('empty').hidden = state.sites.length > 0;
     var blocked = state.blocked || 0;
     document.getElementById('status').textContent =
       blocked > 0 ? t('newtab.blocked', { n: new Intl.NumberFormat(state.lang).format(blocked) }) : '';
   };
+
+  // A tile taken off: it shrinks away, the app forgets it and boots the
+  // page again; "Undo" puts it back for as long as the note shows.
+  var toastTimer = 0;
+  var undoSite = null;
+  function removeSite(cell, site) {
+    cell.classList.add('leaving');
+    setTimeout(function () { post({ t: 'newtab.hide', site: site }); }, reduced() ? 0 : 150);
+    undoSite = site;
+    document.getElementById('toast-text').textContent = t('newtab.removed', { site: site });
+    var toast = document.getElementById('toast');
+    toast.hidden = true;
+    void toast.offsetWidth;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; undoSite = null; }, 6000);
+  }
+
+  function reduced() {
+    return !!root.dataset.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  // The logo's eyes look where the pointer is, and blink when the logo is
+  // pressed. A small spring moves them; nothing runs while they are still.
+  function bindEyes() {
+    var svg = document.getElementById('mascot');
+    var pupils = svg.querySelectorAll('.pupil');
+    var REACH_X = 36, REACH_Y = 26;
+    var target = [0, 0], at = [0, 0], speed = [0, 0];
+    var lid = 1, lidSpeed = 0, lidTarget = 1;
+    var running = false, last = 0, away = 0;
+
+    function draw() {
+      var transform = 'translate(' + at[0].toFixed(2) + 'px,' + at[1].toFixed(2) + 'px) scale(1,' + lid.toFixed(3) + ')';
+      pupils.forEach(function (p) { p.style.transform = transform; });
+    }
+    function step(now) {
+      var dt = Math.min(0.034, last ? (now - last) / 1000 : 0.016);
+      last = now;
+      var still = true;
+      for (var i = 0; i < 2; i++) {
+        speed[i] += (170 * (target[i] - at[i]) - 17 * speed[i]) * dt;
+        at[i] += speed[i] * dt;
+        if (Math.abs(target[i] - at[i]) > 0.05 || Math.abs(speed[i]) > 0.05) still = false;
+      }
+      lidSpeed += (900 * (lidTarget - lid) - 38 * lidSpeed) * dt;
+      lid += lidSpeed * dt;
+      if (Math.abs(lidTarget - lid) > 0.002 || Math.abs(lidSpeed) > 0.01) still = false;
+      draw();
+      if (still) { running = false; last = 0; return; }
+      requestAnimationFrame(step);
+    }
+    function go() {
+      if (!running) { running = true; requestAnimationFrame(step); }
+    }
+    function look(x, y) {
+      if (reduced()) return;
+      var r = svg.getBoundingClientRect();
+      var dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * 0.44);
+      var d = Math.sqrt(dx * dx + dy * dy) || 1;
+      // Full reach about two logos away; less when the pointer is close.
+      var reach = Math.min(1, d / (r.width * 1.6));
+      target = [dx / d * reach * REACH_X, dy / d * reach * REACH_Y];
+      go();
+    }
+    addEventListener('pointermove', function (e) {
+      clearTimeout(away);
+      look(e.clientX, e.clientY);
+    }, { passive: true });
+    // When the pointer leaves the page the eyes keep looking that way for a
+    // moment, then come back.
+    document.documentElement.addEventListener('pointerleave', function () {
+      clearTimeout(away);
+      away = setTimeout(function () { target = [0, 0]; go(); }, 2500);
+    });
+    svg.addEventListener('pointerdown', function () {
+      if (reduced()) return;
+      lidTarget = 0.12;
+      go();
+      setTimeout(function () { lidTarget = 1; go(); }, 110);
+    });
+  }
 
   function get(object, path) {
     return path.split('.').reduce(function (o, key) { return o == null ? o : o[key]; }, object);
@@ -209,10 +327,17 @@
     });
   }
 
-  // The new tab page has no search box of its own: the address bar is the
-  // one place to type. A key pressed while the page has the keyboard is
-  // handed to it.
+  // The new tab page's search box is a stand-in for the address bar, the
+  // one place to type: a press on it puts the caret there, and a key
+  // pressed anywhere on the page is handed to it.
   function bindNewTab() {
+    document.getElementById('search').addEventListener('click', function () { post({ t: 'page.focus_address' }); });
+    document.getElementById('toast-undo').addEventListener('click', function () {
+      if (undoSite) post({ t: 'newtab.show', site: undoSite });
+      undoSite = null;
+      clearTimeout(toastTimer);
+      document.getElementById('toast').hidden = true;
+    });
     addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       if (e.key.length === 1 && e.key !== ' ') {
@@ -220,6 +345,7 @@
         post({ t: 'page.type', text: e.key });
       }
     });
+    bindEyes();
   }
 
   // An address that names a part of the page (settings#shield) shows that

@@ -42,8 +42,9 @@ impl DataDirs {
     pub fn shield(&self) -> PathBuf {
         self.root.join("shield")
     }
-    pub fn icons(&self) -> PathBuf {
-        self.root.join("icons")
+    /// The icons of the sites on the new tab page.
+    pub fn site_icons(&self) -> PathBuf {
+        self.root.join("site-icons.json")
     }
 }
 

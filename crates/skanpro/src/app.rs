@@ -14,6 +14,7 @@ use crate::{Args, FrameEvent, UserEvent};
 use serde_json::{json, Value};
 use skanpro_core::dock::DockMetrics;
 use skanpro_core::history::History;
+use skanpro_core::site_icons::SiteIcons;
 use skanpro_core::i18n::{I18n, LANGUAGES};
 use skanpro_core::omnibox::{self, is_web};
 use skanpro_core::paths::DataDirs;
@@ -54,15 +55,8 @@ const PEEK_LEFT: Duration = Duration::from_millis(700);
 const WHEEL_LINE: f32 = 40.0;
 /// Messages from pages larger than this are dropped unread.
 const MAX_IPC: usize = 16 * 1024;
-const MAX_SITES: usize = 12;
-/// A fresh profile shows these until the user's own sites take their place.
-/// Name shown under the tile, and the address (`{lang}` is the UI language).
-const STARTER_SITES: [(&str, &str); 4] = [
-    ("youtube.com", "https://www.youtube.com/"),
-    ("google.com", "https://www.google.com/"),
-    ("facebook.com", "https://www.facebook.com/"),
-    ("wikipedia.org", "https://{lang}.wikipedia.org/"),
-];
+/// Tiles on the new tab page: two rows of four.
+const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
 const INTERNAL_PAGES: [&str; 3] = ["newtab", "settings", "tasks"];
 
@@ -120,6 +114,8 @@ pub struct App {
     settings: Settings,
     i18n: I18n,
     history: History,
+    /// The icons of the sites on the new tab page.
+    site_icons: SiteIcons,
     shield: Rc<Runtime>,
     tabs: TabStrip,
     ui: Option<Ui>,
@@ -319,6 +315,7 @@ impl App {
         let settings = Settings::load(&dirs.settings());
         let i18n = I18n::new(&settings.language);
         let history = History::load(&dirs.history());
+        let site_icons = SiteIcons::load(&dirs.site_icons());
         // Shield starts building its engine now, beside everything else:
         // by the time a page asks, it is there.
         let wake = proxy.clone();
@@ -334,6 +331,7 @@ impl App {
             settings,
             i18n,
             history,
+            site_icons,
             shield,
             tabs: TabStrip::new(),
             ui: None,
@@ -722,6 +720,9 @@ impl App {
         }
         if let Err(e) = self.history.save_if_dirty(&self.dirs.history()) {
             eprintln!("skanpro: could not save the history: {e}");
+        }
+        if let Err(e) = self.site_icons.save_if_dirty(&self.dirs.site_icons()) {
+            eprintln!("skanpro: could not save the site icons: {e}");
         }
     }
 
@@ -1569,6 +1570,12 @@ impl App {
                     Some(icon) => self.icons.insert(id, icon.clone()),
                     None => self.icons.remove(&id),
                 };
+                // Kept for the new tab page's tile of this site.
+                let site = self.tabs.get(id).and_then(|t| skanpro_core::history::site_of(&t.url));
+                if let (Some(site), Some(png)) = (site, icon.as_deref().and_then(skanpro_ui::icon_png)) {
+                    self.site_icons.set(&site, &png, now_secs());
+                    self.touch();
+                }
                 if let Some(ui) = &mut self.ui {
                     ui.shell.set_icon(id, icon);
                 }
@@ -1802,6 +1809,20 @@ impl App {
                         self.shield.clear_log();
                         self.boot_pages();
                     }
+                    // The new tab page's search box is the address bar's stand-in.
+                    "page.focus_address" => {
+                        if self.tabs.active() == Some(id) {
+                            self.focus_address();
+                        }
+                    }
+                    // A tile taken off the new tab page, or put back (Undo).
+                    "newtab.hide" | "newtab.show" => {
+                        if let Some(site) = text("site").filter(|s| s.len() <= 255) {
+                            self.history.hide(site, kind == "newtab.hide");
+                            self.touch();
+                        }
+                        self.boot_pages();
+                    }
                     // A key pressed on the new tab page belongs in the address bar.
                     "page.type" => {
                         let typed: String = text("text").unwrap_or("").chars().filter(|c| !c.is_control()).take(8).collect();
@@ -1878,22 +1899,21 @@ impl App {
         ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproTasks && window.__skanproTasks({data});"));
     }
 
+    /// The new tab page's tiles: the most visited sites, nothing pinned.
     fn sites(&self, theme: &Theme) -> Vec<Value> {
-        let mut sites: Vec<(String, String, String)> =
-            self.history.top_sites(MAX_SITES).into_iter().map(|s| (s.host, s.url, s.title)).collect();
-        for (name, url) in STARTER_SITES {
-            if sites.len() >= STARTER_SITES.len() {
-                break;
-            }
-            if !sites.iter().any(|s| s.0.ends_with(name)) {
-                sites.push((name.to_string(), url.replace("{lang}", self.i18n.lang()), String::new()));
-            }
-        }
-        sites
+        self.history
+            .top_sites(MAX_SITES)
             .into_iter()
-            .map(|(host, url, title)| {
-                let letter: String = host.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
-                json!({ "name": host, "url": url, "title": title, "letter": letter, "tint": css(theme.tint_for(&host)) })
+            .map(|site| {
+                let letter: String = site.host.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                json!({
+                    "name": site.host,
+                    "url": site.url,
+                    "title": site.title,
+                    "letter": letter,
+                    "tint": css(theme.tint_for(&site.host)),
+                    "icon": self.site_icons.data_url(&site.host),
+                })
             })
             .collect()
     }
