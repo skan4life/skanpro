@@ -7,7 +7,7 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) included: 178 of 180 checks passed in run 14, and the two that failed are fixed and wait for run 15; macOS glue compiles but has never run, and has no menus |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) included: 183 of 184 checks passed in run 15, and the one that failed is about sound, see "Known limits"; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057); one in five of those answers hung on the owner's computer, see "Known limits". On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
 | M4 Mini player, downloads, history, favicons, settings polish | not started |
@@ -29,8 +29,9 @@ Nothing blocks the work right now.
   answered with "Accept all", without a click (D-057). He has been told
   that this is being built; he has not been told yet that it is built, nor
   about the video that stood still (D-058). A second preview, with the
-  menus and both of these, goes to him when run 15 and a fifth round on
-  his computer are good.
+  menus and both of these, goes to him when the video starts by itself
+  (run 15 showed that D-058's way does not do it) and a fifth round on
+  his computer is good.
 - Later: where Shield data updates are hosted if the public mirrors ever
   refuse us, and code signing (unsigned builds trigger SmartScreen and
   Gatekeeper warnings).
@@ -84,7 +85,8 @@ The shell (M1):
   macOS has none.
 - Sound: a page has to wait for a click before it plays aloud, the
   engine's own rule. On Windows the browser names YouTube to the engine
-  as a site that may start by itself (D-058).
+  as a site that may start by itself (D-058); the engine takes the
+  naming and refuses the page all the same (run 15, "Known limits").
 - A tab whose journey ends on no new page (an address that is a file to
   keep) stays on its page, under its name and with its count.
 - The accent colour is the system's (D-032).
@@ -127,10 +129,9 @@ Shield (M2), on by default:
 Tests: 162 unit and snapshot tests (60 app, 48 core, 38 Shield, 16 UI), a
 Linux smoke test of 63 checks, 35 checks of Shield's page script in a real
 Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
-(TESTING.md): 180 checks in its last run (48001677935), 178 passed.
-Written since and not run on Windows yet: four checks (sound on a site
-the browser has named to the engine and on one it has not; the trace
-naming what Shield kept out), and the two fixes of D-059.
+(TESTING.md): 184 checks in its last run (48015537325, commit d2df65d),
+183 passed. The one that did not: a page on a site the browser had named
+to the engine was still refused sound ("Known limits").
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
@@ -175,6 +176,27 @@ in 9 processes, the same video in Edge 685 MB in 10. With Shield on,
 YouTube's player is told of no advertisement at all, and none showed.
 
 ## Known limits and debts
+A video that nobody clicked on (D-058):
+- Started straight into a YouTube video (a link from another program, a
+  restored tab, the page YouTube loads again after its question was
+  answered for the person), the video can stand still at 0:00 until it is
+  clicked. The engine lets a few well-known video sites start sound by
+  themselves, but only once a list it reads some time after its start is
+  there (RESEARCH.md 10.5).
+- D-058 names YouTube to the engine as a site that may start sound
+  (`SetPermissionState`, kind autoplay). Run 15 measured it on a test
+  page: the engine takes the naming (the trace says `sound-from ... yes`)
+  and the page is refused all the same (`NotAllowedError`). Microsoft's
+  text for that kind of permission is one sentence and does not say when
+  it counts. So the mechanism as built does nothing that could be shown,
+  and the check for it fails.
+- Three ways out are measured before one is built (the trial script's
+  part `again`, on the hosted machine and on the owner's computer): what
+  the engine's permission does on real YouTube; telling the video's
+  document at its start that its user touched it; writing YouTube into
+  the profile as a site where sound is often played (what Chromium calls
+  media engagement, and what its own list of well-known sites does).
+
 YouTube's question about cookies (D-057):
 - One of five automatic answers on the owner's computer left the page on
   "Saving your choice": the answer was saved, the page did not load
@@ -253,14 +275,15 @@ Everywhere:
   `cargo fmt` without a `rustfmt.toml` and a commit of its own.
 
 ## Next steps
-1. Run 15 on Windows: the two fixes of D-059, the sound checks (whether
-   the engine's switch for one site does what D-058 counts on), the
-   `kept-out` lines. Then a fifth round on the owner's computer with that
-   build: YouTube as the browser ships (the question answered, the page
-   loaded again, the video playing), the browser started again straight
-   into a video (it stood in round 4; it must play), and the same start
-   repeated with everything the page sends written down, to find out why
-   an answer hung. Then the second preview for the owner, with the menus.
+1. A fifth round on the owner's computer with run 15's build, with the
+   trial script's new parts (TESTING.md): YouTube as the browser ships,
+   start after start, each followed from inside the page (to find out why
+   one answer in five hung); one thing about Shield changed at a time;
+   and the browser started again straight into a video, three ways. From
+   what that shows: replace D-058's mechanism by one that works, test
+   first, and decide it in DECISIONS.md; find the cause of the answer
+   that hangs. Then run 16, and the second preview for the owner, with
+   the menus.
 2. "Open in a new tab" (middle click, Ctrl+click, the tab menu) together
    with priming (D-053), which is what that feature needs.
 3. M4's headline: the mini player that keeps playing across tabs; then
@@ -274,11 +297,32 @@ Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback); only with the owner's
 word, since it is a message to the outside.
 
-CI budget: 14 Windows runs used so far (10 to 17 minutes each, billed
+CI budget: 15 Windows runs used so far (10 to 17 minutes each, billed
 double) and 2 macOS runs (the first window spike, a minute each, billed
-tenfold). The next Windows run should carry a whole batch.
+tenfold). The next Windows run should carry a whole batch. Trying the
+trial script on a hosted machine (workflow `pc-script`) builds nothing
+and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-08 (tenth session)
+- Run 15 on real Windows (48015537325, commit d2df65d): 183 of 184 checks
+  pass, no script error. The two faults of the shield's menu are gone
+  (D-059), the trace names each request that is kept out, and a page
+  nobody clicked on may not start sound.
+- Its one failure: a page on a site the browser had named to the engine
+  was refused sound all the same. The engine took the naming. So D-058's
+  mechanism does not do what it was built for, as far as that page shows.
+  Read for it: Microsoft's text for the permission (one sentence),
+  Microsoft's own sample (it loads the page again after setting a
+  permission), and Chromium 158's source, where the exception for single
+  sites hangs on the setting for sound, not on one called autoplay.
+  Nothing of that says what WebView2 does with its own kind. It is
+  measured before anything is changed ("Known limits").
+- The trial script for a person's computer can follow a start from inside
+  the page now (parts `answer`, `causes`, `again`; TESTING.md). It checks
+  its own tools first, and it is tried on a hosted Windows machine with
+  Windows PowerShell 5.1 before it goes to anyone (workflow `pc-script`).
+
 ### 2026-12-08 (ninth session)
 - Run 14 on real Windows (48001677935, commit e32205d): 178 of 180 checks
   pass, no script error. The three menus work there. The engine's

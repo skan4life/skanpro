@@ -733,7 +733,7 @@ function Learnt($folder) {
 # nothing. A note leaves the page through a function the engine puts
 # there for this trial (skanproTrialNote); until that function is there,
 # the note waits.
-$Notes = @'
+$NoteTaker = @'
 (function () {
   if (window.top !== window || window.__skanproTrial) return;
   // What was noted and has not left yet. (The way out, a function the
@@ -1094,11 +1094,20 @@ function Wire($like, $seconds) {
     if (-not $script:wire) { return $why }
     $first = Tell "Page.enable" @{}
     if ($first -is [string]) { return "the engine did not answer on the line: $first" }
-    # (Nothing of what a page sends is asked for.)
-    [void](Tell "Network.enable" @{ maxPostDataSize = 0 })
-    [void](Tell "Runtime.addBinding" @{ name = "skanproTrialNote" })
-    [void](Tell "Page.addScriptToEvaluateOnNewDocument" @{ source = $Notes })
-    [void](Tell "Runtime.evaluate" @{ expression = $Notes; returnByValue = $true })
+    # What the line needs, each of which the engine has to take. (Nothing
+    # of what a page sends is asked for.)
+    $steps = @(
+        @("Network.enable", @{ maxPostDataSize = 0 }),
+        @("Runtime.addBinding", @{ name = "skanproTrialNote" }),
+        @("Page.addScriptToEvaluateOnNewDocument", @{ source = $NoteTaker }),
+        @("Runtime.evaluate", @{ expression = $NoteTaker; returnByValue = $true })
+    )
+    $refused = @()
+    foreach ($step in $steps) {
+        $got = Tell $step[0] $step[1]
+        if ($got -is [string]) { $refused += "$($step[0]): $got" } elseif ($got.exceptionDetails) { $refused += "$($step[0]): the page threw $($got.exceptionDetails.exception.description)" }
+    }
+    if ($refused.Count) { return "the engine did not take what the line needs: $($refused -join '; ')" }
     return ""
 }
 # The first note that reads like this, or nothing.
@@ -1155,12 +1164,12 @@ function Targets {
 # One start of the program on the video, followed over the line that stays
 # open. This script presses nothing: what answers YouTube's question is
 # the browser, as its settings in $folder say. `$longest`: the seconds to
-# watch at most (longer only after an answer that came late). `$touch`:
+# watch at most (longer only after an answer that came late). `$withTouch`:
 # tell the video's page, as soon as the tab shows it, that its user
 # touched it. How it went is left in $script:word; the program runs on.
-function Followed($name, $folder, $what, $longest = 40, $touch = $false) {
+function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
     $script:word = "no line to the page"
-    $script:touching = [bool]$touch
+    $script:touching = [bool]$withTouch
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port --mute-audio"
     Launch $name $folder @("--window-size", "1100x720", $Video)
     Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
@@ -1222,9 +1231,9 @@ function Followed($name, $folder, $what, $longest = 40, $touch = $false) {
     if ($clicks.Count) { $anew = $script:notes | Where-Object { $_.at -gt $clicks[0].at -and $_.what -like "page*document: *youtube.com/watch*" } | Select-Object -First 1 }
     $end = $rows | Select-Object -Last 1
     # (Halted: nothing started it. Started and not begun: it waits for data.)
-    $video = "the video stood still"
-    if ($end -and $end.time -gt 0 -and -not $end.paused) { $video = "the video played" } elseif ($end -and -not $end.paused) { $video = "the video was started and had not begun" }
-    if (-not $rows.Count) { $script:word = "the page never answered this script" } elseif ($clicks.Count -and -not $again) { $script:word = "HUNG: answered, and the page did not come back" } elseif ($end.ask) { $script:word = "the question was left standing" } elseif ($clicks.Count) { $script:word = "answered, came back, $video" } else { $script:word = "nothing was asked, $video" }
+    $did = "the video stood still"
+    if ($end -and $end.time -gt 0 -and -not $end.paused) { $did = "the video played" } elseif ($end -and -not $end.paused) { $did = "the video was started and had not begun" }
+    if (-not $rows.Count) { $script:word = "the page never answered this script" } elseif ($clicks.Count -and -not $again) { $script:word = "HUNG: answered, and the page did not come back" } elseif ($end.ask) { $script:word = "the question was left standing" } elseif ($clicks.Count) { $script:word = "answered, came back, $did" } else { $script:word = "nothing was asked, $did" }
     Say "RESULT ${name}: $($script:word)"
     $when = @($clicks | ForEach-Object { "{0:0.000}" -f (($_.at - $script:born) / 1000) }) -join ", "
     Say "... YouTube's question came into the page $(& $since $came) and was on the screen $(& $since $stood); pressed inside it: $($clicks.Count) times ($byHand of them by a person)$(if ($when) { ' at ' + $when + ' s' }); the question was gone or the page loaded again $(& $since $again); a new document of the video's page began $(& $since $anew)"
