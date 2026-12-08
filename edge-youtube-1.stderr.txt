@@ -1,0 +1,1 @@
+[3180:3424:1208/221230.872:ERROR:components\optimization_guide\core\model_execution\performance_class.cc:109] Edge LLM: Not supported on non Desktop SKU

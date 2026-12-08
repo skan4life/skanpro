@@ -1,0 +1,110 @@
+﻿
+machine: Microsoft Windows Server 2025 Datacenter 10.0.26100, 8 GB, AMD EPYC 7763 64-Core Processor                
+skanpro: D:\a\skanpro\skanpro\program\skanpro.exe
+chrome: 158.0.8127.89
+edge: 158.0.4370.45
+webview2 runtime: 158.0.4370.45
+servo: Version: Servo 0.9.0-8963ea842 (D:\a\skanpro\skanpro\servo\servo\servoshell.exe)
+skanpro idle round 1
+  window after 0.8 s
+  skanpro idle settled sample 1: 70.3 MB in 7 processes
+  skanpro idle settled sample 2: 70.3 MB in 7 processes
+  skanpro idle settled sample 3: 70.3 MB in 7 processes
+skanpro five round 1
+  window after 0.2 s
+  skanpro five as opened sample 1: 92.9 MB in 7 processes
+  skanpro five as opened sample 2: 92.9 MB in 7 processes
+  skanpro five as opened sample 3: 92.9 MB in 7 processes
+  showing each tab once (window in front: True)
+  skanpro five each tab shown sample 1: 268.3 MB in 13 processes
+  skanpro five each tab shown sample 2: 310.2 MB in 13 processes
+  skanpro five each tab shown sample 3: 309.7 MB in 13 processes
+skanpro youtube round 1
+  window after 0.1 s
+  skanpro youtube settled sample 1: 368.8 MB in 9 processes
+  skanpro youtube settled sample 2: 368.7 MB in 9 processes
+  skanpro youtube settled sample 3: 373 MB in 9 processes
+edge idle round 1
+  window after 1.7 s
+  edge idle settled sample 1: 310.8 MB in 7 processes
+  edge idle settled sample 2: 315.9 MB in 7 processes
+  edge idle settled sample 3: 313.7 MB in 7 processes
+edge five round 1
+  window after 1.7 s
+  edge five as opened sample 1: 534.6 MB in 17 processes
+  edge five as opened sample 2: 531.8 MB in 17 processes
+  edge five as opened sample 3: 531.8 MB in 17 processes
+  showing each tab once (window in front: True)
+  edge five each tab shown sample 1: 966 MB in 42 processes
+  edge five each tab shown sample 2: 963.7 MB in 42 processes
+  edge five each tab shown sample 3: 960.9 MB in 42 processes
+edge youtube round 1
+  window after 1.6 s
+  edge youtube settled sample 1: 301.7 MB in 8 processes
+  edge youtube settled sample 2: 305.7 MB in 8 processes
+  edge youtube settled sample 3: 306.7 MB in 8 processes
+chrome idle round 1
+  window after 5.6 s
+  chrome idle settled sample 1: 141.2 MB in 9 processes
+  chrome idle settled sample 2: 141 MB in 9 processes
+  chrome idle settled sample 3: 140.9 MB in 9 processes
+chrome five round 1
+  window after 1.0 s
+  chrome five as opened sample 1: 511.6 MB in 16 processes
+  chrome five as opened sample 2: 511.6 MB in 16 processes
+  chrome five as opened sample 3: 511.4 MB in 16 processes
+  showing each tab once (window in front: True)
+  chrome five each tab shown sample 1: 967.7 MB in 46 processes
+  chrome five each tab shown sample 2: 892.4 MB in 37 processes
+  chrome five each tab shown sample 3: 889.7 MB in 37 processes
+chrome youtube round 1
+  window after 1.0 s
+  chrome youtube settled sample 1: 356.2 MB in 11 processes
+  chrome youtube settled sample 2: 344.6 MB in 11 processes
+  chrome youtube settled sample 3: 345.1 MB in 11 processes
+skanpro-shield-off five round 1
+  window after 0.1 s
+  skanpro-shield-off five as opened sample 1: 82.6 MB in 7 processes
+  skanpro-shield-off five as opened sample 2: 82.6 MB in 7 processes
+  skanpro-shield-off five as opened sample 3: 82.6 MB in 7 processes
+  showing each tab once (window in front: True)
+  skanpro-shield-off five each tab shown sample 1: 866.2 MB in 45 processes
+  skanpro-shield-off five each tab shown sample 2: 808.1 MB in 39 processes
+  skanpro-shield-off five each tab shown sample 3: 787.1 MB in 39 processes
+servo idle round 1
+  window after 1.9 s
+  servo idle settled sample 1: 73.8 MB in 1 processes
+  servo idle settled sample 2: 73.8 MB in 1 processes
+  servo idle settled sample 3: 73.8 MB in 1 processes
+servo article round 1
+  window after 0.8 s
+  servo article settled sample 1: 209.5 MB in 1 processes
+  servo article settled sample 2: 210.5 MB in 1 processes
+  servo article settled sample 3: 210.7 MB in 1 processes
+servo youtube round 1
+  window after 0.8 s
+  servo youtube settled sample 1: 442.4 MB in 1 processes
+  servo youtube settled sample 2: 450.7 MB in 1 processes
+  servo youtube settled sample 3: 456.5 MB in 1 processes
+
+Private working set (what Task Manager shows), median of three samples:
+
+Browser            Scenario              Round    MB Processes
+-------            --------              -----    -- ---------
+skanpro            idle (settled)            1  70.3         7
+skanpro            five (as opened)          1  92.9         7
+skanpro            five (each tab shown)     1 309.7        13
+skanpro            youtube (settled)         1 368.8         9
+edge               idle (settled)            1 313.7         7
+edge               five (as opened)          1 531.8        17
+edge               five (each tab shown)     1 963.7        42
+edge               youtube (settled)         1 305.7         8
+chrome             idle (settled)            1   141         9
+chrome             five (as opened)          1 511.6        16
+chrome             five (each tab shown)     1 892.4        37
+chrome             youtube (settled)         1 345.1        11
+skanpro-shield-off five (as opened)          1  82.6         7
+skanpro-shield-off five (each tab shown)     1 808.1        39
+servo              idle (settled)            1  73.8         1
+servo              article (settled)         1 210.5         1
+servo              youtube (settled)         1 450.7         1

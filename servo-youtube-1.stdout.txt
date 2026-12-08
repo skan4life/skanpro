@@ -1,0 +1,13 @@
+LegacyDataMixin will be applied to all legacy elements.
+Set `_legacyUndefinedCheck: true` on element class to enable.
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li
+Error at https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.EvuxJ3GMDKA.2021.O/am=AAAAAIAAAACAAEgJ/d=1/exm=base/ed=1/br=1/rs=AGKMywGUS2WKjAXNFlT9yF2O3k1dyxscvg/m=late,app:3732:119 li

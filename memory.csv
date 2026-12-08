@@ -1,0 +1,712 @@
+﻿browser,scenario,round,moment,sample,process,pid,kind,private_ws_mb,ws_mb
+skanpro,idle,1,settled,1,skanpro.exe,3724,main,17.2,44.3
+skanpro,idle,1,settled,1,msedgewebview2.exe,3736,main,24.2,103
+skanpro,idle,1,settled,1,msedgewebview2.exe,2972,crashpad-handler,2.2,18.4
+skanpro,idle,1,settled,1,msedgewebview2.exe,5752,utility NetworkService,6.1,36.5
+skanpro,idle,1,settled,1,msedgewebview2.exe,8456,gpu-process,8.2,40.9
+skanpro,idle,1,settled,1,msedgewebview2.exe,4136,utility StorageService,2.8,18.7
+skanpro,idle,1,settled,1,msedgewebview2.exe,5656,renderer,9.7,39.2
+skanpro,idle,1,settled,2,skanpro.exe,3724,main,17.2,44.3
+skanpro,idle,1,settled,2,msedgewebview2.exe,3736,main,24.2,103
+skanpro,idle,1,settled,2,msedgewebview2.exe,2972,crashpad-handler,2.2,18.4
+skanpro,idle,1,settled,2,msedgewebview2.exe,5752,utility NetworkService,6.1,36.5
+skanpro,idle,1,settled,2,msedgewebview2.exe,8456,gpu-process,8.2,40.9
+skanpro,idle,1,settled,2,msedgewebview2.exe,4136,utility StorageService,2.8,18.7
+skanpro,idle,1,settled,2,msedgewebview2.exe,5656,renderer,9.7,39.2
+skanpro,idle,1,settled,3,skanpro.exe,3724,main,17.1,44.3
+skanpro,idle,1,settled,3,msedgewebview2.exe,3736,main,24.2,103
+skanpro,idle,1,settled,3,msedgewebview2.exe,2972,crashpad-handler,2.2,18.4
+skanpro,idle,1,settled,3,msedgewebview2.exe,5752,utility NetworkService,6.1,36.5
+skanpro,idle,1,settled,3,msedgewebview2.exe,8456,gpu-process,8.2,40.9
+skanpro,idle,1,settled,3,msedgewebview2.exe,4136,utility StorageService,2.8,18.7
+skanpro,idle,1,settled,3,msedgewebview2.exe,5656,renderer,9.7,39.2
+skanpro,five,1,as opened,1,skanpro.exe,9176,main,17.6,43.7
+skanpro,five,1,as opened,1,msedgewebview2.exe,1228,main,25.8,105.5
+skanpro,five,1,as opened,1,msedgewebview2.exe,8032,crashpad-handler,2.1,17.9
+skanpro,five,1,as opened,1,msedgewebview2.exe,3364,utility NetworkService,8.2,40.3
+skanpro,five,1,as opened,1,msedgewebview2.exe,7924,gpu-process,8.3,42.8
+skanpro,five,1,as opened,1,msedgewebview2.exe,3048,utility StorageService,2.9,19
+skanpro,five,1,as opened,1,msedgewebview2.exe,3656,renderer,28.1,81.7
+skanpro,five,1,as opened,2,skanpro.exe,9176,main,17.6,43.7
+skanpro,five,1,as opened,2,msedgewebview2.exe,1228,main,25.8,105.5
+skanpro,five,1,as opened,2,msedgewebview2.exe,8032,crashpad-handler,2.1,17.9
+skanpro,five,1,as opened,2,msedgewebview2.exe,3364,utility NetworkService,8.2,40.3
+skanpro,five,1,as opened,2,msedgewebview2.exe,7924,gpu-process,8.3,42.8
+skanpro,five,1,as opened,2,msedgewebview2.exe,3048,utility StorageService,2.9,19
+skanpro,five,1,as opened,2,msedgewebview2.exe,3656,renderer,28.1,81.7
+skanpro,five,1,as opened,3,skanpro.exe,9176,main,17.6,43.7
+skanpro,five,1,as opened,3,msedgewebview2.exe,1228,main,25.8,105.5
+skanpro,five,1,as opened,3,msedgewebview2.exe,8032,crashpad-handler,2.1,17.9
+skanpro,five,1,as opened,3,msedgewebview2.exe,3364,utility NetworkService,8.2,40.3
+skanpro,five,1,as opened,3,msedgewebview2.exe,7924,gpu-process,8.3,42.8
+skanpro,five,1,as opened,3,msedgewebview2.exe,3048,utility StorageService,2.9,19
+skanpro,five,1,as opened,3,msedgewebview2.exe,3656,renderer,28.1,81.7
+skanpro,five,1,each tab shown,1,skanpro.exe,9176,main,20.2,46.3
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,1228,main,37.9,135.9
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,8032,crashpad-handler,1.8,12
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,3364,utility NetworkService,12.5,48.2
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,7924,gpu-process,10.7,77.6
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,3048,utility StorageService,6.4,22.8
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,3656,renderer,8.1,13.1
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,2352,renderer,36,68.2
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,9212,renderer,47.3,58.8
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,8408,renderer,69.8,102.7
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,6368,renderer,1.5,2.7
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,1292,renderer,10.3,16.6
+skanpro,five,1,each tab shown,1,msedgewebview2.exe,6924,renderer,6,11
+skanpro,five,1,each tab shown,2,skanpro.exe,9176,main,20.1,46.1
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,1228,main,37.8,135.8
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,8032,crashpad-handler,1.8,12
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,3364,utility NetworkService,12.3,47.7
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,7924,gpu-process,10.7,76.8
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,3048,utility StorageService,6.3,22.3
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,3656,renderer,8.1,13.1
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,2352,renderer,36,68.2
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,9212,renderer,47.3,58.8
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,8408,renderer,70.7,103.7
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,6368,renderer,1.5,2.7
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,1292,renderer,41.6,53.5
+skanpro,five,1,each tab shown,2,msedgewebview2.exe,6924,renderer,15.9,25.6
+skanpro,five,1,each tab shown,3,skanpro.exe,9176,main,19.5,45.3
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,1228,main,37.3,134.3
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,8032,crashpad-handler,1.8,11.9
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,3364,utility NetworkService,11.7,46.7
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,7924,gpu-process,10.7,76.8
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,3048,utility StorageService,5.9,21.6
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,3656,renderer,8.2,13.2
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,2352,renderer,36.1,68.3
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,9212,renderer,47.3,58.8
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,8408,renderer,70.8,103.7
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,6368,renderer,1.5,2.7
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,1292,renderer,42.3,55
+skanpro,five,1,each tab shown,3,msedgewebview2.exe,6924,renderer,16.6,27.7
+skanpro,youtube,1,settled,1,skanpro.exe,5384,main,20,48.7
+skanpro,youtube,1,settled,1,msedgewebview2.exe,6676,main,35.1,123
+skanpro,youtube,1,settled,1,msedgewebview2.exe,6732,crashpad-handler,2.1,17.9
+skanpro,youtube,1,settled,1,msedgewebview2.exe,3936,utility NetworkService,12.2,47.3
+skanpro,youtube,1,settled,1,msedgewebview2.exe,8976,gpu-process,10.8,52.3
+skanpro,youtube,1,settled,1,msedgewebview2.exe,1500,utility StorageService,2.8,19
+skanpro,youtube,1,settled,1,msedgewebview2.exe,3768,renderer,273.8,364.8
+skanpro,youtube,1,settled,1,msedgewebview2.exe,9020,renderer,8.8,41.9
+skanpro,youtube,1,settled,1,msedgewebview2.exe,6912,utility AudioService,3.1,21.8
+skanpro,youtube,1,settled,2,skanpro.exe,5384,main,20,48.7
+skanpro,youtube,1,settled,2,msedgewebview2.exe,6676,main,35.1,123
+skanpro,youtube,1,settled,2,msedgewebview2.exe,6732,crashpad-handler,2.1,17.9
+skanpro,youtube,1,settled,2,msedgewebview2.exe,3936,utility NetworkService,12.2,47.3
+skanpro,youtube,1,settled,2,msedgewebview2.exe,8976,gpu-process,10.8,52.3
+skanpro,youtube,1,settled,2,msedgewebview2.exe,1500,utility StorageService,2.8,19
+skanpro,youtube,1,settled,2,msedgewebview2.exe,3768,renderer,273.8,364.7
+skanpro,youtube,1,settled,2,msedgewebview2.exe,9020,renderer,8.8,41.9
+skanpro,youtube,1,settled,2,msedgewebview2.exe,6912,utility AudioService,3.1,21.8
+skanpro,youtube,1,settled,3,skanpro.exe,5384,main,20,48.7
+skanpro,youtube,1,settled,3,msedgewebview2.exe,6676,main,35.1,123
+skanpro,youtube,1,settled,3,msedgewebview2.exe,6732,crashpad-handler,2.1,17.9
+skanpro,youtube,1,settled,3,msedgewebview2.exe,3936,utility NetworkService,12.2,47.3
+skanpro,youtube,1,settled,3,msedgewebview2.exe,8976,gpu-process,10.8,52.3
+skanpro,youtube,1,settled,3,msedgewebview2.exe,1500,utility StorageService,2.8,19
+skanpro,youtube,1,settled,3,msedgewebview2.exe,3768,renderer,278,368.9
+skanpro,youtube,1,settled,3,msedgewebview2.exe,9020,renderer,8.8,41.9
+skanpro,youtube,1,settled,3,msedgewebview2.exe,6912,utility AudioService,3.1,21.8
+edge,idle,1,settled,1,msedge.exe,840,main,55.9,176.7
+edge,idle,1,settled,1,msedge.exe,5592,crashpad-handler,2.1,17.9
+edge,idle,1,settled,1,msedge.exe,5280,utility NetworkService,12.1,46.9
+edge,idle,1,settled,1,msedge.exe,4652,gpu-process,9.3,48.5
+edge,idle,1,settled,1,msedge.exe,8916,utility StorageService,3,18.6
+edge,idle,1,settled,1,msedge.exe,5460,renderer,220.7,325.9
+edge,idle,1,settled,1,msedge.exe,5252,renderer,7.7,31.1
+edge,idle,1,settled,2,msedge.exe,840,main,55.9,177
+edge,idle,1,settled,2,msedge.exe,5592,crashpad-handler,2.1,17.9
+edge,idle,1,settled,2,msedge.exe,5280,utility NetworkService,12.4,47.4
+edge,idle,1,settled,2,msedge.exe,4652,gpu-process,9.3,48.6
+edge,idle,1,settled,2,msedge.exe,8916,utility StorageService,3,18.6
+edge,idle,1,settled,2,msedge.exe,5460,renderer,225.4,335.2
+edge,idle,1,settled,2,msedge.exe,5252,renderer,7.7,31.1
+edge,idle,1,settled,3,msedge.exe,840,main,55.9,177
+edge,idle,1,settled,3,msedge.exe,5592,crashpad-handler,2.1,17.9
+edge,idle,1,settled,3,msedge.exe,5280,utility NetworkService,11.8,46.7
+edge,idle,1,settled,3,msedge.exe,4652,gpu-process,9.3,48.3
+edge,idle,1,settled,3,msedge.exe,8916,utility StorageService,3,18.6
+edge,idle,1,settled,3,msedge.exe,5460,renderer,223.9,334.3
+edge,idle,1,settled,3,msedge.exe,5252,renderer,7.7,31.1
+edge,five,1,as opened,1,msedge.exe,592,main,82.9,211.7
+edge,five,1,as opened,1,msedge.exe,7128,crashpad-handler,2.1,18
+edge,five,1,as opened,1,msedge.exe,7864,gpu-process,12.3,50.1
+edge,five,1,as opened,1,msedge.exe,7616,utility NetworkService,19.7,56.1
+edge,five,1,as opened,1,msedge.exe,8996,utility StorageService,7.6,23.9
+edge,five,1,as opened,1,msedge.exe,5492,renderer,57.6,115.9
+edge,five,1,as opened,1,msedge.exe,1256,renderer,52,113
+edge,five,1,as opened,1,msedge.exe,7892,renderer,80.8,141.1
+edge,five,1,as opened,1,msedge.exe,792,renderer,119.2,183.1
+edge,five,1,as opened,1,msedge.exe,2124,renderer,26.7,78.4
+edge,five,1,as opened,1,msedge.exe,7196,renderer,10.4,42.7
+edge,five,1,as opened,1,msedge.exe,2852,renderer,12.5,42
+edge,five,1,as opened,1,msedge.exe,7496,renderer,10.6,43.6
+edge,five,1,as opened,1,msedge.exe,2352,renderer,10.3,41.7
+edge,five,1,as opened,1,msedge.exe,576,renderer,11.6,44.6
+edge,five,1,as opened,1,msedge.exe,7112,renderer,10.5,40.8
+edge,five,1,as opened,1,msedge.exe,9956,renderer,7.6,31
+edge,five,1,as opened,2,msedge.exe,592,main,82.5,211.3
+edge,five,1,as opened,2,msedge.exe,7128,crashpad-handler,2.1,18
+edge,five,1,as opened,2,msedge.exe,7864,gpu-process,12.3,50.1
+edge,five,1,as opened,2,msedge.exe,7616,utility NetworkService,19.7,56.1
+edge,five,1,as opened,2,msedge.exe,8996,utility StorageService,7.6,23.9
+edge,five,1,as opened,2,msedge.exe,5492,renderer,57.6,115.9
+edge,five,1,as opened,2,msedge.exe,1256,renderer,52,113
+edge,five,1,as opened,2,msedge.exe,7892,renderer,80.7,141
+edge,five,1,as opened,2,msedge.exe,792,renderer,116.9,181
+edge,five,1,as opened,2,msedge.exe,2124,renderer,26.7,78.2
+edge,five,1,as opened,2,msedge.exe,7196,renderer,10.4,42.7
+edge,five,1,as opened,2,msedge.exe,2852,renderer,12.5,42
+edge,five,1,as opened,2,msedge.exe,7496,renderer,10.6,43.6
+edge,five,1,as opened,2,msedge.exe,2352,renderer,10.3,41.7
+edge,five,1,as opened,2,msedge.exe,576,renderer,11.6,44.6
+edge,five,1,as opened,2,msedge.exe,7112,renderer,10.5,40.8
+edge,five,1,as opened,2,msedge.exe,9956,renderer,7.6,30.8
+edge,five,1,as opened,3,msedge.exe,592,main,82.5,211.3
+edge,five,1,as opened,3,msedge.exe,7128,crashpad-handler,2.1,18
+edge,five,1,as opened,3,msedge.exe,7864,gpu-process,12.3,50.1
+edge,five,1,as opened,3,msedge.exe,7616,utility NetworkService,19.7,56.1
+edge,five,1,as opened,3,msedge.exe,8996,utility StorageService,7.6,23.9
+edge,five,1,as opened,3,msedge.exe,5492,renderer,57.6,115.9
+edge,five,1,as opened,3,msedge.exe,1256,renderer,52,113
+edge,five,1,as opened,3,msedge.exe,7892,renderer,80.6,141
+edge,five,1,as opened,3,msedge.exe,792,renderer,117.1,181.2
+edge,five,1,as opened,3,msedge.exe,2124,renderer,26.7,78.2
+edge,five,1,as opened,3,msedge.exe,7196,renderer,10.4,42.7
+edge,five,1,as opened,3,msedge.exe,2852,renderer,12.5,42
+edge,five,1,as opened,3,msedge.exe,7496,renderer,10.6,43.6
+edge,five,1,as opened,3,msedge.exe,2352,renderer,10.3,41.7
+edge,five,1,as opened,3,msedge.exe,576,renderer,11.6,44.6
+edge,five,1,as opened,3,msedge.exe,7112,renderer,10.5,40.8
+edge,five,1,as opened,3,msedge.exe,9956,renderer,7.6,30.8
+edge,five,1,each tab shown,1,msedge.exe,592,main,99.1,237.3
+edge,five,1,each tab shown,1,msedge.exe,7128,crashpad-handler,1.6,11.2
+edge,five,1,each tab shown,1,msedge.exe,7864,gpu-process,13.8,68.4
+edge,five,1,each tab shown,1,msedge.exe,7616,utility NetworkService,23.4,60.1
+edge,five,1,each tab shown,1,msedge.exe,8996,utility StorageService,6.8,22.3
+edge,five,1,each tab shown,1,msedge.exe,5492,renderer,61.9,129.7
+edge,five,1,each tab shown,1,msedge.exe,1256,renderer,44.6,105
+edge,five,1,each tab shown,1,msedge.exe,7892,renderer,110.2,189.2
+edge,five,1,each tab shown,1,msedge.exe,792,renderer,177.9,272.2
+edge,five,1,each tab shown,1,msedge.exe,2124,renderer,26.9,87.2
+edge,five,1,each tab shown,1,msedge.exe,7196,renderer,10.3,41.9
+edge,five,1,each tab shown,1,msedge.exe,2852,renderer,14.9,44.7
+edge,five,1,each tab shown,1,msedge.exe,7496,renderer,10.7,44.1
+edge,five,1,each tab shown,1,msedge.exe,2352,renderer,12.2,44.7
+edge,five,1,each tab shown,1,msedge.exe,576,renderer,15.7,49.5
+edge,five,1,each tab shown,1,msedge.exe,7112,renderer,11.2,42.1
+edge,five,1,each tab shown,1,msedge.exe,9956,renderer,23.2,84.5
+edge,five,1,each tab shown,1,msedge.exe,9340,utility SearchIndexerInterfaceBroker,3.2,25
+edge,five,1,each tab shown,1,msedge.exe,9600,renderer,10.9,46.4
+edge,five,1,each tab shown,1,msedge.exe,8472,renderer,22.8,64.5
+edge,five,1,each tab shown,1,msedge.exe,1280,utility AudioService,3.2,21.2
+edge,five,1,each tab shown,1,msedge.exe,7192,renderer,15.9,62.8
+edge,five,1,each tab shown,1,msedge.exe,9728,renderer,9.2,39.2
+edge,five,1,each tab shown,1,msedge.exe,9756,renderer,9.5,42.1
+edge,five,1,each tab shown,1,msedge.exe,1596,renderer,27,76.3
+edge,five,1,each tab shown,1,msedge.exe,3824,renderer,9.4,39.9
+edge,five,1,each tab shown,1,msedge.exe,10200,renderer,11.3,47.2
+edge,five,1,each tab shown,1,msedge.exe,5292,renderer,12.6,44.9
+edge,five,1,each tab shown,1,msedge.exe,9444,renderer,16.2,49.9
+edge,five,1,each tab shown,1,msedge.exe,1200,renderer,11.2,42.2
+edge,five,1,each tab shown,1,msedge.exe,1288,renderer,17.9,50.1
+edge,five,1,each tab shown,1,msedge.exe,6352,renderer,16.3,51.2
+edge,five,1,each tab shown,1,msedge.exe,1376,renderer,11.6,45.1
+edge,five,1,each tab shown,1,msedge.exe,5584,renderer,10.6,46.5
+edge,five,1,each tab shown,1,msedge.exe,6776,renderer,10.6,41.1
+edge,five,1,each tab shown,1,msedge.exe,5160,renderer,10.1,40.5
+edge,five,1,each tab shown,1,msedge.exe,10144,renderer,10,40.5
+edge,five,1,each tab shown,1,msedge.exe,9196,renderer,10,40.4
+edge,five,1,each tab shown,1,msedge.exe,8956,renderer,12.7,43.1
+edge,five,1,each tab shown,1,msedge.exe,1064,renderer,11.3,44.7
+edge,five,1,each tab shown,1,msedge.exe,4240,renderer,10.2,43.8
+edge,five,1,each tab shown,1,msedge.exe,4340,renderer,7.6,31.3
+edge,five,1,each tab shown,2,msedge.exe,592,main,97.4,235.7
+edge,five,1,each tab shown,2,msedge.exe,7128,crashpad-handler,1.6,11
+edge,five,1,each tab shown,2,msedge.exe,7864,gpu-process,13.8,68.4
+edge,five,1,each tab shown,2,msedge.exe,7616,utility NetworkService,23.3,60
+edge,five,1,each tab shown,2,msedge.exe,8996,utility StorageService,6.8,21.6
+edge,five,1,each tab shown,2,msedge.exe,5492,renderer,61.8,129.6
+edge,five,1,each tab shown,2,msedge.exe,1256,renderer,44.2,104
+edge,five,1,each tab shown,2,msedge.exe,7892,renderer,110.4,187.9
+edge,five,1,each tab shown,2,msedge.exe,792,renderer,178,271.8
+edge,five,1,each tab shown,2,msedge.exe,2124,renderer,26.9,85.7
+edge,five,1,each tab shown,2,msedge.exe,7196,renderer,10.3,41.7
+edge,five,1,each tab shown,2,msedge.exe,2852,renderer,14.4,43.8
+edge,five,1,each tab shown,2,msedge.exe,7496,renderer,10.7,44.1
+edge,five,1,each tab shown,2,msedge.exe,2352,renderer,12.2,44.7
+edge,five,1,each tab shown,2,msedge.exe,576,renderer,15.1,50.1
+edge,five,1,each tab shown,2,msedge.exe,7112,renderer,11.2,42.1
+edge,five,1,each tab shown,2,msedge.exe,9956,renderer,23,83.4
+edge,five,1,each tab shown,2,msedge.exe,9340,utility SearchIndexerInterfaceBroker,3.2,25
+edge,five,1,each tab shown,2,msedge.exe,9600,renderer,10.9,46.4
+edge,five,1,each tab shown,2,msedge.exe,8472,renderer,22.8,64.1
+edge,five,1,each tab shown,2,msedge.exe,1280,utility AudioService,3.2,21.2
+edge,five,1,each tab shown,2,msedge.exe,7192,renderer,15.9,62.8
+edge,five,1,each tab shown,2,msedge.exe,9728,renderer,9.2,39.2
+edge,five,1,each tab shown,2,msedge.exe,9756,renderer,9.5,42.1
+edge,five,1,each tab shown,2,msedge.exe,1596,renderer,26.7,76
+edge,five,1,each tab shown,2,msedge.exe,3824,renderer,9.4,39.9
+edge,five,1,each tab shown,2,msedge.exe,10200,renderer,11.3,47.2
+edge,five,1,each tab shown,2,msedge.exe,5292,renderer,12.6,44.7
+edge,five,1,each tab shown,2,msedge.exe,9444,renderer,16.2,49.5
+edge,five,1,each tab shown,2,msedge.exe,1200,renderer,11.2,42.1
+edge,five,1,each tab shown,2,msedge.exe,1288,renderer,17.9,50.1
+edge,five,1,each tab shown,2,msedge.exe,6352,renderer,16.6,52.7
+edge,five,1,each tab shown,2,msedge.exe,1376,renderer,12.4,47
+edge,five,1,each tab shown,2,msedge.exe,5584,renderer,10.6,46
+edge,five,1,each tab shown,2,msedge.exe,6776,renderer,10.6,40.9
+edge,five,1,each tab shown,2,msedge.exe,5160,renderer,10.1,40.2
+edge,five,1,each tab shown,2,msedge.exe,10144,renderer,10,40.2
+edge,five,1,each tab shown,2,msedge.exe,9196,renderer,10,40.1
+edge,five,1,each tab shown,2,msedge.exe,8956,renderer,12.7,42.8
+edge,five,1,each tab shown,2,msedge.exe,1064,renderer,11.4,44.4
+edge,five,1,each tab shown,2,msedge.exe,4240,renderer,10.2,43.8
+edge,five,1,each tab shown,2,msedge.exe,4340,renderer,7.6,31.3
+edge,five,1,each tab shown,3,msedge.exe,592,main,96.4,234.8
+edge,five,1,each tab shown,3,msedge.exe,7128,crashpad-handler,1.5,10.6
+edge,five,1,each tab shown,3,msedge.exe,7864,gpu-process,13.9,68.6
+edge,five,1,each tab shown,3,msedge.exe,7616,utility NetworkService,23.2,59.8
+edge,five,1,each tab shown,3,msedge.exe,8996,utility StorageService,6.7,21.1
+edge,five,1,each tab shown,3,msedge.exe,5492,renderer,61.7,129.5
+edge,five,1,each tab shown,3,msedge.exe,1256,renderer,43,102.8
+edge,five,1,each tab shown,3,msedge.exe,7892,renderer,110.9,186.2
+edge,five,1,each tab shown,3,msedge.exe,792,renderer,177.4,269.5
+edge,five,1,each tab shown,3,msedge.exe,2124,renderer,26.9,84.3
+edge,five,1,each tab shown,3,msedge.exe,7196,renderer,10.3,41.3
+edge,five,1,each tab shown,3,msedge.exe,2852,renderer,13.8,43.2
+edge,five,1,each tab shown,3,msedge.exe,7496,renderer,10.5,43.5
+edge,five,1,each tab shown,3,msedge.exe,2352,renderer,12.2,44.5
+edge,five,1,each tab shown,3,msedge.exe,576,renderer,15.1,49.8
+edge,five,1,each tab shown,3,msedge.exe,7112,renderer,11.2,42.1
+edge,five,1,each tab shown,3,msedge.exe,9956,renderer,22.9,82.8
+edge,five,1,each tab shown,3,msedge.exe,9340,utility SearchIndexerInterfaceBroker,3.2,25
+edge,five,1,each tab shown,3,msedge.exe,9600,renderer,10.9,46.4
+edge,five,1,each tab shown,3,msedge.exe,8472,renderer,22.8,63.9
+edge,five,1,each tab shown,3,msedge.exe,1280,utility AudioService,3.2,21.2
+edge,five,1,each tab shown,3,msedge.exe,7192,renderer,15.9,62.8
+edge,five,1,each tab shown,3,msedge.exe,9728,renderer,9.2,39.2
+edge,five,1,each tab shown,3,msedge.exe,9756,renderer,9.5,42.1
+edge,five,1,each tab shown,3,msedge.exe,1596,renderer,26.8,76
+edge,five,1,each tab shown,3,msedge.exe,3824,renderer,9.4,39.9
+edge,five,1,each tab shown,3,msedge.exe,10200,renderer,11.3,47.2
+edge,five,1,each tab shown,3,msedge.exe,5292,renderer,12.6,44.3
+edge,five,1,each tab shown,3,msedge.exe,9444,renderer,16.7,51
+edge,five,1,each tab shown,3,msedge.exe,1200,renderer,11.2,41.7
+edge,five,1,each tab shown,3,msedge.exe,1288,renderer,18.3,51.6
+edge,five,1,each tab shown,3,msedge.exe,6352,renderer,16.6,52.6
+edge,five,1,each tab shown,3,msedge.exe,1376,renderer,12.4,46.5
+edge,five,1,each tab shown,3,msedge.exe,5584,renderer,10.6,46
+edge,five,1,each tab shown,3,msedge.exe,6776,renderer,10.6,40.6
+edge,five,1,each tab shown,3,msedge.exe,5160,renderer,10.1,39.9
+edge,five,1,each tab shown,3,msedge.exe,10144,renderer,10,39.9
+edge,five,1,each tab shown,3,msedge.exe,9196,renderer,10,39.8
+edge,five,1,each tab shown,3,msedge.exe,8956,renderer,12.7,42.6
+edge,five,1,each tab shown,3,msedge.exe,1064,renderer,11.4,44.3
+edge,five,1,each tab shown,3,msedge.exe,4240,renderer,10.2,43.8
+edge,five,1,each tab shown,3,msedge.exe,4340,renderer,7.6,31.3
+edge,youtube,1,settled,1,msedge.exe,3180,main,58.4,183.3
+edge,youtube,1,settled,1,msedge.exe,2172,crashpad-handler,2.1,17.9
+edge,youtube,1,settled,1,msedge.exe,8876,utility NetworkService,11.9,46.7
+edge,youtube,1,settled,1,msedge.exe,8548,gpu-process,11.9,55.4
+edge,youtube,1,settled,1,msedge.exe,6056,utility StorageService,3,18.7
+edge,youtube,1,settled,1,msedge.exe,9032,renderer,194.8,283.6
+edge,youtube,1,settled,1,msedge.exe,5540,renderer,9.2,40.3
+edge,youtube,1,settled,1,msedge.exe,5436,renderer,10.3,33.6
+edge,youtube,1,settled,2,msedge.exe,3180,main,58.4,183.3
+edge,youtube,1,settled,2,msedge.exe,2172,crashpad-handler,2.1,17.9
+edge,youtube,1,settled,2,msedge.exe,8876,utility NetworkService,11.9,46.7
+edge,youtube,1,settled,2,msedge.exe,8548,gpu-process,11.9,55
+edge,youtube,1,settled,2,msedge.exe,6056,utility StorageService,3,18.7
+edge,youtube,1,settled,2,msedge.exe,9032,renderer,198.8,287.6
+edge,youtube,1,settled,2,msedge.exe,5540,renderer,9.2,40.3
+edge,youtube,1,settled,2,msedge.exe,5436,renderer,10.3,33.6
+edge,youtube,1,settled,3,msedge.exe,3180,main,58.4,183.3
+edge,youtube,1,settled,3,msedge.exe,2172,crashpad-handler,2.1,17.9
+edge,youtube,1,settled,3,msedge.exe,8876,utility NetworkService,11.9,46.7
+edge,youtube,1,settled,3,msedge.exe,8548,gpu-process,11.9,55
+edge,youtube,1,settled,3,msedge.exe,6056,utility StorageService,3,18.7
+edge,youtube,1,settled,3,msedge.exe,9032,renderer,199.8,288.6
+edge,youtube,1,settled,3,msedge.exe,5540,renderer,9.2,40.3
+edge,youtube,1,settled,3,msedge.exe,5436,renderer,10.3,33.6
+chrome,idle,1,settled,1,chrome.exe,6560,main,49.1,166.6
+chrome,idle,1,settled,1,chrome.exe,2352,crashpad-handler,1.6,9.3
+chrome,idle,1,settled,1,chrome.exe,9600,utility NetworkService,6.8,36.6
+chrome,idle,1,settled,1,chrome.exe,10008,gpu-process,9.5,46.4
+chrome,idle,1,settled,1,chrome.exe,5808,utility StorageService,2.9,17.1
+chrome,idle,1,settled,1,chrome.exe,3928,renderer,15.3,60.6
+chrome,idle,1,settled,1,chrome.exe,1536,renderer,15.7,62.8
+chrome,idle,1,settled,1,chrome.exe,9728,renderer,33.9,92.4
+chrome,idle,1,settled,1,chrome.exe,7432,renderer,6.3,28.8
+chrome,idle,1,settled,2,chrome.exe,6560,main,49.1,166.6
+chrome,idle,1,settled,2,chrome.exe,2352,crashpad-handler,1.6,9.3
+chrome,idle,1,settled,2,chrome.exe,9600,utility NetworkService,6.8,36.6
+chrome,idle,1,settled,2,chrome.exe,10008,gpu-process,9.5,46.4
+chrome,idle,1,settled,2,chrome.exe,5808,utility StorageService,2.9,17.1
+chrome,idle,1,settled,2,chrome.exe,3928,renderer,15.3,60.5
+chrome,idle,1,settled,2,chrome.exe,1536,renderer,15.7,62.8
+chrome,idle,1,settled,2,chrome.exe,9728,renderer,33.8,92.3
+chrome,idle,1,settled,2,chrome.exe,7432,renderer,6.3,28.8
+chrome,idle,1,settled,3,chrome.exe,6560,main,49,166.5
+chrome,idle,1,settled,3,chrome.exe,2352,crashpad-handler,1.6,9.2
+chrome,idle,1,settled,3,chrome.exe,9600,utility NetworkService,6.8,36.6
+chrome,idle,1,settled,3,chrome.exe,10008,gpu-process,9.5,46.4
+chrome,idle,1,settled,3,chrome.exe,5808,utility StorageService,2.9,17.1
+chrome,idle,1,settled,3,chrome.exe,3928,renderer,15.3,60.1
+chrome,idle,1,settled,3,chrome.exe,1536,renderer,15.7,62.8
+chrome,idle,1,settled,3,chrome.exe,9728,renderer,33.8,92.3
+chrome,idle,1,settled,3,chrome.exe,7432,renderer,6.3,28.6
+chrome,five,1,as opened,1,chrome.exe,8752,main,86.2,210.7
+chrome,five,1,as opened,1,chrome.exe,5788,crashpad-handler,1.7,9.3
+chrome,five,1,as opened,1,chrome.exe,10056,gpu-process,12.7,52
+chrome,five,1,as opened,1,chrome.exe,9352,utility NetworkService,20,53.8
+chrome,five,1,as opened,1,chrome.exe,2524,utility StorageService,7.5,22.5
+chrome,five,1,as opened,1,chrome.exe,4620,renderer,25.2,74.5
+chrome,five,1,as opened,1,chrome.exe,7684,renderer,57.1,120.8
+chrome,five,1,as opened,1,chrome.exe,6348,renderer,53.4,120.1
+chrome,five,1,as opened,1,chrome.exe,8960,renderer,102.8,173
+chrome,five,1,as opened,1,chrome.exe,7116,renderer,79.6,146.1
+chrome,five,1,as opened,1,chrome.exe,2896,renderer,24.5,80.9
+chrome,five,1,as opened,1,chrome.exe,2204,renderer,8.9,42.7
+chrome,five,1,as opened,1,chrome.exe,8988,renderer,8.1,37.9
+chrome,five,1,as opened,1,chrome.exe,4568,renderer,9.3,44.2
+chrome,five,1,as opened,1,chrome.exe,9456,renderer,8.3,41.3
+chrome,five,1,as opened,1,chrome.exe,6092,renderer,6.3,28.7
+chrome,five,1,as opened,2,chrome.exe,8752,main,86.2,210.7
+chrome,five,1,as opened,2,chrome.exe,5788,crashpad-handler,1.7,9.3
+chrome,five,1,as opened,2,chrome.exe,10056,gpu-process,12.7,51.6
+chrome,five,1,as opened,2,chrome.exe,9352,utility NetworkService,20,53.5
+chrome,five,1,as opened,2,chrome.exe,2524,utility StorageService,7.5,22
+chrome,five,1,as opened,2,chrome.exe,4620,renderer,25.2,74
+chrome,five,1,as opened,2,chrome.exe,7684,renderer,57.1,120.7
+chrome,five,1,as opened,2,chrome.exe,6348,renderer,53.4,120.1
+chrome,five,1,as opened,2,chrome.exe,8960,renderer,102.7,172.9
+chrome,five,1,as opened,2,chrome.exe,7116,renderer,79.8,146.3
+chrome,five,1,as opened,2,chrome.exe,2896,renderer,24.5,80.9
+chrome,five,1,as opened,2,chrome.exe,2204,renderer,8.9,42.7
+chrome,five,1,as opened,2,chrome.exe,8988,renderer,8.1,37.9
+chrome,five,1,as opened,2,chrome.exe,4568,renderer,9.3,44.2
+chrome,five,1,as opened,2,chrome.exe,9456,renderer,8.3,41.3
+chrome,five,1,as opened,2,chrome.exe,6092,renderer,6.3,28.7
+chrome,five,1,as opened,3,chrome.exe,8752,main,86.2,210.7
+chrome,five,1,as opened,3,chrome.exe,5788,crashpad-handler,1.7,9.3
+chrome,five,1,as opened,3,chrome.exe,10056,gpu-process,12.7,51.5
+chrome,five,1,as opened,3,chrome.exe,9352,utility NetworkService,20,53.3
+chrome,five,1,as opened,3,chrome.exe,2524,utility StorageService,7.5,22
+chrome,five,1,as opened,3,chrome.exe,4620,renderer,25.2,74
+chrome,five,1,as opened,3,chrome.exe,7684,renderer,57,120.7
+chrome,five,1,as opened,3,chrome.exe,6348,renderer,53.3,120
+chrome,five,1,as opened,3,chrome.exe,8960,renderer,102.6,172.8
+chrome,five,1,as opened,3,chrome.exe,7116,renderer,79.8,146.3
+chrome,five,1,as opened,3,chrome.exe,2896,renderer,24.5,80.9
+chrome,five,1,as opened,3,chrome.exe,2204,renderer,8.9,42.7
+chrome,five,1,as opened,3,chrome.exe,8988,renderer,8.1,37.9
+chrome,five,1,as opened,3,chrome.exe,4568,renderer,9.3,44.2
+chrome,five,1,as opened,3,chrome.exe,9456,renderer,8.3,40.8
+chrome,five,1,as opened,3,chrome.exe,6092,renderer,6.3,28.5
+chrome,five,1,each tab shown,1,chrome.exe,8752,main,104.5,243.1
+chrome,five,1,each tab shown,1,chrome.exe,5788,crashpad-handler,1.7,8.9
+chrome,five,1,each tab shown,1,chrome.exe,10056,gpu-process,14,73.4
+chrome,five,1,each tab shown,1,chrome.exe,9352,utility NetworkService,22.7,57.3
+chrome,five,1,each tab shown,1,chrome.exe,2524,utility StorageService,6.7,21.6
+chrome,five,1,each tab shown,1,chrome.exe,4620,renderer,24.5,74.7
+chrome,five,1,each tab shown,1,chrome.exe,7684,renderer,61.4,133.9
+chrome,five,1,each tab shown,1,chrome.exe,6348,renderer,47.6,117.8
+chrome,five,1,each tab shown,1,chrome.exe,8960,renderer,163.6,293.9
+chrome,five,1,each tab shown,1,chrome.exe,7116,renderer,115.9,204.2
+chrome,five,1,each tab shown,1,chrome.exe,2896,renderer,25.8,93.2
+chrome,five,1,each tab shown,1,chrome.exe,2204,renderer,9.1,43.3
+chrome,five,1,each tab shown,1,chrome.exe,8988,renderer,11.1,42.8
+chrome,five,1,each tab shown,1,chrome.exe,4568,renderer,9.6,47.2
+chrome,five,1,each tab shown,1,chrome.exe,9456,renderer,10.4,44.3
+chrome,five,1,each tab shown,1,chrome.exe,10304,renderer,9.6,47.8
+chrome,five,1,each tab shown,1,chrome.exe,10516,renderer,21.3,67.8
+chrome,five,1,each tab shown,1,chrome.exe,10844,utility AudioService,2.9,20.1
+chrome,five,1,each tab shown,1,chrome.exe,11084,renderer,15.5,66
+chrome,five,1,each tab shown,1,chrome.exe,11108,renderer,7.8,38.4
+chrome,five,1,each tab shown,1,chrome.exe,11132,renderer,8.3,42.2
+chrome,five,1,each tab shown,1,chrome.exe,9244,renderer,25.1,80.7
+chrome,five,1,each tab shown,1,chrome.exe,10916,renderer,12,44.3
+chrome,five,1,each tab shown,1,chrome.exe,9504,renderer,11.2,42.3
+chrome,five,1,each tab shown,1,chrome.exe,10936,renderer,10.6,49.1
+chrome,five,1,each tab shown,1,chrome.exe,10284,renderer,9,43.7
+chrome,five,1,each tab shown,1,chrome.exe,6808,renderer,12.6,51.8
+chrome,five,1,each tab shown,1,chrome.exe,1236,renderer,12.5,45.3
+chrome,five,1,each tab shown,1,chrome.exe,964,renderer,8.3,39
+chrome,five,1,each tab shown,1,chrome.exe,3048,renderer,19.9,52.6
+chrome,five,1,each tab shown,1,chrome.exe,5240,renderer,12.4,44.6
+chrome,five,1,each tab shown,1,chrome.exe,6912,renderer,21.9,59
+chrome,five,1,each tab shown,1,chrome.exe,5660,renderer,10.7,40.3
+chrome,five,1,each tab shown,1,chrome.exe,9936,renderer,8,38.1
+chrome,five,1,each tab shown,1,chrome.exe,4784,renderer,9.8,45.6
+chrome,five,1,each tab shown,1,chrome.exe,9032,renderer,10.7,37.5
+chrome,five,1,each tab shown,1,chrome.exe,5620,renderer,7.9,34.8
+chrome,five,1,each tab shown,1,chrome.exe,9132,renderer,10.6,37.4
+chrome,five,1,each tab shown,1,chrome.exe,9356,renderer,7.9,34.7
+chrome,five,1,each tab shown,1,chrome.exe,4864,renderer,10.6,37.5
+chrome,five,1,each tab shown,1,chrome.exe,2844,renderer,7.9,34.7
+chrome,five,1,each tab shown,1,chrome.exe,10968,renderer,7.9,34.7
+chrome,five,1,each tab shown,1,chrome.exe,10972,renderer,7.9,34.7
+chrome,five,1,each tab shown,1,chrome.exe,8132,renderer,7.9,33.7
+chrome,five,1,each tab shown,1,chrome.exe,5536,renderer,9.7,46.3
+chrome,five,1,each tab shown,1,chrome.exe,11220,renderer,0.2,3
+chrome,five,1,each tab shown,2,chrome.exe,8752,main,101.6,237.3
+chrome,five,1,each tab shown,2,chrome.exe,5788,crashpad-handler,1.7,8.9
+chrome,five,1,each tab shown,2,chrome.exe,10056,gpu-process,14,73.3
+chrome,five,1,each tab shown,2,chrome.exe,9352,utility NetworkService,22,56.5
+chrome,five,1,each tab shown,2,chrome.exe,2524,utility StorageService,6.7,21.6
+chrome,five,1,each tab shown,2,chrome.exe,4620,renderer,24.5,74.7
+chrome,five,1,each tab shown,2,chrome.exe,7684,renderer,61.4,133.9
+chrome,five,1,each tab shown,2,chrome.exe,6348,renderer,47.6,117.8
+chrome,five,1,each tab shown,2,chrome.exe,8960,renderer,163.6,293.4
+chrome,five,1,each tab shown,2,chrome.exe,7116,renderer,116.1,204.1
+chrome,five,1,each tab shown,2,chrome.exe,2896,renderer,25.8,93
+chrome,five,1,each tab shown,2,chrome.exe,2204,renderer,9.1,43.3
+chrome,five,1,each tab shown,2,chrome.exe,8988,renderer,11.1,42.8
+chrome,five,1,each tab shown,2,chrome.exe,4568,renderer,9.6,47.2
+chrome,five,1,each tab shown,2,chrome.exe,9456,renderer,10.4,44.3
+chrome,five,1,each tab shown,2,chrome.exe,10304,renderer,9.6,47.8
+chrome,five,1,each tab shown,2,chrome.exe,10516,renderer,21.3,67.7
+chrome,five,1,each tab shown,2,chrome.exe,10844,utility AudioService,2.9,20.1
+chrome,five,1,each tab shown,2,chrome.exe,11084,renderer,15.5,66
+chrome,five,1,each tab shown,2,chrome.exe,11108,renderer,7.8,38.4
+chrome,five,1,each tab shown,2,chrome.exe,11132,renderer,8.3,42.2
+chrome,five,1,each tab shown,2,chrome.exe,9244,renderer,24.9,80.4
+chrome,five,1,each tab shown,2,chrome.exe,10916,renderer,12,44.4
+chrome,five,1,each tab shown,2,chrome.exe,9504,renderer,11.2,42.3
+chrome,five,1,each tab shown,2,chrome.exe,10936,renderer,10.6,49.1
+chrome,five,1,each tab shown,2,chrome.exe,10284,renderer,9,43.7
+chrome,five,1,each tab shown,2,chrome.exe,6808,renderer,12.9,52
+chrome,five,1,each tab shown,2,chrome.exe,1236,renderer,12.5,45.3
+chrome,five,1,each tab shown,2,chrome.exe,964,renderer,8.3,39
+chrome,five,1,each tab shown,2,chrome.exe,3048,renderer,20.1,54.7
+chrome,five,1,each tab shown,2,chrome.exe,5240,renderer,12.4,44.6
+chrome,five,1,each tab shown,2,chrome.exe,6912,renderer,22.6,59.7
+chrome,five,1,each tab shown,2,chrome.exe,5660,renderer,10.7,40.3
+chrome,five,1,each tab shown,2,chrome.exe,9936,renderer,8,37.9
+chrome,five,1,each tab shown,2,chrome.exe,4784,renderer,9.7,45.6
+chrome,five,1,each tab shown,2,chrome.exe,5536,renderer,9.8,46.5
+chrome,five,1,each tab shown,2,chrome.exe,11220,renderer,6.8,29.2
+chrome,five,1,each tab shown,3,chrome.exe,8752,main,101.3,235.9
+chrome,five,1,each tab shown,3,chrome.exe,5788,crashpad-handler,1.6,8.8
+chrome,five,1,each tab shown,3,chrome.exe,10056,gpu-process,14,73.5
+chrome,five,1,each tab shown,3,chrome.exe,9352,utility NetworkService,21.9,56.2
+chrome,five,1,each tab shown,3,chrome.exe,2524,utility StorageService,6.9,21.7
+chrome,five,1,each tab shown,3,chrome.exe,4620,renderer,24.5,74.7
+chrome,five,1,each tab shown,3,chrome.exe,7684,renderer,61.4,133.9
+chrome,five,1,each tab shown,3,chrome.exe,6348,renderer,47.6,117.8
+chrome,five,1,each tab shown,3,chrome.exe,8960,renderer,162.7,292.4
+chrome,five,1,each tab shown,3,chrome.exe,7116,renderer,116.4,203.9
+chrome,five,1,each tab shown,3,chrome.exe,2896,renderer,25.6,92.3
+chrome,five,1,each tab shown,3,chrome.exe,2204,renderer,9.1,43.1
+chrome,five,1,each tab shown,3,chrome.exe,8988,renderer,11,42.2
+chrome,five,1,each tab shown,3,chrome.exe,4568,renderer,9.6,47.2
+chrome,five,1,each tab shown,3,chrome.exe,9456,renderer,10.4,44.3
+chrome,five,1,each tab shown,3,chrome.exe,10304,renderer,9.6,47.8
+chrome,five,1,each tab shown,3,chrome.exe,10516,renderer,21.3,67.7
+chrome,five,1,each tab shown,3,chrome.exe,10844,utility AudioService,2.9,20.2
+chrome,five,1,each tab shown,3,chrome.exe,11084,renderer,15.5,66
+chrome,five,1,each tab shown,3,chrome.exe,11108,renderer,7.8,38.4
+chrome,five,1,each tab shown,3,chrome.exe,11132,renderer,8.4,42.3
+chrome,five,1,each tab shown,3,chrome.exe,9244,renderer,24.9,80.5
+chrome,five,1,each tab shown,3,chrome.exe,10916,renderer,12,44.4
+chrome,five,1,each tab shown,3,chrome.exe,9504,renderer,11.3,42.3
+chrome,five,1,each tab shown,3,chrome.exe,10936,renderer,10.4,49
+chrome,five,1,each tab shown,3,chrome.exe,10284,renderer,9,43.7
+chrome,five,1,each tab shown,3,chrome.exe,6808,renderer,12.4,51.6
+chrome,five,1,each tab shown,3,chrome.exe,1236,renderer,12.5,44.9
+chrome,five,1,each tab shown,3,chrome.exe,964,renderer,8.3,39
+chrome,five,1,each tab shown,3,chrome.exe,3048,renderer,19.7,54.4
+chrome,five,1,each tab shown,3,chrome.exe,5240,renderer,12.3,44.5
+chrome,five,1,each tab shown,3,chrome.exe,6912,renderer,23.1,62.1
+chrome,five,1,each tab shown,3,chrome.exe,5660,renderer,10.7,40.4
+chrome,five,1,each tab shown,3,chrome.exe,9936,renderer,8,37.9
+chrome,five,1,each tab shown,3,chrome.exe,4784,renderer,9.4,45.3
+chrome,five,1,each tab shown,3,chrome.exe,5536,renderer,9.1,45.8
+chrome,five,1,each tab shown,3,chrome.exe,2632,renderer,6.9,29.3
+chrome,youtube,1,settled,1,chrome.exe,10064,main,54.8,177.6
+chrome,youtube,1,settled,1,chrome.exe,9700,crashpad-handler,1.6,9.3
+chrome,youtube,1,settled,1,chrome.exe,5468,utility NetworkService,9.8,40.5
+chrome,youtube,1,settled,1,chrome.exe,1704,gpu-process,11.9,54.8
+chrome,youtube,1,settled,1,chrome.exe,3820,utility StorageService,2.8,16.8
+chrome,youtube,1,settled,1,chrome.exe,6800,renderer,24.9,74.5
+chrome,youtube,1,settled,1,chrome.exe,7944,renderer,225.8,318
+chrome,youtube,1,settled,1,chrome.exe,7324,renderer,7.7,39.2
+chrome,youtube,1,settled,1,chrome.exe,4136,utility VideoCaptureService,4.8,26.7
+chrome,youtube,1,settled,1,chrome.exe,2616,utility AudioService,2.9,19.7
+chrome,youtube,1,settled,1,chrome.exe,10456,renderer,9.1,31
+chrome,youtube,1,settled,2,chrome.exe,10064,main,54.8,177.6
+chrome,youtube,1,settled,2,chrome.exe,9700,crashpad-handler,1.6,9.3
+chrome,youtube,1,settled,2,chrome.exe,5468,utility NetworkService,9.8,40.5
+chrome,youtube,1,settled,2,chrome.exe,1704,gpu-process,11.9,54.3
+chrome,youtube,1,settled,2,chrome.exe,3820,utility StorageService,2.8,16.8
+chrome,youtube,1,settled,2,chrome.exe,6800,renderer,24.9,74.5
+chrome,youtube,1,settled,2,chrome.exe,7944,renderer,214.2,306.5
+chrome,youtube,1,settled,2,chrome.exe,7324,renderer,7.7,39.2
+chrome,youtube,1,settled,2,chrome.exe,4136,utility VideoCaptureService,4.8,26.7
+chrome,youtube,1,settled,2,chrome.exe,2616,utility AudioService,2.9,19.7
+chrome,youtube,1,settled,2,chrome.exe,10456,renderer,9.1,31
+chrome,youtube,1,settled,3,chrome.exe,10064,main,54.8,177.6
+chrome,youtube,1,settled,3,chrome.exe,9700,crashpad-handler,1.6,9.3
+chrome,youtube,1,settled,3,chrome.exe,5468,utility NetworkService,9.8,40.5
+chrome,youtube,1,settled,3,chrome.exe,1704,gpu-process,11.9,54.3
+chrome,youtube,1,settled,3,chrome.exe,3820,utility StorageService,2.8,16.8
+chrome,youtube,1,settled,3,chrome.exe,6800,renderer,24.9,74.5
+chrome,youtube,1,settled,3,chrome.exe,7944,renderer,214.6,306.9
+chrome,youtube,1,settled,3,chrome.exe,7324,renderer,7.7,39.2
+chrome,youtube,1,settled,3,chrome.exe,4136,utility VideoCaptureService,4.8,26.7
+chrome,youtube,1,settled,3,chrome.exe,2616,utility AudioService,2.9,19.7
+chrome,youtube,1,settled,3,chrome.exe,10456,renderer,9.1,31
+skanpro-shield-off,five,1,as opened,1,skanpro.exe,2628,main,6.9,31.4
+skanpro-shield-off,five,1,as opened,1,msedgewebview2.exe,7896,main,25.7,105
+skanpro-shield-off,five,1,as opened,1,msedgewebview2.exe,9896,crashpad-handler,2.1,17.9
+skanpro-shield-off,five,1,as opened,1,msedgewebview2.exe,7560,utility NetworkService,8.5,42.5
+skanpro-shield-off,five,1,as opened,1,msedgewebview2.exe,10840,gpu-process,8.3,44
+skanpro-shield-off,five,1,as opened,1,msedgewebview2.exe,7928,utility StorageService,2.9,19.1
+skanpro-shield-off,five,1,as opened,1,msedgewebview2.exe,11100,renderer,28.1,84
+skanpro-shield-off,five,1,as opened,2,skanpro.exe,2628,main,6.9,31.4
+skanpro-shield-off,five,1,as opened,2,msedgewebview2.exe,7896,main,25.7,105
+skanpro-shield-off,five,1,as opened,2,msedgewebview2.exe,9896,crashpad-handler,2.1,17.9
+skanpro-shield-off,five,1,as opened,2,msedgewebview2.exe,7560,utility NetworkService,8.5,42.5
+skanpro-shield-off,five,1,as opened,2,msedgewebview2.exe,10840,gpu-process,8.3,44
+skanpro-shield-off,five,1,as opened,2,msedgewebview2.exe,7928,utility StorageService,2.9,19.1
+skanpro-shield-off,five,1,as opened,2,msedgewebview2.exe,11100,renderer,28.1,84
+skanpro-shield-off,five,1,as opened,3,skanpro.exe,2628,main,6.9,31.4
+skanpro-shield-off,five,1,as opened,3,msedgewebview2.exe,7896,main,25.7,105
+skanpro-shield-off,five,1,as opened,3,msedgewebview2.exe,9896,crashpad-handler,2.1,17.9
+skanpro-shield-off,five,1,as opened,3,msedgewebview2.exe,7560,utility NetworkService,8.5,42.5
+skanpro-shield-off,five,1,as opened,3,msedgewebview2.exe,10840,gpu-process,8.3,44
+skanpro-shield-off,five,1,as opened,3,msedgewebview2.exe,7928,utility StorageService,2.9,19.1
+skanpro-shield-off,five,1,as opened,3,msedgewebview2.exe,11100,renderer,28.1,84
+skanpro-shield-off,five,1,each tab shown,1,skanpro.exe,2628,main,7.6,32.2
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,7896,main,94.6,202.2
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,9896,crashpad-handler,1.9,12.4
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,7560,utility NetworkService,24.6,61.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10840,gpu-process,14.5,87
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,7928,utility StorageService,8,24.8
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,11100,renderer,7.7,13
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,4224,renderer,44.2,65.4
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10532,renderer,50.6,63.4
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10576,renderer,145.7,189.1
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,9460,renderer,7.1,21.4
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,9912,renderer,3,6.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,9804,renderer,6,23.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,3996,renderer,6.3,21.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10296,renderer,2.9,6.7
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,9492,renderer,94.3,116
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,4900,renderer,18.2,64.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,4764,renderer,2.2,4.3
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,3912,renderer,6.6,13
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,11240,renderer,2.4,5.1
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10248,renderer,11.3,42.9
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10624,renderer,9.4,43.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,8200,renderer,8.9,41.9
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10764,renderer,12.5,48
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,11068,renderer,16.6,51.3
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,5676,renderer,13,46.6
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,1640,renderer,9,41.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,7820,renderer,15.9,51.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,4552,renderer,10.1,42.9
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,8356,renderer,11,43.8
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10236,renderer,5.6,18
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,8268,utility AudioService,3.1,22.1
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,8844,renderer,36.4,77.4
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10816,renderer,11.9,46
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,11048,renderer,15.9,51.7
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10992,renderer,18.5,52.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10204,renderer,12.2,45
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10280,renderer,8.8,41.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,10332,renderer,13.6,45.8
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,3936,renderer,12.7,44.9
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,1596,renderer,10,42.2
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,11128,renderer,13.7,46.5
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,3744,renderer,11.2,45.4
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,9424,renderer,13.1,47.2
+skanpro-shield-off,five,1,each tab shown,1,msedgewebview2.exe,1212,renderer,13.4,48
+skanpro-shield-off,five,1,each tab shown,2,skanpro.exe,2628,main,7.6,32
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,7896,main,94.3,200.1
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,9896,crashpad-handler,1.9,12.4
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,7560,utility NetworkService,24.1,60.6
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10840,gpu-process,14.5,84.2
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,7928,utility StorageService,7.9,24.3
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,11100,renderer,7.7,13
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,4224,renderer,44.2,65.4
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10532,renderer,50.6,63.4
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10576,renderer,147.3,190.8
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,9460,renderer,6.9,21.2
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,9912,renderer,3,6.5
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,9804,renderer,6,23.5
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,3996,renderer,6.3,21.5
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10296,renderer,2.9,6.7
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,9492,renderer,93.5,116.6
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,4900,renderer,18.2,64.5
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,4764,renderer,2.2,4.3
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,3912,renderer,15.2,25
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,11240,renderer,2.4,5.1
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10248,renderer,11.3,42.4
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,11068,renderer,16,50.8
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,7820,renderer,14.9,50.4
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,4552,renderer,10.1,42.9
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,8356,renderer,10.7,43.5
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10236,renderer,5.6,18
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,8268,utility AudioService,3.1,21.8
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,8844,renderer,36.3,77.4
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10816,renderer,11.9,46
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,11048,renderer,15.9,51.7
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10992,renderer,17.9,51.9
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10204,renderer,12,44.8
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,10332,renderer,13.3,45.6
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,3936,renderer,12.4,44.6
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,1596,renderer,9.7,41.9
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,11128,renderer,13.4,46.2
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,3744,renderer,11.2,45.4
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,9424,renderer,13.3,47.4
+skanpro-shield-off,five,1,each tab shown,2,msedgewebview2.exe,1212,renderer,12.4,47
+skanpro-shield-off,five,1,each tab shown,3,skanpro.exe,2628,main,7.3,31.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,7896,main,94.5,200.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,9896,crashpad-handler,1.9,12.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,7560,utility NetworkService,23.1,59.6
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10840,gpu-process,14.5,84.2
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,7928,utility StorageService,7.6,24
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,11100,renderer,7.9,13.1
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,4224,renderer,44.9,68.2
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10532,renderer,50.6,63.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10576,renderer,138.6,182.1
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,9460,renderer,6.9,21.2
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,9912,renderer,3,6.5
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,9804,renderer,6,23.5
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,3996,renderer,6.3,21.5
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10296,renderer,2.9,6.7
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,9492,renderer,93.2,116.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,4900,renderer,15.2,62.6
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,4764,renderer,2.2,4.3
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,3912,renderer,16.1,28.1
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,11240,renderer,2.4,5.1
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10248,renderer,11.3,42.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,11068,renderer,15.9,50.7
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,7820,renderer,14.9,50.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,4552,renderer,10.1,42.6
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,8356,renderer,10.7,43.2
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10236,renderer,5.6,18
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,8268,utility AudioService,3.1,22
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,8844,renderer,27.3,69.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10816,renderer,11.9,46
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,11048,renderer,15.9,51.7
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10992,renderer,17.9,51.9
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10204,renderer,11.9,44.8
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,10332,renderer,13.3,45.6
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,3936,renderer,12.4,44.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,1596,renderer,9.7,41.9
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,11128,renderer,13.4,46.2
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,3744,renderer,11.1,45.2
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,9424,renderer,13.3,47.4
+skanpro-shield-off,five,1,each tab shown,3,msedgewebview2.exe,1212,renderer,12.4,46.9
+servo,idle,1,settled,1,servoshell.exe,10000,main,73.8,139.9
+servo,idle,1,settled,2,servoshell.exe,10000,main,73.8,139.9
+servo,idle,1,settled,3,servoshell.exe,10000,main,73.8,139.9
+servo,article,1,settled,1,servoshell.exe,4716,main,209.5,294.8
+servo,article,1,settled,2,servoshell.exe,4716,main,210.5,295.8
+servo,article,1,settled,3,servoshell.exe,4716,main,210.7,296
+servo,youtube,1,settled,1,servoshell.exe,2368,main,442.4,534.1
+servo,youtube,1,settled,2,servoshell.exe,2368,main,450.7,542.4
+servo,youtube,1,settled,3,servoshell.exe,2368,main,456.5,548.2
