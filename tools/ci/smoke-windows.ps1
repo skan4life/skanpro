@@ -1578,6 +1578,21 @@ Shot "21b-task-manager"
 CloseExtraTab
 Check "(the task manager closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 
+# ----- suggestions while typing -----
+# The search engine is asked for what looks like a search, and its answer
+# fills the rows under the address bar (at most three).
+Ctrl "T"
+[void](WaitFor 5 { (Tabs) -eq "2 1" })
+$answers = @(Lines "suggest-answer").Count
+TypeText "rust programming"
+Check "typing a search asks the search engine, which answers with suggestions" (WaitFor 8 { @(Lines "suggest-answer" | Where-Object { $_ -ne "suggest-answer 0" }).Count -gt 0 }) "its answers: $((Lines 'suggest-answer') -join '; '); rows: $(Last 'suggestions')"
+Check "... at most three rows" (WaitFor 3 { $r = (Last "suggestions") -split " "; ($r.Count -eq 2) -and ([int]$r[1] -ge 1) -and ([int]$r[1] -le 3) }) "rows: $(Last 'suggestions')"
+Start-Sleep -Milliseconds 500
+Shot "21d-suggestions"
+Press $Esc; Press $Esc
+CloseExtraTab
+[void](WaitFor 5 { (Tabs) -eq "1 0" })
+
 # ----- the mini video -----
 # Does the engine's own picture-in-picture come up, and does the video go
 # on in it while another tab is in front? (D-019: the engine's own first.)

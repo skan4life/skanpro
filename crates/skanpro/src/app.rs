@@ -2050,6 +2050,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::Suggestions(typed, list) => {
+                trace::note(&format!("suggest-answer\t{}", list.len()));
                 if typed == self.typed_now && self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
                     self.show_suggestions(&list);
                 }

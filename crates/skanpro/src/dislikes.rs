@@ -46,7 +46,7 @@ impl Dislikes {
             let (tx, rx) = channel::<(TabId, String)>();
             let proxy = self.proxy.clone();
             let spawned = std::thread::Builder::new().name("dislikes".into()).spawn(move || {
-                let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build();
+                let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
                 let config = ureq::Agent::config_builder()
                     .timeout_global(Some(Duration::from_secs(8)))
                     .tls_config(tls)
