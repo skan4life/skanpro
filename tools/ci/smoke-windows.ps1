@@ -325,6 +325,13 @@ Check "the exe says what it is" ($about.FileDescription -eq "SKANPro" -and $abou
 # The manifest lies in the exe as the text it is.
 $inside = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($file))
 Check "... and carries its manifest, with the version filled in" ($inside.Contains('name="SKANPro" version="' + $about.ProductVersion + '.0"') -and $inside.Contains("PerMonitorV2") -and $inside.Contains("SegmentHeap"))
+# Microsoft's C and C++ runtime libraries are no part of Windows: a person's
+# computer has them only if some other program brought them along, and
+# without them a program that asks for them does not start at all. Ours
+# has to carry what it needs of them. (The names of the libraries that a
+# program asks Windows for lie in it as text.)
+$runtime = @([regex]::Matches($inside, '(?i)\b(vcruntime|msvcp|concrt|vcomp)[0-9a-z_]*\.dll') | ForEach-Object { $_.Value.ToLower() } | Sort-Object -Unique)
+Check "the program starts on a computer that has nothing but Windows (it asks for no runtime libraries)" ($runtime.Count -eq 0) "it asks for: $($runtime -join ', ')"
 # Windows hands its current controls only to a program whose manifest asks.
 try {
     $controls = @($script:p.Modules | Where-Object { $_.ModuleName -eq "comctl32.dll" } | ForEach-Object { $_.FileName }) -join ", "
@@ -956,20 +963,194 @@ function Visit($address, $name, $seconds) {
     Shot $name
     Say "note: ${address}: loaded $loaded, title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count)"
 }
-StartApp "live" @("--window-size", "900x620")
+# ----- asking a page what it sees -----
+# The engine can open a debugging port: its makers' own way of looking
+# into a page from outside (the environment variable below; the program
+# has no part in it and a person's start never opens one). Through it a
+# real page can be asked what its video is doing, which no picture tells.
+$script:port = 0
+function StartWatched($name, $port) {
+    $script:port = $port
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
+    StartApp $name @("--window-size", "900x620")
+    Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
+}
+# What a script says in the page whose address is like $like; with
+# $gesture, as if a click in the page had run it. Always text: the answer,
+# or why there is none.
+function AskPage($like, $expression, $gesture = $false) {
+    $socket = $null
+    try {
+        # (One level is taken off by hand: whether the list arrives as one
+        # thing or thing by thing has differed between PowerShells.)
+        $pages = @(@(Invoke-RestMethod "http://127.0.0.1:$($script:port)/json/list" -TimeoutSec 3 -NoProxy) | ForEach-Object { $_ })
+        $page = $pages | Where-Object { $_.type -eq "page" -and $_.url -like $like } | Select-Object -First 1
+        if (-not $page) { return "no such page (the engine lists: $(@($pages | ForEach-Object { $_.url }) -join ', '))" }
+        $socket = [System.Net.WebSockets.ClientWebSocket]::new()
+        $limit = [System.Threading.CancellationTokenSource]::new(8000)
+        [void]$socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $limit.Token).GetAwaiter().GetResult()
+        $ask = @{ id = 1; method = "Runtime.evaluate"; params = @{ expression = $expression; returnByValue = $true; awaitPromise = $true; userGesture = [bool]$gesture } } | ConvertTo-Json -Depth 4 -Compress
+        $out = [System.Text.Encoding]::UTF8.GetBytes($ask)
+        [void]$socket.SendAsync([System.ArraySegment[byte]]::new($out, 0, $out.Length), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $limit.Token).GetAwaiter().GetResult()
+        $part = [byte[]]::new(65536)
+        while ($true) {
+            $all = [System.IO.MemoryStream]::new()
+            do {
+                $got = $socket.ReceiveAsync([System.ArraySegment[byte]]::new($part, 0, $part.Length), $limit.Token).GetAwaiter().GetResult()
+                $all.Write($part, 0, $got.Count)
+            } until ($got.EndOfMessage)
+            $answer = [System.Text.Encoding]::UTF8.GetString($all.ToArray()) | ConvertFrom-Json
+            if ($answer.id -eq 1) { break }
+        }
+        if ($answer.error) { return "the engine refused: $($answer.error.message)" }
+        if ($answer.result.exceptionDetails) {
+            $threw = "$($answer.result.exceptionDetails.exception.description)"
+            return "the page threw: $(($threw -split "`n")[0])"
+        }
+        return "$($answer.result.result.value)"
+    } catch {
+        # Said in the note that asked; not one of this script's own errors.
+        $why = "could not ask: $($_.Exception.Message)"
+        $Error.RemoveAt(0)
+        return $why
+    } finally {
+        if ($socket) { $socket.Dispose() }
+    }
+}
+$Video = "*youtube.com/watch*"
+# What YouTube's player is doing, as one line of JSON.
+$VideoState = @'
+(function () {
+  var p = document.querySelector('#movie_player');
+  var v = (p && p.querySelector('video')) || document.querySelector('video');
+  var q = v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+  var has = function (name) { return !!(p && p.classList.contains(name)); };
+  return JSON.stringify({
+    now: Math.round(performance.now()),
+    time: v ? Math.round(v.currentTime * 10) / 10 : -1,
+    paused: v ? v.paused : true,
+    ad: has('ad-showing') || has('ad-interrupting'),
+    waiting: has('buffering-mode'),
+    wall: !!document.querySelector('ytd-enforcement-message-view-model'),
+    error: !!document.querySelector('.ytp-error'),
+    frames: q ? q.totalVideoFrames : -1,
+    dropped: q ? q.droppedVideoFrames : -1,
+    mini: !!document.pictureInPictureElement,
+    hidden: document.hidden
+  });
+})()
+'@
+# Start the video if it waits for a click.
+$VideoPlay = @'
+(function () {
+  var v = document.querySelector('#movie_player video') || document.querySelector('video');
+  if (!v) return 'no video in the page';
+  if (!v.paused) return 'it was playing';
+  return v.play().then(function () { return 'it waited, and plays now'; }, function (e) { return 'it would not start: ' + e.name + ': ' + e.message; });
+})()
+'@
+# The engine's own mini video (picture-in-picture), and its end.
+$MiniOn = @'
+(function () {
+  var v = document.querySelector('#movie_player video') || document.querySelector('video');
+  if (!v) return 'no video in the page';
+  if (!document.pictureInPictureEnabled) return 'the engine has no picture-in-picture';
+  if (v.disablePictureInPicture) return 'the page forbids it for this video';
+  return v.requestPictureInPicture().then(
+    function (w) { return 'opened, ' + w.width + ' x ' + w.height; },
+    function (e) { return 'refused: ' + e.name + ': ' + e.message; });
+})()
+'@
+$MiniOff = @'
+(function () {
+  if (!document.pictureInPictureElement) return 'there was none';
+  return document.exitPictureInPicture().then(function () { return 'closed'; }, function (e) { return 'not closed: ' + e.name + ': ' + e.message; });
+})()
+'@
+# Ask the player every half second for so many seconds.
+$script:samples = @()
+function Sampled($seconds) {
+    $until = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $until) {
+        $script:samples += AskPage $Video $VideoState
+        Start-Sleep -Milliseconds 400
+    }
+}
+# What the answers add up to.
+function VideoNote($what) {
+    $rows = @(); $trouble = @()
+    foreach ($one in $script:samples) {
+        if ("$one".StartsWith("{")) { $rows += ($one | ConvertFrom-Json) } else { $trouble += "$one" }
+    }
+    $moving = @($rows | Where-Object { $_.time -gt 0 -and -not $_.ad }) | Select-Object -First 1
+    $began = "not within the time watched"
+    if ($moving) {
+        $began = "about {0:0.0} s after its page began (seen {1:0.0} s after, {2} s into the video)" -f (($moving.now - 1000 * $moving.time) / 1000), ($moving.now / 1000), $moving.time
+    }
+    $times = { param($field) @($rows | Where-Object { $_.$field }).Count }
+    $last = $rows | Select-Object -Last 1
+    Say "note: ${what}: the video itself began to play $began; of $($rows.Count) answers, an advertisement was showing in $(& $times 'ad'), the player was waiting for data in $(& $times 'waiting'), YouTube's notice against ad blockers stood in $(& $times 'wall'), the player showed an error in $(& $times 'error'); frames shown by the end $($last.frames), dropped $($last.dropped)"
+    $series = @($rows | ForEach-Object { "{0:0.0}:{1}{2}{3}{4}" -f ($_.now / 1000), $_.time, $(if ($_.ad) { "A" } else { "" }), $(if ($_.waiting) { "w" } else { "" }), $(if ($_.paused) { "p" } else { "" }) }) -join " "
+    Say "note: ... answer by answer (seconds since the page began:seconds into the video; A an advertisement, w waiting for data, p halted): $series"
+    if ($trouble.Count) { Say "note: ... the page could not be asked $($trouble.Count) times; the first time: $($trouble[0])" }
+}
+# The engine's windows that stand on the screen by themselves (the mini
+# video is one; a tab's view is not).
+function EngineWindows {
+    @(Get-Process msedgewebview2 -ErrorAction Ignore | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | ForEach-Object { "'$($_.MainWindowTitle)' at $([Native]::WindowRect($_.MainWindowHandle) -join ' ')" }) -join "; "
+}
+
+StartWatched "live" 9333
 Visit "https://vnexpress.net" "17-vnexpress" 8
 Visit "https://www.youtube.com/" "18-youtube" 8
-Visit "https://www.youtube.com/watch?v=dQw4w9WgXcQ" "19-youtube-watch" 4
-# Whether the video starts by itself is the site's call. Ten seconds as it
-# is, then a click on the player (which starts a video that waited, and
-# halts one that played): one of the two pictures shows it playing.
-Start-Sleep -Seconds 10
+# The video page is watched from the moment its address is entered. How
+# soon the video starts is YouTube's call, and for people who block
+# advertisements it has made videos wait since 2025 (RESEARCH.md 4).
+$before = Loads
+Go "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+Sampled 6
+Shot "19-youtube-watch"
+Say "note: https://www.youtube.com/watch?v=dQw4w9WgXcQ: loaded $((Loads) -gt $before), title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count)"
+Sampled 16
 Shot "20-youtube-later"
-Click 300 280
-Start-Sleep -Seconds 10
+VideoNote "the video with Shield on"
+# Whether a video starts by itself is the site's call and the engine's.
+Say "note: the video, asked to play as a click on it would: $(AskPage $Video $VideoPlay $true)"
+Start-Sleep -Seconds 4
 Shot "21-youtube-after-click"
-Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count)"
+Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
 Memory "memory, a YouTube video page:"
+
+# ----- the mini video -----
+# Does the engine's own picture-in-picture come up, and does the video go
+# on in it while another tab is in front? (D-019: the engine's own first.)
+Say "note: the mini video, asked for as a click in the page would: $(AskPage $Video $MiniOn $true)"
+Start-Sleep -Seconds 2
+Shot "24-mini-video"
+Say "note: ... the engine's windows on the screen now: $(EngineWindows)"
+$gap = Gap; Click $gap[0] $gap[1]
+Ctrl "T"
+Start-Sleep -Seconds 3
+$first = AskPage $Video $VideoState
+Start-Sleep -Seconds 3
+$second = AskPage $Video $VideoState
+Shot "25-mini-video-other-tab"
+Say "note: ... with another tab in front (tabs: $(Tabs)), the video's page says $first and three seconds later $second"
+Say "note: ... the engine's windows then: $(EngineWindows)"
+CloseExtraTab
+Start-Sleep -Seconds 1
+Say "note: ... and asked to close: $(AskPage $Video $MiniOff $true) (tabs: $(Tabs)); the engine's windows after: $(EngineWindows)"
+
+# ----- a file that a site offers for keeping -----
+# The engine saves it and shows its own small list of downloads; the
+# browser has no page of its own for them yet.
+$saved = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\skanpro-download-test.txt"
+Remove-Item $saved -ErrorAction Ignore
+Go "$site/download"
+$arrived = WaitFor 10 { Test-Path $saved }
+Start-Sleep -Seconds 1
+Shot "26-download"
+Say "note: a file that a site offers for keeping: in the person's Downloads folder within ten seconds: $arrived (the folder holds: $(@(Get-ChildItem (Split-Path $saved) -Name -ErrorAction Ignore) -join ', ')); title '$(Title)', tabs: $(Tabs)"
 Check "the lists are looked after over the network" (WaitFor 60 { Traced "shield-checked" }) "shield-checked: $((Lines 'shield-checked') -join '; ')"
 Check "... and all of them arrive" (Traced "shield-checked`t\d+`t0`$") "shield-checked (new, failed): $((Lines 'shield-checked') -join '; ')"
 Say "note: engines built in this run: $((Lines 'shield-ready') -join '; ')"
@@ -980,6 +1161,21 @@ if (Test-Path $shieldLog) {
     Say "--- Shield's own log after the real sites (last 40 lines) ---"
     Get-Content $shieldLog -Tail 40 | ForEach-Object { Say $_ }
 } else { Say "Shield's own log after the real sites: empty" }
+
+# The same video with Shield paused on YouTube, in a profile of its own:
+# how long the site takes to start it when nothing is kept out, on this
+# machine and on this day. Only for comparing with the note above.
+$script:folder = Join-Path $PWD "ci-data-live-plain"
+New-Item -ItemType Directory -Force $script:folder | Out-Null
+Settings '{"shield":{"allowlist":["youtube.com"]}}'
+StartWatched "live-plain" 9334
+$script:samples = @()
+Go "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+Sampled 25
+Shot "27-youtube-shield-paused"
+VideoNote "the same video with Shield paused on YouTube"
+Say "note: ... title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
+StopApp
 
 # ===== As a person keeps it and starts it =====
 # Every start so far named its profile folder and wrote a trace. A person

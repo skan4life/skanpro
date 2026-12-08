@@ -105,6 +105,7 @@ Shield's lines:
         shield-seen     <classes>       <ids>   <bytes of script sent back>
         shield-slip                     (the YouTube guard saw an advertisement play)
         blocked <tab>   <count>         (the count beside the shield changed)
+        audible <tab>   on | off        (the tab's page began or stopped making sound; Windows only so far)
 Windows only, the engine's side of it:
         view    <n>                     (a view was made: the first is 1, and so on)
         nav-start       new | redirect  <address>       <view>  (the tab sets off)
@@ -243,7 +244,8 @@ each (the number to quote: one start on a shared machine says little); a
 trace per start of the app (`trace1.txt` to `trace4.txt`, `again*.txt`,
 `routed1.txt` to `routed3.txt`, `start1.txt` to `start5.txt`,
 `shield1.txt` to `shield3.txt`, `shield-hop.txt`, `shield-hosts.txt`,
-`shield-views.txt`, `live.txt`); what reached the test server
+`shield-views.txt`, `live.txt`, `live-plain.txt`, `kept.txt`); what
+reached the test server
 (`served.txt`); numbered screenshots; the
 icons as Windows shows them (`icon-exe.png`, `icon-window-small.png`,
 `icon-window-large.png`); `BUILD_INFO.txt`.
@@ -258,7 +260,10 @@ last start for keys that arrive all at once, Alt on its own, a title in
 other scripts and the window's own menu. Then:
 - the program's face: the icon of the exe and the two icons of the window
   (saved as pictures, and recognised by their colours: mostly dark with a
-  patch of the hopping tab's yellow), the version details, the manifest;
+  patch of the hopping tab's yellow), the version details, the manifest,
+  and that the exe asks Windows for none of Microsoft's C and C++ runtime
+  libraries (`vcruntime140.dll` and its kin are no part of Windows; the
+  test machine has them, a person's computer may not: D-055);
 - one SKANPro per profile: a second start with one address, with two,
   with none while the browser is minimised, on another profile, and right
   after the browser was closed;
@@ -294,7 +299,23 @@ other scripts and the window's own menu. Then:
   than once (none so far);
 - the program as it ships on real sites (section 7): VnExpress, YouTube's
   front page and a video, with pictures and notes for reading. Nothing
-  there is judged, because what real sites do changes by the day;
+  there is judged, because what real sites do changes by the day. For
+  these starts the engine's debugging port is open (the environment
+  variable `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which the engine reads
+  by itself: the program has no part in it), and the script asks the video
+  page every half second what its player is doing (`AskPage`: one
+  `Runtime.evaluate` over the port). The notes say how long after the
+  page began the video itself started to play, how often an advertisement
+  was showing, the player was waiting for data, YouTube's notice against
+  ad blockers stood or the player showed an error, and list the answers
+  one by one. The same video is then played in a second profile with
+  Shield paused on YouTube (`live-plain`), to compare: YouTube makes
+  videos wait for people who block advertisements (RESEARCH.md 4). The
+  same port serves three probes of things not built yet: whether the
+  engine's own mini video (picture-in-picture) opens and goes on while
+  another tab is in front, whether a video that waits starts on a click,
+  and whether a file that a site offers for keeping lands in the person's
+  Downloads folder;
 - the program as a person keeps and starts it (the last part). Every
   other start names its profile folder and writes a trace; these two are
   the kind a person makes. One from a folder with Vietnamese letters and

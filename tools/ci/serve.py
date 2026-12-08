@@ -10,9 +10,10 @@ there.) Names that end in .localhost lead here too, which gives the checks
 one site with several hosts (a.shield.localhost, b.shield.localhost, ...):
 browsers take such names for this machine without asking anybody, and try
 ::1 first, so that address is served as well where the machine has it.
-Two addresses are not files: /go?to=ADDRESS answers with a redirect to
-ADDRESS, and /routed/data with a line of text (what the page
-www/routed/index.html asks for).
+Three addresses are not files: /go?to=ADDRESS answers with a redirect to
+ADDRESS, /routed/data with a line of text (what the page
+www/routed/index.html asks for), and /download with a small file that the
+site offers for keeping, not for showing.
 
 With LOG, every request that arrives is written to that file, a line each:
 the time (milliseconds since 1970, the clock that Date.now() reads on a
@@ -53,6 +54,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Location", to)
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        if parts.path == "/download":
+            body = b"SKANPro download test\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="skanpro-download-test.txt"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
             return
         if parts.path == "/routed/data":
             body = b"routed data\n"

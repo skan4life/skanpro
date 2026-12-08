@@ -1,0 +1,7 @@
+# The Windows program carries the C runtime it needs inside itself.
+# Microsoft's runtime libraries (vcruntime140.dll and its kin) are no part
+# of Windows: a computer has them only if some other program brought them,
+# and without them a program that asks for them does not start at all.
+# The smoke test looks into the built exe for their names.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

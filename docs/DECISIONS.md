@@ -657,3 +657,21 @@ the worker's requests must be kept out, in a window that a page opened
 everything else must be (`$FilteredPage`), and each visit's note says
 which view was told, so a later engine that tells those windows too will
 show there.
+
+## D-055 The Windows program carries its C runtime (accepted)
+Found while packing the first preview for the owner: the exe asked Windows
+for `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`, which are no part of
+Windows (RESEARCH.md 8). On a computer where no other program has brought
+them the browser would not start, and the message Windows shows says
+nothing a person can act on. No test could see it: the test machine has
+them.
+- `.cargo/config.toml` builds for Windows (MSVC) with
+  `-C target-feature=+crt-static`: the C runtime is linked into the exe.
+- The other way, the crate `static_vcruntime` (only the two libraries
+  above are linked in, the Universal CRT stays Windows' own), makes a
+  smaller exe and costs a build dependency and a build script. Not taken:
+  one line of configuration does it.
+- Not shipping the libraries beside the exe either: two more files that
+  must not be lost, for a program that is handed over as a folder.
+- The smoke test reads the exe and fails if it names one of Microsoft's
+  runtime libraries (`vcruntime*`, `msvcp*`, `concrt*`, `vcomp*`).

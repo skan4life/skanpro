@@ -137,6 +137,32 @@ removed from `JSON.parse`, `fetch().text()` and XHR; `fetch().json()` keeps
 `ytInitialPlayerResponse` object is not pruned by these rules (the patched
 bootstrap handles it on the real site).
 
+Videos that wait before they start ("fake buffering", since June 2025).
+YouTube tests an answer to blockers that sits on its servers. When the
+player's answer was made with advertisements in it, the video's first
+request for data (`/videoplayback`, the SABR protocol) is told to hold off
+for 80 % of the advertisements' length: a 15 s advertisement makes 12 s of
+waiting, at the start of the video only. Whoever watches the advertisement
+does not notice, the wait passes meanwhile. The client can only ask for an
+answer made without advertisements: uBO's rule sets
+`playbackContext.contentPlaybackContext.isInlinePlaybackNoAd` in the
+player request (the `JSON.stringify` rule above, with a second hook on
+`Object.assign` because YouTube freezes `JSON.stringify`), which helps for
+a video opened by a click inside YouTube. A video opened cold (an address
+typed, a link from elsewhere) has its player answer inside the page's HTML
+(`ytInitialPlayerResponse`), made before any script ran, and can still
+wait; taking that answer out to force a second request breaks live
+streams and is called a bad idea by the people who tried it. Source:
+https://iter.ca/post/yt-adblock/ (2025-06-20).
+- Seen here: in run 47985837391 the test video stood at 0:02 fourteen
+  seconds after its page had loaded, about twelve seconds of waiting; in
+  run 47989550914 the same address was playing four seconds after the
+  load. Since run 13 the smoke test measures it at every run, with Shield
+  on and with Shield paused on YouTube (TESTING.md).
+- What a browser could do and an extension in Chromium cannot: change the
+  page's HTML answer before the page sees it (uBO does that on Firefox
+  only, where extensions may filter response bodies). Not built.
+
 Why AdGuard "sometimes stops blocking" (owner's complaint), as far as the
 research shows: YouTube ships A/B variants of the player several times a
 week; a blocker that updates its YouTube rules daily or by extension release
@@ -160,8 +186,6 @@ quick-fixes refresh, the immediate refresh on a slip, and the guard.
 ## 6. Still unknown (verify on the owner's PC)
 - Does WebView2 allow native picture-in-picture for `<video>`?
 - Cost of a wildcard `WebResourceRequested` filter on a heavy page.
-- Is `AddScriptToExecuteOnDocumentCreated`, called inside
-  `NavigationStarting`, always applied to that navigation's document?
 - Google sign-in inside WebView2 and WKWebView.
 - Mica through an alpha-aware GDI presenter.
 - Does `AcceleratorKeyPressed` see our shortcuts while devtools or a
@@ -273,6 +297,19 @@ machine, then a later start, the faster of the two that were measured):
 - Memory: `skanpro.exe` 7 to 8 MB private (31 MB working set). WebView2
   with one small page: six processes, 87 to 95 MB private together, the
   largest of them 32 to 37 MB.
+- What the exe asks Windows for (its import table, read from the exe of
+  run 47989550914): system libraries, the C runtime's API sets
+  (`api-ms-win-crt-*`, the Universal CRT, part of Windows since 10) and
+  `VCRUNTIME140.dll` with `VCRUNTIME140_1.dll`. The last two are no part
+  of Windows. They come with Microsoft's Visual C++ package, which many
+  programs install and the test machine has (Visual Studio), so every test
+  passed; on a computer without them the program would not start at all
+  ("VCRUNTIME140.dll was not found"). Rust links the C runtime this way by
+  default on the MSVC toolchain; `-C target-feature=+crt-static` puts it
+  into the exe (D-055). The second library is asked for by C++ code, which
+  here is the WebView2 loader that `webview2-com` links in.
+  (https://docs.rs/crate/static_vcruntime/3.0.0 lays out which parts are
+  Windows' own.)
 
 ## 9. WebView2: how a script gets into a page, what is told of workers
 What sections 3 and 4 need from the engine on Windows. Checked in three

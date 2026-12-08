@@ -8,7 +8,7 @@ change as the work it describes. Newest log entry first.
 |-----------|-------|
 | M0 Research and project documents | done |
 | M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows; the three menus (main, tab, shield) are still missing; macOS glue compiles but has never run |
-| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows: 122 checks of the smoke test pass there, none fails (run 47985837391), VnExpress and YouTube included. Its limits are listed below. On macOS nothing is judged yet |
+| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows: 138 checks of the smoke test pass there, none fails (run 47989550914), VnExpress and YouTube included. Its limits are listed below. On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
 | M4 Mini player, downloads, history, favicons, settings polish | not started |
 | M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
@@ -104,8 +104,10 @@ Shield (M2), on by default:
 Tests: 145 unit and snapshot tests (53 app, 44 core, 34 Shield, 14 UI), a
 Linux smoke test of 36 checks, 35 checks of Shield's page script in a real
 Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
-(TESTING.md): 122 checks in its last run, sixteen more written since and
-not run yet.
+(TESTING.md): 138 checks in its last run (47989550914). Written since
+and not run yet: one more check (the exe asks for no runtime libraries,
+D-055) and the measurements on real sites through the engine's debugging
+port.
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
@@ -216,7 +218,7 @@ Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback); only with the owner's
 word, since it is a message to the outside.
 
-CI budget: 11 Windows runs used so far (the last ones about 9.5 minutes
+CI budget: 12 Windows runs used so far (the last ones about 9.5 minutes
 each, billed double) and 2 macOS runs (the first window spike, a minute
 each, billed tenfold). The next Windows run should carry a whole batch.
 
@@ -239,6 +241,20 @@ each, billed tenfold). The next Windows run should carry a whole batch.
   arguments at all. Not run on Windows yet.
 - RESEARCH.md has a section 9 on how WebView2 gets a script into a page
   and what it tells of workers, with the run that measured each fact.
+- Run 12 (47989550914): all 138 checks pass, the sixteen new ones among
+  them, no script error. The program starts from a folder with Vietnamese
+  letters in its name and by a plain double click.
+- Found while packing the first preview: the exe needed Microsoft's Visual
+  C++ runtime libraries, which a person's computer may not have; it would
+  not have started there. The C runtime is linked in now (D-055), and the
+  smoke test reads the exe for the libraries' names. Waits for run 13.
+- YouTube makes videos wait before they start for people who block
+  advertisements (RESEARCH.md 4); run 11 showed about twelve seconds of
+  it, run 12 none. The smoke test now asks the video page what its player
+  does, every half second, through the engine's debugging port, with
+  Shield on and with Shield paused on YouTube. The same port probes three
+  things that are not built: the engine's own mini video across tabs, a
+  video started by a click, and a download. Waits for run 13.
 
 ### 2026-12-08 (sixth session)
 - M2 Shield, from nothing to working on real Windows in seven runs (5 to

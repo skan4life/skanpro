@@ -1028,6 +1028,9 @@ impl App {
                 if let Some(tab) = self.tabs.get_mut(id) {
                     tab.audible = on;
                 }
+                if trace::on() {
+                    trace::note(&format!("audible\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), if on { "on" } else { "off" }));
+                }
                 self.sync();
             }
             WebEvent::Close => {
