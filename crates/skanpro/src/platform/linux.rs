@@ -1,7 +1,7 @@
 //! Linux (X11 + WebKitGTK). Not a deliverable: it exists so the shared code
 //! can be run and tested in the cloud container (DECISIONS.md, D-016).
 
-use crate::web::{Send, ShieldHooks, WebEvent};
+use crate::web::{FrameHook, Judge, Send, WebEvent};
 use crate::UserEvent;
 use gtk::prelude::WidgetExt;
 use skanpro_ui::{FrameMap, Rgba};
@@ -118,7 +118,7 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine, popu
 /// WebKitGTK does not show the application what a page loads, so Shield
 /// blocks no requests here: only what it does inside pages can be tried
 /// out on Linux.
-pub fn webview_created(webview: &WebView, _engine: &Engine, send: &Send, state: &Rc<ViewState>, _shield: ShieldHooks) {
+pub fn webview_created(webview: &WebView, _engine: &Engine, send: &Send, state: &Rc<ViewState>, _on_frame: FrameHook) {
     if let Some(manager) = webview.webview().user_content_manager() {
         let _ = state.scripts.set(manager);
     }
@@ -126,6 +126,17 @@ pub fn webview_created(webview: &WebView, _engine: &Engine, send: &Send, state: 
     let send = send.clone();
     webview.webview().connect_destroy(move |_| send(WebEvent::Close));
 }
+
+/// WebKitGTK does not show us what a page loads.
+pub fn watch_requests(_webview: &WebView, _state: &Rc<ViewState>, _judge: Judge) {}
+
+/// Run `then` once the scripts handed to the engine are in place, which
+/// here they are as soon as they are handed over.
+pub fn when_scripts_ready(_state: &Rc<ViewState>, _what: &str, then: Box<dyn FnOnce()>) {
+    then();
+}
+
+pub fn await_scripts(_state: &Rc<ViewState>) {}
 
 /// Run `source` at the start of every document the view loads from now on,
 /// in all its frames.

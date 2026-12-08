@@ -1,6 +1,6 @@
 //! macOS (WKWebView).
 
-use crate::web::{Send, ShieldHooks};
+use crate::web::{FrameHook, Judge, Send};
 use crate::UserEvent;
 use skanpro_ui::{FrameMap, Rgba};
 use std::rc::Rc;
@@ -107,7 +107,15 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine, popu
 /// TODO(macOS pass): Shield. WebKit takes the network rules as a compiled
 /// `WKContentRuleList` and the page scripts as `WKUserScript`s; neither is
 /// wired up yet, so nothing is blocked on the Mac.
-pub fn webview_created(_webview: &WebView, _engine: &Engine, _send: &Send, _state: &Rc<ViewState>, _shield: ShieldHooks) {}
+pub fn webview_created(_webview: &WebView, _engine: &Engine, _send: &Send, _state: &Rc<ViewState>, _on_frame: FrameHook) {}
+
+pub fn watch_requests(_webview: &WebView, _state: &Rc<ViewState>, _judge: Judge) {}
+
+pub fn when_scripts_ready(_state: &Rc<ViewState>, _what: &str, then: Box<dyn FnOnce()>) {
+    then();
+}
+
+pub fn await_scripts(_state: &Rc<ViewState>) {}
 
 pub fn add_script(_state: &ViewState, _source: &str) -> Option<ScriptId> {
     None

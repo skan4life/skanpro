@@ -4,7 +4,7 @@ mod frame;
 
 use crate::keys::{self, Chord, Key};
 use crate::trace;
-use crate::web::{Send, ShieldHooks, WebEvent};
+use crate::web::{FrameHook, Judge, Send, WebEvent};
 use crate::UserEvent;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use skanpro_core::omnibox;
@@ -12,10 +12,10 @@ use skanpro_shield::{Kind, Verdict};
 use skanpro_ui::{FrameMap, Rgba};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_22, ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND,
+    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_22, ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND,
     COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
@@ -36,11 +36,15 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::Shell::SHCreateMemStream;
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect, SetWindowPos, ShowWindow, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWMAXIMIZED};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DispatchMessageW, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowRect, KillTimer, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, MSG,
+    SM_CXICON, SM_CXSMICON, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWMAXIMIZED,
+};
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::EventLoopProxy;
-use winit::window::{Window, WindowAttributes};
+use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+use winit::window::{Icon, Window, WindowAttributes};
 use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 /// All tabs share one WebView2 environment, hence one browser process.
@@ -71,6 +75,14 @@ pub struct ViewState {
     /// Where frames inside the page last set off for. Their documents are
     /// judged like anything else the page loads.
     frames: RefCell<VecDeque<String>>,
+    /// Scripts handed to the engine that it has not confirmed yet. A script
+    /// runs in the documents that start after the engine has confirmed it,
+    /// and may miss one that was already on its way.
+    unconfirmed: Cell<u32>,
+    /// What waits for that confirmation (`when_scripts_ready`), and since
+    /// when.
+    waiting: RefCell<Vec<Box<dyn FnOnce()>>>,
+    waiting_since: Cell<Option<Instant>>,
 }
 
 /// How many frame navigations are remembered. A page with more frames on
@@ -93,7 +105,113 @@ fn without_fragment(url: &str) -> &str {
     url.split_once('#').map_or(url, |(before, _)| before)
 }
 
+/// Nothing is kept waiting longer than this for a script the engine has
+/// not confirmed. The engine confirms within milliseconds; the limit is for
+/// the day it does not, so that a page then loads late rather than never.
+const SCRIPT_WAIT: Duration = Duration::from_millis(250);
+
+thread_local! {
+    /// The views with something waiting, for the timer that ends the wait.
+    static WAITING: RefCell<Vec<Weak<ViewState>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Run `then` once the engine has confirmed every script handed to it for
+/// this view: at once when none is on its way. `what` names the one that
+/// waits, for the trace.
+pub fn when_scripts_ready(state: &Rc<ViewState>, what: &str, then: Box<dyn FnOnce()>) {
+    if state.unconfirmed.get() == 0 {
+        return then();
+    }
+    if trace::on() {
+        trace::note(&format!("held\t{what}"));
+    }
+    let first = {
+        let mut waiting = state.waiting.borrow_mut();
+        waiting.push(then);
+        waiting.len() == 1
+    };
+    if first {
+        state.waiting_since.set(Some(Instant::now()));
+        WAITING.with(|views| views.borrow_mut().push(Rc::downgrade(state)));
+        unsafe { SetTimer(None, 0, SCRIPT_WAIT.as_millis() as u32, Some(wait_over)) };
+    }
+}
+
+/// Wait right here, serving the engine's messages meanwhile, until it has
+/// confirmed the scripts handed to it for this view. For a window that a
+/// page opens: its scripts must be in place before the engine is given the
+/// window, and it is given the window when the call that asked for one
+/// returns.
+pub fn await_scripts(state: &Rc<ViewState>) {
+    let done = Rc::new(Cell::new(false));
+    let flag = done.clone();
+    when_scripts_ready(state, "window", Box::new(move || flag.set(true)));
+    let mut message = MSG::default();
+    // (The limit of `when_scripts_ready` is a timer, which is a message
+    // too: this never waits longer than that.)
+    while !done.get() {
+        unsafe {
+            if matches!(GetMessageW(&mut message, None, 0, 0).0, 0 | -1) {
+                break;
+            }
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+/// The limit of a wait has passed (a timer of this thread, set by
+/// `when_scripts_ready`).
+unsafe extern "system" fn wait_over(_: HWND, _: u32, timer: usize, _: u32) {
+    let _ = unsafe { KillTimer(None, timer) };
+    let views = WAITING.with(|views| std::mem::take(&mut *views.borrow_mut()));
+    for view in views {
+        let Some(state) = view.upgrade() else { continue };
+        match state.waiting_since.get() {
+            // (Timers are a few milliseconds early as often as late.)
+            Some(since) if since.elapsed() + Duration::from_millis(20) >= SCRIPT_WAIT => {
+                // Whatever the engine still owes us, nothing waits for it
+                // any more.
+                state.unconfirmed.set(0);
+                state.release("late");
+            }
+            // A later wait, which has a timer of its own.
+            Some(_) => WAITING.with(|views| views.borrow_mut().push(view)),
+            None => {}
+        }
+    }
+}
+
 impl ViewState {
+    /// The engine has confirmed a script, `began` after it was handed over.
+    fn confirmed(&self, began: Instant) {
+        if trace::on() {
+            trace::note(&format!("shield-script-ready\t{:.1}", began.elapsed().as_secs_f64() * 1000.0));
+        }
+        let left = self.unconfirmed.get().saturating_sub(1);
+        self.unconfirmed.set(left);
+        if left == 0 {
+            self.release("ready");
+        }
+    }
+
+    /// Let everything go that waits for scripts.
+    fn release(&self, why: &str) {
+        // Nothing of ours stays borrowed while the engine is called.
+        let waiting = std::mem::take(&mut *self.waiting.borrow_mut());
+        let since = self.waiting_since.take();
+        if waiting.is_empty() {
+            return;
+        }
+        if trace::on() {
+            let waited = since.map_or(0.0, |at| at.elapsed().as_secs_f64() * 1000.0);
+            trace::note(&format!("released\t{}\t{why}\t{waited:.1}", waiting.len()));
+        }
+        for go in waiting {
+            go();
+        }
+    }
+
     /// Did the user ask for the window now being requested?
     pub fn user_gesture(&self) -> bool {
         let mut gestures = self.gestures.borrow_mut();
@@ -142,8 +260,18 @@ fn hwnd_of(window: &Window) -> Option<HWND> {
     }
 }
 
+/// The icon's number among the exe's resources (build.rs).
+const APP_ICON: u16 = 1;
+
 pub fn window_attributes(attrs: WindowAttributes) -> WindowAttributes {
-    attrs
+    // The icon compiled into the exe, in the two sizes this screen uses:
+    // the small one for lists of windows, the large one for the taskbar and
+    // the window switcher. The file holds a picture drawn for each size.
+    let icon = |metric| {
+        let side = unsafe { GetSystemMetrics(metric) }.max(16) as u32;
+        Icon::from_resource(APP_ICON, Some(PhysicalSize::new(side, side))).ok()
+    };
+    attrs.with_window_icon(icon(SM_CXSMICON)).with_taskbar_icon(icon(SM_CXICON))
 }
 
 pub fn window_created(window: &Window, proxy: &EventLoopProxy<UserEvent>) {
@@ -257,23 +385,33 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup
     }
 }
 
-pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &Rc<ViewState>, shield: ShieldHooks) {
+pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &Rc<ViewState>, on_frame: FrameHook) {
     let _ = engine.environment.set(webview.environment());
     if let Err(e) = unsafe { hook(webview, send, state) } {
         eprintln!("skanpro: could not listen to the engine: {e}");
     }
-    if let Err(e) = unsafe { guard(webview, state, shield) } {
+    if let Err(e) = unsafe { follow(webview, state, on_frame) } {
+        eprintln!("skanpro: Shield could not follow the view: {e}");
+    }
+}
+
+/// From now on `judge` is asked about everything the view's page loads.
+/// For a window that a page opened this must wait until the engine has
+/// taken the window: the engine never calls what was set up before that.
+pub fn watch_requests(webview: &WebView, state: &Rc<ViewState>, judge: Judge) {
+    if let Err(e) = unsafe { guard(webview, state, judge) } {
         eprintln!("skanpro: Shield could not listen to the engine: {e}");
     }
 }
 
-/// Run `source` at the start of every document the view loads from now on,
-/// in all its frames.
-pub fn add_script(state: &ViewState, source: &str) -> Option<ScriptId> {
+/// Run `source` at the start of every document the view loads, in all its
+/// frames: of every document that starts after the engine has confirmed
+/// the script, that is (`when_scripts_ready`).
+pub fn add_script(state: &Rc<ViewState>, source: &str) -> Option<ScriptId> {
     // Nothing of ours stays borrowed while the engine is called.
     let core = state.core.borrow().clone()?;
     let slot = Rc::new(Slot::default());
-    let (named, owner) = (slot.clone(), core.clone());
+    let (named, owner, view, began) = (slot.clone(), core.clone(), Rc::downgrade(state), Instant::now());
     let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |result, name| {
         if result.is_ok() {
             if named.unwanted.get() {
@@ -282,9 +420,17 @@ pub fn add_script(state: &ViewState, source: &str) -> Option<ScriptId> {
                 *named.name.borrow_mut() = Some(name);
             }
         }
+        // Confirmed or refused: nothing waits for this one any longer.
+        if let Some(view) = view.upgrade() {
+            view.confirmed(began);
+        }
         Ok(())
     }));
-    unsafe { core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), &handler) }.ok()?;
+    state.unconfirmed.set(state.unconfirmed.get() + 1);
+    if unsafe { core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), &handler) }.is_err() {
+        state.unconfirmed.set(state.unconfirmed.get().saturating_sub(1));
+        return None;
+    }
     Some(ScriptId(slot))
 }
 
@@ -301,9 +447,31 @@ pub fn remove_script(state: &ViewState, id: ScriptId) {
     }
 }
 
-/// The view is going away: let go of the engine.
+/// The view is going away: let go of the engine, and of what waited for
+/// it (a document held back has nowhere to load any more).
 pub fn view_closing(state: &ViewState) {
     state.core.borrow_mut().take();
+    state.unconfirmed.set(0);
+    state.waiting_since.take();
+    let waiting = std::mem::take(&mut *state.waiting.borrow_mut());
+    drop(waiting);
+}
+
+/// A document on its way to the view waits here while a script it must
+/// start with is not confirmed. (`class`: whose document, for the trace.)
+fn hold(view: &Rc<ViewState>, args: &ICoreWebView2WebResourceRequestedEventArgs, class: &str) {
+    if view.unconfirmed.get() == 0 {
+        return;
+    }
+    if let Ok(deferral) = unsafe { args.GetDeferral() } {
+        when_scripts_ready(
+            view,
+            class,
+            Box::new(move || {
+                let _ = unsafe { deferral.Complete() };
+            }),
+        );
+    }
 }
 
 /// What a request is for, in Shield's words. `None`: a document.
@@ -322,14 +490,13 @@ fn kind_of(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> Option<Kind> {
     })
 }
 
-/// Shield's part: every request the page makes passes it, and every frame
-/// that sets off is told to it.
-unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -> windows::core::Result<()> {
+/// Shield's part, the journeys: where the tab is going, and every frame
+/// that sets off, which is told to `on_frame`.
+unsafe fn follow(webview: &WebView, state: &Rc<ViewState>, on_frame: FrameHook) -> windows::core::Result<()> {
     unsafe {
         let core = webview.controller().CoreWebView2()?;
         *state.core.borrow_mut() = Some(core.clone());
         let mut token = 0i64;
-        let ShieldHooks { request: judge, frame: on_frame } = shield;
 
         // The tab sets off (again for every redirect on the way)...
         let starting = state.clone();
@@ -411,7 +578,15 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -
             })),
             &mut token,
         )?;
+        Ok(())
+    }
+}
 
+/// Shield's part, the requests: every one the page makes passes `judge`.
+unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windows::core::Result<()> {
+    unsafe {
+        let core = webview.controller().CoreWebView2()?;
+        let mut token = 0i64;
         // Everything, from the page and from the workers it starts. (Older
         // engines only show what the page itself asks for.)
         let everything = HSTRING::from("*");
@@ -446,6 +621,8 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -
                         source = kinds;
                     }
                 }
+                // A document on its way: whose, when it is let through.
+                let mut document = None;
                 let verdict = if source != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT {
                     // A worker belongs to a site, not to a tab: the engine
                     // tells every view about its requests. Judged by where
@@ -455,7 +632,13 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -
                         Ok(()) => take_pwstr(referrer),
                         Err(_) => String::new(),
                     };
-                    judge(&uri, kind_of(context).unwrap_or(Kind::Other), Some(&from))
+                    let verdict = judge(&uri, kind_of(context).unwrap_or(Kind::Other), Some(&from));
+                    if trace::on() {
+                        // Which kind of worker, what for, and what became of it.
+                        let fate = if verdict == Verdict::Allow { "let through" } else { "kept out" };
+                        trace::note(&format!("worker-request\t{}\t{}\t{fate}\t{uri}\t{from}", source.0, context.0));
+                    }
+                    verdict
                 } else {
                     let kind = match kind_of(context) {
                         Some(kind) => kind,
@@ -477,7 +660,9 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -
                             if trace::on() {
                                 trace::note(&format!("doc-request\t{class}\t{uri}"));
                             }
+                            document = Some(class);
                             if class.starts_with("tab") {
+                                hold(&view, &args, class);
                                 return Ok(());
                             }
                             Kind::Subdocument
@@ -486,7 +671,11 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -
                     judge(&uri, kind, None)
                 };
                 match verdict {
-                    Verdict::Allow => {}
+                    Verdict::Allow => {
+                        if let Some(class) = document {
+                            hold(&view, &args, class);
+                        }
+                    }
                     Verdict::Block => {
                         let response = environment.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?;
                         args.SetResponse(&response)?;

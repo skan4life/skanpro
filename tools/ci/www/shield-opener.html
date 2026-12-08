@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Test page for the Shield checks: two ways to shield.html that the
+     browser does not start itself. The controls sit where opener.html has
+     its first two, so that a script can click them blind. -->
+<meta charset="utf-8">
+<title>Shield opener</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; }
+  .b { position: fixed; left: 20px; width: 360px; height: 50px; font-size: 15px; box-sizing: border-box;
+       display: block; text-align: center; line-height: 46px; border: 2px solid #446; border-radius: 8px;
+       background: #eef; color: #113; text-decoration: none; padding: 0; }
+</style>
+<button class="b" id="open" style="top:20px">shield.html of another site, in a new window</button>
+<a class="b" id="link" style="top:90px" href="#">a link to shield.html of yet another site</a>
+<script>
+// A window of its own is a view of its own, which has seen no site at all;
+// the link leads this tab to a site it has not been to (127.0.0.5 is kept
+// for that).
+var port = location.port ? ':' + location.port : '';
+document.getElementById('open').onclick = function () { window.open('http://127.0.0.3' + port + '/shield.html'); };
+document.getElementById('link').href = 'http://127.0.0.5' + port + '/shield.html';
+</script>

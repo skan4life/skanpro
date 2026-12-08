@@ -35,7 +35,7 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
 //   worker   a request the filters block, made by a worker of this page
 //   sw       ... and by the site's service worker
 (function () {
-  // The sites of the Shield checks are 127.0.0.2, .3 and .4 (see
+  // The sites of the Shield checks are 127.0.0.2 to 127.0.0.5 (see
   // tools/ci/serve.py); the frames come from another one than the page.
   var other = location.hostname === '127.0.0.2' ? '127.0.0.3' : '127.0.0.2';
   var base = location.protocol + '//' + other + ':' + location.port;

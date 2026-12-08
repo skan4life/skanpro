@@ -173,6 +173,12 @@ news.example#@#.house-ad
 ###taboola-below
 video.example##+js(set-constant, adsEnabled, false)
 video.example##+js(trusted-set, secret, 1)
+many.example##+js(set-constant, one, 1)
+many.example##+js(set-constant, two, 2)
+many.example##+js(set-constant, three, 3)
+many.example##+js(set-constant, four, 4)
+many.example##+js(set-constant, five, 5)
+many.example##+js(set-constant, six, 6)
 !#if env_firefox
 ||firefox-only.example^
 !#endif
@@ -252,6 +258,24 @@ video.example##+js(trusted-set, secret, 1)
         let page = shield(false).page("https://video.example/watch", true).unwrap();
         assert!(page.script.contains("setConstant("), "{}", page.script);
         assert!(!page.script.contains("trustedSet("), "{}", page.script);
+    }
+
+    #[test]
+    fn a_site_is_stamped_the_same_on_every_visit() {
+        let s = shield(true);
+        // The engine keeps a site's scriptlets in a map, and hands them
+        // over in whatever order that map has this time.
+        let first = s.page("https://many.example/one", true).unwrap();
+        assert_eq!(first.script.matches("setConstant(\"").count(), 6, "{}", first.script);
+        for _ in 0..20 {
+            assert_eq!(s.page("https://many.example/another", true).unwrap().stamp, first.stamp);
+        }
+        // Other scriptlets, another site, other settings: another stamp.
+        let stamp = |url: &str, guard: bool| s.page(url, guard).unwrap().stamp;
+        assert_ne!(stamp("https://video.example/", true), first.stamp);
+        assert_ne!(stamp("https://news.example/", true), stamp("https://other.example/", true));
+        assert_ne!(stamp("https://www.youtube.com/", true), stamp("https://www.youtube.com/", false));
+        assert_eq!(stamp("https://news.example/a", true), stamp("https://news.example/b", false));
     }
 
     #[test]

@@ -19,7 +19,7 @@ $data = Join-Path $PWD "ci-data"
 $log = Join-Path $PWD "out\run.log"
 $site = "http://127.0.0.1:8017"
 # Three more sites, for the Shield checks (tools\ci\serve.py says why).
-$site2 = "http://127.0.0.2:8017"; $site3 = "http://127.0.0.3:8017"; $site4 = "http://127.0.0.4:8017"
+$site2 = "http://127.0.0.2:8017"; $site3 = "http://127.0.0.3:8017"; $site4 = "http://127.0.0.4:8017"; $site5 = "http://127.0.0.5:8017"
 # The profile the app is started with, and whether it may fetch newer
 # filter lists by itself: not while things are measured or compared.
 $script:folder = $data
@@ -217,7 +217,7 @@ $www = Start-Process python -ArgumentList "tools\ci\serve.py", "8017", "tools\ci
 function Served($address) { try { (Invoke-WebRequest $address -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
 $up = WaitFor 15 { Served "$site/opener.html" }
 Check "the test pages are served" $up
-Check "... on the addresses of the other test sites too" ((Served "$site2/shield.html") -and (Served "$site3/shield.html") -and (Served "$site4/shield.html"))
+Check "... on the addresses of the other test sites too" ((Served "$site2/shield.html") -and (Served "$site3/shield.html") -and (Served "$site4/shield.html") -and (Served "$site5/shield.html"))
 Check "Shield's data pack is beside the program" (Test-Path "out\shield\resources.json")
 # Asking before the server was up has left errors behind that are none.
 $Error.Clear()
@@ -520,11 +520,37 @@ Check "... and so is the first page of the next site in the same tab" ((Title) -
 # been to.
 ShieldVisit "$site2/go?to=$site4/shield.html"
 Check "... and a page reached through a redirect" ((Title) -eq (ShieldTitle $Filtered)) (State)
+# By a link in a page: of that journey the browser only hears when it has
+# begun, and it ends on a site this tab has not been to.
+Go "$site2/shield-opener.html"
+[void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
+$before = Loads
+PageButton 1
+[void](WaitFor 20 { (Loads) -gt $before })
+Start-Sleep -Milliseconds 500
+[void](WaitFor 15 $ShieldSaid)
+Check "... and a page reached by a link" ((Title) -eq (ShieldTitle $Filtered)) (State)
+# In a window that a page opens: a view of its own, which has seen no site
+# at all, and which the engine sends on its way itself.
+Go "$site2/shield-opener.html"
+[void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
+PageButton 0
+[void](WaitFor 15 { (Tabs) -eq "2 1" })
+[void](WaitFor 20 $ShieldSaid)
+Check "... and a page in a window that a page opened" (((Tabs) -eq "2 1") -and ((Title) -eq (ShieldTitle $Filtered))) (State)
+CloseExtraTab
+[void](WaitFor 5 { (Tabs) -eq "1 0" })
 # What the person asks for by its address is never kept from loading, even
 # where the filters would block it as a frame of some page.
 Go "$site3/shield-blocked-frame.html"
 Check "an address the person typed loads, though the filters block it as a frame" (WaitFor 15 { (Title) -eq "frame alone: start/hidden - SKANPro" }) (State)
 Say "note: how the documents were told apart: $((Lines 'doc-request') -join '; ')"
+# A page waits for the engine to confirm the script it must start with, for
+# a quarter of a second at most. That limit is for an engine that never
+# answers: here it must not be what lets a page go.
+Check "no page was let go before the engine had confirmed its script" (-not (Traced "released`t\d+`tlate")) "let go: $((Lines 'released') -join '; ')"
+Say "note: the engine confirmed scripts after (ms): $((Lines 'shield-script-ready') -join ', '); what waited for that: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
+Say "note: what workers asked for: $((Lines 'worker-request') -join '; ')"
 StopApp
 
 # Paused on a site: nothing is done to its pages, their frames and their
@@ -539,6 +565,14 @@ Check "... and nothing is counted there" ((Last "blocked") -eq "" -and $badge -a
 Shot "16-shield-paused"
 ShieldVisit "$site3/shield.html"
 Check "... while other sites are filtered, also where they frame the paused one" ((Title) -eq (ShieldTitle $Filtered)) (State)
+# For reading: the same on another site whose service worker dates from the
+# run before, and on this one a second time.
+ShieldVisit "$site4/shield.html"
+Say "note: with a site paused, a third site: $(Title)"
+ShieldVisit "$site3/shield.html"
+Say "note: ... and the second site again: $(Title)"
+Say "note: what workers asked for in this run: $((Lines 'worker-request') -join '; ')"
+Say "note: scripts in this run: confirmed after (ms) $((Lines 'shield-script-ready') -join ', '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 StopApp
 
 Settings '{"shield":{"enabled":false}}'
@@ -580,6 +614,7 @@ Memory "memory, a YouTube video page:"
 Check "the lists are looked after over the network" (WaitFor 60 { Traced "shield-checked" }) "shield-checked: $((Lines 'shield-checked') -join '; ')"
 Check "... and all of them arrive" (Traced "shield-checked`t\d+`t0`$") "shield-checked (new, failed): $((Lines 'shield-checked') -join '; ')"
 Say "note: engines built in this run: $((Lines 'shield-ready') -join '; ')"
+Say "note: scripts on the real sites: given $((Lines 'shield-script') -join '; '); confirmed after (ms) $((Lines 'shield-script-ready') -join ', '); waited: $(@(Lines 'held').Count); let go: $((Lines 'released') -join '; '); requests of workers seen: $(@(Lines 'worker-request').Count)"
 StopApp
 $shieldLog = Join-Path $script:folder "shield\log.jsonl"
 if (Test-Path $shieldLog) {

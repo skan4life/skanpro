@@ -10,7 +10,9 @@
 //!   `configure_webview()`, `webview_created()`, `popup_response()`, `stop()`,
 //!   `view_closing()` for the web engine
 //! - `add_script()`, `remove_script()` and `ScriptId` for what Shield runs
-//!   inside pages
+//!   inside pages, `when_scripts_ready()` and `await_scripts()` for what
+//!   must not start before those scripts are in place, `watch_requests()`
+//!   for what pages load
 
 #[cfg(target_os = "linux")]
 mod linux;

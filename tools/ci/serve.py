@@ -3,10 +3,10 @@
 
     python3 tools/ci/serve.py PORT FOLDER
 
-Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2, 127.0.0.3 and
-127.0.0.4 as well: three more sites for the Shield checks. (They cannot use
-127.0.0.1 or localhost: the filter lists themselves switch their general
-rules off there.) One address is not a file: /go?to=ADDRESS answers with a
+Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2 to 127.0.0.5 as
+well: four more sites for the Shield checks. (They cannot use 127.0.0.1 or
+localhost: the filter lists themselves switch their general rules off
+there.) One address is not a file: /go?to=ADDRESS answers with a
 redirect to ADDRESS.
 """
 import functools
@@ -15,7 +15,7 @@ import sys
 import threading
 import urllib.parse
 
-HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3", "127.0.0.4"]
+HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.5"]
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

@@ -271,8 +271,7 @@ struct Document {
 struct Entry<Id> {
     host: String,
     id: Id,
-    /// Tells one script for a site from another (a site's pages do not
-    /// all get the same).
+    /// Tells one script for a site from another (`Page::stamp`).
     stamp: u64,
     /// Classes and ids the general rules must leave alone on this site.
     exceptions: HashSet<String>,
@@ -596,7 +595,7 @@ impl Runtime {
             _ => {}
         }
         let Some(page) = engine.page(url, self.guard.get()) else { return };
-        let stamp = fingerprint(&page.script);
+        let stamp = page.stamp;
         let now = view.clock.get() + 1;
         view.clock.set(now);
         // No borrow is held while the web engine is called.

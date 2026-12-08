@@ -4,7 +4,9 @@
 
 use adblock::cosmetic_filter_cache::{ProceduralOrActionFilter, UrlSpecificResources};
 use serde::Serialize;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
 use std::sync::LazyLock;
 
 const CONTENT: &str = include_str!("../../../assets/shield/content.js");
@@ -49,6 +51,9 @@ pub struct Page {
     pub exceptions: HashSet<String>,
     /// The site takes part in the general rules.
     pub generic: bool,
+    /// Tells this script from another one for the same site (a site's
+    /// pages do not all get the same).
+    pub stamp: u64,
 }
 
 /// YouTube's player lives on these hosts.
@@ -101,7 +106,21 @@ pub(crate) fn assemble(host: &str, resources: UrlSpecificResources, guard: bool)
     script.push_str(between);
     script.push_str(&resources.injected_script);
     script.push_str(after);
-    Page { host: host.to_string(), script, exceptions: resources.exceptions, generic: !resources.generichide }
+    let stamp = stamp(host, &config, &resources.injected_script);
+    Page { host: host.to_string(), script, exceptions: resources.exceptions, generic: !resources.generichide, stamp }
+}
+
+/// Tells one script for a site from another. The engine keeps a site's
+/// scriptlets in a map and hands them over in whatever order that map has
+/// this time, so their lines are weighed without their order: the same
+/// scriptlets are the same script.
+fn stamp(host: &str, config: &str, scriptlets: &str) -> u64 {
+    let weigh = |text: &str| {
+        let mut hasher = DefaultHasher::new();
+        text.hash(&mut hasher);
+        hasher.finish()
+    };
+    scriptlets.lines().map(weigh).fold(weigh(host) ^ weigh(config).rotate_left(1), u64::wrapping_add)
 }
 
 /// Script that hides `selectors` in the document it is run in. The app

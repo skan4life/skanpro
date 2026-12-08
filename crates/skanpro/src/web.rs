@@ -68,14 +68,9 @@ pub type Send = Rc<dyn Fn(WebEvent)>;
 /// to no view).
 pub type Judge = Box<dyn Fn(&str, Kind, Option<&str>) -> Verdict>;
 
-/// What the engine's glue asks Shield about one view, where the engine
-/// lets us look at what a page loads.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub struct ShieldHooks {
-    pub request: Judge,
-    /// A frame inside the page is setting off for this address.
-    pub frame: Box<dyn Fn(&str)>,
-}
+/// Told that a frame inside a view's page is setting off for an address,
+/// where the engine says so.
+pub type FrameHook = Box<dyn Fn(&str)>;
 
 /// How long after the browser's own Back or Forward a tab may land on one
 /// of the browser's pages.
@@ -152,8 +147,41 @@ impl Shared {
 }
 
 struct View {
-    webview: WebView,
+    /// Shared with journeys that wait for Shield's scripts (`View::load`).
+    webview: Rc<WebView>,
     shared: Rc<Shared>,
+    /// A window that a page opened: what will judge its requests once the
+    /// engine has taken the window (`TabHost::adopt`).
+    judge: Option<Judge>,
+}
+
+/// Is it the tab itself that moves when the engine asks about a journey?
+/// Only WebView2 asks for the tab alone; the others ask for frames too and
+/// do not say which it is.
+const TOP: Option<bool> = if cfg!(windows) { Some(true) } else { None };
+
+impl View {
+    /// Send the view to `url`. For a web page the site's script is handed
+    /// to the engine first, and the journey begins when the engine has it:
+    /// a script runs in the documents that start after that.
+    fn load(&self, shield: &Runtime, url: &str) {
+        self.shared.expect(url);
+        if !omnibox::is_web(url) {
+            let _ = self.webview.load_url(url);
+            return;
+        }
+        self.shared.heading_for(shield, url, TOP);
+        let (webview, url) = (Rc::downgrade(&self.webview), url.to_string());
+        platform::when_scripts_ready(
+            &self.shared.platform,
+            "tab",
+            Box::new(move || {
+                if let Some(webview) = webview.upgrade() {
+                    let _ = webview.load_url(&url);
+                }
+            }),
+        );
+    }
 }
 
 /// Runs in every top-level page before its own scripts. Reports what the
@@ -232,9 +260,6 @@ impl Maker {
         let (on_title, on_load, on_ipc) = (send.clone(), send.clone(), send.clone());
         let (nav_shared, load_shared) = (shared.clone(), shared.clone());
         let nav_shield = self.shield.clone();
-        // Only WebView2 asks here for the tab alone; the others ask for
-        // frames too and do not say which it is.
-        let top = cfg!(windows).then_some(true);
 
         // The context is busy only if a page opens a window while another
         // view is being made; that window is then refused.
@@ -270,7 +295,7 @@ impl Maker {
             .with_navigation_handler(move |url| {
                 let allowed = nav_shared.may_navigate(&url);
                 if allowed {
-                    nav_shared.heading_for(&nav_shield, &url, top);
+                    nav_shared.heading_for(&nav_shield, &url, TOP);
                 }
                 allowed
             })
@@ -302,8 +327,14 @@ impl Maker {
         let builder = builder.with_initialization_script(KEY_SCRIPT);
         let builder = match start {
             Start::Address { url, background } => {
-                shared.expect(url);
-                let builder = builder.with_url(url);
+                // A web page is sent for once the view is there
+                // (`View::load`); the browser's own pages need no script.
+                let builder = if omnibox::is_web(url) {
+                    builder
+                } else {
+                    shared.expect(url);
+                    builder.with_url(url)
+                };
                 // On macOS wry can only set a background by making the view
                 // transparent, which would break pages that rely on the
                 // default white, so the default is kept there.
@@ -320,29 +351,37 @@ impl Maker {
             Start::Address { .. } => None,
         };
         let builder = platform::configure_webview(builder, &self.engine, popup);
-        let webview = builder.build_as_child(&*self.window).map_err(|e| e.to_string())?;
+        let webview = Rc::new(builder.build_as_child(&*self.window).map_err(|e| e.to_string())?);
         drop(context);
-        let hooks = ShieldHooks {
-            request: Box::new({
-                let (shield, shared, send) = (self.shield.clone(), shared.clone(), send.clone());
-                move |url, kind, worker_of| {
-                    if let Some(site) = worker_of {
-                        return shield.worker_request(url, site, kind);
-                    }
-                    let verdict = shield.request(&shared.shield, url, kind);
-                    if verdict != Verdict::Allow && shared.shield.tell() {
-                        send(WebEvent::Blocked);
-                    }
-                    verdict
+        let judge: Judge = Box::new({
+            let (shield, shared, send) = (self.shield.clone(), shared.clone(), send.clone());
+            move |url, kind, worker_of| {
+                if let Some(site) = worker_of {
+                    return shield.worker_request(url, site, kind);
                 }
-            }),
-            frame: Box::new({
-                let (shield, shared) = (self.shield.clone(), shared.clone());
-                move |url| shared.heading_for(&shield, url, Some(false))
-            }),
-        };
-        platform::webview_created(&webview, &self.engine, &send, &shared.platform, hooks);
-        Ok(View { webview, shared })
+                let verdict = shield.request(&shared.shield, url, kind);
+                if verdict != Verdict::Allow && shared.shield.tell() {
+                    send(WebEvent::Blocked);
+                }
+                verdict
+            }
+        });
+        let on_frame: FrameHook = Box::new({
+            let (shield, shared) = (self.shield.clone(), shared.clone());
+            move |url| shared.heading_for(&shield, url, Some(false))
+        });
+        platform::webview_created(&webview, &self.engine, &send, &shared.platform, on_frame);
+        let mut view = View { webview, shared, judge: None };
+        match start {
+            Start::Address { url, .. } => {
+                platform::watch_requests(&view.webview, &view.shared.platform, judge);
+                if omnibox::is_web(url) {
+                    view.load(&self.shield, url);
+                }
+            }
+            Start::Popup(_) => view.judge = Some(judge),
+        }
+        Ok(view)
     }
 
     /// A web page wants a window. Called from inside the engine.
@@ -365,6 +404,13 @@ impl Maker {
                 return NewWindowResponse::Deny;
             }
         };
+        // The engine sends the window on its way as soon as it has it,
+        // which is when this call returns: the script for the first page
+        // goes in before that, and has to be confirmed before that.
+        if omnibox::is_web(&url) {
+            view.shared.heading_for(&self.shield, &url, TOP);
+            platform::await_scripts(&view.shared.platform);
+        }
         let response = platform::popup_response(&view.webview);
         let key = self.next_key.get();
         self.next_key.set(key + 1);
@@ -442,10 +488,14 @@ impl TabHost {
         self.maker.parked.borrow().iter().any(|(k, _)| *k == key)
     }
 
-    /// Give a window that a page opened its tab.
+    /// Give a window that a page opened its tab. By now the engine has
+    /// taken the window, and what it loads can be watched.
     pub fn adopt(&mut self, key: u64, id: TabId) {
-        if let Some(view) = self.unpark(key) {
+        if let Some(mut view) = self.unpark(key) {
             view.shared.tab.set(Some(id));
+            if let Some(judge) = view.judge.take() {
+                platform::watch_requests(&view.webview, &view.shared.platform, judge);
+            }
             self.views.insert(id, view);
         }
     }
@@ -483,8 +533,7 @@ impl TabHost {
 
     pub fn load(&self, id: TabId, url: &str) {
         if let Some(view) = self.views.get(&id) {
-            view.shared.expect(url);
-            let _ = view.webview.load_url(url);
+            view.load(&self.maker.shield, url);
         }
     }
 

@@ -17,7 +17,7 @@ cargo build -q -p skanpro || { echo "FAIL  the app builds"; exit 1; }
 [ -f target/shield-pack/resources.json ] || tools/shield-pack/build.sh target/shield-pack >/dev/null || { echo "FAIL  Shield's data pack builds"; exit 1; }
 PORT=8017
 SITE="http://127.0.0.1:$PORT"
-# Two more sites for Shield, which the lists do not treat specially.
+# More sites for Shield, which the lists do not treat specially.
 SITE2="http://127.0.0.2:$PORT"
 SITE3="http://127.0.0.3:$PORT"
 DATA=$(mktemp -d /tmp/skanpro-smoke.XXXXXX)
@@ -154,6 +154,15 @@ check "Shield has its engine, from the lists that came with the program" 20 grep
 check "a site's first page is filtered: scriptlet before the page's own script, rules for the site, general rules, an empty frame, a frame from another site" 20 shield_is "$FILTERED"
 go "$SITE3/shield.html"
 check "... and so is the next site in the same tab" 20 shield_is "$FILTERED"
+# By a link in a page, to a site this tab has not been to. (The page's
+# other way, a window of its own, is only checked on Windows: WebKitGTK
+# gives a page and the windows it opens one set of scripts and one channel
+# to the app between them, and loads the new window before it has heard
+# of a script for it.)
+go "$SITE2/shield-opener.html"
+check "the page with the ways to shield.html loads" 10 title_is "Shield opener - SKANPro"
+page_button 1
+check "... and a page reached by a link" 20 shield_is "$FILTERED"
 go "$SITE/shield.html"
 check "the lists' own exception holds: no general rules on a local address, and none of our test rules either" 20 shield_is "start=false site=shown generic=shown late=shown plain=shown blank=false frame=start/hidden"
 
