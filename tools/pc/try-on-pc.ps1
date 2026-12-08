@@ -1433,20 +1433,14 @@ $PageStood = @'
 # Map.prototype.has, and nothing is changed. Numbers, yes-or-no values
 # and the lengths of lists are given, each with its name in the rule's
 # code (there the flag is r, the ways left are o, all the ways t).
-function RuleHolds {
-    $top = Tell "Runtime.evaluate" @{ expression = "Map.prototype.has"; returnByValue = $false }
-    if ($top -is [string]) { return $top }
-    $named = "$($top.result.objectId)"
-    if (-not $named) { return "Map.prototype.has could not be named" }
-    $outer = Tell "Runtime.getProperties" @{ objectId = $named; ownProperties = $true }
-    if ($outer -is [string]) { return $outer }
-    $handler = @($outer.internalProperties | Where-Object { "$($_.name)" -eq "[[Handler]]" }) | Select-Object -First 1
-    if (-not $handler) { return "nothing stands between Map.prototype.has and its callers" }
-    $parts = Tell "Runtime.getProperties" @{ objectId = "$($handler.value.objectId)"; ownProperties = $true }
-    if ($parts -is [string]) { return $parts }
-    $apply = @($parts.result | Where-Object { "$($_.name)" -eq "apply" }) | Select-Object -First 1
-    if (-not $apply) { return "the function in between has no part named apply" }
-    $inner = Tell "Runtime.getProperties" @{ objectId = "$($apply.value.objectId)"; ownProperties = $true }
+# A build with D-061 stands there too, from the start of the page, and
+# the rule comes to stand in front of it: so what stands behind the
+# outermost function is read the same way, up to three deep. Of the
+# browser's own variables "since" is the one to read: the time (ms of the
+# clock) it last kept a sign that came while nobody else listened, 0 if
+# that never happened in this page.
+function MadeAmong($maker) {
+    $inner = Tell "Runtime.getProperties" @{ objectId = "$maker"; ownProperties = $true }
     if ($inner -is [string]) { return $inner }
     $among = @($inner.internalProperties | Where-Object { "$($_.name)" -eq "[[Scopes]]" }) | Select-Object -First 1
     if (-not $among) { return "the engine does not tell what that function was made among" }
@@ -1467,6 +1461,30 @@ function RuleHolds {
     }
     if (-not $told.Count) { return "that function was made among no variables of a script" }
     return ($told -join " / ")
+}
+function RuleHolds {
+    $top = Tell "Runtime.evaluate" @{ expression = "Map.prototype.has"; returnByValue = $false }
+    if ($top -is [string]) { return $top }
+    $named = "$($top.result.objectId)"
+    if (-not $named) { return "Map.prototype.has could not be named" }
+    $layers = @()
+    foreach ($rank in 1..3) {
+        $outer = Tell "Runtime.getProperties" @{ objectId = $named; ownProperties = $true }
+        if ($outer -is [string]) { $layers += $outer; break }
+        $handler = @($outer.internalProperties | Where-Object { "$($_.name)" -eq "[[Handler]]" }) | Select-Object -First 1
+        if (-not $handler) { break }
+        $parts = Tell "Runtime.getProperties" @{ objectId = "$($handler.value.objectId)"; ownProperties = $true }
+        if ($parts -is [string]) { $layers += $parts; break }
+        $apply = @($parts.result | Where-Object { "$($_.name)" -eq "apply" }) | Select-Object -First 1
+        if (-not $apply) { $layers += "the function in between has no part named apply"; break }
+        $layers += (MadeAmong "$($apply.value.objectId)")
+        $behind = @($outer.internalProperties | Where-Object { "$($_.name)" -eq "[[Target]]" }) | Select-Object -First 1
+        if (-not $behind) { break }
+        $named = "$($behind.value.objectId)"
+        if (-not $named) { break }
+    }
+    if (-not $layers.Count) { return "nothing stands between Map.prototype.has and its callers" }
+    return ($layers -join " || behind it: ")
 }
 $script:deep = $false       # ask the player what it holds, at every answer of a start that is followed?
 $script:signs = $false      # ... and count the two signs uBlock's rule goes by?

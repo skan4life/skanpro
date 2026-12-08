@@ -323,9 +323,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File try-on-pc.ps1 -Program <skan
   Shield knows that the rule has come by somebody else standing at
   `Map.prototype.has`, so here the script puts nothing there and counts
   no signs; it reads the player every 20 ms, and the browser's own notes
-  (`shield-wait`) say whether a video stayed held back. Use `waits` on a
-  build without D-061 and `held` on one with it: the counter of `waits`
-  would be taken for the rule.
+  (`shield-wait`) say whether a video stayed held back. Whether Shield
+  had to say the sign is read from outside too: where the rule stands in
+  front of Shield's listener, the story gives both, "the rule holds: ...
+  || behind it: ...", and Shield's `since` is the time it last kept a
+  sign that came while nobody else listened (0: the rule was there
+  first). Use `waits` on a build without D-061 and `held` on one with
+  it: the counter of `waits` would be taken for the rule.
 - Everything is written to `<Out>\report.txt`, with pictures and traces
   beside it. A start that was followed has a line `RESULT <name>: ...`
   there, and all that is known of it, in the order it happened, in
