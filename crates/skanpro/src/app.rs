@@ -6,6 +6,7 @@
 use crate::keys::{self, Chord, Command};
 use crate::platform;
 use crate::present::Presenter;
+use crate::shield::{self, News, Runtime};
 use crate::trace;
 use crate::web::{TabHost, WebEvent};
 use crate::{Args, FrameEvent, UserEvent};
@@ -19,6 +20,7 @@ use skanpro_core::session::{Session, SessionTab, WindowGeometry};
 use skanpro_core::settings::{Settings, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
+use skanpro_shield::catalog;
 use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, TabView, Theme, UiAction};
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -35,6 +37,11 @@ const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
 /// Session and history are written this long after the last change.
 const SAVE_DELAY: Duration = Duration::from_secs(2);
+/// Shield's count of what it blocked moves all the time; it is written at
+/// most this often.
+const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
+/// Class and id names a page may report in one message.
+const MAX_NAMES: usize = 4000;
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// One wheel "line" in logical pixels.
 const WHEEL_LINE: f32 = 40.0;
@@ -100,6 +107,7 @@ pub struct App {
     settings: Settings,
     i18n: I18n,
     history: History,
+    shield: Rc<Runtime>,
     tabs: TabStrip,
     /// Tabs told to load an address the engine has not committed yet. Until
     /// it does, the address bar keeps showing where the tab is going.
@@ -117,6 +125,8 @@ pub struct App {
     frame: Duration,
     moving: bool,
     save_at: Option<Instant>,
+    /// When Shield's count is due to be written.
+    count_save_at: Option<Instant>,
     /// The window's size and place while it is not maximised.
     geometry: Option<WindowGeometry>,
     /// The window's scale factor as last seen.
@@ -259,6 +269,13 @@ impl App {
         let settings = Settings::load(&dirs.settings());
         let i18n = I18n::new(&settings.language);
         let history = History::load(&dirs.history());
+        // Shield starts building its engine now, beside everything else:
+        // by the time a page asks, it is there.
+        let wake = proxy.clone();
+        let shield = Runtime::start(dirs.shield(), shield::find_pack(), &settings.shield, !args.no_updates, move |news| {
+            let _ = wake.send_event(UserEvent::Shield(news));
+        });
+        trace::note("shield-started");
         let now = Instant::now();
         Self {
             args,
@@ -267,6 +284,7 @@ impl App {
             settings,
             i18n,
             history,
+            shield,
             tabs: TabStrip::new(),
             pending: HashSet::new(),
             ui: None,
@@ -281,6 +299,7 @@ impl App {
             frame: Duration::from_micros(16_667),
             moving: false,
             save_at: None,
+            count_save_at: None,
             geometry: None,
             scale: 1.0,
             frame_pointer: false,
@@ -358,7 +377,7 @@ impl App {
         trace::note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
-        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview());
+        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone());
         host.set_insets(shell.top_height(), shell.dock_height());
         self.scale = scale;
         self.ui = Some(Ui { host, presenter, shell, window });
@@ -447,8 +466,7 @@ impl App {
             can_back: t.can_go_back,
             can_forward: t.can_go_forward,
             blocked: t.blocked,
-            // Shield arrives with the next milestone.
-            shield_on: false,
+            shield_on: self.shield.active_on(&t.url),
         }));
         let title = match active {
             Some(t) if !is_new_tab(&t.url) => format!("{} - SKANPro", label(&self.i18n, t)),
@@ -492,6 +510,7 @@ impl App {
     fn quit(&mut self, el: &ActiveEventLoop) {
         if self.ui.is_some() {
             self.save();
+            self.shield.stop();
             self.ui = None;
         }
         el.exit();
@@ -881,6 +900,11 @@ impl App {
             }
             WebEvent::LoadStarted(url) => {
                 trace::note(&format!("load-started\t{url}"));
+                if let Some(waited) = self.shield.waited() {
+                    // The first page of this run was held back until Shield
+                    // was ready.
+                    trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
+                }
                 self.pending.remove(&id);
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 if tab.url != url {
@@ -985,7 +1009,59 @@ impl App {
                 }
                 self.close_tab(el, id);
             }
+            WebEvent::Blocked => {
+                let Some(count) = self.ui.as_ref().and_then(|ui| ui.host.shield(id)).map(|view| view.blocked()) else { return };
+                if let Some(tab) = self.tabs.get_mut(id) {
+                    tab.blocked = count;
+                }
+                if trace::on() {
+                    trace::note(&format!("blocked\t{}\t{count}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+                }
+                if self.count_save_at.is_none() {
+                    self.count_save_at = Some(Instant::now() + COUNT_SAVE_DELAY);
+                }
+                self.sync();
+            }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
+        }
+    }
+
+    /// Shield's worker has news.
+    fn on_shield(&mut self, news: News) {
+        if news == News::Engine {
+            if let Some(built) = self.shield.adopt() {
+                trace::note(&format!("shield-ready\t{:.1}\t{}\t{}", built.millis, built.lists, built.missing));
+            }
+            if let Some(ui) = &self.ui {
+                ui.host.sweep_shield();
+            }
+        }
+        // The settings page shows how fresh the lists are.
+        self.boot_pages();
+    }
+
+    /// Pause Shield on a site, or end the pause. The site's open pages are
+    /// loaded again, so that what is on screen matches.
+    fn set_paused(&mut self, host: &str, paused: bool) {
+        let site = shield::site_of(host);
+        if site.is_empty() {
+            return;
+        }
+        let before = self.settings.clone();
+        self.settings.shield.allowlist.retain(|entry| shield::site_of(entry) != site);
+        if paused {
+            self.settings.shield.allowlist.push(site.clone());
+        }
+        if self.settings == before {
+            return;
+        }
+        self.settings_changed(&before);
+        let Some(ui) = &self.ui else { return };
+        for tab in self.tabs.tabs() {
+            let on_site = omnibox::host(&tab.url).is_some_and(|host| shield::site_of(&host) == site);
+            if on_site && ui.host.has(tab.id) {
+                ui.host.reload(tab.id);
+            }
         }
     }
 
@@ -1011,6 +1087,35 @@ impl App {
             "url" => self.refresh(id),
             // Site icons arrive with the history milestone.
             "icon" => {}
+            // Shield's script in the page. Like everything a page says,
+            // these are hints: Shield itself checks that they come from the
+            // page the tab shows, and nothing in them is trusted.
+            "shield.seen" | "shield.slip" | "shield.error" => {
+                let Some(ui) = &self.ui else { return };
+                let Some(view) = ui.host.shield(id) else { return };
+                match text("t").unwrap_or("") {
+                    "shield.seen" => {
+                        let names = |key: &str| -> Vec<String> {
+                            let list = message.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+                            list.iter().filter_map(Value::as_str).filter(|name| name.len() <= 200).take(MAX_NAMES).map(str::to_string).collect()
+                        };
+                        let (classes, ids) = (names("c"), names("i"));
+                        let answer = self.shield.seen(view, source, &classes, &ids);
+                        if trace::on() {
+                            // How many names the page reported, and how much script went back.
+                            trace::note(&format!("shield-seen\t{}\t{}\t{}", classes.len(), ids.len(), answer.as_ref().map_or(0, String::len)));
+                        }
+                        if let Some(script) = answer {
+                            ui.host.eval(id, &script);
+                        }
+                    }
+                    "shield.slip" => {
+                        self.shield.slip(view, source);
+                        trace::note("shield-slip");
+                    }
+                    _ => self.shield.page_error(view, source, text("what").unwrap_or("")),
+                }
+            }
             #[cfg(target_os = "linux")]
             "key" => {
                 let held = |name: &str| message.get(name).and_then(Value::as_bool).unwrap_or(false);
@@ -1039,6 +1144,27 @@ impl App {
                         if let (Some(key), Some(value)) = (text("key"), message.get("value")) {
                             self.change_setting(key, value.clone());
                         }
+                    }
+                    // A group of filter lists on or off.
+                    "shield.group" => {
+                        let on = message.get("on").and_then(Value::as_bool);
+                        if let (Some(group), Some(on)) = (text("id").filter(|id| catalog::GROUPS.iter().any(|g| g.id == *id)), on) {
+                            let before = self.settings.clone();
+                            self.settings.shield.lists.insert(group.to_string(), on);
+                            self.settings_changed(&before);
+                        }
+                        self.boot_pages();
+                    }
+                    "shield.update" => self.shield.refresh(),
+                    "shield.resume" => {
+                        if let Some(host) = text("host") {
+                            self.set_paused(host, false);
+                        }
+                        self.boot_pages();
+                    }
+                    "shield.log.clear" => {
+                        self.shield.clear_log();
+                        self.boot_pages();
                     }
                     // A key pressed on the new tab page belongs in the address bar.
                     "page.type" => {
@@ -1079,8 +1205,8 @@ impl App {
             .collect()
     }
 
-    /// Everything a page of ours needs to draw itself.
-    fn page_data(&self, theme: &Theme) -> Value {
+    /// Everything a page of ours needs to draw itself. `page`: which one.
+    fn page_data(&self, theme: &Theme, page: &str) -> Value {
         // Text on the accent: dark on a light accent, white on a dark one.
         let a = theme.accent;
         let luma = 0.2126 * f32::from(a.0) + 0.7152 * f32::from(a.1) + 0.0722 * f32::from(a.2);
@@ -1104,20 +1230,20 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": false, "sleep": false },
+            "features": { "shield": true, "sleep": false },
             "sites": self.sites(theme),
-            "blocked": 0,
+            "blocked": self.shield.total(),
+            // Read from disk in part, so only for the page that shows it.
+            "shield": if page == "settings" { self.shield.status(&self.settings.shield) } else { Value::Null },
         })
     }
 
     fn boot_page(&self, id: TabId) {
         let Some(ui) = &self.ui else { return };
-        if !ui.host.url(id).is_some_and(|u| omnibox::is_internal(&u)) {
-            return;
-        }
+        let Some(url) = ui.host.url(id).filter(|u| omnibox::is_internal(u)) else { return };
         // The check inside the script keeps the data away from any other
         // document, should the tab move on before the script runs.
-        let data = self.page_data(ui.shell.theme());
+        let data = self.page_data(ui.shell.theme(), omnibox::internal_page(&url).unwrap_or(""));
         ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproBoot({data});"));
     }
 
@@ -1130,19 +1256,34 @@ impl App {
 
     fn change_setting(&mut self, key: &str, value: Value) {
         let before = self.settings.clone();
-        if self.settings.set(key, value).is_ok() && self.settings != before {
-            if let Err(e) = self.settings.save(&self.dirs.settings()) {
-                eprintln!("skanpro: could not save the settings: {e}");
-            }
-            self.apply_settings(&before);
+        if self.settings.set(key, value).is_ok() {
+            self.settings_changed(&before);
         }
         // Also after a refused change, so the control shows the truth again.
         self.boot_pages();
     }
 
+    /// The settings are no longer what they were (`before`): keep them and
+    /// act on them.
+    fn settings_changed(&mut self, before: &Settings) {
+        if self.settings == *before {
+            return;
+        }
+        if let Err(e) = self.settings.save(&self.dirs.settings()) {
+            eprintln!("skanpro: could not save the settings: {e}");
+        }
+        self.apply_settings(before);
+    }
+
     fn apply_settings(&mut self, before: &Settings) {
         if before.language != self.settings.language {
             self.i18n = I18n::new(&self.settings.language);
+        }
+        if before.shield != self.settings.shield {
+            self.shield.apply(&self.settings.shield);
+            if let Some(ui) = &self.ui {
+                ui.host.sweep_shield();
+            }
         }
         let placeholder = self.placeholder();
         let Some(ui) = &mut self.ui else { return };
@@ -1266,6 +1407,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Web(id, event) => self.on_web(el, id, event),
             UserEvent::Frame(event) => self.on_frame(event),
             UserEvent::MoreFonts => self.add_more_fonts(),
+            UserEvent::Shield(news) => self.on_shield(news),
         }
         self.trace_address();
     }
@@ -1404,6 +1546,14 @@ impl ApplicationHandler<UserEvent> for App {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
         }
+        if let Some(at) = self.count_save_at {
+            if now >= at {
+                self.count_save_at = None;
+                self.shield.save();
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
         if let Some(wait) = platform::idle_wait() {
             deadline = Some(deadline.map_or(now + wait, |d| d.min(now + wait)));
         }
@@ -1413,6 +1563,7 @@ impl ApplicationHandler<UserEvent> for App {
     fn exiting(&mut self, _el: &ActiveEventLoop) {
         if self.ui.is_some() {
             self.save();
+            self.shield.stop();
             self.ui = None;
         }
     }

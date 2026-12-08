@@ -3,29 +3,39 @@
 mod frame;
 
 use crate::keys::{self, Chord, Key};
-use crate::web::{Send, WebEvent};
+use crate::trace;
+use crate::web::{Send, ShieldHooks, WebEvent};
 use crate::UserEvent;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use skanpro_core::omnibox;
+use skanpro_shield::{Kind, Verdict};
 use skanpro_ui::{FrameMap, Rgba};
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Environment, ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
-    COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PHYSICAL_KEY_STATUS,
+    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_22, ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND,
+    COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
+    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
 };
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, ContainsFullScreenElementChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler,
-    NavigationStartingEventHandler, NewWindowRequestedEventHandler, WindowCloseRequestedEventHandler,
+    take_pwstr, AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
+    ContentLoadingEventHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+    WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
 };
-use windows::core::{Interface, BOOL};
+use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::{FILETIME, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect, SetWindowPos, ShowWindow, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWMAXIMIZED};
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -50,6 +60,36 @@ pub struct ViewState {
     /// wry does not pass this flag on, so a handler of ours (which runs
     /// before wry asks us) notes it here.
     gestures: RefCell<VecDeque<(Instant, bool)>>,
+    /// The engine's handle on the view, to register scripts with. Given up
+    /// when the view closes.
+    core: RefCell<Option<ICoreWebView2>>,
+    /// Where the tab itself is going (the address without `#...`), from the
+    /// moment it sets off until the document arrives. That document is the
+    /// person's own choice: Shield never judges it.
+    heading: RefCell<Option<String>>,
+    /// Where frames inside the page last set off for. Their documents are
+    /// judged like anything else the page loads.
+    frames: RefCell<VecDeque<String>>,
+}
+
+/// How many frame navigations are remembered. A page with more frames on
+/// their way at once than this is rare, and all that is lost is that a
+/// frame's document may pass unjudged while the tab itself is under way.
+const FRAMES_REMEMBERED: usize = 32;
+
+/// A script registered with a view. The engine names it a moment after it
+/// was handed over.
+pub struct ScriptId(Rc<Slot>);
+
+#[derive(Default)]
+struct Slot {
+    name: RefCell<Option<String>>,
+    /// Taken back before it had a name.
+    unwanted: Cell<bool>,
+}
+
+fn without_fragment(url: &str) -> &str {
+    url.split_once('#').map_or(url, |(before, _)| before)
 }
 
 impl ViewState {
@@ -216,10 +256,232 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup
     }
 }
 
-pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &Rc<ViewState>) {
+pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &Rc<ViewState>, shield: ShieldHooks) {
     let _ = engine.environment.set(webview.environment());
     if let Err(e) = unsafe { hook(webview, send, state) } {
         eprintln!("skanpro: could not listen to the engine: {e}");
+    }
+    if let Err(e) = unsafe { guard(webview, state, shield) } {
+        eprintln!("skanpro: Shield could not listen to the engine: {e}");
+    }
+}
+
+/// Run `source` at the start of every document the view loads from now on,
+/// in all its frames.
+pub fn add_script(state: &ViewState, source: &str) -> Option<ScriptId> {
+    // Nothing of ours stays borrowed while the engine is called.
+    let core = state.core.borrow().clone()?;
+    let slot = Rc::new(Slot::default());
+    let (named, owner) = (slot.clone(), core.clone());
+    let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |result, name| {
+        if result.is_ok() {
+            if named.unwanted.get() {
+                let _ = unsafe { owner.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(name)) };
+            } else {
+                *named.name.borrow_mut() = Some(name);
+            }
+        }
+        Ok(())
+    }));
+    unsafe { core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), &handler) }.ok()?;
+    Some(ScriptId(slot))
+}
+
+pub fn remove_script(state: &ViewState, id: ScriptId) {
+    let name = id.0.name.borrow_mut().take();
+    match name {
+        Some(name) => {
+            let core = state.core.borrow().clone();
+            if let Some(core) = core {
+                let _ = unsafe { core.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(name)) };
+            }
+        }
+        None => id.0.unwanted.set(true),
+    }
+}
+
+/// The view is going away: let go of the engine.
+pub fn view_closing(state: &ViewState) {
+    state.core.borrow_mut().take();
+}
+
+/// What a request is for, in Shield's words. `None`: a document.
+fn kind_of(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> Option<Kind> {
+    Some(match context {
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => return None,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => Kind::Stylesheet,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => Kind::Image,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => Kind::Media,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => Kind::Font,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => Kind::Script,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE => Kind::Xhr,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET => Kind::Websocket,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => Kind::Ping,
+        _ => Kind::Other,
+    })
+}
+
+/// Shield's part: every request the page makes passes it, and every frame
+/// that sets off is told to it.
+unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -> windows::core::Result<()> {
+    unsafe {
+        let core = webview.controller().CoreWebView2()?;
+        *state.core.borrow_mut() = Some(core.clone());
+        let mut token = 0i64;
+        let ShieldHooks { request: judge, frame: on_frame } = shield;
+
+        // The tab sets off (again for every redirect on the way)...
+        let starting = state.clone();
+        core.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut cancelled = BOOL::default();
+                args.Cancel(&mut cancelled)?;
+                if cancelled.as_bool() {
+                    return Ok(());
+                }
+                let mut uri = PWSTR::null();
+                args.Uri(&mut uri)?;
+                let uri = take_pwstr(uri);
+                if trace::on() {
+                    let mut redirected = BOOL::default();
+                    let _ = args.IsRedirected(&mut redirected);
+                    trace::note(&format!("nav-start\t{}\t{uri}", if redirected.as_bool() { "redirect" } else { "new" }));
+                }
+                *starting.heading.borrow_mut() = Some(without_fragment(&uri).to_string());
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        // ... and has arrived.
+        let arrived = state.clone();
+        core.add_ContentLoading(
+            &ContentLoadingEventHandler::create(Box::new(move |_, _| {
+                arrived.heading.borrow_mut().take();
+                arrived.frames.borrow_mut().clear();
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        let framing = state.clone();
+        core.add_FrameNavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut cancelled = BOOL::default();
+                args.Cancel(&mut cancelled)?;
+                if cancelled.as_bool() {
+                    return Ok(());
+                }
+                let mut uri = PWSTR::null();
+                args.Uri(&mut uri)?;
+                let uri = take_pwstr(uri);
+                if trace::on() {
+                    trace::note(&format!("frame-start\t{uri}"));
+                }
+                {
+                    let mut frames = framing.frames.borrow_mut();
+                    if frames.len() >= FRAMES_REMEMBERED {
+                        frames.pop_front();
+                    }
+                    frames.push_back(without_fragment(&uri).to_string());
+                }
+                on_frame(&uri);
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        // Everything, from the page and from the workers it starts. (Older
+        // engines only show what the page itself asks for.)
+        let everything = HSTRING::from("*");
+        match core.cast::<ICoreWebView2_22>() {
+            Ok(core) => core.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                &everything,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            )?,
+            Err(_) => core.AddWebResourceRequestedFilter(&everything, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?,
+        }
+        let environment = webview.environment();
+        let view = state.clone();
+        core.add_WebResourceRequested(
+            &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let request = args.Request()?;
+                let mut uri = PWSTR::null();
+                request.Uri(&mut uri)?;
+                let uri = take_pwstr(uri);
+                // Not from the web, or one of the browser's own pages
+                // (which wry serves from this same event).
+                if !omnibox::is_web(&uri) || omnibox::is_internal(&uri) {
+                    return Ok(());
+                }
+                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+                args.ResourceContext(&mut context)?;
+                let mut source = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT;
+                if let Ok(args) = args.cast::<ICoreWebView2WebResourceRequestedEventArgs2>() {
+                    let mut kinds = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS::default();
+                    if args.RequestedSourceKind(&mut kinds).is_ok() {
+                        source = kinds;
+                    }
+                }
+                let verdict = if source != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT {
+                    // A worker belongs to a site, not to a tab: the engine
+                    // tells every view about its requests. Judged by where
+                    // the request says it comes from.
+                    let mut referrer = PWSTR::null();
+                    let from = match request.Headers().and_then(|headers| headers.GetHeader(&HSTRING::from("Referer"), &mut referrer)) {
+                        Ok(()) => take_pwstr(referrer),
+                        Err(_) => String::new(),
+                    };
+                    judge(&uri, kind_of(context).unwrap_or(Kind::Other), Some(&from))
+                } else {
+                    let kind = match kind_of(context) {
+                        Some(kind) => kind,
+                        None => {
+                            // A document: the tab's own, or a frame's?
+                            let class = if view.heading.borrow().as_deref() == Some(without_fragment(&uri)) {
+                                "tab"
+                            } else if view.frames.borrow().iter().any(|frame| frame == without_fragment(&uri)) {
+                                "frame"
+                            } else if view.heading.borrow().is_some() {
+                                // Under way, and nobody announced this
+                                // address as a frame's: a stop on the tab's
+                                // own way there.
+                                "tab-hop"
+                            } else {
+                                "frame-hop"
+                            };
+                            if trace::on() {
+                                trace::note(&format!("doc-request\t{class}\t{uri}"));
+                            }
+                            if class.starts_with("tab") {
+                                return Ok(());
+                            }
+                            Kind::Subdocument
+                        }
+                    };
+                    judge(&uri, kind, None)
+                };
+                match verdict {
+                    Verdict::Allow => {}
+                    Verdict::Block => {
+                        let response = environment.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?;
+                        args.SetResponse(&response)?;
+                    }
+                    Verdict::Replace { mime, body } => {
+                        let stream = if body.is_empty() { None } else { SHCreateMemStream(Some(&body)) };
+                        let headers = HSTRING::from(format!("Content-Type: {mime}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store"));
+                        let response = environment.CreateWebResourceResponse(stream.as_ref(), 200, &HSTRING::from("OK"), &headers)?;
+                        args.SetResponse(&response)?;
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        Ok(())
     }
 }
 

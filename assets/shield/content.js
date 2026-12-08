@@ -1,17 +1,20 @@
 // Shield's part inside a page. The app registers this script for one site
 // at a time, to run before anything of the page's own, in every frame of
-// that site. Three things are filled in by the app: the settings for the
-// site (CONFIG), the scriptlets the filter lists ask for (SCRIPTLETS), and
-// nothing else. All of it is local to this function: the page sees none of
-// it.
-(function (cfg, scriptlets) {
+// that site. Three things are filled in by the app: the site's host (HOST),
+// the settings for the site as JSON text (CONFIG), and the scriptlets the
+// filter lists ask for (SCRIPTLETS). All of it is local to this function:
+// the page sees none of it.
+(function (site, settings, scriptlets) {
   'use strict';
 
-  // An empty frame (about:blank) has no address of its own but belongs to
-  // the page that made it.
+  // The engine runs every registered script in every document; this one is
+  // for one site only. An empty frame (about:blank) has no address of its
+  // own but belongs to the page that made it. Elsewhere the script ends
+  // here, before its settings are even read.
   var host = '';
   try { host = location.hostname || new URL(self.origin).hostname; } catch (e) {}
-  if (host !== cfg.host) return;
+  if (host !== site) return;
+  var cfg = JSON.parse(settings);
 
   var top = false;
   try { top = self === self.top; } catch (e) {}
@@ -268,7 +271,7 @@
       if (!told) { told = true; post({ t: 'shield.slip', what: 'youtube-ad' }); }
     }, 300);
   }
-})(/*CONFIG*/, function () {
+})(/*HOST*/, /*CONFIG*/, function () {
 // uBlock Origin's scriptlets look their shared settings up in this object
 // (a log channel, the address of stand-in resources). We set none of them,
 // but the object has to be there: without it the scriptlets stop at their

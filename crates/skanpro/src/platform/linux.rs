@@ -1,23 +1,30 @@
 //! Linux (X11 + WebKitGTK). Not a deliverable: it exists so the shared code
 //! can be run and tested in the cloud container (DECISIONS.md, D-016).
 
-use crate::web::{Send, WebEvent};
+use crate::web::{Send, ShieldHooks, WebEvent};
 use crate::UserEvent;
 use gtk::prelude::WidgetExt;
 use skanpro_ui::{FrameMap, Rgba};
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 use std::time::Duration;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::EventLoopProxy;
 use winit::window::{Window, WindowAttributes};
+use webkit2gtk::{UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript, UserScriptInjectionTime, WebViewExt};
 use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
 #[derive(Default)]
 pub struct Engine {}
 
 #[derive(Default)]
-pub struct ViewState {}
+pub struct ViewState {
+    /// Where the view's scripts are registered.
+    scripts: OnceCell<UserContentManager>,
+}
+
+/// A script registered with a view.
+pub struct ScriptId(UserScript);
 
 impl ViewState {
     /// WebKitGTK only reports windows that a click opened; the others it
@@ -108,11 +115,33 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine, popu
     }
 }
 
-pub fn webview_created(webview: &WebView, _engine: &Engine, send: &Send, _state: &Rc<ViewState>) {
+/// WebKitGTK does not show the application what a page loads, so Shield
+/// blocks no requests here: only what it does inside pages can be tried
+/// out on Linux.
+pub fn webview_created(webview: &WebView, _engine: &Engine, send: &Send, state: &Rc<ViewState>, _shield: ShieldHooks) {
+    if let Some(manager) = webview.webview().user_content_manager() {
+        let _ = state.scripts.set(manager);
+    }
     // wry destroys the view when its page calls `window.close()`.
     let send = send.clone();
     webview.webview().connect_destroy(move |_| send(WebEvent::Close));
 }
+
+/// Run `source` at the start of every document the view loads from now on,
+/// in all its frames.
+pub fn add_script(state: &ViewState, source: &str) -> Option<ScriptId> {
+    let script = UserScript::new(source, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, &[], &[]);
+    state.scripts.get()?.add_script(&script);
+    Some(ScriptId(script))
+}
+
+pub fn remove_script(state: &ViewState, id: ScriptId) {
+    if let Some(manager) = state.scripts.get() {
+        manager.remove_script(&id.0);
+    }
+}
+
+pub fn view_closing(_state: &ViewState) {}
 
 /// Hand a view made for `window.open` to the engine.
 pub fn popup_response(webview: &WebView) -> NewWindowResponse {

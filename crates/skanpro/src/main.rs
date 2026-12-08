@@ -8,6 +8,7 @@ mod keys;
 mod pages;
 mod platform;
 mod present;
+mod shield;
 mod trace;
 mod web;
 
@@ -27,6 +28,8 @@ pub enum UserEvent {
     /// The fonts for emoji and other scripts have been found
     /// (`App::add_more_fonts`).
     MoreFonts,
+    /// Shield's worker has news.
+    Shield(shield::News),
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -51,6 +54,9 @@ pub struct Args {
     pub window_size: Option<(u32, u32)>,
     /// Write what happens, and when, to this file (see `trace.rs`).
     pub trace: Option<PathBuf>,
+    /// Never fetch filter lists: use what is on this computer. (For tests,
+    /// which must not depend on the network.)
+    pub no_updates: bool,
     /// Addresses or search terms to open, one tab each.
     pub open: Vec<String>,
 }
@@ -71,6 +77,7 @@ impl Args {
                 "--trace" => {
                     out.trace = Some(args.next().ok_or("--trace needs a file")?.into());
                 }
+                "--no-updates" => out.no_updates = true,
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
                 _ => out.open.push(arg),
             }
@@ -118,6 +125,8 @@ mod tests {
         assert_eq!(args.data_dir, Some(PathBuf::from("/tmp/p")));
         assert_eq!(args.window_size, Some((1024, 700)));
         assert_eq!(args.open, ["vnexpress.net", "https://a.vn/"]);
+        assert!(!args.no_updates);
+        assert!(parse(&["--no-updates", "a.vn"]).unwrap().no_updates);
     }
 
     #[test]

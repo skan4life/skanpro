@@ -29,7 +29,8 @@ pub struct ShieldSettings {
     pub enabled: bool,
     /// The extra YouTube watchdog (skips an ad that slipped past the rules).
     pub youtube_guard: bool,
-    /// Per-list switches by list id. A list missing here uses its default.
+    /// Switches for the groups of filter lists, by group id (Shield's
+    /// catalog). A group missing here has its default.
     pub lists: BTreeMap<String, bool>,
     /// Hostnames where Shield is paused.
     pub allowlist: Vec<String>,

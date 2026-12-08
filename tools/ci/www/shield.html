@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shield: waiting</title>
+<script>
+// The page's first script. Shield's scriptlets must have run before it:
+// tools/ci/shield-user.txt asks for shieldTestFlag to be set to true.
+var atStart = window.shieldTestFlag === true;
+</script>
+<style>
+body { font: 14px sans-serif; margin: 20px; }
+.box { width: 360px; height: 24px; margin-bottom: 6px; background: #eee; }
+iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div id="site" class="box shield-test-site">hidden by a rule for this site</div>
+<div id="generic" class="box shield-test-generic">hidden by a general rule</div>
+<div id="plain" class="box">left alone</div>
+<script>
+// What Shield did here ends up in the title, where the smoke tests read it:
+//   start    the scriptlet ran before the page's first script
+//   site     the element a rule for this site names
+//   generic  the element a general rule names (the page reports its
+//            classes, the app answers with what to hide)
+//   late     the same for an element added later
+//   plain    an element no rule names
+//   blank    the scriptlet also ran in an empty frame of this page
+//   frame    a frame from the other test site: did its scriptlet run before
+//            its first script, and is its element hidden
+//   bframe   a frame the filters block
+//   img, fetch  requests the filters block
+//   script   a script the filters replace with an empty stand-in
+(function () {
+  // The two sites of the Shield checks (see tools/ci/serve.py).
+  var other = location.hostname === '127.0.0.2' ? '127.0.0.3' : '127.0.0.2';
+  var base = location.protocol + '//' + other + ':' + location.port;
+  var out = { start: atStart };
+  var frames = {};
+  addEventListener('message', function (e) { if (e.data && e.data.shieldFrame) frames[e.data.shieldFrame] = e.data; });
+  function frame(src) {
+    var f = document.createElement('iframe');
+    f.width = 360; f.height = 30; f.src = src;
+    document.body.appendChild(f);
+    return f;
+  }
+  frame(base + '/shield-frame.html?name=other');
+  frame(base + '/shield-blocked-frame.html?name=blocked');
+  var blank = frame('about:blank');
+  setTimeout(function () {
+    var d = document.createElement('div');
+    d.id = 'late'; d.className = 'box shield-test-late'; d.textContent = 'added later, hidden by a general rule';
+    document.body.appendChild(d);
+  }, 300);
+
+  var img = new Image();
+  img.onload = function () { out.img = 'loaded'; };
+  img.onerror = function () { out.img = 'blocked'; };
+  img.src = '/shield-blocked.png?' + Date.now();
+  fetch('/shield-blocked.json?' + Date.now()).then(function (r) { out.fetch = r.ok ? 'loaded' : 'blocked'; }, function () { out.fetch = 'blocked'; });
+  var s = document.createElement('script');
+  s.onload = function () { out.script = window.shieldRealScript ? 'loaded' : 'stand-in'; };
+  s.onerror = function () { out.script = 'blocked'; };
+  s.src = '/shield-standin.js?' + Date.now();
+  document.head.appendChild(s);
+
+  function shown(id) { var el = document.getElementById(id); return el && getComputedStyle(el).display !== 'none' ? 'shown' : 'hidden'; }
+  setTimeout(function () {
+    ['site', 'generic', 'late', 'plain'].forEach(function (id) { out[id] = shown(id); });
+    try { out.blank = blank.contentWindow.shieldTestFlag === true; } catch (e) { out.blank = 'error'; }
+    out.frame = frames.other ? (frames.other.start ? 'start' : 'late') + '/' + frames.other.site : 'none';
+    out.bframe = frames.blocked ? 'loaded' : 'blocked';
+    var order = ['start', 'site', 'generic', 'late', 'plain', 'blank', 'frame', 'bframe', 'img', 'fetch', 'script'];
+    document.title = 'Shield: ' + order.map(function (k) { return k + '=' + out[k]; }).join(' ');
+  }, 2500);
+})();
+</script>
+</body>
+</html>

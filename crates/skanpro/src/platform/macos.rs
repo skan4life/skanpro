@@ -1,6 +1,6 @@
 //! macOS (WKWebView).
 
-use crate::web::Send;
+use crate::web::{Send, ShieldHooks};
 use crate::UserEvent;
 use skanpro_ui::{FrameMap, Rgba};
 use std::rc::Rc;
@@ -16,6 +16,9 @@ pub struct Engine {}
 
 #[derive(Default)]
 pub struct ViewState {}
+
+/// A script registered with a view.
+pub struct ScriptId(());
 
 impl ViewState {
     /// TODO(macOS pass): WebKit on the Mac lets scripts open windows on
@@ -100,7 +103,19 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine, popu
 /// TODO(macOS pass): a page closing itself (`window.close()`, which
 /// WebKit reports as `webViewDidClose`) does not reach us through wry, so
 /// the tab of a sign-in window stays open after it is done.
-pub fn webview_created(_webview: &WebView, _engine: &Engine, _send: &Send, _state: &Rc<ViewState>) {}
+///
+/// TODO(macOS pass): Shield. WebKit takes the network rules as a compiled
+/// `WKContentRuleList` and the page scripts as `WKUserScript`s; neither is
+/// wired up yet, so nothing is blocked on the Mac.
+pub fn webview_created(_webview: &WebView, _engine: &Engine, _send: &Send, _state: &Rc<ViewState>, _shield: ShieldHooks) {}
+
+pub fn add_script(_state: &ViewState, _source: &str) -> Option<ScriptId> {
+    None
+}
+
+pub fn remove_script(_state: &ViewState, _id: ScriptId) {}
+
+pub fn view_closing(_state: &ViewState) {}
 
 /// Hand a view made for `window.open` to the engine.
 pub fn popup_response(webview: &WebView) -> NewWindowResponse {

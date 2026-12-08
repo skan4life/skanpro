@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""The test pages for the smoke tests.
+
+    python3 tools/ci/serve.py PORT FOLDER
+
+Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2 and 127.0.0.3 as
+well: two more sites for the Shield checks. (They cannot use 127.0.0.1 or
+localhost: the filter lists themselves switch their general rules off
+there.) One address is not a file: /go?to=ADDRESS answers with a redirect
+to ADDRESS.
+"""
+import functools
+import http.server
+import sys
+import threading
+import urllib.parse
+
+HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3"]
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        parts = urllib.parse.urlsplit(self.path)
+        if parts.path == "/go":
+            to = urllib.parse.parse_qs(parts.query).get("to", ["/"])[0]
+            self.send_response(302)
+            self.send_header("Location", to)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        super().do_GET()
+
+    def end_headers(self):
+        # Every visit is a fresh one: what a test sees must not depend on
+        # what an earlier test left in the browser's cache.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    port, folder = int(sys.argv[1]), sys.argv[2]
+    handler = functools.partial(Handler, directory=folder)
+    servers = [http.server.ThreadingHTTPServer((host, port), handler) for host in HOSTS]
+    for server in servers[1:]:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    servers[0].serve_forever()
+
+
+if __name__ == "__main__":
+    main()

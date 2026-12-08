@@ -8,8 +8,11 @@
 use crate::keys::Command;
 use crate::pages;
 use crate::platform;
+use crate::shield::{Runtime, ViewShield};
+use crate::trace;
 use crate::UserEvent;
 use skanpro_core::{omnibox, TabId};
+use skanpro_shield::{Kind, Verdict};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -51,10 +54,28 @@ pub enum WebEvent {
     /// for windows that scripts opened. Its view is already gone.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Close,
+    /// Shield kept something of this page from loading. How much is with
+    /// the view (`TabHost::blocked`).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Blocked,
 }
 
 /// Sends an event to the tab a view belongs to.
 pub type Send = Rc<dyn Fn(WebEvent)>;
+
+/// May this address be asked for? By the page in the view, or, when a third
+/// value is given, by a worker of the site at that address (workers belong
+/// to no view).
+pub type Judge = Box<dyn Fn(&str, Kind, Option<&str>) -> Verdict>;
+
+/// What the engine's glue asks Shield about one view, where the engine
+/// lets us look at what a page loads.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct ShieldHooks {
+    pub request: Judge,
+    /// A frame inside the page is setting off for this address.
+    pub frame: Box<dyn Fn(&str)>,
+}
 
 /// How long after the browser's own Back or Forward a tab may land on one
 /// of the browser's pages.
@@ -71,6 +92,8 @@ struct Shared {
     history_move: Cell<Option<Instant>>,
     /// The page currently shown is an internal page.
     on_internal: Cell<bool>,
+    /// What Shield has registered and counted for this view.
+    shield: ViewShield<platform::ScriptId>,
     platform: Rc<platform::ViewState>,
 }
 
@@ -99,6 +122,32 @@ impl Shared {
             return true;
         }
         self.history_move.get().is_some_and(|at| at.elapsed() < HISTORY_GRACE)
+    }
+
+    /// The view, or a frame in its page, is setting off for `url`: Shield
+    /// sees to it that the site's script is registered before the document
+    /// arrives. `top`: the tab itself or a frame, where the engine says.
+    fn heading_for(&self, shield: &Runtime, url: &str, top: Option<bool>) {
+        // TODO(macOS pass): scripts per site through WKUserContentController.
+        if cfg!(target_os = "macos") {
+            return;
+        }
+        let add = |source: &str| {
+            let id = platform::add_script(&self.platform, source);
+            if trace::on() {
+                // Which site, how much script, and did the engine take it.
+                let site = omnibox::host(url).unwrap_or_default();
+                trace::note(&format!("shield-script\t{}\t{site}\t{}\t{}", if top == Some(false) { "frame" } else { "tab" }, source.len(), id.is_some()));
+            }
+            id
+        };
+        shield.navigating(&self.shield, url, top, &add, &|id| platform::remove_script(&self.platform, id));
+    }
+
+    /// Take back the scripts Shield registered under settings or lists
+    /// that are no longer the current ones.
+    fn sweep(&self, shield: &Runtime) {
+        shield.sweep(&self.shield, &|id| platform::remove_script(&self.platform, id));
     }
 }
 
@@ -163,6 +212,7 @@ struct Maker {
     proxy: EventLoopProxy<UserEvent>,
     context: RefCell<WebContext>,
     engine: platform::Engine,
+    shield: Rc<Runtime>,
     /// Views made for `window.open`, waiting for a tab.
     parked: RefCell<Vec<(u64, View)>>,
     next_key: Cell<u64>,
@@ -181,6 +231,10 @@ impl Maker {
         };
         let (on_title, on_load, on_ipc) = (send.clone(), send.clone(), send.clone());
         let (nav_shared, load_shared) = (shared.clone(), shared.clone());
+        let nav_shield = self.shield.clone();
+        // Only WebView2 asks here for the tab alone; the others ask for
+        // frames too and do not say which it is.
+        let top = cfg!(windows).then_some(true);
 
         // The context is busy only if a page opens a window while another
         // view is being made; that window is then refused.
@@ -206,11 +260,20 @@ impl Maker {
             .with_on_page_load_handler(move |event, url| {
                 load_shared.on_internal.set(omnibox::is_internal(&url));
                 on_load(match event {
-                    PageLoadEvent::Started => WebEvent::LoadStarted(url),
+                    PageLoadEvent::Started => {
+                        load_shared.shield.committed(&url);
+                        WebEvent::LoadStarted(url)
+                    }
                     PageLoadEvent::Finished => WebEvent::LoadFinished(url),
                 });
             })
-            .with_navigation_handler(move |url| nav_shared.may_navigate(&url))
+            .with_navigation_handler(move |url| {
+                let allowed = nav_shared.may_navigate(&url);
+                if allowed {
+                    nav_shared.heading_for(&nav_shield, &url, top);
+                }
+                allowed
+            })
             .with_new_window_req_handler({
                 let (maker, opener, send) = (Rc::downgrade(self), shared.clone(), send.clone());
                 move |url, features| {
@@ -259,7 +322,26 @@ impl Maker {
         let builder = platform::configure_webview(builder, &self.engine, popup);
         let webview = builder.build_as_child(&*self.window).map_err(|e| e.to_string())?;
         drop(context);
-        platform::webview_created(&webview, &self.engine, &send, &shared.platform);
+        let hooks = ShieldHooks {
+            request: Box::new({
+                let (shield, shared, send) = (self.shield.clone(), shared.clone(), send.clone());
+                move |url, kind, worker_of| {
+                    if let Some(site) = worker_of {
+                        return shield.worker_request(url, site, kind);
+                    }
+                    let verdict = shield.request(&shared.shield, url, kind);
+                    if verdict != Verdict::Allow && shared.shield.tell() {
+                        send(WebEvent::Blocked);
+                    }
+                    verdict
+                }
+            }),
+            frame: Box::new({
+                let (shield, shared) = (self.shield.clone(), shared.clone());
+                move |url| shared.heading_for(&shield, url, Some(false))
+            }),
+        };
+        platform::webview_created(&webview, &self.engine, &send, &shared.platform, hooks);
         Ok(View { webview, shared })
     }
 
@@ -301,13 +383,14 @@ pub struct TabHost {
 }
 
 impl TabHost {
-    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf) -> Self {
+    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, shield: Rc<Runtime>) -> Self {
         Self {
             maker: Rc::new(Maker {
                 window,
                 proxy,
                 context: RefCell::new(WebContext::new(Some(profile))),
                 engine: platform::Engine::default(),
+                shield,
                 parked: RefCell::new(Vec::new()),
                 next_key: Cell::new(0),
             }),
@@ -379,6 +462,7 @@ impl TabHost {
         if let Some(view) = self.views.remove(&id) {
             // Whatever the engine says while the view goes away is not news.
             view.shared.tab.set(None);
+            platform::view_closing(&view.shared.platform);
         }
     }
 
@@ -498,4 +582,19 @@ impl TabHost {
         }
     }
 
+    /// What Shield keeps for a tab's view.
+    pub fn shield(&self, id: TabId) -> Option<&ViewShield<platform::ScriptId>> {
+        self.views.get(&id).map(|view| &view.shared.shield)
+    }
+
+    /// Shield's settings or lists changed: what the views have registered
+    /// is out of date. Pages already loaded keep what they got.
+    pub fn sweep_shield(&self) {
+        for view in self.views.values() {
+            view.shared.sweep(&self.maker.shield);
+        }
+        for (_, view) in self.maker.parked.borrow().iter() {
+            view.shared.sweep(&self.maker.shield);
+        }
+    }
 }

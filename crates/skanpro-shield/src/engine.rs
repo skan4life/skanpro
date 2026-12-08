@@ -230,9 +230,11 @@ video.example##+js(trusted-set, secret, 1)
         let s = shield(true);
         let page = s.page("https://news.example/story?x=1", true).unwrap();
         assert_eq!(page.host, "news.example");
-        assert!(page.script.contains(r#""hide":[".sponsored"]"#), "{}", page.script);
-        assert!(page.script.contains(r#"[".wide","width: 10px !important"]"#), "{}", page.script);
-        assert!(page.script.contains(r#"{"arg":"Advert","type":"has-text"}"#), "{}", page.script);
+        let (host, settings) = crate::page::filled_in(&page.script);
+        assert_eq!(host, "news.example");
+        assert_eq!(settings["hide"], serde_json::json!([".sponsored"]));
+        assert_eq!(settings["css"], serde_json::json!([[".wide", "width: 10px !important"]]));
+        assert!(settings["procedural"].to_string().contains(r#"{"arg":"Advert","type":"has-text"}"#), "{settings}");
         assert!(page.exceptions.contains(".house-ad"), "{:?}", page.exceptions);
         assert!(page.generic);
         // The same site gets the same script every time.
@@ -255,9 +257,10 @@ video.example##+js(trusted-set, secret, 1)
     #[test]
     fn the_youtube_watch_goes_to_youtube_only() {
         let s = shield(true);
-        assert!(s.page("https://www.youtube.com/watch?v=x", true).unwrap().script.contains(r#""guard":"youtube""#));
-        assert!(s.page("https://news.example/", true).unwrap().script.contains(r#""guard":null"#));
-        assert!(s.page("https://www.youtube.com/watch?v=x", false).unwrap().script.contains(r#""guard":null"#));
+        let guard = |url: &str, on: bool| crate::page::filled_in(&s.page(url, on).unwrap().script).1["guard"].clone();
+        assert_eq!(guard("https://www.youtube.com/watch?v=x", true), "youtube");
+        assert_eq!(guard("https://news.example/", true), serde_json::Value::Null);
+        assert_eq!(guard("https://www.youtube.com/watch?v=x", false), serde_json::Value::Null);
     }
 
     #[test]

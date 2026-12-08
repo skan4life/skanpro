@@ -76,17 +76,65 @@
     <h2 data-i18n="settings.shield"></h2>
     <div class="rows">
       <label class="row">
-        <span data-i18n="settings.shield.enabled"></span>
+        <span class="text"><span data-i18n="settings.shield.enabled"></span><span class="hint" id="shield-count"></span></span>
         <input class="switch" type="checkbox" role="switch" data-setting="shield.enabled">
       </label>
-      <label class="row">
+      <label class="row" data-shield-on>
         <span class="text"><span data-i18n="settings.shield.youtube"></span><span class="hint" data-i18n="settings.shield.youtube.hint"></span></span>
         <input class="switch" type="checkbox" role="switch" data-setting="shield.youtube_guard">
       </label>
+      <div class="row stack" id="shield-paused" hidden>
+        <span data-i18n="settings.shield.paused"></span>
+        <ul class="sites-paused" id="shield-paused-list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section data-needs="shield" data-shield-on>
+    <h2 data-i18n="settings.shield.lists"></h2>
+    <div class="rows">
+      <label class="row">
+        <span class="text"><span data-i18n="settings.shield.group.ads"></span><span class="hint" data-i18n="settings.shield.group.ads.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-group="ads">
+      </label>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.shield.group.privacy"></span><span class="hint" data-i18n="settings.shield.group.privacy.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-group="privacy">
+      </label>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.shield.group.malware"></span><span class="hint" data-i18n="settings.shield.group.malware.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-group="malware">
+      </label>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.shield.group.vietnamese"></span><span class="hint" data-i18n="settings.shield.group.vietnamese.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-group="vietnamese">
+      </label>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.shield.group.cookies"></span><span class="hint" data-i18n="settings.shield.group.cookies.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-group="cookies">
+      </label>
+      <label class="row">
+        <span class="text"><span data-i18n="settings.shield.group.annoyances"></span><span class="hint" data-i18n="settings.shield.group.annoyances.hint"></span></span>
+        <input class="switch" type="checkbox" role="switch" data-group="annoyances">
+      </label>
+      <div class="row">
+        <span class="hint" id="shield-checked"></span>
+        <button type="button" class="small" id="shield-update" data-i18n="settings.shield.update"></button>
+      </div>
+    </div>
+  </section>
+
+  <section data-needs="shield" data-shield-on>
+    <h2 data-i18n="settings.shield.log"></h2>
+    <div class="rows">
       <label class="row">
         <span class="text"><span data-i18n="settings.shield.diagnostics"></span><span class="hint" data-i18n="settings.shield.diagnostics.hint"></span></span>
         <input class="switch" type="checkbox" role="switch" data-setting="shield.diagnostics">
       </label>
+      <div class="row stack" id="shield-log-row">
+        <ol class="log" id="shield-log"></ol>
+        <button type="button" class="small" id="shield-log-clear" data-i18n="settings.shield.log.clear"></button>
+      </div>
     </div>
   </section>
 

@@ -2875,6 +2875,7 @@ dependencies = [
  "skanpro-ui",
  "softbuffer",
  "url",
+ "webkit2gtk",
  "webview2-com",
  "windows",
  "winit",

@@ -100,11 +100,99 @@
     });
     document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
     document.getElementById('version').textContent = t('settings.about.version', { v: state.version });
+    if (state.features.shield && state.shield) renderShield();
   };
 
+  // A moment as a person would say it: the day alone, or (with the time)
+  // just the time for today and the day with it before that.
+  function when(seconds, withTime) {
+    var date = new Date(seconds * 1000);
+    var today = date.toDateString() === new Date().toDateString();
+    var style = !withTime ? { dateStyle: 'medium' }
+      : today ? { timeStyle: 'short' }
+      : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' };
+    try { return new Intl.DateTimeFormat(state.lang, style).format(date); } catch (e) { return date.toLocaleString(); }
+  }
+
+  // The part of the settings that belongs to Shield: what it has blocked,
+  // the groups of filter lists, the sites it is paused on, and its log.
+  function renderShield() {
+    var shield = state.shield;
+    var on = !!state.settings.shield.enabled;
+    document.querySelectorAll('[data-shield-on]').forEach(function (el) {
+      el.hidden = !on || (!!el.dataset.needs && !state.features[el.dataset.needs]);
+    });
+
+    var blocked = state.blocked || 0;
+    document.getElementById('shield-count').textContent = blocked > 0 && shield.since > 0
+      ? t('settings.shield.count', { n: new Intl.NumberFormat(state.lang).format(blocked), date: when(shield.since, false) })
+      : '';
+
+    shield.groups.forEach(function (group) {
+      var input = document.querySelector('[data-group="' + group.id + '"]');
+      if (input) input.checked = !!group.on;
+    });
+    document.getElementById('shield-checked').textContent =
+      shield.checked > 0 ? t('settings.shield.checked', { when: when(shield.checked, true) }) : t('settings.shield.never_checked');
+    var update = document.getElementById('shield-update');
+    update.disabled = false;
+    update.textContent = t('settings.shield.update');
+
+    var paused = document.getElementById('shield-paused-list');
+    paused.textContent = '';
+    shield.paused.forEach(function (site) {
+      var item = document.createElement('li');
+      var name = document.createElement('span');
+      name.textContent = site;
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'small';
+      button.textContent = t('settings.shield.resume');
+      button.addEventListener('click', function () { post({ t: 'shield.resume', host: site }); });
+      item.append(name, button);
+      paused.append(item);
+    });
+    document.getElementById('shield-paused').hidden = !on || shield.paused.length === 0;
+
+    var log = document.getElementById('shield-log');
+    log.textContent = '';
+    shield.log.forEach(function (entry) {
+      var item = document.createElement('li');
+      var at = document.createElement('time');
+      at.textContent = when(entry.at, true);
+      var what = document.createElement('span');
+      var kind = t('shield.log.' + entry.kind);
+      what.textContent = (kind === 'shield.log.' + entry.kind ? entry.kind : kind) + (entry.host ? ' (' + entry.host + ')' : '');
+      var detail = document.createElement('span');
+      detail.className = 'detail';
+      detail.textContent = entry.detail;
+      item.append(at, what, detail);
+      log.append(item);
+    });
+    if (shield.log.length === 0) {
+      var none = document.createElement('li');
+      none.className = 'none';
+      none.textContent = t('settings.shield.log.empty');
+      log.append(none);
+    }
+    document.getElementById('shield-log-clear').hidden = shield.log.length === 0;
+    document.getElementById('shield-log-row').hidden = !state.settings.shield.diagnostics && shield.log.length === 0;
+  }
+
   function bindSettings() {
+    document.getElementById('shield-update').addEventListener('click', function (e) {
+      // Until the app answers by booting the page again.
+      e.target.disabled = true;
+      e.target.textContent = t('settings.shield.updating');
+      post({ t: 'shield.update' });
+    });
+    document.getElementById('shield-log-clear').addEventListener('click', function () { post({ t: 'shield.log.clear' }); });
     document.addEventListener('change', function (e) {
       var el = e.target;
+      if (el.dataset.group) {
+        post({ t: 'shield.group', id: el.dataset.group, on: el.checked });
+        return;
+      }
       var holder = el.closest('[data-setting]');
       if (!holder) return;
       var value;

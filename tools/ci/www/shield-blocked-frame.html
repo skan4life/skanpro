@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>frame</title>
+<script>var atStart = window.shieldTestFlag === true;</script>
+</head>
+<body style="margin:4px;font:12px sans-serif">
+<div id="site" class="shield-test-site">a frame's element, hidden by a rule for the frame's site</div>
+<script>
+// Tells the page around it (shield.html) what Shield did in here.
+setTimeout(function () {
+  var name = new URLSearchParams(location.search).get('name') || 'top';
+  var site = getComputedStyle(document.getElementById('site')).display === 'none' ? 'hidden' : 'shown';
+  parent.postMessage({ shieldFrame: name, start: atStart, site: site }, '*');
+  if (parent === window) document.title = 'frame alone: ' + (atStart ? 'start' : 'late') + '/' + site;
+}, 600);
+</script>
+</body>
+</html>
