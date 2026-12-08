@@ -54,6 +54,15 @@
 #   profile's file of preferences, while the program was not running, that
 #   YouTube is a site where sound was often played (what Chromium calls
 #   media engagement, and goes by when it lets a site start sound).
+# - "ways" asks the same where the engine's own list of sites that may
+#   start sound no longer counts for YouTube. Chromium goes by that list
+#   only until a site was visited twenty times: so this part writes into
+#   the preferences of its profile, while the program is not running,
+#   that YouTube was visited 25 times and no sound was counted there (the
+#   state a profile is in after some weeks, if the engine counts none).
+#   Then: as it ships; with the page told that its user touched it; with
+#   YouTube written into the profile as a site whose sound is allowed by
+#   name; and with YouTube written in as a site where sound is often played.
 # - Addresses are written down without the values of their query, and the
 #   names of video servers are left out: both can tell where on the
 #   network this computer is. The browser's own traces are cut the same
@@ -70,8 +79,8 @@ param(
     [string]$Video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     [int]$Port = 9347,
     # The parts to run, of: start, first, youtube, mini, refused, consent,
-    # autoplay, answer, causes, again, edge. (What the computer is, is
-    # always written down.)
+    # autoplay, answer, causes, again, ways, edge. (What the computer is,
+    # is always written down.)
     [string]$Parts = "start,first,youtube,mini,refused,edge",
     # How often the part "answer" starts the browser on each disk.
     [int]$Times = 5
@@ -727,7 +736,7 @@ function Learnt($folder) {
     return $said
 }
 
-# ----- a line to the page that stays open (the parts "answer", "causes", "again") -----
+# ----- a line to the page that stays open (the parts "answer", "causes", "again", "ways") -----
 # The notes a page takes of itself. The script is put into every document
 # of the tab before the page's own scripts run; it listens and changes
 # nothing. A note leaves the page through a function the engine puts
@@ -1319,20 +1328,103 @@ function Held($folder) {
 }
 # Chromium lets a site start sound by itself where sound was often played
 # before (media engagement, counted site by site in the profile's file of
-# preferences). Write into a profile of this script's own, while the
-# program is not running, that YouTube is such a site. -> what was done.
-function Seeded($folder) {
+# preferences: visits, and visits on which sound was played for seven
+# seconds and more). Write into a profile of this script's own, while the
+# program is not running, what YouTube's count is to be. Whether that
+# count is "high" is worked out as Chromium does it: sound on three of
+# ten visits, the visits counted as twenty at least. -> what was done.
+function Seeded($folder, $visits = 40, $played = 40) {
     $file = Join-Path $folder "webview\EBWebView\Default\Preferences"
     if (-not (Test-Path $file)) { return "no file of preferences ($file)" }
     $text = [System.IO.File]::ReadAllText($file)
     $rule = [regex]'("https://www\.youtube\.com:443,\*":\{[^{}]*"setting":)\{[^{}]*"mediaPlaybacks"[^{}]*\}'
     if (-not $rule.IsMatch($text)) { return "nothing about YouTube under media engagement in its preferences: nothing changed" }
     # (Time as Chromium writes it: millionths of a second since 1601.)
-    $now = [long](([DateTime]::UtcNow - [DateTime]::new(1601, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalMilliseconds) * 1000
-    $new = '{"hasHighScore":true,"lastMediaPlaybackTime":' + "$now" + '.0,"mediaPlaybacks":40,"visits":40}'
+    $last = "0.0"
+    if ($played -gt 0) { $last = "$([long](([DateTime]::UtcNow - [DateTime]::new(1601, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalMilliseconds) * 1000).0" }
+    $high = "false"
+    if (($played / [math]::Max($visits, 20)) -ge 0.3) { $high = "true" }
+    $new = '{"hasHighScore":' + $high + ',"lastMediaPlaybackTime":' + $last + ',"mediaPlaybacks":' + "$played" + ',"visits":' + "$visits" + '}'
     $text = $rule.Replace($text, ('${1}' + $new), 1)
     [System.IO.File]::WriteAllText($file, $text)
-    return "written into its preferences: YouTube visited 40 times, sound played there 40 times"
+    return "written into its preferences: YouTube visited $visits times, sound played there $played times"
+}
+# Where the value of a member sits in a JSON text: `$at` is the place of
+# the opening brace of an object, `$key` the member's name. -> the place
+# where its value begins, or -1. (The text is walked letter by letter:
+# what is inside a string is never taken for a brace or a name, and what
+# sits deeper than the object's own members is passed over.)
+function Member($text, $at, $key) {
+    $size = $text.Length
+    if ($at -lt 0 -or $at -ge $size -or [string]$text[$at] -ne "{") { return -1 }
+    $i = $at + 1; $depth = 0
+    while ($i -lt $size) {
+        $c = [string]$text[$i]
+        if ($c -eq '"') {
+            $j = $i + 1
+            while ($j -lt $size -and [string]$text[$j] -ne '"') {
+                if ([string]$text[$j] -eq '\') { $j++ }
+                $j++
+            }
+            if ($depth -eq 0 -and ($text.Substring($i + 1, [math]::Max(0, $j - $i - 1)) -ceq $key)) {
+                # (A name, and not a value that happens to read the same: a colon follows.)
+                $k = $j + 1
+                while ($k -lt $size -and [char]::IsWhiteSpace($text[$k])) { $k++ }
+                if ($k -lt $size -and [string]$text[$k] -eq ":") {
+                    $k++
+                    while ($k -lt $size -and [char]::IsWhiteSpace($text[$k])) { $k++ }
+                    return $k
+                }
+            }
+            $i = $j + 1
+            continue
+        }
+        if ($c -eq "{" -or $c -eq "[") { $depth++ }
+        elseif ($c -eq "}" -or $c -eq "]") {
+            if ($depth -eq 0) { return -1 }
+            $depth--
+        }
+        $i++
+    }
+    return -1
+}
+# Chromium has a setting for sound, site by site. Where a person has
+# allowed a site there by name, Chromium also lets that site start sound
+# by itself. Write into a profile of this script's own, while the program
+# is not running, that YouTube is allowed. -> what was done.
+function SoundLet($folder) {
+    $file = Join-Path $folder "webview\EBWebView\Default\Preferences"
+    if (-not (Test-Path $file)) { return "no file of preferences ($file)" }
+    $text = [System.IO.File]::ReadAllText($file)
+    $at = 0
+    foreach ($step in @("profile", "content_settings", "exceptions")) { $at = Member $text $at $step }
+    if ($at -lt 0 -or [string]$text[$at] -ne "{") { return "no settings for single sites in its preferences: nothing changed" }
+    $stamp = [long](([DateTime]::UtcNow - [DateTime]::new(1601, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalMilliseconds) * 1000
+    $entry = '"https://www.youtube.com:443,*":{"last_modified":"' + "$stamp" + '","setting":1}'
+    $kind = Member $text $at "sound"
+    $where = "a kind of setting that was not there yet"
+    if ($kind -ge 0 -and [string]$text[$kind] -eq "{") {
+        if ((Member $text $kind "https://www.youtube.com:443,*") -ge 0) { return "YouTube has a setting for sound in its preferences already: nothing changed" }
+        $where = "among the settings for sound that were there"
+        $cut = $kind + 1
+    } else {
+        $entry = '"sound":{' + $entry + '}'
+        $cut = $at + 1
+    }
+    $rest = $text.Substring($cut)
+    $comma = ","
+    if ($rest.TrimStart().StartsWith("}")) { $comma = "" }
+    $text = $text.Substring(0, $cut) + $entry + $comma + $rest
+    # (Only what still reads as JSON is written.)
+    $mark = $Error.Count
+    try {
+        [void]$script:reader.DeserializeObject($text)
+    } catch {
+        while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+        return "what would have been written no longer read as JSON: nothing changed"
+    }
+    [System.IO.File]::WriteAllText($file, $text)
+    return "written into its preferences ($where): YouTube's sound is allowed, by name"
 }
 
 if (Part "youtube") {
@@ -1520,13 +1612,13 @@ function Checked {
     Close
     $script:checked = $one -and $two -and $three -and $four
 }
-if ((Part "answer") -or (Part "causes") -or (Part "again")) {
+if ((Part "answer") -or (Part "causes") -or (Part "again") -or (Part "ways")) {
     Say ""
     Say "--- a check of this script's own tools, before the starts that are followed ---"
     Checked
     if (-not $script:checked) {
-        Say "the tools of this script do not work on this computer as they should: the parts answer, causes and again are left out"
-        $wanted = @($wanted | Where-Object { @("answer", "causes", "again") -notcontains $_ })
+        Say "the tools of this script do not work on this computer as they should: the parts answer, causes, again and ways are left out"
+        $wanted = @($wanted | Where-Object { @("answer", "causes", "again", "ways") -notcontains $_ })
     }
 }
 
@@ -1655,6 +1747,70 @@ if (Part "again") {
     }
     Say ""
     Say "started again with YouTube written into the profile as a site where sound is often played, 2 starts: $(Counted $words)"
+    Say "... $(Departed $folder); what that profile holds about YouTube in the end: $(Held $folder)"
+}
+
+if (Part "ways") {
+    # ===== where the engine's list no longer counts: which way lets the video start? =====
+    # Chromium goes by its list of sites that may start sound only until a
+    # site was visited twenty times; from then on the count of this
+    # profile decides (media engagement). The profile is put there at once.
+    Say ""
+    Say "--- where the engine's list of sites no longer counts for YouTube: which way lets the video start by itself? $Video ---"
+    $folder = Join-Path $kept "ways"
+    Followed "40-ways-first" $folder "a new profile, the question left to the browser, to have an answer in it"
+    Close
+    Say "... $(Departed $folder); what that profile holds about YouTube, kind of setting by kind: $(Held $folder)"
+    Say "... for the next starts, $(Seeded $folder 25 0)"
+    Say "... what it holds after that: $(Held $folder)"
+    $words = @()
+    foreach ($n in 1..2) {
+        Followed "41-ways-as-it-ships-$n" $folder "YouTube visited 25 times and no sound counted: started as it ships, nobody clicks ($n of 2)" 22
+        $words += $script:word
+        Asked
+        Close
+    }
+    Say ""
+    Say "the list not counting, as it ships, 2 starts: $(Counted $words)"
+    $words = @()
+    foreach ($n in 1..2) {
+        Followed "42-ways-touched-$n" $folder "the same, the page told at once that its user touched it ($n of 2)" 22 $true
+        $words += $script:word
+        Close
+    }
+    Say ""
+    Say "the list not counting, the page told that its user touched it, 2 starts: $(Counted $words)"
+    Say "... $(Departed $folder); what that profile holds about YouTube by now: $(Held $folder)"
+    # (The preferences as they are now are put back after the two starts
+    # with sound allowed: one thing at a time.)
+    $prefs = Join-Path $folder "webview\EBWebView\Default\Preferences"
+    $aside = Join-Path $folder "preferences-before-sound.json"
+    Copy-Item $prefs $aside -Force -ErrorAction Ignore
+    Say "... for the next starts, $(SoundLet $folder)"
+    Say "... what it holds after that: $(Held $folder)"
+    $words = @()
+    foreach ($n in 1..2) {
+        Followed "43-ways-sound-allowed-$n" $folder "the same, YouTube's sound allowed by name in the profile ($n of 2)" 22
+        $words += $script:word
+        Asked
+        Close
+    }
+    Say ""
+    Say "the list not counting, YouTube's sound allowed by name in the profile, 2 starts: $(Counted $words)"
+    Say "... $(Departed $folder); what that profile holds about YouTube after those: $(Held $folder)"
+    $put = "the preferences from before could not be put back"
+    if (Test-Path $aside) { Copy-Item $aside $prefs -Force -ErrorAction Ignore; $put = "the preferences from before were put back" }
+    Say "... $put; for the next starts, $(Seeded $folder 40 40)"
+    Say "... what it holds after that: $(Held $folder)"
+    $words = @()
+    foreach ($n in 1..2) {
+        Followed "44-ways-often-played-$n" $folder "YouTube written into the profile as a site where sound is often played ($n of 2)" 22
+        $words += $script:word
+        Asked
+        Close
+    }
+    Say ""
+    Say "the list not counting, YouTube written into the profile as a site where sound is often played, 2 starts: $(Counted $words)"
     Say "... $(Departed $folder); what that profile holds about YouTube in the end: $(Held $folder)"
 }
 

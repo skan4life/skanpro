@@ -91,7 +91,7 @@ if (-not (Test-Path $report)) {
 $lines = @(Get-Content $report -Encoding UTF8)
 Note "its report has $($lines.Count) lines; the ones that say how it went:"
 foreach ($one in $lines) {
-    if ($one -match '^(check:|RESULT|as it ships|nothing of Shield|one rule pressing|started again|the tools of this script|the profiles of this trial|\d+ errors in this script|script error)') { Note "    $one" }
+    if ($one -match '^(check:|RESULT|as it ships|nothing of Shield|one rule pressing|started again|the list not counting|the tools of this script|the profiles of this trial|\d+ errors in this script|script error)') { Note "    $one" }
 }
 $whole = @($lines | Where-Object { $_ -match '^0 errors in this script itself' }).Count
 $lame = @($lines | Where-Object { $_ -match '^the tools of this script do not work' }).Count

@@ -274,7 +274,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File try-on-pc.ps1 -Program <skan
   paused; `consent`, the browser answering YouTube's question; `autoplay`,
   whether a video starts that nobody clicked on; `edge`, the same video
   in Microsoft Edge on a guest profile, to weigh the two.
-- Three parts follow a start more closely than a question every half
+- Four parts follow a start more closely than a question every half
   second can. A line to the page stays open on that port, and a small
   script of the trial's own takes notes inside the page
   (`tools/pc/note-taker.js`, of which the script carries a copy): when
@@ -287,9 +287,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File try-on-pc.ps1 -Program <skan
   time. `again`: the browser started again on a profile that has its
   answer: as it ships, with the page told that its user touched it, and
   with YouTube written into the profile's preferences as a site where
-  sound is often played.
-  Before any of the three the script checks its own tools without the
-  network (the lines `check:` of the report) and leaves the three parts
+  sound is often played. `ways`: the same question where the engine's own
+  list of sites that may start sound no longer counts (the profile is
+  written as one where YouTube was visited 25 times with no sound
+  counted, RESEARCH.md 10.5): as it ships, with the page told that its
+  user touched it, with YouTube's sound allowed by name in the profile,
+  and with YouTube written in as a site where sound is often played.
+  Before any of the four the script checks its own tools without the
+  network (the lines `check:` of the report) and leaves the four parts
   out if a tool fails.
 - Everything is written to `<Out>\report.txt`, with pictures and traces
   beside it. A start that was followed has a line `RESULT <name>: ...`
