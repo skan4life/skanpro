@@ -140,7 +140,10 @@ jobs:
         run: |
           Invoke-WebRequest https://download.servo.org/nightly/windows-msvc/servo-x86_64-windows-msvc.zip -OutFile servo.zip
           Expand-Archive servo.zip -DestinationPath servo
-          (Get-ChildItem servo -Recurse -Filter servo.exe | Select-Object -First 1).FullName | Set-Content servo-path.txt
+          $found = @(Get-ChildItem servo -Recurse -Filter *.exe | ForEach-Object { $_.FullName })
+          $found | ForEach-Object { Write-Host "in the zip: $_" }
+          $exe = $found | Where-Object { (Split-Path $_ -Leaf) -match '^servo' } | Select-Object -First 1
+          if ($exe) { $exe | Set-Content servo-path.txt }
       # (What was typed into the form reaches the script through the
       # environment, never as a piece of the command itself.)
       - name: Measure
@@ -149,7 +152,7 @@ jobs:
           MEASURE_SETTLE: ${{ inputs.settle }}
         run: |
           $servo = ""
-          if (Test-Path servo-path.txt) { $servo = (Get-Content servo-path.txt -Raw).Trim() }
+          if (Test-Path servo-path.txt) { $servo = "$(Get-Content servo-path.txt -Raw)".Trim() }
           ./tools/ci/measure-memory.ps1 -Program program\skanpro.exe -Servo $servo -Settle ([int]$env:MEASURE_SETTLE) -Rounds 1
       - name: Publish to dist-measure
         if: always()
