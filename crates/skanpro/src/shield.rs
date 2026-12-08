@@ -19,6 +19,7 @@ use skanpro_shield::update::{self, Fetch, Http};
 use skanpro_shield::{hide_script, host_of, is_youtube, Kind, Shield, Target, Verdict};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -45,6 +46,9 @@ const MAX_SCRIPTS: usize = 8;
 const PAGE_NOTES_PER_MINUTE: u32 = 20;
 /// Entries of the diagnostics log shown on the settings page.
 const LOG_SHOWN: usize = 40;
+/// A worker's request is shown to every view at once; within this time the
+/// same address is the same request and counts once.
+const SAME_REQUEST: Duration = Duration::from_millis(250);
 
 fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -69,6 +73,12 @@ pub fn find_pack() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     [dir.join("shield"), dir.join("../Resources/shield"), dir.join("../shield-pack"), dir.join("../../shield-pack")].into_iter().find(has)
+}
+
+fn fingerprint(text: &str) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// A host as the list of paused sites keeps it.
@@ -347,6 +357,8 @@ pub struct Runtime {
     unsaved: Cell<bool>,
     /// `(minute, notes in it)` that pages have caused.
     page_notes: Cell<(u64, u32)>,
+    /// The worker request counted last: its address (hashed) and when.
+    counted: Cell<Option<(u64, Instant)>>,
 }
 
 impl Runtime {
@@ -393,6 +405,7 @@ impl Runtime {
             stats: Cell::new(stats),
             unsaved: Cell::new(false),
             page_notes: Cell::new((0, 0)),
+            counted: Cell::new(None),
         }
     }
 
@@ -519,9 +532,8 @@ impl Runtime {
 
     /// May a worker (a script a site keeps running behind its pages) ask
     /// for `url`? `site` is the address the request says it comes from. A
-    /// worker belongs to no tab, so nothing is added to any page's count.
-    /// The web engine asks once for each request: one view is shown what
-    /// workers ask for.
+    /// worker belongs to no tab, so nothing is added to any page's count,
+    /// and the web engine may ask this once per view for one request.
     pub fn worker_request(&self, url: &str, site: &str, kind: Kind) -> Verdict {
         let Some(engine) = self.engine() else { return Verdict::Allow };
         // Without a sender the request is taken as the site talking to
@@ -532,7 +544,12 @@ impl Runtime {
         }
         let verdict = engine.check(url, from, kind);
         if verdict != Verdict::Allow {
-            self.count();
+            let stamp = fingerprint(url);
+            let now = Instant::now();
+            if !self.counted.get().is_some_and(|(last, at)| last == stamp && now.duration_since(at) < SAME_REQUEST) {
+                self.count();
+            }
+            self.counted.set(Some((stamp, now)));
         }
         verdict
     }
@@ -823,18 +840,21 @@ mod tests {
     }
 
     #[test]
-    fn workers_are_judged_by_their_site_and_every_request_counts() {
+    fn workers_are_judged_by_their_site_and_counted_once() {
         let mut settings = ShieldSettings::default();
         let (runtime, _orders) = runtime("workers", &settings);
         let ad = "https://ads.example/a.js";
-        assert_eq!(runtime.worker_request(ad, "https://news.example/sw.js", Kind::Xhr), Verdict::Block);
+        // Three views are told about the one request.
+        for _ in 0..3 {
+            assert_eq!(runtime.worker_request(ad, "https://news.example/sw.js", Kind::Xhr), Verdict::Block);
+        }
         assert_eq!(runtime.total(), 1);
-        // The same address asked for again at once is another request.
-        assert_eq!(runtime.worker_request(ad, "https://news.example/sw.js", Kind::Xhr), Verdict::Block);
-        assert_eq!(runtime.total(), 2);
         assert_eq!(runtime.worker_request("https://ads.example/b.js", "", Kind::Xhr), Verdict::Block);
-        assert_eq!(runtime.total(), 3);
+        assert_eq!(runtime.total(), 2);
         assert_eq!(runtime.worker_request("https://cdn.example/app.js", "https://news.example/sw.js", Kind::Script), Verdict::Allow);
+        // The same request again, later, is another request.
+        runtime.counted.set(runtime.counted.get().map(|(stamp, at)| (stamp, at - SAME_REQUEST)));
+        assert_eq!(runtime.worker_request("https://ads.example/b.js", "", Kind::Xhr), Verdict::Block);
         assert_eq!(runtime.total(), 3);
         // A paused site's workers are left alone too.
         settings.allowlist = vec!["news.example".to_string()];

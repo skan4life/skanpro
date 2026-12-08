@@ -16,7 +16,8 @@
 <button class="b" id="hop" style="top:230px">shield.html in a new window, through a redirect</button>
 <button class="b" id="hopfree" style="top:300px">the same, in a window that knows nothing of this one</button>
 <script>
-// A window of its own is a view of its own, which has seen no site at all;
+// A window of its own is a view of its own, which has seen no site at all
+// (it shows 127.0.0.3, or the address that this page was given as ?to=);
 // the link leads this tab to a site it has not been to (127.0.0.5 is kept
 // for that). The second link is for this page on a.shield.localhost: it
 // leads to another host of the same site, one this tab has not been to
@@ -25,7 +26,8 @@
 // without a tie to this page, which is how a link that asks for a new tab
 // opens one.
 var port = location.port ? ':' + location.port : '';
-document.getElementById('open').onclick = function () { window.open('http://127.0.0.3' + port + '/shield.html'); };
+var to = new URLSearchParams(location.search).get('to') || '127.0.0.3';
+document.getElementById('open').onclick = function () { window.open('http://' + to + port + '/shield.html'); };
 document.getElementById('link').href = 'http://127.0.0.5' + port + '/shield.html';
 document.getElementById('sibling').href = 'http://c.shield.localhost' + port + '/shield.html';
 var hop = 'http://127.0.0.3' + port + '/go?to=' + encodeURIComponent('http://127.0.0.4' + port + '/shield.html');

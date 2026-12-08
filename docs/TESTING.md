@@ -106,15 +106,15 @@ Shield's lines:
         shield-slip                     (the YouTube guard saw an advertisement play)
         blocked <tab>   <count>         (the count beside the shield changed)
 Windows only, the engine's side of it:
-        nav-start       new | redirect  <address>       (the tab sets off)
+        view    <n>                     (a view was made: the first is 1, and so on)
+        nav-start       new | redirect  <address>       <view>  (the tab sets off)
         frame-start     <address>                       (a frame inside the page sets off)
         doc-request     tab | tab-... | frame | ...     <address>       (a document is sent for)
-        worker-request  <source kinds>  <context>       let through | kept out  <address>       <referer>
+        worker-request  <source kinds>  <context>       let through | kept out  <address>       <referer>       <view>  (the view the engine told)
         shield-script-ready     <ms>    <site>  (the engine confirmed a script, this long after it got it)
         held    tab | window | frame | frame-hop        <site>  (something waits for that confirmation)
         released        <what waited>   ready | late | refused  <ms waited>
         shield-script-late      sent <site> | ran <ms> <site> | failed <ms> <site>      (a script sent after a tab that set off before the engine had answered for it)
-        workers-shown   on | failed <why>       (a view is from now on shown what service workers ask for)
         workers-watch   on | failed <why>       (the engine reports about its service workers, or will not)
         workers <the engine's report, JSON>     (DevTools event ServiceWorker.workerVersionUpdated)
         worker-stopped  <ms it had been starting>       <version>       <script>        (a worker that hung)
@@ -182,8 +182,9 @@ Three layers, from the cheapest up.
    shows the program nothing of what a page loads).
 
 The test sites. `tools/ci/serve.py` serves `tools/ci/www` on 127.0.0.1 and
-on 127.0.0.2 to 127.0.0.5, port 8017: five sites that never leave the
-machine. Shield's checks use .2 to .5, because EasyList itself switches its
+on 127.0.0.2 to 127.0.0.7, port 8017: seven sites that never leave the
+machine. Shield's checks use .2 to .7 (the last two only where workers and
+views are looked at), because EasyList itself switches its
 general rules off on `localhost` and 127.0.0.1 (a rule of its own, which
 once looked like a bug of ours for an afternoon). Names under `.localhost`
 lead to the same server (browsers take them for this machine without
@@ -192,7 +193,15 @@ machine has that address), and the lists' exception does not cover them:
 `a.shield.localhost`, `b.shield.localhost` and `c.shield.localhost` are
 three hosts of one site, for journeys that stay inside a site.
 `/go?to=<address>` answers with a redirect, `/routed/data` with a line of
-text. Everything is sent with `Cache-Control: no-store`.
+text. Everything is sent with `Cache-Control: no-store`. Given a third
+argument, the server writes every request that reaches it to that file
+(`served.txt` on Windows): the time by the clock that `Date.now()` reads,
+the address it came in on, what was asked for, the status. The test pages
+tell three ends of a request apart: `blocked` (Shield's answer, 403),
+`failed` (no answer at all) and `loaded`. A request that a page calls
+failed and that is not in the server's file never got there, which is the
+machine's doing and not the browser's: one run had three of them, with
+Shield turned off.
 
 | page | what it is for |
 |------|----------------|
@@ -200,7 +209,7 @@ text. Everything is sent with `Cache-Control: no-store`.
 | `fullscreen.html` | a page that fills the screen |
 | `scripts.html` | a title in several scripts and an emoji |
 | `shield.html` (+ `shield-*`) | everything Shield does, said in the title |
-| `shield-opener.html` | the ways to `shield.html` that a page starts: a window, a link to another site, a link to another host of the same site, a window that is sent on by a redirect, and the same in a window with no tie to the page (`noopener`, which is what a link that asks for a new tab gets) |
+| `shield-opener.html` | the ways to `shield.html` that a page starts: a window (of 127.0.0.3, or of the address given as `?to=`), a link to another site, a link to another host of the same site, a window that is sent on by a redirect, and the same in a window with no tie to the page (`noopener`, which is what a link that asks for a new tab gets) |
 | `routed-start.html`, `routed/`, `routed-sw.js` | a site whose service worker serves its pages from a cache by a static route, as Gmail does; entered from another site after a restart. This is where WebView2 has left workers "starting" for ever (WebView2Feedback issue 5764, D-052). The page says how long what it asked for took: `data arrived after 5 ms (page by cache)` in a plain Chromium (tried with `node` and Playwright) |
 
 ## Real Windows and macOS: GitHub Actions
@@ -234,7 +243,8 @@ each (the number to quote: one start on a shared machine says little); a
 trace per start of the app (`trace1.txt` to `trace4.txt`, `again*.txt`,
 `routed1.txt` to `routed3.txt`, `start1.txt` to `start5.txt`,
 `shield1.txt` to `shield3.txt`, `shield-hop.txt`, `shield-hosts.txt`,
-`shield-swap.txt`, `live.txt`); numbered screenshots; the
+`shield-views.txt`, `live.txt`); what reached the test server
+(`served.txt`); numbered screenshots; the
 icons as Windows shows them (`icon-exe.png`, `icon-window-small.png`,
 `icon-window-large.png`); `BUILD_INFO.txt`.
 The script (`tools/ci/smoke-windows.ps1`, with `tools/ci/native.cs` for
@@ -258,26 +268,27 @@ other scripts and the window's own menu. Then:
   stopped is in Shield's log;
 - Shield on the test sites (section 6 of the script): the very first
   page of a fresh profile, a second visit, the next site, a page reached
-  through a redirect, by a link, in a window that a page opened, the
-  first tab closed (another view must then be shown what workers ask
-  for), an address the lists would block as a frame; then journeys that
+  through a redirect, by a link, in a window that a page opened, an
+  address the lists would block as a frame; then journeys that
   end somewhere else than they set off for: a tab's first page through a
   redirect, a window that a page opens through a redirect (with a tie to
   its page and without), a new tab sent on by a redirect, the same
   between two hosts of one site, and a link between two hosts of one
   site; a paused site, Shield off, the lists updated over the network,
-  and the same after a restart. Two expectations: `$Filtered` (every
-  field as it should be) and `$FilteredLate`, the same without `start`
+  and the same after a restart. Three expectations: `$Filtered` (every
+  field as it should be); `$FilteredLate`, the same without `start`
   and `blank`, for the pages that can only get their script after they
-  have started (D-053); `run.log` notes for each page when its scriptlets
-  ran. A service worker kept from an earlier visit and started again
+  have started (D-053); and `$FilteredPage`, the same as the first without
+  what the site's service worker asks for, for windows that pages opened
+  and for second tabs (which views the engine tells of a worker's
+  requests: RESEARCH.md 9). `run.log` notes for each page when its
+  scriptlets ran. A service worker kept from an earlier visit and started again
   less than a second ago has its first request left unjudged (a limit of
   WebView2, RESEARCH.md 9); what it asks for 0.3 s later is judged, and
   the log counts how often the first one passed unseen. A last start,
-  `shield-swap`, is for reading only: the engine is asked through
-  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to start every page afresh
-  (`RenderDocument`), to see whether that brings the scriptlets back to
-  the start of pages inside one site;
+  `shield-views`, is for reading only: twelve visits in two tabs and a
+  window that a page opened, each with a note of what the page found and
+  of the views that the engine told about the worker's requests;
 - the program as it ships on real sites (section 7): VnExpress, YouTube's
   front page and a video, with pictures and notes for reading. Nothing
   there is judged, because what real sites do changes by the day.

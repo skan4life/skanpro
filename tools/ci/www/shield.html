@@ -50,11 +50,16 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
 //   worker   a request the filters block, made by a worker of this page
 //   sw       ... and by the site's service worker
 //   sw2, sw3  ... and again 0.3 and 1.5 seconds later
+// What a request made by script came to is one of: loaded; blocked (the
+// answer Shield gives in place of the server's, 403); failed (no answer at
+// all: the network, or the test server); http and a number (any other
+// answer). A picture or a frame cannot tell blocked from failed.
 // and, for reading (shield-sw.js says what for):
 //   swage     for how long the service worker had been running, ms
 //   swold     the site's service worker was there before this visit
 //   early     the same request 25, 50, 100 and 200 ms after the first: a
-//             letter each, b for blocked, l for loaded, - for no answer
+//             letter each, b for blocked, l for loaded, f for failed, h for
+//             another answer, - for none
 //   startlate how long after the page's first script the scriptlet ran,
 //             ms (0: before it, -1: not in the first third of a second)
 (function () {
@@ -84,7 +89,9 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
   img.onload = function () { out.img = 'loaded'; };
   img.onerror = function () { out.img = 'blocked'; };
   img.src = '/shield-blocked.png?' + Date.now();
-  fetch('/shield-blocked.json?' + Date.now()).then(function (r) { out.fetch = r.ok ? 'loaded' : 'blocked'; }, function () { out.fetch = 'blocked'; });
+  fetch('/shield-blocked.json?' + Date.now()).then(
+    function (r) { out.fetch = r.ok ? 'loaded' : r.status === 403 ? 'blocked' : 'http' + r.status; },
+    function () { out.fetch = 'failed'; });
   var s = document.createElement('script');
   s.onload = function () { out.script = window.shieldRealScript ? 'loaded' : 'stand-in'; };
   s.onerror = function () { out.script = 'blocked'; };

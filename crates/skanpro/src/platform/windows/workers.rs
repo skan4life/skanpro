@@ -1,12 +1,9 @@
-//! The workers that sites keep behind their pages belong to the profile,
-//! not to a tab. Two things about them go through one view each, the
-//! oldest there is, and to the next one when that view closes:
+//! Stops service workers that hang while starting: what `crate::workers`
+//! keeps the books for, done to WebView2.
 //!
-//! - What they ask for is shown to one view, to be judged like everything
-//!   else (`show`).
-//! - Those that hang while starting are stopped: the engine tells of its
-//!   workers through the DevTools protocol, and it tells one view about
-//!   the workers of every site. `crate::workers` keeps the books.
+//! The engine tells of its workers through the DevTools protocol, and it
+//! tells one view about the workers of every site. So one view listens
+//! (the oldest there is), and when it closes the next one takes over.
 
 use super::ViewState;
 use crate::trace;
@@ -15,24 +12,18 @@ use crate::workers::Starts;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Instant;
-use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2DevToolsProtocolEventReceiver, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS,
-    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_SERVICE_WORKER, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_SHARED_WORKER,
-};
+use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2, ICoreWebView2DevToolsProtocolEventReceiver};
 use webview2_com::{take_pwstr, CallDevToolsProtocolMethodCompletedHandler, DevToolsProtocolEventReceivedEventHandler};
-use windows::core::{Interface, HSTRING, PWSTR};
+use windows::core::{HSTRING, PWSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 pub struct Watch {
     /// Told of every worker stopped.
     stopped: WorkerHook,
-    /// The views there are, oldest first. (One through which the engine
-    /// refused to tell of its workers is not among them any more.)
+    /// The views that may listen, oldest first.
     views: RefCell<Vec<Weak<ViewState>>>,
-    /// The view that is shown what workers ask for.
-    shown: RefCell<Weak<ViewState>>,
-    /// The view that listens to what the engine tells of its workers.
+    /// The view that listens.
     through: RefCell<Option<Through>>,
     starts: RefCell<Starts>,
     /// The timer for the next look at `starts`, while a worker is starting.
@@ -61,7 +52,6 @@ impl Watch {
         let watch = Rc::new(Self {
             stopped,
             views: RefCell::new(Vec::new()),
-            shown: RefCell::new(Weak::new()),
             through: RefCell::new(None),
             starts: RefCell::new(Starts::default()),
             timer: Cell::new(None),
@@ -73,59 +63,16 @@ impl Watch {
     /// A view has been made, and has its engine.
     pub fn view_made(self: &Rc<Self>, view: &Rc<ViewState>) {
         self.views.borrow_mut().push(Rc::downgrade(view));
-        if self.shown.borrow().strong_count() == 0 {
-            self.show(view);
-        }
         self.ensure();
     }
 
     /// A view is closing.
     pub fn view_gone(self: &Rc<Self>, view: &ViewState) {
         self.views.borrow_mut().retain(|one| one.strong_count() > 0 && !is(one, view));
-        if is(&self.shown.borrow(), view) {
-            *self.shown.borrow_mut() = Weak::new();
-            // (The oldest that is left. It may be a window that a page
-            // opened; there is no better one then.)
-            let next = self.views.borrow().iter().find_map(Weak::upgrade);
-            if let Some(next) = next {
-                self.show(&next);
-            }
-        }
         let listened = self.through.borrow().as_ref().is_some_and(|through| is(&through.view, view));
         if listened {
             self.release();
             self.ensure();
-        }
-    }
-
-    /// From now on `view` is shown what the profile's service workers and
-    /// shared workers ask for. One view, as the engine's makers advise:
-    /// when every view asked to be shown, a window that a page had opened
-    /// was shown nothing of what its page's worker asked for, and neither
-    /// was any other view (RESEARCH.md 9).
-    fn show(&self, view: &Rc<ViewState>) {
-        // (Nothing of ours stays borrowed while the engine is called.)
-        let Some(core) = view.core.borrow().clone() else { return };
-        let workers = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS(
-            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_SERVICE_WORKER.0 | COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_SHARED_WORKER.0,
-        );
-        // (An engine too old to tell workers from pages shows what pages
-        // ask for only.)
-        let asked = core
-            .cast::<ICoreWebView2_22>()
-            .and_then(|core| unsafe { core.AddWebResourceRequestedFilterWithRequestSourceKinds(&HSTRING::from("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, workers) });
-        match asked {
-            Ok(()) => {
-                *self.shown.borrow_mut() = Rc::downgrade(view);
-                if trace::on() {
-                    trace::note("workers-shown\ton");
-                }
-            }
-            Err(e) => {
-                if trace::on() {
-                    trace::note(&format!("workers-shown\tfailed\t{e}"));
-                }
-            }
         }
     }
 

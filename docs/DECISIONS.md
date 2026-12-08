@@ -497,3 +497,116 @@ is not listened to yet. On Linux (development) every start is its own.
 Not done yet: registering SKANPro as a handler for links (that belongs to
 packaging), and with it a guard against options smuggled in through a
 link (`--` before the address, as Chromium's `--single-argument`).
+
+## D-051 The tab's own document never waits (Windows) (accepted, refines D-046)
+D-046 held back every document whose script the engine had not confirmed.
+For frames that works. For the tab's own document it cannot: while a tab
+is on its way, Chromium keeps back everything its DevTools machinery
+would tell the page's process, and the confirmation of a script with it
+(RESEARCH.md 9). The second run on Windows showed what that cost: such a
+document waited the full 250 ms, was let go "late", and the script was
+still not there.
+- The tab's own document is never held, whoever started the journey. (It
+  was never judged either, D-043.)
+- Journeys the browser starts still hand the script over first and begin
+  when it is confirmed (`web::View::load`): that is before the journey,
+  so the confirmation arrives. Measured on the CI runner (run
+  47980775634): 7 to 15 ms in a view that has shown a page, 33 to 50 ms
+  for the first page after a start, when the engine's process for the
+  page is still coming up, about 1 ms for a window that a page opens.
+- A frame's document is still held with a deferral (`hold`): a frame on
+  its way does not silence the tab.
+- Who waits is kept per site (`crate::waits`): a document or a journey
+  waits for the scripts of its own site and for no others.
+For the journeys that pages start, and for redirects, nothing can be had
+before the document starts. D-053 says what is done instead.
+
+## D-052 A watch on service workers that hang while starting (Windows) (accepted)
+WebView2 has a fault that an application triggers by listening to what
+pages load (WebView2Feedback issue 5764): after a restart of the browser,
+a service worker that serves its pages from its cache by fixed routes, as
+Gmail's does, can stay "starting" for ever, and the page waits for ever
+for what it asked. The test pages `routed-*` reproduce it on the CI
+runner every time: the engine reports the worker as `starting` four times
+within 4 ms and never as running.
+- One view listens to the engine's reports about service workers
+  (DevTools protocol, `ServiceWorker.workerVersionUpdated`). The oldest
+  view does; when it closes, or the engine refuses through it, the next
+  one takes over (`platform/windows/workers.rs`).
+- `crate::workers` keeps the books: an installed worker with routes that
+  has been starting for a second and a half (`FIRST`; a healthy start
+  from the disk takes 4 to 36 ms) is stopped
+  (`ServiceWorker.stopWorker`). The engine then starts it afresh, in a
+  few milliseconds, for what was waiting, and the page gets its data.
+- After a stop the next start may take ten seconds (`AGAIN`): what a page
+  waits for outlives one stop of its worker and fails at the second. A
+  worker stopped three times is left alone.
+- Workers without routes are left alone: no hang is known of them, and
+  the engine gives up on such a start by itself after a minute.
+- Every stop is noted in Shield's log, for the person to see (kind
+  `worker`, with the script's address and how long it had been starting).
+Measured on the CI runner: with a limit of three seconds the page got its
+data after 2974 and 2985 ms instead of never (run 47973912632); with the
+second and a half that it has now, after 1467 and 1472 ms (run
+47980775634).
+Not tried: Chromium switches that might avoid the hang. A switch chosen
+by guessing would be a second unknown on top of the first.
+
+## D-053 A script sent after the tab, for pages whose site is learnt on the way (Windows) (accepted)
+The script of a site is registered when a tab sets off for it. Two kinds
+of journey tell the browser where they end only when they are under way:
+those that a page starts (a link, a script) and those that a redirect
+turns. A script handed over then is taken by the engine but passed on to
+the page's process only when the journey is over (RESEARCH.md 9). If the
+engine starts the new page in a process part of its own, that part is
+given every script as it is made, and nothing is lost. If it starts the
+page where the page before it was, the document begins without the
+script. Run 47973912632 had three such pages, unfiltered.
+- `assets/shield/content.js` marks a document it has acted in
+  (`CSS.registerProperty('--skanpro-shield')`, which can be done once per
+  document and which a page cannot undo), and does nothing a second time.
+- A view keeps the scripts it has handed over until the engine answers
+  for them (`ViewState::unanswered`). When the tab sets off, or is turned
+  by a redirect, every unanswered script of the site it is heading to is
+  sent after it with `ExecuteScript`: the engine keeps that back like
+  everything else and runs it in the new document as soon as the journey
+  is over.
+Measured (run 47980775634): those three pages are filtered, with the
+scriptlets running 28 to 45 ms after the page's first script instead of
+before it, and an empty frame made in that moment has none. The smoke
+test holds such pages to `$FilteredLate` and notes the delay of each.
+Where a page still gets its scriptlets a moment late:
+- the first page of a view of ours when a redirect sends it to another
+  host (an address from the command line or from another program, a tab
+  restored from the last session);
+- the first visit, inside one view, to another host of the site it is on;
+- a window that a page opens, when a redirect keeps it inside the site it
+  set off for.
+Not late, measured in the same run: a journey of ours to a host named
+from the start; a journey to another site in a view that has shown a page;
+an address typed into a new tab, redirect or not (the new tab page is a
+page of ours, so the web page starts afresh); a window that a page opens
+for another site.
+Considered and not done:
+- Holding the document back until the script is confirmed: the
+  confirmation cannot come while the tab is on its way (D-051).
+- Giving the journey up at the redirect and starting it again for the
+  address the redirect named: the engine may already have asked for that
+  address while we answer (the SDK says so of `NavigationStarting`), and
+  an address that works once (a sign-in link from a mail) would be used
+  up by the request that is thrown away.
+- Asking the engine to start every page afresh (`RenderDocument` for all
+  frames): tried once through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`,
+  with no sign that the switch reached the engine and no change in what
+  the page saw. Not pursued: it would run the engine in a way its maker
+  does not ship it, on every page of every site.
+Next step, not done yet: let every view of ours show a page of the
+browser's own before its first web page, as a new tab already does, so
+that the first web page always starts afresh. Measured cost on the CI
+runner: about 20 ms for that page, and up to 45 ms for the fresh start
+when the web page answers at once (on a real site the network takes
+longer than that anyway). It needs the first address kept until that page
+has arrived and the page taken out of the tab's history afterwards
+(DevTools `Page.resetNavigationHistory`, which refuses by itself when it
+would not be safe). It belongs with "open in a new tab", which is what
+makes fresh views with redirects common.

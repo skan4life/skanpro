@@ -13,7 +13,9 @@ self.addEventListener('message', function (e) {
   var age = Math.round(performance.now());
   function ask(name) {
     return fetch('/shield-blocked.json?' + name + '=' + Date.now())
-      .then(function (r) { return r.ok ? 'loaded' : 'blocked'; }, function () { return 'blocked'; })
+      // (blocked is Shield's answer; failed is no answer at all, which is
+      // the network's doing or the test server's: shield.html says more.)
+      .then(function (r) { return r.ok ? 'loaded' : r.status === 403 ? 'blocked' : 'http' + r.status; }, function () { return 'failed'; })
       .then(function (state) { e.source.postMessage({ shieldSw: name, state: state, age: age }); });
   }
   function later(name, ms) {

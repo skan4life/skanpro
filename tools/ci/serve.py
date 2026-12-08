@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The test pages for the smoke tests.
 
-    python3 tools/ci/serve.py PORT FOLDER
+    python3 tools/ci/serve.py PORT FOLDER [LOG]
 
-Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2 to 127.0.0.5 as
-well: four more sites for the Shield checks. (They cannot use 127.0.0.1 or
+Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2 to 127.0.0.7 as
+well: six more sites for the Shield checks. (They cannot use 127.0.0.1 or
 localhost: the filter lists themselves switch their general rules off
 there.) Names that end in .localhost lead here too, which gives the checks
 one site with several hosts (a.shield.localhost, b.shield.localhost, ...):
@@ -13,15 +13,25 @@ browsers take such names for this machine without asking anybody, and try
 Two addresses are not files: /go?to=ADDRESS answers with a redirect to
 ADDRESS, and /routed/data with a line of text (what the page
 www/routed/index.html asks for).
+
+With LOG, every request that arrives is written to that file, a line each:
+the time (milliseconds since 1970, the clock that Date.now() reads on a
+page), the address it came in on, what was asked for and the answer's
+status. A request that a test page calls failed and that is not in there
+never reached this server.
 """
 import functools
 import http.server
 import socket
 import sys
 import threading
+import time
 import urllib.parse
 
-HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.5"]
+HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.5", "127.0.0.6", "127.0.0.7"]
+# The requests that arrived, when asked for.
+LOG = None
+LOG_LOCK = threading.Lock()
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -60,18 +70,36 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def log_request(self, code="-", size="-"):
+        if LOG is not None:
+            status = getattr(code, "value", code)
+            line = "%d\t%s\t%s %s\t%s\n" % (time.time() * 1000, self.server.server_address[0], self.command, self.path, status)
+            with LOG_LOCK:
+                LOG.write(line)
+                LOG.flush()
+
     def log_message(self, *args):
         pass
 
 
-class Server6(http.server.ThreadingHTTPServer):
+class Server(http.server.ThreadingHTTPServer):
+    # A page of the tests opens a dozen connections at once, and so do its
+    # frames and workers; the queue for those not yet answered is 5 long
+    # unless something else is said, and what does not fit is turned away.
+    request_queue_size = 128
+
+
+class Server6(Server):
     address_family = socket.AF_INET6
 
 
 def main():
+    global LOG
     port, folder = int(sys.argv[1]), sys.argv[2]
+    if len(sys.argv) > 3:
+        LOG = open(sys.argv[3], "a", encoding="utf-8")
     handler = functools.partial(Handler, directory=folder)
-    servers = [http.server.ThreadingHTTPServer((host, port), handler) for host in HOSTS]
+    servers = [Server((host, port), handler) for host in HOSTS]
     try:
         servers.append(Server6(("::1", port), handler))
     except OSError:

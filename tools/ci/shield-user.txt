@@ -1,9 +1,9 @@
 ! Filters for the smoke tests (tools/ci/www/shield.html says what each is for).
 ! The tests copy this file into the test profile as shield/user.txt.
-127.0.0.2,127.0.0.3,127.0.0.4,127.0.0.5,a.shield.localhost,b.shield.localhost,c.shield.localhost##.shield-test-site
+127.0.0.2,127.0.0.3,127.0.0.4,127.0.0.5,127.0.0.6,127.0.0.7,a.shield.localhost,b.shield.localhost,c.shield.localhost##.shield-test-site
 ##.shield-test-generic
 ##.shield-test-late
-127.0.0.2,127.0.0.3,127.0.0.4,127.0.0.5,a.shield.localhost,b.shield.localhost,c.shield.localhost##+js(set-constant, shieldTestFlag, true)
-/shield-blocked.$domain=127.0.0.2|127.0.0.3|127.0.0.4|127.0.0.5|a.shield.localhost|b.shield.localhost|c.shield.localhost
+127.0.0.2,127.0.0.3,127.0.0.4,127.0.0.5,127.0.0.6,127.0.0.7,a.shield.localhost,b.shield.localhost,c.shield.localhost##+js(set-constant, shieldTestFlag, true)
+/shield-blocked.$domain=127.0.0.2|127.0.0.3|127.0.0.4|127.0.0.5|127.0.0.6|127.0.0.7|a.shield.localhost|b.shield.localhost|c.shield.localhost
 /shield-blocked-frame.html$subdocument
 /shield-standin.js$script,redirect=noopjs

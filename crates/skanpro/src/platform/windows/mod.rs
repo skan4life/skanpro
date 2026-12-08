@@ -26,7 +26,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
-    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
+    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
 };
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
@@ -57,11 +57,13 @@ pub struct Engine {
     environment: OnceCell<ICoreWebView2Environment>,
     /// Stops service workers that hang while starting.
     workers: Rc<workers::Watch>,
+    /// How many views have been made.
+    views: Cell<u32>,
 }
 
 impl Engine {
     pub fn new(worker_stopped: WorkerHook) -> Self {
-        Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped) }
+        Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped), views: Cell::new(0) }
     }
 }
 
@@ -70,6 +72,9 @@ const GESTURE_MEMORY: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub struct ViewState {
+    /// Which of the views this is, counted from 1 in the order they were
+    /// made: for the trace, where it says which view the engine told what.
+    number: Cell<u32>,
     /// For each window a page has asked for and we have not answered yet:
     /// was there a click behind the request? WebView2 turns its own pop-up
     /// blocker off inside an application and leaves the decision to it, and
@@ -402,6 +407,11 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup
 
 pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &Rc<ViewState>, on_frame: FrameHook) {
     let _ = engine.environment.set(webview.environment());
+    engine.views.set(engine.views.get() + 1);
+    state.number.set(engine.views.get());
+    if trace::on() {
+        trace::note(&format!("view\t{}", state.number.get()));
+    }
     if let Err(e) = unsafe { hook(webview, send, state) } {
         eprintln!("skanpro: could not listen to the engine: {e}");
     }
@@ -561,7 +571,7 @@ unsafe fn follow(webview: &WebView, state: &Rc<ViewState>, on_frame: FrameHook) 
                 if trace::on() {
                     let mut redirected = BOOL::default();
                     let _ = args.IsRedirected(&mut redirected);
-                    trace::note(&format!("nav-start\t{}\t{uri}", if redirected.as_bool() { "redirect" } else { "new" }));
+                    trace::note(&format!("nav-start\t{}\t{uri}\t{}", if redirected.as_bool() { "redirect" } else { "new" }, starting.number.get()));
                 }
                 let mut journey = 0u64;
                 args.NavigationId(&mut journey)?;
@@ -650,18 +660,19 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
     unsafe {
         let core = webview.controller().CoreWebView2()?;
         let mut token = 0i64;
-        // Everything the page asks for, its frames and the workers it
-        // starts for itself included. (Older engines only show what the
-        // page itself asks for.) What the workers ask for that a site
-        // keeps behind its pages is shown to one view of them all, which
-        // then hears of it here like the others do of their pages:
-        // `workers::Watch::show`.
+        // Everything: what the page asks for, its frames and its own
+        // workers included, and what the workers ask for that a site keeps
+        // behind its pages. (Older engines only show what the page itself
+        // asks for.) Every view asks for the workers' requests, not one
+        // view for them all as the engine's makers advise: a view is only
+        // shown those of workers that have a page in that very view
+        // (RESEARCH.md 9).
         let everything = HSTRING::from("*");
         match core.cast::<ICoreWebView2_22>() {
             Ok(core) => core.AddWebResourceRequestedFilterWithRequestSourceKinds(
                 &everything,
                 COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
             )?,
             Err(_) => core.AddWebResourceRequestedFilter(&everything, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?,
         }
@@ -691,9 +702,9 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                 // A document on its way: whose, when it is let through.
                 let mut document = None;
                 let verdict = if source != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT {
-                    // A worker belongs to a site, not to a tab (and this
-                    // is the one view that is shown what workers ask for).
-                    // Judged by where the request says it comes from.
+                    // A worker belongs to a site, not to a tab: the engine
+                    // may tell more than one view about a request. Judged
+                    // by where the request says it comes from.
                     let mut referrer = PWSTR::null();
                     let from = match request.Headers().and_then(|headers| headers.GetHeader(&HSTRING::from("Referer"), &mut referrer)) {
                         Ok(()) => take_pwstr(referrer),
@@ -703,7 +714,7 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                     if trace::on() {
                         // Which kind of worker, what for, and what became of it.
                         let fate = if verdict == Verdict::Allow { "let through" } else { "kept out" };
-                        trace::note(&format!("worker-request\t{}\t{}\t{fate}\t{uri}\t{from}", source.0, context.0));
+                        trace::note(&format!("worker-request\t{}\t{}\t{fate}\t{uri}\t{from}\t{}", source.0, context.0, view.number.get()));
                     }
                     verdict
                 } else {

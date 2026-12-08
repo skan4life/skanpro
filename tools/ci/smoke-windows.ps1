@@ -19,8 +19,10 @@ $exe = "out\skanpro.exe"
 $data = Join-Path $PWD "ci-data"
 $log = Join-Path $PWD "out\run.log"
 $site = "http://127.0.0.1:8017"
-# Three more sites, for the Shield checks (tools\ci\serve.py says why).
+# More sites, for the Shield checks (tools\ci\serve.py says why)...
 $site2 = "http://127.0.0.2:8017"; $site3 = "http://127.0.0.3:8017"; $site4 = "http://127.0.0.4:8017"; $site5 = "http://127.0.0.5:8017"
+# ... and two that only the part about workers and views goes to.
+$site6 = "http://127.0.0.6:8017"; $site7 = "http://127.0.0.7:8017"
 # The profile the app is started with, and whether it may fetch newer
 # filter lists by itself: not while things are measured or compared.
 $script:folder = $data
@@ -195,6 +197,13 @@ $Untouched = @{ start = "false"; site = "shown"; generic = "shown"; late = "show
 # none. How long the moment was is noted with each such page.
 $FilteredLate = @{}
 foreach ($field in $Filtered.Keys) { if ($field -ne "start" -and $field -ne "blank") { $FilteredLate[$field] = $Filtered[$field] } }
+# What Shield does to the page itself, without what the site's service
+# worker asks for. A worker belongs to its site, not to a tab, and the
+# engine tells a view of a worker's requests only in some cases (the part
+# "workers and views" further down looks at which; docs\RESEARCH.md, 9). A
+# window that a page opened is never told.
+$FilteredPage = @{}
+foreach ($field in $Filtered.Keys) { if ($field -notlike "sw*") { $FilteredPage[$field] = $Filtered[$field] } }
 # What the page in front says it found, field by field.
 function ShieldSays {
     $found = @{}
@@ -251,11 +260,13 @@ function ShieldVisit($address) {
 }
 
 # ----- the pages -----
-$www = Start-Process python -ArgumentList "tools\ci\serve.py", "8017", "tools\ci\www" -PassThru -WindowStyle Hidden
+# (What reaches the server is written to out\served.txt: a request that a
+# test page calls failed and that is not in there never arrived.)
+$www = Start-Process python -ArgumentList "tools\ci\serve.py", "8017", "tools\ci\www", "out\served.txt" -PassThru -WindowStyle Hidden
 function Served($address) { try { (Invoke-WebRequest $address -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
 $up = WaitFor 15 { Served "$site/opener.html" }
 Check "the test pages are served" $up
-Check "... on the addresses of the other test sites too" ((Served "$site2/shield.html") -and (Served "$site3/shield.html") -and (Served "$site4/shield.html") -and (Served "$site5/shield.html"))
+Check "... on the addresses of the other test sites too" ((Served "$site2/shield.html") -and (Served "$site3/shield.html") -and (Served "$site4/shield.html") -and (Served "$site5/shield.html") -and (Served "$site6/shield.html") -and (Served "$site7/shield.html"))
 Check "Shield's data pack is beside the program" (Test-Path "out\shield\resources.json")
 # Asking before the server was up has left errors behind that are none.
 $Error.Clear()
@@ -716,17 +727,9 @@ Go "$site2/shield-opener.html"
 PageButton 0
 [void](WaitFor 15 { (Tabs) -eq "2 1" })
 [void](WaitFor 20 $ShieldSaid)
-Check "... and a page in a window that a page opened" (((Tabs) -eq "2 1") -and (ShieldIs $Filtered)) (State)
-# What workers ask for is shown to one view of the browser, the oldest. When
-# its tab is closed another view takes that over: here the one of the window
-# that the page opened.
-Ctrl "1"
-[void](WaitFor 5 { (Tabs) -eq "2 0" })
-Ctrl "W"
+Check "... and a page in a window that a page opened (all but what its site's service worker asks for)" (((Tabs) -eq "2 1") -and (ShieldIs $FilteredPage)) (State)
+CloseExtraTab
 [void](WaitFor 5 { (Tabs) -eq "1 0" })
-ShieldVisit "$site4/shield.html"
-Check "when the first tab is closed, what workers ask for is still kept out" (((Tabs) -eq "1 0") -and (ShieldIs $Filtered)) (State)
-Check "... because another view was shown it" (@(Lines "workers-shown").Count -eq 2 -and -not (Traced "`tworkers-shown`tfailed")) "workers-shown: $((Lines 'workers-shown') -join '; ')"
 # What the person asks for by its address is never kept from loading, even
 # where the filters would block it as a frame of some page.
 Go "$site3/shield-blocked-frame.html"
@@ -756,17 +759,19 @@ $had = TabCount
 PageButton 3
 [void](WaitFor 15 { (TabCount) -eq ($had + 1) })
 [void](WaitFor 20 $ShieldSaid)
-Check "... and so is a page in a window that a page opened, when a redirect led to it" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
+Check "... and so is a page in a window that a page opened, when a redirect led to it (from its start; all but its service worker's requests)" (((TabCount) -eq ($had + 1)) -and (ShieldIs $FilteredPage)) (State)
 if ((TabCount) -gt $had) { Ctrl "W" }
 [void](WaitFor 5 { (TabCount) -eq $had })
 # ... and for a window with no tie to the page that asked for it, which is
-# how a link that wants a new tab opens one.
+# how a link that wants a new tab opens one. (The engine starts such a
+# window for the site it first sets off for, and afresh for the site the
+# redirect leads to: the scriptlets are there from the page's start.)
 Go "$site2/shield-opener.html"
 [void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
 PageButton 4
 [void](WaitFor 15 { (TabCount) -eq ($had + 1) })
 [void](WaitFor 20 $ShieldSaid)
-Check "... and in a window with no tie to the page that asked for it" (((TabCount) -eq ($had + 1)) -and (ShieldIs $FilteredLate)) (State)
+Check "... and in a window with no tie to the page that asked for it (the same)" (((TabCount) -eq ($had + 1)) -and (ShieldIs $FilteredPage)) (State)
 if ((TabCount) -gt $had) { Ctrl "W" }
 [void](WaitFor 5 { (TabCount) -eq $had })
 # A new tab shows the browser's own page first. A journey from there starts
@@ -776,7 +781,7 @@ Ctrl "T"
 [void](WaitFor 10 { (TabCount) -eq ($had + 1) })
 Start-Sleep -Seconds 1
 ShieldVisit "$site3/go?to=$site4/shield.html"
-Check "a new tab that a redirect sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
+Check "a new tab that a redirect sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $FilteredPage)) (State)
 if ((TabCount) -gt $had) { Ctrl "W" }
 [void](WaitFor 5 { (TabCount) -eq $had })
 Say "note: journeys through a redirect: $((Lines 'nav-start') -join '; ')"
@@ -809,11 +814,12 @@ Ctrl "T"
 [void](WaitFor 10 { (TabCount) -eq ($had + 1) })
 Start-Sleep -Seconds 1
 ShieldVisit "$siteA/go?to=$siteB/shield.html"
-Check "a new tab that a redirect inside one site sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
+Check "a new tab that a redirect inside one site sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $FilteredPage)) (State)
 if ((TabCount) -gt $had) { Ctrl "W" }
 [void](WaitFor 5 { (TabCount) -eq $had })
 Say "note: journeys inside one site: $((Lines 'nav-start') -join '; ')"
 Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); sent after a page: $((Lines 'shield-script-late') -join '; '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
+Say "note: what workers asked for: $((Lines 'worker-request') -join '; ')"
 StopApp
 
 # Paused on a site: nothing is done to its pages, their frames and their
@@ -847,34 +853,81 @@ StopApp
 Say "note: pages whose scriptlets came after their start in this run, and by how much: $($script:lateStarts -join ', ')"
 Say "note: a worker that the engine had just started again had its first request pass unseen $($script:unseen) times (a limit of the engine)"
 
-# For reading only, nothing of it is judged: the two journeys on which a
-# page starts where the page before it was, with the engine asked to give
-# every page a start of its own (Chromium calls that RenderDocument, and
-# does it by itself in its own browser). If the scriptlets are there at the
-# start with this, the browser could ask for it as well. A profile of its
-# own, so that the engine comes up with these arguments.
-$script:folder = Join-Path $PWD "ci-data-swap"
+# For reading only, nothing of it is judged yet: which view the engine tells
+# what a site's service worker asks for. Every view asks to be told, and the
+# engine's makers say no more than that any of them "may" be. Each note below
+# is one visit: what the page found, and which views were told of what the
+# worker asked for (views are numbered in the order they were made; a name
+# alone was kept out, "let through" says the other). A profile of its own,
+# so that no site has a worker before its first visit here.
+$script:folder = Join-Path $PWD "ci-data-views"
 New-Item -ItemType Directory -Force (Join-Path $script:folder "shield") | Out-Null
 Copy-Item (Join-Path $PSScriptRoot "shield-user.txt") (Join-Path $script:folder "shield\user.txt")
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--enable-features=RenderDocument:level/all-frames"
-StartApp "shield-swap" @("--window-size", "900x620", "$siteA/go?to=$siteB/shield.html")
+# What workers have asked for since the app started, as the trace has it.
+function WorkerAsks {
+    Get-Content $script:trace -ErrorAction Ignore | ForEach-Object {
+        $f = $_ -split "`t"
+        if ($f[1] -eq "worker-request") { [pscustomobject]@{ Fate = $f[4]; Address = $f[5]; View = $f[7] } }
+    }
+}
+$script:asksRead = 0
+function ViewsNote($when) {
+    $found = ShieldSays
+    $asks = @(WorkerAsks)
+    $new = @($asks | Select-Object -Skip $script:asksRead)
+    $script:asksRead = $asks.Count
+    $told = @($new | Group-Object View | ForEach-Object {
+        $names = @($_.Group | ForEach-Object {
+            $name = if ($_.Address -match '\?(\w+)=') { $Matches[1] } else { ($_.Address -split '/')[-1] }
+            if ($_.Fate -eq 'kept out') { $name } else { "$name (let through)" }
+        })
+        "view $($_.Name) of $($names -join ', ')"
+    }) -join "; "
+    if (-not $told) { $told = "no view of anything" }
+    $twice = @($new | Group-Object Address | Where-Object { $_.Count -gt 1 }).Count
+    Say "note: workers and views: ${when}: the page says sw=$($found['sw']) sw2=$($found['sw2']) sw3=$($found['sw3']) early=$($found['early']), its worker had been running for $($found['swage']) ms (there before this visit: $($found['swold'])); the engine told $told; requests told more than once: $twice; tabs: $(Tabs)"
+}
+StartApp "shield-views" @("--window-size", "900x620", "$site2/shield.html")
 [void](WaitFor 40 $ShieldSaid)
-# (Whether the engine was in fact started with that argument, so that "no
-# difference" can be told from "never asked".)
-$asked = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction Ignore | ForEach-Object { $_.CommandLine } | Where-Object { $_ -match "RenderDocument" })
-Say "note: with a start of its own asked for every page: engine processes started with that argument: $($asked.Count)"
-Say "note: ... the first page of a tab, by a redirect inside one site (the engine starts a view's very first page in place whatever is asked): $(Title)"
-Go "$siteA/shield-opener.html"
+ViewsNote "view 1, the first tab, on a site new to the browser"
+ShieldVisit "$site4/shield.html"
+ViewsNote "view 1 on a second new site, where it stays"
+Ctrl "T"
+[void](WaitFor 10 { (TabCount) -eq 2 })
+Start-Sleep -Seconds 1
+ShieldVisit "$site3/shield.html"
+ViewsNote "view 2, a second tab, on a site new to the browser"
+ShieldVisit "$site2/shield.html"
+ViewsNote "view 2 on the site that view 1 has left, whose worker view 1 started"
+ShieldVisit "$site4/shield.html"
+ViewsNote "view 2 on the site that view 1 is showing"
+# A window that a page opens (view 3), on a site new to the browser; then
+# that view sent on by its address bar: to another new site, and to one whose
+# worker view 2 started.
+Go "$site2/shield-opener.html?to=127.0.0.6"
 [void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
-$before = Loads
-PageButton 2
-[void](WaitFor 20 { (Loads) -gt $before })
-Start-Sleep -Milliseconds 500
-[void](WaitFor 15 $ShieldSaid)
-Say "note: ... a page reached by a link from another host of its site: $(Title)"
-Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); sent after a page: $((Lines 'shield-script-late') -join '; ')"
+PageButton 0
+[void](WaitFor 15 { (TabCount) -eq 3 })
+[void](WaitFor 20 $ShieldSaid)
+ViewsNote "view 3, a window that a page opened, on a site new to the browser"
+ShieldVisit "$site7/shield.html"
+ViewsNote "view 3 sent on to another new site"
+ShieldVisit "$site3/shield.html"
+ViewsNote "view 3 on the site whose worker view 2 started"
+if ((TabCount) -eq 3) { Ctrl "W" }
+[void](WaitFor 5 { (TabCount) -eq 2 })
+# The first tab goes: view 2 is the oldest view there is.
+Ctrl "1"
+[void](WaitFor 5 { (Tabs) -eq "2 0" })
+Ctrl "W"
+[void](WaitFor 5 { (Tabs) -eq "1 0" })
+ShieldVisit "$site5/shield.html"
+ViewsNote "view 2 alone, the first tab closed, on a site new to the browser"
+ShieldVisit "$site2/shield.html"
+ViewsNote "view 2 alone on a site whose worker dates from before"
+Say "note: workers and views: the views made, in order: $((Lines 'view') -join ', '); the journeys (new or redirect, address, view): $((Lines 'nav-start') -join '; ')"
+Say "note: ... all that workers asked for, as the engine told it (kinds, context, what became of it, address, from, view): $((Lines 'worker-request') -join '; ')"
 StopApp
-Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
 
 # ===== 7. As it ships, on real sites =====
 # A fresh profile and no test filters; the app may look for newer lists as
