@@ -1028,13 +1028,16 @@ impl App {
 
     /// Shield's worker has news.
     fn on_shield(&mut self, news: News) {
-        if news == News::Engine {
-            if let Some(built) = self.shield.adopt() {
-                trace::note(&format!("shield-ready\t{:.1}\t{}\t{}", built.millis, built.lists, built.missing));
+        match news {
+            News::Engine => {
+                if let Some(built) = self.shield.adopt() {
+                    trace::note(&format!("shield-ready\t{:.1}\t{}\t{}", built.millis, built.lists, built.missing));
+                }
+                if let Some(ui) = &self.ui {
+                    ui.host.sweep_shield();
+                }
             }
-            if let Some(ui) = &self.ui {
-                ui.host.sweep_shield();
-            }
+            News::Checked { changed, failed } => trace::note(&format!("shield-checked\t{changed}\t{failed}")),
         }
         // The settings page shows how fresh the lists are.
         self.boot_pages();

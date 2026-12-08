@@ -31,10 +31,38 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  # Shield's data pack (uBlock Origin's scriptlets and today's filter lists)
+  # is the same for every system: it is made once, on the cheapest machine,
+  # and handed to the builds, which ship it beside the program.
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: pack
+      # The lists come from other people's servers: once more if one of
+      # them hiccups.
+      - name: Make Shield's data pack
+        run: tools/shield-pack/build.sh shield-pack || tools/shield-pack/build.sh shield-pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shield-pack
+          path: shield-pack
+          retention-days: 1
+          if-no-files-found: error
+
   windows:
-    if: inputs.target != 'macos'
+    # Without the pack the build is still worth having: the smoke test says
+    # that it is missing.
+    needs: pack
+    if: ${{ !cancelled() && inputs.target != 'macos' }}
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       # Before the minutes-long build: a slip in the test script would
@@ -47,6 +75,12 @@ jobs:
           shared-key: windows
       - name: Build
         run: cargo build --release -p skanpro
+      - name: Fetch Shield's data pack
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: shield-pack
+          path: out/shield
       - name: Smoke test
         shell: pwsh
         run: ./tools/ci/smoke-windows.ps1

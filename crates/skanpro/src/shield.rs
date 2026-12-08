@@ -108,8 +108,9 @@ enum Order {
 pub enum News {
     /// A new engine is waiting to be picked up.
     Engine,
-    /// The lists were checked; the settings page may have news to show.
-    Checked,
+    /// The lists were looked after: so many arrived new, so many could
+    /// not be fetched. The settings page may have news to show.
+    Checked { changed: usize, failed: usize },
 }
 
 /// An engine and what building it took.
@@ -178,7 +179,7 @@ impl Worker {
     fn check(&mut self, now: u64, only: Option<&'static str>, all: bool) {
         let Some(fetch) = &self.fetch else {
             // Whoever asked still gets an answer.
-            (self.wake)(News::Checked);
+            (self.wake)(News::Checked { changed: 0, failed: 0 });
             return;
         };
         let mut lists = self.in_use();
@@ -192,7 +193,7 @@ impl Worker {
         if !outcome.changed.is_empty() {
             self.built = false;
         }
-        (self.wake)(News::Checked);
+        (self.wake)(News::Checked { changed: outcome.changed.len(), failed: outcome.failed.len() });
     }
 
     /// How long until there is something to do without being asked.
@@ -1089,7 +1090,8 @@ mod tests {
         let second = bench.engines.try_recv().expect("another engine");
         assert_eq!((second.lists, second.missing), (1, 0));
         assert_eq!(second.shield.check("https://ads.example/a.js", "https://news.example/", Kind::Script), Verdict::Block);
-        assert_eq!(*bench.news.borrow(), [News::Engine, News::Checked, News::Checked, News::Engine]);
+        let (down, back) = (News::Checked { changed: 0, failed: 1 }, News::Checked { changed: 1, failed: 0 });
+        assert_eq!(*bench.news.borrow(), [News::Engine, down, back, News::Engine]);
         // Fresh now: nothing to do for a day (capped at the longest sleep).
         assert_eq!(bench.worker.wait(t0 + 3600 + 120), Some(Duration::from_secs(MAX_SLEEP_SECS)));
         let asked = bench.asked.get();
@@ -1155,7 +1157,8 @@ mod tests {
         assert_eq!(bench.asked.get(), 0);
         // "Update now" is answered all the same, so that the page that
         // asked stops waiting.
-        assert_eq!(*bench.news.borrow(), [News::Engine, News::Checked, News::Checked]);
+        let nothing = News::Checked { changed: 0, failed: 0 };
+        assert_eq!(*bench.news.borrow(), [News::Engine, nothing, nothing]);
     }
 
     #[test]

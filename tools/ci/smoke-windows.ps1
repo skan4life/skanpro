@@ -1,7 +1,8 @@
 # Launch the freshly built app on the CI Windows machine and use it the way a
 # person would: type an address, press shortcuts inside a page, let pages
-# open and close windows, grab the window frame we draw ourselves, restart.
-# Screenshots, memory use and start-up timings are collected on the way.
+# open and close windows, grab the window frame we draw ourselves, restart,
+# let Shield filter pages, visit real sites. Screenshots, memory use and
+# start-up timings are collected on the way.
 #
 # Never fails the job. The outcome is read from out\run.log (one PASS or FAIL
 # line per check, "note:" lines for things that are looked at, not judged),
@@ -9,12 +10,20 @@
 # pages it uses are in tools\ci\www.
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
-$exe = "target\release\skanpro.exe"
-Copy-Item $exe out\
+# What runs is the program as it ships: in a folder of its own, with
+# Shield's data pack beside it (the workflow has put that into out\shield).
+Copy-Item "target\release\skanpro.exe" out\
 Get-ChildItem target\release -Filter *.dll | Copy-Item -Destination out\
+$exe = "out\skanpro.exe"
 $data = Join-Path $PWD "ci-data"
 $log = Join-Path $PWD "out\run.log"
 $site = "http://127.0.0.1:8017"
+# Three more sites, for the Shield checks (tools\ci\serve.py says why).
+$site2 = "http://127.0.0.2:8017"; $site3 = "http://127.0.0.3:8017"; $site4 = "http://127.0.0.4:8017"
+# The profile the app is started with, and whether it may fetch newer
+# filter lists by itself: not while things are measured or compared.
+$script:folder = $data
+$script:updates = $false
 $script:fails = 0
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Path (Join-Path $PSScriptRoot "native.cs")
@@ -47,7 +56,8 @@ function Memory($label) {
 # ----- what the app says about itself -----
 function Launch($name, $arguments) {
     $script:trace = Join-Path $PWD "out\$name.txt"
-    $all = @("--data-dir", $data, "--trace", $script:trace) + $arguments
+    $all = @("--data-dir", $script:folder, "--trace", $script:trace) + $arguments
+    if (-not $script:updates) { $all += "--no-updates" }
     $script:p = Start-Process -FilePath $exe -ArgumentList $all -PassThru -RedirectStandardError "out\$name.stderr.log" -RedirectStandardOutput "out\$name.stdout.log"
 }
 function Traced($pattern) { (Test-Path $script:trace) -and [bool](Select-String -Path $script:trace -Pattern $pattern -Quiet -ErrorAction Ignore) }
@@ -129,10 +139,86 @@ function CloseExtraTab { if ((Tabs) -like "2 *") { Ctrl "W" } }
 $InBar = { (Keyboard) -eq "the window itself" }
 $InPage = { (Keyboard) -match '^a page \([^()]*\)$' }
 
+# ----- starting and stopping -----
+# Start the app, wait for its window and give it the keyboard.
+function StartApp($name, $arguments) {
+    Launch $name $arguments
+    [void](WaitFor 20 { Traced "window-shown" })
+    Start-Sleep -Seconds 2
+    $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+    $gap = Gap; Click $gap[0] $gap[1]
+}
+function StopApp {
+    if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
+    [void]$script:p.WaitForExit(5000)
+    # The engine's own processes take a moment to notice and leave.
+    Start-Sleep -Seconds 2
+}
+# The settings the next start finds. What the text leaves out has its default.
+function Settings($json) { [System.IO.File]::WriteAllText((Join-Path $script:folder "settings.json"), $json) }
+# The trace lines of a kind, each without its time.
+function Lines($kind) {
+    @(Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | ForEach-Object { (($_ -split "`t") | Select-Object -Skip 1) -join " " })
+}
+# How many pages have finished loading since the app started.
+function Loads { @(Lines "load-finished").Count }
+
+# ----- Shield -----
+# tools\ci\www\shield.html says in its title what Shield did to it, one
+# field per thing. What each field means on a page that is filtered:
+$ShieldFields = [ordered]@{
+    start   = "runs its scriptlets before the page's first script"
+    site    = "hides what a rule for the site names"
+    generic = "hides what a general rule names"
+    late    = "hides what a general rule names when it is added later"
+    plain   = "leaves alone what no rule names"
+    blank   = "is at work in an empty frame"
+    frame   = "is at work in a frame from another site, from its start"
+    bframe  = "keeps a blocked frame from loading"
+    img     = "keeps a blocked picture from loading"
+    fetch   = "keeps out what the page asks for by script"
+    script  = "answers a script with its stand-in"
+    worker  = "keeps out what a worker of the page asks for"
+    sw      = "keeps out what the site's service worker asks for"
+}
+$Filtered = @{ start = "true"; site = "hidden"; generic = "hidden"; late = "hidden"; plain = "shown"; blank = "true"; frame = "start/hidden"; bframe = "blocked"; img = "blocked"; fetch = "blocked"; script = "stand-in"; worker = "blocked"; sw = "blocked" }
+$Untouched = @{ start = "false"; site = "shown"; generic = "shown"; late = "shown"; plain = "shown"; blank = "false"; frame = "late/shown"; bframe = "loaded"; img = "loaded"; fetch = "loaded"; script = "loaded"; worker = "loaded"; sw = "loaded" }
+# The title the page ends up with when it finds all of that.
+function ShieldTitle($expected) { "Shield: " + (@($ShieldFields.Keys | ForEach-Object { "$_=" + $expected[$_] }) -join " ") + " - SKANPro" }
+# What the page in front says it found, field by field.
+function ShieldSays {
+    $found = @{}
+    if ((Title) -match "^Shield: (.+) - SKANPro`$") {
+        foreach ($pair in ($Matches[1] -split " ")) { $field, $value = $pair -split "=", 2; $found[$field] = $value }
+    }
+    $found
+}
+# One check per thing Shield does, so that a run says which of them work.
+function ShieldChecks($when, $expected) {
+    $found = ShieldSays
+    foreach ($field in $ShieldFields.Keys) {
+        Check "${when}: Shield $($ShieldFields[$field])" ($found[$field] -eq $expected[$field]) "$field is '$($found[$field])', not '$($expected[$field])'"
+    }
+}
+# Has shield.html said what it found? (Two and a half seconds after it
+# loaded at the earliest; until then its title is "Shield: waiting".)
+$ShieldSaid = { (Title) -like "Shield: start=*" }
+# Go to an address that ends at shield.html and wait for what it finds.
+function ShieldVisit($address) {
+    $before = Loads
+    Go $address
+    [void](WaitFor 20 { (Loads) -gt $before })
+    Start-Sleep -Milliseconds 500
+    [void](WaitFor 15 $ShieldSaid)
+}
+
 # ----- the pages -----
-$www = Start-Process python -ArgumentList "-m", "http.server", "8017", "--bind", "127.0.0.1", "--directory", "tools\ci\www" -PassThru -WindowStyle Hidden
-$up = WaitFor 15 { try { (Invoke-WebRequest "$site/opener.html" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
+$www = Start-Process python -ArgumentList "tools\ci\serve.py", "8017", "tools\ci\www" -PassThru -WindowStyle Hidden
+function Served($address) { try { (Invoke-WebRequest $address -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
+$up = WaitFor 15 { Served "$site/opener.html" }
 Check "the test pages are served" $up
+Check "... on the addresses of the other test sites too" ((Served "$site2/shield.html") -and (Served "$site3/shield.html") -and (Served "$site4/shield.html"))
+Check "Shield's data pack is beside the program" (Test-Path "out\shield\resources.json")
 # Asking before the server was up has left errors behind that are none.
 $Error.Clear()
 # Nothing else on the screen: what shows around our window is the desktop.
@@ -407,6 +493,100 @@ foreach ($row in $starts) { Say (($row | ForEach-Object { "{0,7:F0}" -f $_ }) -j
 $middle = foreach ($m in 0..($marks.Count - 1)) { (@($starts | ForEach-Object { $_[$m] }) | Sort-Object)[2] }
 Say ((($middle | ForEach-Object { "{0,7:F0}" -f $_ }) -join " ") + "   the middle one of each")
 
+# ===== 6. Shield =====
+# A profile of its own, with the filters the test page counts on as the
+# person's own filters (tools\ci\shield-user.txt names them).
+$script:folder = Join-Path $PWD "ci-data-shield"
+New-Item -ItemType Directory -Force (Join-Path $script:folder "shield") | Out-Null
+Copy-Item (Join-Path $PSScriptRoot "shield-user.txt") (Join-Path $script:folder "shield\user.txt")
+# The very first page of a fresh profile: when it sets off, the engine is
+# still being built and the site has never been seen.
+StartApp "shield1" @("--window-size", "900x620", "$site2/shield.html")
+Check "Shield has its engine, from the lists that came with the program" (WaitFor 30 { Traced "shield-ready`t[\d.]+`t\d\d+`t0`$" }) "shield-ready: $((Lines 'shield-ready') -join '; ')"
+[void](WaitFor 40 $ShieldSaid)
+ShieldChecks "the first page of all" $Filtered
+Say "note: the first page waited $((Lines 'shield-waited') -join ', ') ms for the engine ($((Lines 'shield-ready') -join '; ')); scripts given: $((Lines 'shield-script') -join '; ')"
+$count = [int](((Last "blocked") -split " ")[1])
+Check "what was kept out is counted for the tab" ($count -ge 4) "blocked: '$(Last 'blocked')'"
+$badge = Part "shield"
+Check "... and the count stands beside the shield" ($badge -and $badge[2] -gt 32) "the shield's part of the top bar: $($badge -join ' ')"
+Shot "15-shield"
+Memory "memory, the Shield test page:"
+ShieldVisit "$site2/shield.html"
+Check "a second visit is filtered the same" ((Title) -eq (ShieldTitle $Filtered)) (State)
+ShieldVisit "$site3/shield.html"
+Check "... and so is the first page of the next site in the same tab" ((Title) -eq (ShieldTitle $Filtered)) (State)
+# By way of a redirect: the site the page ends at is one this tab has not
+# been to.
+ShieldVisit "$site2/go?to=$site4/shield.html"
+Check "... and a page reached through a redirect" ((Title) -eq (ShieldTitle $Filtered)) (State)
+# What the person asks for by its address is never kept from loading, even
+# where the filters would block it as a frame of some page.
+Go "$site3/shield-blocked-frame.html"
+Check "an address the person typed loads, though the filters block it as a frame" (WaitFor 15 { (Title) -eq "frame alone: start/hidden - SKANPro" }) (State)
+Say "note: how the documents were told apart: $((Lines 'doc-request') -join '; ')"
+StopApp
+
+# Paused on a site: nothing is done to its pages, their frames and their
+# workers. As a frame of some other site's page it is filtered like the rest
+# of that page.
+Settings '{"shield":{"allowlist":["127.0.0.2"]}}'
+StartApp "shield2" @("--window-size", "900x620", "$site2/shield.html")
+[void](WaitFor 40 $ShieldSaid)
+Check "a paused site is left alone, its frames and its workers too" ((Title) -eq (ShieldTitle $Untouched)) (State)
+$badge = Part "shield"
+Check "... and nothing is counted there" ((Last "blocked") -eq "" -and $badge -and $badge[2] -le 32) "blocked: '$(Last 'blocked')', the shield's part of the top bar: $($badge -join ' ')"
+Shot "16-shield-paused"
+ShieldVisit "$site3/shield.html"
+Check "... while other sites are filtered, also where they frame the paused one" ((Title) -eq (ShieldTitle $Filtered)) (State)
+StopApp
+
+Settings '{"shield":{"enabled":false}}'
+StartApp "shield3" @("--window-size", "900x620", "$site2/shield.html")
+[void](WaitFor 40 $ShieldSaid)
+Check "with Shield turned off nothing is touched" ((Title) -eq (ShieldTitle $Untouched)) (State)
+Check "... and no engine is built" (-not (Traced "shield-ready"))
+StopApp
+
+# ===== 7. As it ships, on real sites =====
+# A fresh profile and no test filters; the app may look for newer lists as
+# it does on a person's computer, half a minute after it started. What real
+# sites do changes by the day, so of them nothing is judged: the pictures
+# and the notes are for reading.
+$script:folder = Join-Path $PWD "ci-data-live"
+$script:updates = $true
+function Visit($address, $name, $seconds) {
+    $before = Loads
+    Go $address
+    $loaded = WaitFor 45 { (Loads) -gt $before }
+    Start-Sleep -Seconds $seconds
+    Shot $name
+    Say "note: ${address}: loaded $loaded, title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count)"
+}
+StartApp "live" @("--window-size", "900x620")
+Visit "https://vnexpress.net" "17-vnexpress" 8
+Visit "https://www.youtube.com/" "18-youtube" 8
+Visit "https://www.youtube.com/watch?v=dQw4w9WgXcQ" "19-youtube-watch" 4
+# Whether the video starts by itself is the site's call. Ten seconds as it
+# is, then a click on the player (which starts a video that waited, and
+# halts one that played): one of the two pictures shows it playing.
+Start-Sleep -Seconds 10
+Shot "20-youtube-later"
+Click 300 280
+Start-Sleep -Seconds 10
+Shot "21-youtube-after-click"
+Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count)"
+Memory "memory, a YouTube video page:"
+Check "the lists are looked after over the network" (WaitFor 60 { Traced "shield-checked" }) "shield-checked: $((Lines 'shield-checked') -join '; ')"
+Check "... and all of them arrive" (Traced "shield-checked`t\d+`t0`$") "shield-checked (new, failed): $((Lines 'shield-checked') -join '; ')"
+Say "note: engines built in this run: $((Lines 'shield-ready') -join '; ')"
+StopApp
+$shieldLog = Join-Path $script:folder "shield\log.jsonl"
+if (Test-Path $shieldLog) {
+    Say "--- Shield's own log after the real sites (last 40 lines) ---"
+    Get-Content $shieldLog -Tail 40 | ForEach-Object { Say $_ }
+} else { Say "Shield's own log after the real sites: empty" }
+
 Say "$($script:fails) failed"
 # What went wrong in this script itself belongs in the log too: a check
 # that could not run looks just like a check that failed. (Errors that are
@@ -418,5 +598,6 @@ Startup "trace1.txt"
 Say "--- start-up, third run ---"
 Startup "trace3.txt"
 Get-ChildItem $data -ErrorAction Ignore | Select-Object Name, Length | Format-Table | Out-String | ForEach-Object { Say $_.TrimEnd() }
+Get-ChildItem (Join-Path $PWD "ci-data-live\shield") -Recurse -File -ErrorAction Ignore | Select-Object Name, Length | Format-Table | Out-String | ForEach-Object { Say $_.TrimEnd() }
 if ($www -and -not $www.HasExited) { Stop-Process -Id $www.Id -Force }
 exit 0

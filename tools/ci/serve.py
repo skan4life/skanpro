@@ -3,11 +3,11 @@
 
     python3 tools/ci/serve.py PORT FOLDER
 
-Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2 and 127.0.0.3 as
-well: two more sites for the Shield checks. (They cannot use 127.0.0.1 or
-localhost: the filter lists themselves switch their general rules off
-there.) One address is not a file: /go?to=ADDRESS answers with a redirect
-to ADDRESS.
+Serves FOLDER on http://127.0.0.1:PORT, and on 127.0.0.2, 127.0.0.3 and
+127.0.0.4 as well: three more sites for the Shield checks. (They cannot use
+127.0.0.1 or localhost: the filter lists themselves switch their general
+rules off there.) One address is not a file: /go?to=ADDRESS answers with a
+redirect to ADDRESS.
 """
 import functools
 import http.server
@@ -15,10 +15,20 @@ import sys
 import threading
 import urllib.parse
 
-HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3"]
+HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3", "127.0.0.4"]
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    # Said here, not looked up: on Windows the lookup asks the registry, and
+    # a worker's script that arrives as text/plain is refused.
+    extensions_map = {
+        ".html": "text/html; charset=utf-8",
+        ".js": "text/javascript",
+        ".json": "application/json",
+        ".png": "image/png",
+        "": "application/octet-stream",
+    }
+
     def do_GET(self):
         parts = urllib.parse.urlsplit(self.path)
         if parts.path == "/go":

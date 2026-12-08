@@ -25,8 +25,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
-    ContentLoadingEventHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
-    WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
+    ContentLoadingEventHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    NewWindowRequestedEventHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::{FILETIME, HWND, POINT, RECT};
@@ -63,10 +63,11 @@ pub struct ViewState {
     /// The engine's handle on the view, to register scripts with. Given up
     /// when the view closes.
     core: RefCell<Option<ICoreWebView2>>,
-    /// Where the tab itself is going (the address without `#...`), from the
-    /// moment it sets off until the document arrives. That document is the
-    /// person's own choice: Shield never judges it.
-    heading: RefCell<Option<String>>,
+    /// Where the tab itself is going (the engine's number for that journey
+    /// and the address without `#...`), from the moment it sets off until
+    /// the document arrives or the journey ends without one. That document
+    /// is the person's own choice: Shield never judges it.
+    heading: RefCell<Option<(u64, String)>>,
     /// Where frames inside the page last set off for. Their documents are
     /// judged like anything else the page loads.
     frames: RefCell<VecDeque<String>>,
@@ -348,17 +349,36 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -
                     let _ = args.IsRedirected(&mut redirected);
                     trace::note(&format!("nav-start\t{}\t{uri}", if redirected.as_bool() { "redirect" } else { "new" }));
                 }
-                *starting.heading.borrow_mut() = Some(without_fragment(&uri).to_string());
+                let mut journey = 0u64;
+                args.NavigationId(&mut journey)?;
+                *starting.heading.borrow_mut() = Some((journey, without_fragment(&uri).to_string()));
                 Ok(())
             })),
             &mut token,
         )?;
-        // ... and has arrived.
+        // ... has arrived...
         let arrived = state.clone();
         core.add_ContentLoading(
             &ContentLoadingEventHandler::create(Box::new(move |_, _| {
                 arrived.heading.borrow_mut().take();
                 arrived.frames.borrow_mut().clear();
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        // ... or went nowhere: a jump inside the page, a download, a
+        // journey given up. (One that a newer one has overtaken is not the
+        // one remembered any more.)
+        let ended = state.clone();
+        core.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut journey = 0u64;
+                args.NavigationId(&mut journey)?;
+                let mut heading = ended.heading.borrow_mut();
+                if heading.as_ref().is_some_and(|(current, _)| *current == journey) {
+                    heading.take();
+                }
                 Ok(())
             })),
             &mut token,
@@ -441,11 +461,12 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, shield: ShieldHooks) -
                         Some(kind) => kind,
                         None => {
                             // A document: the tab's own, or a frame's?
-                            let class = if view.heading.borrow().as_deref() == Some(without_fragment(&uri)) {
+                            let heading = view.heading.borrow().as_ref().map(|(_, to)| to == without_fragment(&uri));
+                            let class = if heading == Some(true) {
                                 "tab"
                             } else if view.frames.borrow().iter().any(|frame| frame == without_fragment(&uri)) {
                                 "frame"
-                            } else if view.heading.borrow().is_some() {
+                            } else if heading.is_some() {
                                 // Under way, and nobody announced this
                                 // address as a frame's: a stop on the tab's
                                 // own way there.
