@@ -51,7 +51,18 @@ enum Target {
     Tile(TabId),
     Close(TabId),
     Plus,
+    /// The handle left in the dock's place while it is tucked away.
+    Handle,
 }
+
+/// The handle while the dock is tucked away (D-070): its size, and how far
+/// its middle is from the window's bottom edge.
+const HANDLE_W: f32 = 64.0;
+const HANDLE_H: f32 = 5.0;
+const HANDLE_UP: f32 = 9.0;
+/// The part around the handle that answers the pointer.
+const HANDLE_HIT_W: f32 = 160.0;
+const HANDLE_HIT_H: f32 = 22.0;
 
 struct Press {
     target: Target,
@@ -77,6 +88,12 @@ pub struct Dock {
     scroll: Spring,
     plus_glow: Spring,
     plus_press: Spring,
+    /// 0 while the dock is shown, 1 while it is tucked away below the
+    /// window's edge, leaving a handle (D-070).
+    tuck: Spring,
+    handle_glow: Spring,
+    /// The pointer is over the handle (so it asks for the dock once).
+    on_handle: bool,
     pointer: Option<(f32, f32)>,
     press: Option<Press>,
     spin: f32,
@@ -105,6 +122,9 @@ impl Dock {
             scroll: Spring::snappy(0.0),
             plus_glow: Spring::snappy(0.0),
             plus_press: Spring::bouncy(0.0),
+            tuck: Spring::snappy(0.0),
+            handle_glow: Spring::snappy(0.0),
+            on_handle: false,
             pointer: None,
             press: None,
             spin: 0.0,
@@ -115,6 +135,43 @@ impl Dock {
 
     pub fn height(&self) -> f32 {
         self.metrics.strip_h
+    }
+
+    /// Tuck the dock away below the window's edge, or bring it back. Only a
+    /// floating dock tucks: a dock in its own strip covers nothing. It goes
+    /// down without overshoot and comes back with a little bounce.
+    pub fn set_tucked(&mut self, on: bool) {
+        let on = on && self.floating;
+        let target = if on { 1.0 } else { 0.0 };
+        if self.tuck.target == target {
+            return;
+        }
+        let shape = if on { Spring::snappy(0.0) } else { Spring::with(0.0, 420.0, 24.0) };
+        self.tuck.target = target;
+        self.tuck.stiffness = shape.stiffness;
+        self.tuck.damping = shape.damping;
+        if on {
+            self.press = None;
+        }
+        self.on_handle = false;
+    }
+
+    pub fn tucked(&self) -> bool {
+        self.tuck.target > 0.5
+    }
+
+    /// How far the pill has gone down: all the way below the strip, shadow
+    /// and all, when tucked.
+    fn dy(&self) -> f32 {
+        self.tuck.value * (self.metrics.strip_h + 8.0)
+    }
+
+    fn handle_rect(&self) -> RectF {
+        RectF::new((self.width - HANDLE_W) / 2.0, self.metrics.strip_h - HANDLE_UP - HANDLE_H / 2.0, HANDLE_W, HANDLE_H)
+    }
+
+    fn handle_hit(&self) -> RectF {
+        RectF::new((self.width - HANDLE_HIT_W) / 2.0, self.metrics.strip_h - HANDLE_HIT_H, HANDLE_HIT_W, HANDLE_HIT_H)
     }
 
     pub fn set_metrics(&mut self, metrics: DockMetrics, engine: &mut TextEngine, scale: f32) {
@@ -288,12 +345,12 @@ impl Dock {
     }
 
     fn pill_rect(&self) -> RectF {
-        RectF::new(self.pill_x.value, (self.metrics.strip_h - self.metrics.pill_h) / 2.0, self.pill_w.value, self.metrics.pill_h)
+        RectF::new(self.pill_x.value, (self.metrics.strip_h - self.metrics.pill_h) / 2.0 + self.dy(), self.pill_w.value, self.metrics.pill_h)
     }
 
     fn plus_rect(&self) -> RectF {
         let s = self.metrics.tile;
-        RectF::new(self.pill_x.value + self.pill_w.value - self.metrics.pad - s, (self.metrics.strip_h - s) / 2.0, s, s)
+        RectF::new(self.pill_x.value + self.pill_w.value - self.metrics.pad - s, (self.metrics.strip_h - s) / 2.0 + self.dy(), s, s)
     }
 
     /// The clipped window that tab tiles live in.
@@ -301,12 +358,12 @@ impl Dock {
         let pill = self.pill_rect();
         let x0 = pill.x + self.metrics.pad;
         let x1 = (self.plus_rect().x - self.metrics.gap).max(x0);
-        RectF::new(x0, 0.0, x1 - x0, self.metrics.strip_h)
+        RectF::new(x0, self.dy(), x1 - x0, self.metrics.strip_h)
     }
 
     fn tile_rect(&self, t: &Tile) -> RectF {
         let th = self.layout.tile;
-        RectF::new(self.origin() + t.x.value, (self.metrics.strip_h - th) / 2.0, t.w.value.max(0.0), th)
+        RectF::new(self.origin() + t.x.value, (self.metrics.strip_h - th) / 2.0 + self.dy(), t.w.value.max(0.0), th)
     }
 
     /// Where a tab's tile is, in strip coordinates (for anchoring menus).
@@ -327,6 +384,9 @@ impl Dock {
     }
 
     fn target_at(&self, x: f32, y: f32) -> Option<Target> {
+        if self.tucked() {
+            return self.handle_hit().contains(x, y).then_some(Target::Handle);
+        }
         if self.plus_rect().inset(-2.0).contains(x, y) {
             return Some(Target::Plus);
         }
@@ -337,7 +397,7 @@ impl Dock {
             // Half the gap on each side belongs to the tile, so there are no
             // dead pixels between tiles.
             let r = self.tile_rect(t);
-            let hit = RectF::new(r.x - self.metrics.gap / 2.0, 0.0, r.w + self.metrics.gap, self.metrics.strip_h);
+            let hit = RectF::new(r.x - self.metrics.gap / 2.0, self.dy(), r.w + self.metrics.gap, self.metrics.strip_h);
             if hit.contains(x, y) {
                 if t.chip.value > 0.5 && self.close_rect(r).contains(x, y) {
                     return Some(Target::Close(t.view.id));
@@ -351,6 +411,15 @@ impl Dock {
     pub fn pointer_move(&mut self, x: f32, y: f32) -> Vec<UiAction> {
         self.pointer = Some((x, y));
         let mut out = Vec::new();
+        if self.tucked() {
+            // Coming onto the handle asks for the dock, once.
+            let on = self.handle_hit().contains(x, y);
+            if on && !self.on_handle {
+                out.push(UiAction::DockPeek);
+            }
+            self.on_handle = on;
+            return out;
+        }
         let origin = self.origin();
         let Some(press) = self.press.as_mut() else { return out };
         let Target::Tile(id) = press.target else { return out };
@@ -385,11 +454,16 @@ impl Dock {
 
     pub fn pointer_leave(&mut self) {
         self.pointer = None;
+        self.on_handle = false;
     }
 
     pub fn pointer_down(&mut self, button: Button, x: f32, y: f32) -> Vec<UiAction> {
         let mut out = Vec::new();
         let Some(target) = self.target_at(x, y) else { return out };
+        if target == Target::Handle {
+            out.push(UiAction::DockPeek);
+            return out;
+        }
         let mut grab = 0.0;
         if let (Button::Left, Target::Tile(id)) = (button, target) {
             // Switch on press, like every desktop browser: it feels instant.
@@ -484,7 +558,8 @@ impl Dock {
         self.tiles.retain(|t| !(t.closing && (t.pop.value < 0.05 || t.w.value < 1.0)));
         self.plus_glow.set(if hover == Some(Target::Plus) { 1.0 } else { 0.0 });
         self.plus_press.set(if pressed == Some(Target::Plus) { 1.0 } else { 0.0 });
-        for s in [&mut self.pill_x, &mut self.pill_w, &mut self.scroll, &mut self.plus_glow, &mut self.plus_press] {
+        self.handle_glow.set(if self.on_handle { 1.0 } else { 0.0 });
+        for s in [&mut self.pill_x, &mut self.pill_w, &mut self.scroll, &mut self.plus_glow, &mut self.plus_press, &mut self.tuck, &mut self.handle_glow] {
             if self.reduce_motion {
                 s.jump(s.target);
             } else {
@@ -501,6 +576,20 @@ impl Dock {
         if self.floating {
             // Nothing but the pill: the page shows all around it.
             canvas.clear(Rgba(0, 0, 0, 0));
+            let away = self.tuck.value.clamp(0.0, 1.0);
+            if away > 0.01 {
+                // Tucked away: a slim handle where the dock was. Around it a
+                // touch of colour no one sees, so that the dock's window
+                // answers the pointer there and not the page.
+                let glow = self.handle_glow.value.clamp(0.0, 1.0);
+                canvas.rrect(self.handle_hit(), HANDLE_HIT_H / 2.0, Rgba(0, 0, 0, 2));
+                let h = self.handle_rect().scaled(1.0 + 0.18 * glow);
+                canvas.shadow(h, h.h / 2.0, 4.0, 1.0, Rgba(0, 0, 0, (if theme.dark { 120.0 } else { 60.0 } * away) as u8));
+                canvas.rrect(h, h.h / 2.0, theme.ink2.alpha(away * (0.55 + 0.35 * glow)));
+                if pill.y >= self.metrics.strip_h {
+                    return;
+                }
+            }
             canvas.shadow(pill, radius, 12.0, 4.0, Rgba(0, 0, 0, if theme.dark { 130 } else { 70 }));
             canvas.rrect(pill, radius, theme.bg_top.alpha(0.94));
         } else {

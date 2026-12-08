@@ -46,6 +46,10 @@ const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
 /// Class and id names a page may report in one message.
 const MAX_NAMES: usize = 4000;
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+/// How long the dock stays up for a look (D-070) when the pointer does not
+/// go onto it, and after the pointer has left it.
+const PEEK_STAYS: Duration = Duration::from_millis(1600);
+const PEEK_LEFT: Duration = Duration::from_millis(700);
 /// One wheel "line" in logical pixels.
 const WHEEL_LINE: f32 = 40.0;
 /// Messages from pages larger than this are dropped unread.
@@ -170,6 +174,10 @@ pub struct App {
     mini: skanpro_core::mini::MiniPlayer,
     /// The tab shown last, for the mini player's look at a change of tabs.
     shown: Option<TabId>,
+    /// The dock is up only for a look, while it is tucked away (D-070) ...
+    dock_peek: bool,
+    /// ... and goes down again at this time, unless the pointer is on it.
+    retuck_at: Option<Instant>,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -357,6 +365,8 @@ impl App {
             sampler: crate::tasks::Sampler::new(),
             mini: Default::default(),
             shown: None,
+            dock_peek: false,
+            retuck_at: None,
             typed_now: String::new(),
             suggestions: Vec::new(),
         }
@@ -434,7 +444,8 @@ impl App {
         trace::note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
-        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone(), &self.args.sound_from);
+        let labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
+        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone(), &self.args.sound_from, crate::web::page_script(&labels));
         host.set_insets(shell.top_height(), shell.page_bottom());
         self.scale = scale;
         self.ui = Some(Ui { host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
@@ -749,6 +760,49 @@ impl App {
         trace::note(&format!("view-created\t{:.1}", began.elapsed().as_secs_f64() * 1000.0));
     }
 
+    // ----- the dock stepping aside (D-070) -----
+
+    /// The page wants its bottom: the floating dock goes down below the
+    /// window's edge and leaves a handle. Not over the new tab page, where
+    /// nothing lies under it, nor while a page fills the screen.
+    fn tuck_dock(&mut self, why: &str) {
+        if self.fullscreen.is_some() || self.tabs.active_tab().is_none_or(|t| is_new_tab(&t.url)) {
+            return;
+        }
+        self.dock_peek = false;
+        self.retuck_at = None;
+        let Some(ui) = &mut self.ui else { return };
+        if ui.shell.dock_floats() && !ui.shell.dock_tucked() {
+            ui.shell.set_dock_tucked(true);
+            trace::note(&format!("dock\ttucked\t{why}"));
+        }
+    }
+
+    /// The dock comes back and stays.
+    fn show_dock(&mut self, why: &str) {
+        self.dock_peek = false;
+        self.retuck_at = None;
+        let Some(ui) = &mut self.ui else { return };
+        if ui.shell.dock_tucked() {
+            ui.shell.set_dock_tucked(false);
+            trace::note(&format!("dock\tshown\t{why}"));
+        }
+    }
+
+    /// The pointer came to the window's bottom edge or onto the handle: the
+    /// dock comes up for a look, and goes down again soon after the pointer
+    /// has gone elsewhere.
+    fn peek_dock(&mut self, why: &str) {
+        let Some(ui) = &mut self.ui else { return };
+        if !ui.shell.dock_tucked() {
+            return;
+        }
+        ui.shell.set_dock_tucked(false);
+        self.dock_peek = true;
+        self.retuck_at = Some(Instant::now() + PEEK_STAYS);
+        trace::note(&format!("dock\tpeek\t{why}"));
+    }
+
     /// Put the active tab on screen and the keyboard where it belongs.
     fn show_active(&mut self) {
         let Some(id) = self.tabs.active() else { return };
@@ -772,6 +826,9 @@ impl App {
         }
         self.sync();
         self.mini_on_switch(from, id);
+        if from != Some(id) {
+            self.show_dock("tab");
+        }
         if self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
             self.focus_address();
         } else {
@@ -1157,6 +1214,7 @@ impl App {
             UiAction::CloseWindow => self.quit(el),
             UiAction::FocusAddress => self.take_keyboard(),
             UiAction::FocusPage => self.give_keyboard(),
+            UiAction::DockPeek => self.peek_dock("handle"),
             UiAction::Minimize | UiAction::ToggleMaximize | UiAction::DragWindow => {
                 let Some(ui) = &self.ui else { return };
                 match action {
@@ -1409,6 +1467,9 @@ impl App {
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
                 self.mini.gone(id);
+                if self.tabs.active() == Some(id) {
+                    self.show_dock("load");
+                }
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 tab.page_started(url);
                 if let Some(ui) = &self.ui {
@@ -1613,6 +1674,19 @@ impl App {
                 }
             }
             "url" => self.refresh(id),
+            // The page in front says the person reads on, types, scrolls
+            // back or brought the pointer to the bottom edge (page.js): the
+            // dock steps aside or comes back (D-070). A page that says so
+            // without cause only moves the dock.
+            "dock" if self.tabs.active() == Some(id) => match text("a").unwrap_or("") {
+                "hide" => {
+                    let why = text("why").filter(|w| matches!(*w, "scroll" | "type" | "field")).unwrap_or("page");
+                    self.tuck_dock(why);
+                }
+                "show" => self.show_dock("scroll"),
+                "peek" => self.peek_dock("edge"),
+                _ => {}
+            },
             // A YouTube page names the video it shows: it gets the dislike
             // count. Only from YouTube itself and only a real video id.
             "dislikes" => {
@@ -1763,7 +1837,7 @@ impl App {
             return;
         }
         let from = from.filter(|f| self.ui.as_ref().is_some_and(|ui| ui.host.has(*f)));
-        let asks = self.mini.switched(from, to, self.settings.auto_mini_player, |t| self.tabs.get(t).is_some_and(|tab| tab.audible));
+        let asks = self.mini.switched(from, to, self.settings.mini_on_tab_switch, |t| self.tabs.get(t).is_some_and(|tab| tab.audible));
         for (tab, ask) in asks {
             self.ask_mini(tab, ask);
         }
@@ -2138,6 +2212,10 @@ impl ApplicationHandler<UserEvent> for App {
                 self.pointer = (p.x, p.y);
                 self.pointer_window = Some(id);
                 self.frame_pointer = false;
+                if from_dock && self.dock_peek {
+                    // On the dock: it stays up while the pointer is there.
+                    self.retuck_at = None;
+                }
                 ui.shell.input(Input::Move { x: p.x, y: p.y }, &mut self.clipboard);
                 let cursor = ui.shell.cursor();
                 if cursor != self.cursor {
@@ -2155,6 +2233,9 @@ impl ApplicationHandler<UserEvent> for App {
                 // was last in can say it is gone (else the next click on
                 // the top bar finds no part under the pointer). Nor when it
                 // only went on to a part of our own frame.
+                if from_dock && self.dock_peek {
+                    self.retuck_at = Some(Instant::now() + PEEK_LEFT);
+                }
                 if self.pointer_window.is_some_and(|last| last != id) {
                     return;
                 }
@@ -2246,6 +2327,20 @@ impl ApplicationHandler<UserEvent> for App {
         if let Some(at) = self.save_at {
             if now >= at {
                 self.save();
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
+        if let Some(at) = self.retuck_at {
+            if now >= at {
+                self.retuck_at = None;
+                if std::mem::take(&mut self.dock_peek) {
+                    if let Some(ui) = &mut self.ui {
+                        ui.shell.set_dock_tucked(true);
+                        trace::note("dock\ttucked\tpeek over");
+                    }
+                    deadline = Some(self.next_frame);
+                }
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }

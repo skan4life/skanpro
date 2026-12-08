@@ -20,6 +20,54 @@
   };
   addEventListener('DOMContentLoaded', icon);
   addEventListener('load', icon);
+  // The dock steps aside (D-070): it goes down while the person reads on
+  // (scrolls down) or types, or a field near the bottom takes the keyboard,
+  // and comes back when they scroll up or bring the pointer to the bottom
+  // edge. One word per scroll: a run in one direction says it once, and a
+  // pause or a turn starts a new run.
+  var run = 0, ran = 0, said = '', tops = new WeakMap();
+  var dock = function (a, why) { post({ t: 'dock', a: a, why: why }); };
+  addEventListener('scroll', function (e) {
+    var el = e.target === document ? document.scrollingElement : e.target;
+    // The page itself, or a part of it that scrolls and is most of it (a
+    // chat's thread), not a small box that scrolls inside it.
+    if (!el || typeof el.scrollTop !== 'number' || (el !== document.scrollingElement && el.clientHeight < innerHeight * 0.4)) return;
+    var top = el.scrollTop, was = tops.has(el) ? tops.get(el) : 0;
+    tops.set(el, top);
+    if (top === was) return;
+    var now = Date.now();
+    if (now - ran > 1200 || (top > was) !== (run > 0)) { run = 0; said = ''; }
+    ran = now;
+    run += top - was;
+    if (run > 40 && said !== 'hide') { said = 'hide'; dock('hide', 'scroll'); }
+    else if (run < -40 && said !== 'show') { said = 'show'; dock('show', 'scroll'); }
+  }, { capture: true, passive: true });
+  var editable = function (el) {
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+    if (!el || el.nodeType !== 1) return null;
+    if (el.isContentEditable || el.nodeName === 'TEXTAREA') return el;
+    if (el.nodeName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/i.test(el.type)) return el;
+    return null;
+  };
+  var typed = 0;
+  addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.altKey || e.metaKey || (e.key.length !== 1 && e.key !== 'Backspace' && e.key !== 'Enter')) return;
+    if (Date.now() - typed < 2000 || !editable(document.activeElement)) return;
+    typed = Date.now();
+    dock('hide', 'type');
+  }, true);
+  addEventListener('focusin', function () {
+    var el = editable(document.activeElement);
+    if (!el) return;
+    var r = el.getBoundingClientRect();
+    if (r.height > 0 && r.bottom > innerHeight - 120) dock('hide', 'field');
+  }, true);
+  var edge = false;
+  addEventListener('mousemove', function (e) {
+    var near = e.clientY >= innerHeight - 4;
+    if (near && !edge) dock('peek');
+    edge = near;
+  }, { capture: true, passive: true });
   // A video of the page went into the mini player's window, or left it
   // (D-063): the browser keeps track of whose video is in there, and the
   // window's own buttons and the page's own buttons do not ask it.
@@ -28,6 +76,92 @@
   };
   addEventListener('enterpictureinpicture', mini(true), true);
   addEventListener('leavepictureinpicture', mini(false), true);
+  // The mini player's button on a video (D-071). Over a video that is worth
+  // it (not a small or short one), a button at its right edge puts the
+  // video into the mini player, or brings it back to the page. The press
+  // is the person's own, so the engine opens its window for it. The button
+  // lives in a closed shadow root of its own: the page's styles do not
+  // reach it and its scripts do not find it.
+  var labels = /*LABELS*/null || { open: 'Mini player', back: 'Back to the page' };
+  if (document.pictureInPictureEnabled) {
+    var videos = document.getElementsByTagName('video');
+    var holder = null, button = null, words = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0;
+    var worth = function (v, r) {
+      if (r.width < 240 || r.height < 135 || v.disablePictureInPicture) return false;
+      return document.pictureInPictureElement === v || v.duration >= 30 || v.duration === Infinity;
+    };
+    var under = function (x, y) {
+      for (var i = 0; i < videos.length; i++) {
+        var v = videos[i], r = v.getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && worth(v, r)) return v;
+      }
+      return null;
+    };
+    var build = function () {
+      holder = document.createElement('div');
+      holder.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;';
+      var root = holder.attachShadow({ mode: 'closed' });
+      root.innerHTML = '<style>' +
+        'button{all:initial;position:fixed;box-sizing:border-box;display:flex;align-items:center;height:36px;padding:0 9px;border-radius:18px;' +
+        'border:1px solid rgba(255,255,255,.22);background:rgba(16,16,20,.56);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);' +
+        'color:#fff;font:600 12.5px/1 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;cursor:pointer;user-select:none;' +
+        'box-shadow:0 6px 20px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.16);opacity:0;transform:translateX(10px) scale(.9);pointer-events:none;' +
+        'transition:opacity .16s ease,transform .38s cubic-bezier(.34,1.56,.64,1),background-color .15s ease}' +
+        'button.on{opacity:1;transform:none;pointer-events:auto}' +
+        'button:hover{background:rgba(16,16,20,.74)}' +
+        'button.on:active{transform:scale(.92);transition-duration:.07s}' +
+        'button:focus-visible{outline:2px solid #5aa2ff;outline-offset:2px}' +
+        'svg{width:18px;height:18px;flex:none;display:block}' +
+        'span{max-width:0;overflow:hidden;white-space:nowrap;margin-left:0;transition:max-width .36s cubic-bezier(.34,1.56,.64,1),margin-left .36s cubic-bezier(.34,1.56,.64,1)}' +
+        'button:hover span,button:focus-visible span{max-width:180px;margin-left:8px}' +
+        '</style><button type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">' +
+        '<rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.3" fill="currentColor" stroke="none"/></svg><span></span></button>';
+      button = root.querySelector('button');
+      words = root.querySelector('span');
+      var stop = function (e) { e.stopPropagation(); };
+      ['pointerdown', 'mousedown', 'mouseup', 'dblclick'].forEach(function (name) { button.addEventListener(name, stop); });
+      button.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var v = target;
+        if (!v) return;
+        var done = function () { place(); };
+        if (document.pictureInPictureElement === v) document.exitPictureInPicture().then(done, done);
+        else v.requestPictureInPicture().then(done, done);
+      });
+    };
+    var place = function () {
+      queued = false;
+      var v = under(mx, my);
+      var onButton = button && button.classList.contains('on') && (function () {
+        var b = button.getBoundingClientRect();
+        return mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
+      })();
+      if (v) { target = v; leaveAt = 0; } else if (!onButton && target) {
+        // Off the video: the button waits a moment before it goes.
+        if (!leaveAt) leaveAt = Date.now() + 900;
+        if (Date.now() >= leaveAt) { target = null; leaveAt = 0; }
+        else if (!leaveTimer) leaveTimer = setTimeout(function () { leaveTimer = 0; soon(); }, leaveAt - Date.now() + 20);
+      }
+      if (!target || document.fullscreenElement || !target.isConnected) {
+        if (button) button.classList.remove('on');
+        return;
+      }
+      if (!holder) build();
+      if (!holder.isConnected) document.documentElement.appendChild(holder);
+      var r = target.getBoundingClientRect();
+      words.textContent = document.pictureInPictureElement === target ? labels.back : labels.open;
+      button.setAttribute('aria-label', words.textContent);
+      button.style.right = Math.max(8, innerWidth - r.right + 14) + 'px';
+      button.style.top = Math.round(r.top + r.height / 2 - 18) + 'px';
+      button.classList.add('on');
+    };
+    var soon = function () { if (!queued) { queued = true; requestAnimationFrame(place); } };
+    addEventListener('mousemove', function (e) { mx = e.clientX; my = e.clientY; soon(); }, { capture: true, passive: true });
+    addEventListener('scroll', function () { if (target) soon(); }, { capture: true, passive: true });
+    addEventListener('enterpictureinpicture', function () { if (target) soon(); }, true);
+    addEventListener('leavepictureinpicture', function () { if (target) soon(); }, true);
+  }
   // YouTube's dislike count, which YouTube itself no longer shows. The
   // browser asks the Return YouTube Dislike service for the video's number
   // (if the person has not turned that off) and hands it back through

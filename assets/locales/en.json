@@ -58,8 +58,8 @@
   "settings.language": "Language",
   "settings.search_engine": "Search engine",
   "settings.restore_session": "Reopen my tabs at startup",
-  "settings.auto_mini_player": "Pop out a playing video when you switch tabs",
-  "settings.auto_mini_player.hint": "A video playing with sound floats in a corner of the screen while you use another tab, and goes back when you return.",
+  "settings.mini_on_tab_switch": "Pop out a playing video when you switch tabs",
+  "settings.mini_on_tab_switch.hint": "A video playing with sound floats in a corner of the screen while you use another tab, and goes back when you return.",
   "settings.performance": "Performance",
   "settings.sleep_tabs": "Put background tabs to sleep",
   "settings.sleep_tabs.hint": "Tabs you are not looking at give their memory and CPU back.",
@@ -130,5 +130,7 @@
   "tasks.about.page": "A page in the background or just closed",
   "tasks.about.gpu": "Draws and plays video on the graphics card",
   "tasks.about.utility": "Network, sound, storage",
-  "tasks.about.other": "A helper of the browser core"
+  "tasks.about.other": "A helper of the browser core",
+  "mini.button.open": "Mini player",
+  "mini.button.back": "Back to the page"
 }

@@ -221,6 +221,12 @@ impl View {
 /// untrusted by the receiver.
 const PAGE_SCRIPT: &str = include_str!("../../../assets/scripts/page.js");
 
+/// The page script with the words of its own buttons put in (it has no
+/// other way to the person's language). `labels` is a JSON object.
+pub fn page_script(labels: &serde_json::Value) -> String {
+    PAGE_SCRIPT.replace("/*LABELS*/null", &labels.to_string())
+}
+
 /// WebKitGTK gives the application no hook for key presses that happen
 /// inside a page, so on Linux (a development platform only) the page reports
 /// shortcut-like presses itself. The shipping platforms use the engine's
@@ -257,6 +263,8 @@ struct Maker {
     /// Views made for `window.open`, waiting for a tab.
     parked: RefCell<Vec<(u64, View)>>,
     next_key: Cell<u64>,
+    /// `page_script`, filled in.
+    page_script: String,
 }
 
 impl Maker {
@@ -290,7 +298,7 @@ impl Maker {
             .with_autoplay(false)
             .with_devtools(true)
             .with_hotkeys_zoom(true)
-            .with_initialization_script(PAGE_SCRIPT)
+            .with_initialization_script(&self.page_script)
             .with_ipc_handler(move |request| {
                 let source = request.uri().to_string();
                 on_ipc(WebEvent::Ipc { source, body: request.into_body() });
@@ -459,7 +467,7 @@ pub struct TabHost {
 impl TabHost {
     /// `sound_from`: sites that may start sound by themselves beside
     /// `SOUND_SITES` (the command line names them, for tests).
-    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, shield: Rc<Runtime>, sound_from: &[String]) -> Self {
+    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, shield: Rc<Runtime>, sound_from: &[String], page_script: String) -> Self {
         let log = shield.clone();
         let sound = SOUND_SITES.iter().map(|site| site.to_string()).chain(sound_from.iter().cloned()).collect();
         Self {
@@ -471,6 +479,7 @@ impl TabHost {
                 shield,
                 parked: RefCell::new(Vec::new()),
                 next_key: Cell::new(0),
+                page_script,
             }),
             views: HashMap::new(),
             visible: None,

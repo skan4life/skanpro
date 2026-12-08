@@ -1242,3 +1242,40 @@ tabs should be dragged to reorder and should have their sites' icons.
   words); other languages rely on (b), so a toast of YouTube's own that no
   one asked for, in the minute after an order, could be hidden in their
   place. Trace: `shield-quiet`, once per notice.
+
+## D-070 The floating dock steps aside while the person types or reads on (accepted, owner chose)
+
+- The owner (2026-12-08, 22:05 Berlin): the always-visible dock (D-064)
+  covers chat inputs (ChatGPT's) and other things at the bottom of pages.
+  Decision card, 22:24: "Tự ẩn khi gõ hoặc cuộn" (recommended). Rejected:
+  a strip kept free for the dock (the page ends above it), keeping it as is.
+- The dock slides down below the window's edge (no overshoot) and leaves a
+  slim handle (64 x 5 px, 9 px above the edge) when the page in front says
+  the person scrolls down (40 px in one run), types into a field, or a
+  field in the bottom 120 px takes the keyboard (ChatGPT's box focuses
+  itself). It comes back (with a little bounce) on a scroll up, a change
+  of tab, or a new page loading. The pointer at the bottom edge (page.js,
+  bottom 4 px) or on the handle (the dock's own window, 160 x 22 px around
+  it, painted at alpha 2/255 so that it answers the pointer) brings it up
+  for a look: it goes down again 1.6 s later, or 0.7 s after the pointer
+  leaves it. Never over the new tab page or a page in fullscreen.
+- page.js says one word per run of scrolling (a pause of 1.2 s or a turn
+  starts a new run), one per 2 s of typing; scrolling boxes smaller than
+  40 % of the window do not count. Pages are strangers: a page that says
+  so without cause only moves the dock. Trace: `dock<TAB>tucked|shown|peek<TAB>why`.
+
+## D-071 The mini player has a button on the video; going there by itself on a change of tab is off (accepted, owner asked)
+
+- The owner: the video popping out by itself when he goes to another tab
+  is annoying, and when he wants it, it does not always open; he asked for
+  a button right on the video.
+- page.js puts a glass button at the right edge of a video the pointer is
+  over (Firefox's place for its toggle), for videos at least 240 x 135 px
+  and 30 s long (or live), not ones that forbid the window. Its words
+  ("Thu nhỏ video" / "Đưa video về trang") come from the locale; it lives
+  in a closed shadow root at the end of the document, stops its presses
+  from reaching the page, and opens the engine's window with the person's
+  own click (`requestPictureInPicture`).
+- The switch for the automatic way is renamed `mini_on_tab_switch` and is
+  off by default; a settings file with the old `auto_mini_player` (on)
+  does not keep it. Alt+P and the menu line stay.

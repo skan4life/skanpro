@@ -147,6 +147,9 @@ pub enum UiAction {
     FocusAddress,
     /// The address bar let go: give the keyboard back to the page.
     FocusPage,
+    /// The pointer came onto the handle of the tucked-away dock, or pressed
+    /// it: the dock should come up for a look (D-070).
+    DockPeek,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -337,6 +340,19 @@ impl Shell {
 
     pub fn dock_floats(&self) -> bool {
         self.dock.floating
+    }
+
+    /// Tuck the floating dock away below the window's edge (it leaves a
+    /// handle), or bring it back (D-070).
+    pub fn set_dock_tucked(&mut self, on: bool) {
+        if self.dock.tucked() != (on && self.dock.floating) {
+            self.dock.set_tucked(on);
+            self.dock_dirty = true;
+        }
+    }
+
+    pub fn dock_tucked(&self) -> bool {
+        self.dock.tucked()
     }
 
     pub fn set_hidden(&mut self, hidden: bool) {

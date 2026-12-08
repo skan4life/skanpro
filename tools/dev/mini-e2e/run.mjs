@@ -176,6 +176,77 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.close();
 }
 
+// ----- the button on the video (D-071) -----
+// A video worth it (large, and long or live) gets a button at its right
+// edge while the pointer is over it; the press is the person's own, so the
+// engine opens its window for it.
+{
+  const p = await open(video('main', { size: 640 }), { ready: playing(['main']) });
+  // The test clip is a few seconds long; a real video is longer.
+  await p.value("Object.defineProperty(document.getElementById('main'), 'duration', { get: () => 120 }), true");
+  const box = await p.value("(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()");
+  const [left, top, right, bottom] = box;
+  const middle = (top + bottom) / 2;
+  // Ours: the holder of the button's shadow root, the last element of the document.
+  const ours = (x, y) => p.value(`(() => { const el = document.elementFromPoint(${x}, ${y}); return !!el && el === document.documentElement.lastElementChild && el.style.zIndex === '2147483647'; })()`);
+  check('no button before the pointer comes', !(await ours(right - 30, middle)));
+  await p.page.mouse.move((left + right) / 2, middle);
+  await p.page.waitForTimeout(500);
+  check('the pointer over the video brings the button to its right edge', await ours(right - 30, middle));
+  await p.page.mouse.click(right - 30, middle);
+  await p.page.waitForTimeout(500);
+  check('pressing it puts the video into the mini player', (await p.inWindow()) === 'main', await p.inWindow());
+  check('... and the page tells the browser', (await p.said()).some(m => m.t === 'mini' && m.on === true));
+  check('... and the video keeps playing', await p.value("!document.getElementById('main').paused"));
+  await p.page.mouse.click(right - 30, middle);
+  await p.page.waitForTimeout(500);
+  check('pressing it again brings the video back to the page', (await p.inWindow()) === '', await p.inWindow());
+  await p.page.mouse.move((left + right) / 2, bottom + 150);
+  await p.page.waitForTimeout(1500);
+  check('the button goes a moment after the pointer has left the video', !(await ours(right - 30, middle)));
+  check('a press on the button does not reach the page (the video did not pause)', await p.value("!document.getElementById('main').paused"));
+  await p.close();
+}
+{
+  const p = await open(video('short', { size: 640 }), { ready: playing(['short']) });
+  const r = await p.value("(() => { const r = document.getElementById('short').getBoundingClientRect(); return [r.right, (r.top + r.bottom) / 2]; })()");
+  await p.page.mouse.move(r[0] - 200, r[1]);
+  await p.page.waitForTimeout(500);
+  check('a short video (a loop, an animation) gets no button', !(await p.value(`document.elementFromPoint(${r[0] - 30}, ${r[1]}) === document.documentElement.lastElementChild`)));
+  await p.close();
+}
+{
+  const p = await open(video('small', { size: 200 }), { ready: playing(['small']) });
+  await p.value("Object.defineProperty(document.getElementById('small'), 'duration', { get: () => 120 }), true");
+  const r = await p.value("(() => { const r = document.getElementById('small').getBoundingClientRect(); return [r.right, (r.top + r.bottom) / 2]; })()");
+  await p.page.mouse.move(r[0] - 50, r[1]);
+  await p.page.waitForTimeout(500);
+  check('nor does a small one', !(await p.value(`document.elementFromPoint(${r[0] - 30}, ${r[1]}) === document.documentElement.lastElementChild`)));
+  await p.close();
+}
+
+// ----- what pages tell the browser about the dock (D-070) -----
+{
+  const p = await open(`<div style="height:4000px">long</div><input id="chat" style="position:fixed;bottom:12px;left:20px;width:400px">`, { ready: 'true' });
+  const dock = async () => (await p.said()).filter(m => m.t === 'dock').map(m => m.a + (m.why ? ':' + m.why : ''));
+  for (let i = 0; i < 5; i++) await p.value('window.scrollBy(0, 60), true');
+  await p.page.waitForTimeout(200);
+  check('reading on (scrolling down) asks for the dock to step aside, once', JSON.stringify(await dock()) === '["hide:scroll"]', await dock());
+  for (let i = 0; i < 3; i++) await p.value('window.scrollBy(0, -40), true');
+  await p.page.waitForTimeout(200);
+  check('scrolling back up asks for it again, once', JSON.stringify(await dock()) === '["hide:scroll","show:scroll"]', await dock());
+  await p.page.mouse.click(100, (await p.value('innerHeight')) - 24);
+  await p.page.waitForTimeout(200);
+  check('a field near the bottom taking the keyboard asks it to step aside', (await dock()).at(-1) === 'hide:field', await dock());
+  await p.page.keyboard.type('hello');
+  await p.page.waitForTimeout(200);
+  check('typing in a field does too, once for the words', (await dock()).filter(w => w === 'hide:type').length === 1, await dock());
+  await p.page.mouse.move(300, (await p.value('innerHeight')) - 1);
+  await p.page.waitForTimeout(200);
+  check('the pointer at the bottom edge asks for a look', (await dock()).at(-1) === 'peek', await dock());
+  await p.close();
+}
+
 await browser.close();
 console.log(`${failures} failed`);
 process.exit(failures ? 1 : 0);

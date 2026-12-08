@@ -63,8 +63,11 @@ pub struct Settings {
     /// Minutes in the background before a tab's page is discarded.
     pub discard_after_minutes: u32,
     /// A video that plays with sound goes into the mini player when the
-    /// person leaves its tab, and back when they return (D-063).
-    pub auto_mini_player: bool,
+    /// person leaves its tab, and back when they return (D-063). Off by
+    /// default since the owner found it in the way (D-071); the button on
+    /// the video is how a video goes there. A new name, so that a file that
+    /// still holds the old switch (`auto_mini_player`, on) does not keep it.
+    pub mini_on_tab_switch: bool,
     /// Show the dislike count on YouTube, from the Return YouTube Dislike
     /// service (the owner asked for it; the video's id goes to that
     /// service, which the switch's hint says).
@@ -84,7 +87,7 @@ impl Default for Settings {
             restore_session: true,
             sleep_tabs: true,
             discard_after_minutes: 30,
-            auto_mini_player: true,
+            mini_on_tab_switch: false,
             youtube_dislikes: true,
             shield: ShieldSettings::default(),
         }
@@ -164,20 +167,20 @@ mod tests {
         assert_eq!(s.search_engine, "google");
         assert!(s.shield.enabled);
         assert_eq!(s.dock_size, DockSize::Medium);
-        // "thu nhỏ video có thể qua tab khác mà vẫn xem video được"
-        assert!(s.auto_mini_player);
+        // "qua trang khác nó tự động mở thì phiền lắm" (2026-12-08)
+        assert!(!s.mini_on_tab_switch);
         // "Hiện lại nút dislike youtube"
         assert!(s.youtube_dislikes);
     }
 
     #[test]
-    fn the_mini_player_switch_can_be_turned_off_and_a_file_without_it_keeps_it_on() {
+    fn the_mini_player_on_tab_switch_is_off_also_for_a_file_with_the_old_switch_on() {
         let mut s = Settings::default();
-        s.set("auto_mini_player", json!(false)).unwrap();
-        assert!(!s.auto_mini_player);
-        assert!(s.set("auto_mini_player", json!("sometimes")).is_err());
-        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
-        assert!(older.auto_mini_player);
+        s.set("mini_on_tab_switch", json!(true)).unwrap();
+        assert!(s.mini_on_tab_switch);
+        assert!(s.set("mini_on_tab_switch", json!("sometimes")).is_err());
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small","auto_mini_player":true}"#).unwrap();
+        assert!(!older.mini_on_tab_switch);
     }
 
     #[test]

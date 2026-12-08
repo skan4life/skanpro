@@ -58,8 +58,8 @@
   "settings.language": "Ngôn ngữ",
   "settings.search_engine": "Công cụ tìm kiếm",
   "settings.restore_session": "Mở lại các thẻ cũ khi khởi động",
-  "settings.auto_mini_player": "Tự thu nhỏ video khi chuyển thẻ",
-  "settings.auto_mini_player.hint": "Video đang phát có tiếng sẽ nổi ở góc màn hình khi bạn sang thẻ khác, và về lại trang khi bạn quay lại.",
+  "settings.mini_on_tab_switch": "Tự thu nhỏ video khi chuyển thẻ",
+  "settings.mini_on_tab_switch.hint": "Video đang phát có tiếng sẽ nổi ở góc màn hình khi bạn sang thẻ khác, và về lại trang khi bạn quay lại.",
   "settings.performance": "Hiệu năng",
   "settings.sleep_tabs": "Cho thẻ nền ngủ",
   "settings.sleep_tabs.hint": "Thẻ không xem tới sẽ trả lại bộ nhớ và CPU.",
@@ -130,5 +130,7 @@
   "tasks.about.page": "Trang chạy nền hoặc vừa đóng",
   "tasks.about.gpu": "Vẽ hình và phát video bằng card đồ hoạ",
   "tasks.about.utility": "Mạng, âm thanh, lưu trữ",
-  "tasks.about.other": "Phần phụ của lõi trình duyệt"
+  "tasks.about.other": "Phần phụ của lõi trình duyệt",
+  "mini.button.open": "Thu nhỏ video",
+  "mini.button.back": "Đưa video về trang"
 }
