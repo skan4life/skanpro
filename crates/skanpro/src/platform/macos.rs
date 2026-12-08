@@ -128,6 +128,11 @@ pub fn popup_menu(_window: &Window, _lines: &[MenuLine<'_>], _place: MenuPlace, 
 
 pub fn set_frame_map(_window: &Window, _map: FrameMap) {}
 
+/// (Only Windows has windows of ours over the page, D-064.)
+pub fn cursor_in(_window: &Window) -> Option<(f64, f64)> {
+    None
+}
+
 pub fn pointer_on_frame() -> bool {
     false
 }

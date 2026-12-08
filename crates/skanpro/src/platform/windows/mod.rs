@@ -421,6 +421,18 @@ pub fn pointer_on_frame() -> bool {
     frame::pointer_on_frame()
 }
 
+/// Where the pointer is now, in the window's client pixels. (winit drops a
+/// move to the place a window last heard of, so a window the pointer comes
+/// back to from one of ours over the page may not say where it is.)
+pub fn cursor_in(window: &Window) -> Option<(f64, f64)> {
+    let hwnd = hwnd_of(window)?;
+    let mut point = POINT::default();
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut point).ok()?;
+        windows::Win32::Graphics::Gdi::ScreenToClient(hwnd, &mut point).as_bool().then_some((f64::from(point.x), f64::from(point.y)))
+    }
+}
+
 pub fn has_menus() -> bool {
     true
 }

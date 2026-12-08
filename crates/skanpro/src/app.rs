@@ -122,6 +122,9 @@ pub struct App {
     clipboard: SystemClipboard,
     mods: ModifiersState,
     pointer: (f32, f32),
+    /// The window whose pointer report came last: the main window or one
+    /// of the floating ones over the page.
+    pointer_window: Option<WindowId>,
     click: Option<Click>,
     cursor: CursorKind,
     title: String,
@@ -327,6 +330,7 @@ impl App {
             clipboard: SystemClipboard::default(),
             mods: ModifiersState::empty(),
             pointer: (-1.0, -1.0),
+            pointer_window: None,
             click: None,
             cursor: CursorKind::Default,
             title: String::new(),
@@ -2021,6 +2025,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Shield(news) => self.on_shield(news),
             UserEvent::Open(open) => self.open_from_outside(open),
             UserEvent::Tasks(tab, procs) => self.show_tasks(tab, &procs),
+            UserEvent::DislikesFailed(why) => trace::note(&format!("dislikes-failed\t{}", why.replace(['\t', '\n'], " "))),
             UserEvent::Dislikes(tab, video, n) => {
                 trace::note(&format!("dislikes-answer\t{n}"));
                 self.dislikes.keep(&video, n);
@@ -2116,6 +2121,7 @@ impl ApplicationHandler<UserEvent> for App {
                 p.x += ox;
                 p.y += oy;
                 self.pointer = (p.x, p.y);
+                self.pointer_window = Some(id);
                 self.frame_pointer = false;
                 ui.shell.input(Input::Move { x: p.x, y: p.y }, &mut self.clipboard);
                 let cursor = ui.shell.cursor();
@@ -2128,7 +2134,15 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::CursorLeft { .. } => {
-                // Not when it only went on to a part of our own frame.
+                // Windows says a window was left some time after the pointer
+                // has moved on: from the dock's window onto the top bar, the
+                // top bar's moves come first. Only the window the pointer
+                // was last in can say it is gone (else the next click on
+                // the top bar finds no part under the pointer). Nor when it
+                // only went on to a part of our own frame.
+                if self.pointer_window.is_some_and(|last| last != id) {
+                    return;
+                }
                 if origin.is_some() || !platform::pointer_on_frame() {
                     self.input(Input::Leave);
                 }
@@ -2146,6 +2160,23 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                     MouseButton::Other(_) => return,
                 };
+                // The press comes from another window than the last move (the
+                // pointer went from the dock's window back onto the top bar,
+                // to a place the main window had heard of before, so winit
+                // kept quiet about it): ask the system where it is.
+                if self.pointer_window != Some(id) {
+                    if let Some((x, y)) = platform::cursor_in(&ui.window) {
+                        let scale = ui.window.scale_factor();
+                        self.pointer = ((x / scale) as f32, (y / scale) as f32);
+                        self.pointer_window = Some(id);
+                        ui.shell.input(Input::Move { x: self.pointer.0, y: self.pointer.1 }, &mut self.clipboard);
+                    }
+                }
+                if trace::on() {
+                    let from = if from_dock { "dock" } else if from_suggestions { "suggest" } else if from_panel { "panel" } else { "main" };
+                    let what = if state == ElementState::Pressed { "down" } else { "up" };
+                    trace::note(&format!("shell-press\t{from}\t{button:?} {what}\t{:.0} {:.0}", self.pointer.0, self.pointer.1));
+                }
                 match state {
                     ElementState::Pressed => {
                         let clicks = self.click_count(button);

@@ -56,11 +56,18 @@ impl Dislikes {
                 let agent = ureq::Agent::new_with_config(config);
                 while let Ok((tab, id)) = rx.recv() {
                     let url = format!("https://returnyoutubedislikeapi.com/votes?videoId={id}");
-                    let n = agent.get(&url).call().ok().and_then(|mut answer| answer.body_mut().with_config().limit(16 * 1024).read_to_string().ok()).and_then(|body| parse(&body));
-                    if let Some(n) = n {
-                        if proxy.send_event(UserEvent::Dislikes(tab, id, n)).is_err() {
-                            return;
-                        }
+                    let said = match agent.get(&url).call() {
+                        Ok(mut answer) => match answer.body_mut().with_config().limit(16 * 1024).read_to_string().ok().and_then(|body| parse(&body)) {
+                            Some(n) => UserEvent::Dislikes(tab, id, n),
+                            None => UserEvent::DislikesFailed("an answer without a count".into()),
+                        },
+                        // Why, without the address (it names the video).
+                        Err(ureq::Error::StatusCode(code)) => UserEvent::DislikesFailed(format!("status {code}")),
+                        Err(ureq::Error::Timeout(_)) => UserEvent::DislikesFailed("no answer in time".into()),
+                        Err(e) => UserEvent::DislikesFailed(format!("{e}").replace(&url, "<address>").chars().take(120).collect()),
+                    };
+                    if proxy.send_event(said).is_err() {
+                        return;
                     }
                 }
             });

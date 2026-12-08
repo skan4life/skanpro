@@ -48,6 +48,8 @@ pub enum UserEvent {
     Open(Vec<String>),
     /// The search engine's suggestions for what was typed (`suggest.rs`).
     Suggestions(String, Vec<String>),
+    /// Return YouTube Dislike gave no count, and why (for the trace).
+    DislikesFailed(String),
     /// The engine's processes, measured, for the task manager page in that tab.
     Tasks(TabId, Vec<tasks::ProcessUse>),
     /// A YouTube video's dislike count for a tab's page (`dislikes.rs`).

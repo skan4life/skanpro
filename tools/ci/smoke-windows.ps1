@@ -1547,7 +1547,6 @@ Go "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 Sampled 6
 Shot "19-youtube-watch"
 Check "a YouTube video page asks for its dislike count" (WaitFor 10 { @(Lines "dislikes-asked").Count -ge 1 }) "asked: $(@(Lines 'dislikes-asked').Count)"
-Say "note: the dislike count's answer (Return YouTube Dislike): '$(Last 'dislikes-answer')'; the dislike button now says: '$(AskPage $Video "(document.querySelector('dislike-button-view-model, #segmented-dislike-button') || {}).innerText || ''" $false)'"
 Say "note: https://www.youtube.com/watch?v=dQw4w9WgXcQ: loaded $((Loads) -gt $before), title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count)"
 Sampled 16
 Shot "20-youtube-later"
@@ -1557,6 +1556,7 @@ Say "note: the video, asked to play as a click on it would: $(AskPage $Video $Vi
 Start-Sleep -Seconds 4
 Shot "21-youtube-after-click"
 Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
+Say "note: the dislike count (Return YouTube Dislike): answered '$(Last 'dislikes-answer')', failed '$(Last 'dislikes-failed')'; the dislike button says: '$(AskPage $Video "(document.querySelector('dislike-button-view-model, #segmented-dislike-button') || {}).innerText || ''" $false)'"
 Memory "memory, a YouTube video page:"
 
 # ----- the task manager -----

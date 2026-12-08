@@ -1155,3 +1155,70 @@ tabs should be dragged to reorder and should have their sites' icons.
   WebView2's window (both are composed by the system; expected), that its
   clicks reach the dock, and how the shadow looks over real pages. The
   owner was asked whether the dock should also slide away while reading.
+
+## D-065 SKANFkinAD: the shield's name, and a panel of its own over the page (accepted, owner's feedback on preview 2)
+
+- The owner asked for the name "SKANFkinAD" (his spelling) and for "a nice,
+  bouncy interface, like an attached extension". Every visible string says
+  SKANFkinAD; code keeps the name Shield.
+- Where the dock floats (Windows, D-064), the shield button opens a panel in
+  a third layered window under the button, right edges aligned: the count
+  for the page and in total, a switch for the site, and two lines (settings,
+  error log). It springs open from 82 % (`Spring::bouncy`), the knob slides;
+  with reduced motion it simply appears. A press outside, on the button
+  again, a change of tab or the window losing focus closes it. Where the
+  dock does not float the old menu stays.
+- Trace: `panel open {json}` with the parts' rectangles, `panel closed`,
+  `panel-picked <part>`; the Windows smoke test drives it by those.
+
+## D-066 What SKANPro costs, shown by tab; hidden tabs ask for less (accepted)
+
+- The owner: Windows' Task Manager shows only "WebView2 Manager"; he wants
+  each part's RAM and CPU, and less RAM.
+- `skanpro://localhost/tasks` (Shift+Esc as in Chrome and Edge; the main
+  menu): SKANPro's own process and each of the engine's, with the tabs it
+  serves. WebView2's `GetProcessExtendedInfos` (runtime 114+) names the
+  processes and their frames; each frame is followed up its parents to the
+  main frame, whose id a view reports (`ICoreWebView2_20::FrameId`), so a
+  frame of another site counts for its tab. Memory is the private working
+  set (`K32GetProcessMemoryInfo`, what Task Manager calls "Memory"), CPU the
+  share of all processors between two looks two seconds apart
+  (`GetProcessTimes`). Linux shows SKANPro's own process from `/proc`;
+  macOS says it cannot tell yet.
+- A view out of sight asks the engine for a low memory target
+  (`ICoreWebView2_19::MemoryUsageTargetLevel`), back to normal when shown.
+- Tab sleep is on (setting existed, did nothing): a tab out of sight longer
+  than `discard_after_minutes` (30 by default) loses its view, unless it
+  plays sound or its video is in the mini player; it loads again when
+  shown. The settings page shows the switch now.
+
+## D-067 YouTube's "Experiencing interruptions?" notice is kept out of sight (accepted)
+
+- The owner: the notice ("Bạn đang gặp sự cố gây gián đoạn?") on every new
+  video. It comes with YouTube's order to hold the video back where its
+  advertisements are not shown (D-061); the order itself is undone.
+- At the order's sign (`onSnackbarMessage`, which Shield already listens
+  for), Shield adds a style sheet that hides YouTube's toasts
+  (`tp-yt-paper-toast`, `yt-notification-action-renderer` and the newer
+  snackbar elements) for 15 s; a click or a key ends it early, so a toast
+  the person asked for still shows. Nothing shows even for a moment, which
+  a rule that hides after the fact cannot promise. Trace: `shield-quiet`.
+- Tested on the e2e page that plays the order; on real YouTube it still
+  has to be seen on the owner's PC (the hosted runner in the USA is not
+  given the order).
+- About ads stitched into the video (SSAI): no blocker can cut those out
+  by address, they come with the video. What Shield has against them: the
+  lists' rules that take the ad markers out of the player's data (updated
+  every 6 hours), and the YouTube guard (content.js), which mutes an ad the
+  player marks as playing (`ad-showing`), winds it to its end, presses
+  skip and tells the app, which then fetches newer lists. Whether YouTube
+  serves stitched ads to the owner has not been seen yet.
+
+## D-068 YouTube's dislike count comes back from Return YouTube Dislike (accepted, owner asked)
+
+- `returnyoutubedislikeapi.com/votes?videoId=<id>`: the only source of the
+  count since YouTube hid it. It receives the video's id and nothing else
+  (no cookie, no account); answers are kept for the session. Asked only
+  for pages of youtube.com and only for a valid 11-character id; written
+  into the dislike button by page.js. Switch "YouTube dislikes" in the
+  settings, on by default as the owner asked.
