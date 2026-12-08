@@ -68,6 +68,16 @@
 #   --sound-from). On example.com, once not named and once named, a short
 #   quiet tone is started with no click behind it: with the document, and
 #   some seconds after the page has come.
+# - "waits" asks why a video stands at 0:00 for some seconds before it
+#   begins (docs\RESEARCH.md 4). On a profile that has its answer it
+#   starts the browser straight into the video and asks the player, about
+#   once a second, what it holds. Three starts only look. In two, this
+#   script counts in the page two things the player does that uBlock's
+#   rule against the wait goes by, and loads the page once more so that
+#   the counting is there from the document's start. In three, once the
+#   video has stood for three answers in a row, it asks the player to load
+#   the video again the way that rule would: a mark in the page's own
+#   settings, then the player's own loadVideoById. Nothing is pressed.
 # - Addresses are written down without the values of their query, and the
 #   names of video servers are left out: both can tell where on the
 #   network this computer is. The browser's own traces are cut the same
@@ -84,8 +94,8 @@ param(
     [string]$Video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     [int]$Port = 9347,
     # The parts to run, of: start, first, youtube, mini, refused, consent,
-    # autoplay, answer, causes, again, ways, named, edge. (What the
-    # computer is, is always written down.)
+    # autoplay, answer, causes, again, ways, named, waits, edge. (What
+    # the computer is, is always written down.)
     [string]$Parts = "start,first,youtube,mini,refused,edge",
     # How often the part "answer" starts the browser on each disk.
     [int]$Times = 5
@@ -1121,7 +1131,9 @@ function Wire($like, $seconds) {
     )
     $refused = @()
     foreach ($step in $steps) {
-        $got = Tell $step[0] $step[1]
+        # (A new profile on a slow disk has taken more than five seconds
+        # for the first of these.)
+        $got = Tell $step[0] $step[1] 20000
         if ($got -is [string]) { $refused += "$($step[0]): $got" } elseif ($got.exceptionDetails) { $refused += "$($step[0]): the page threw $($got.exceptionDetails.exception.description)" }
     }
     if ($refused.Count) { return "the engine did not take what the line needs: $($refused -join '; ')" }
@@ -1178,6 +1190,116 @@ function Targets {
         "could not be asked"
     }
 }
+# ----- the part "waits": a video that stands at 0:00 before it begins -----
+# What the player holds, as one line of JSON. The first three are what
+# uBlock's rule against the wait goes by (is the player waiting for data,
+# how much video it has in store, how large the picture is); "mark" is
+# what that rule writes into the page's settings before it has the video
+# loaded again, "again" whether the player's answer came from such a
+# second asking, "named" how many of the three kinds of advertisement the
+# answer names.
+$Inside = @'
+(function () {
+  var p = document.getElementById('movie_player');
+  var call = function (name) { try { return (p && p[name]) ? p[name]() : null; } catch (e) { return null; } };
+  var s = call('getStatsForNerds'), o = call('getPlayerStateObject'), g = call('getProgressState'), r = call('getPlayerResponse');
+  var ua = ''; try { ua = String(window.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent); } catch (e) {}
+  var base = ''; try { base = String(r.playbackTracking.videostatsPlaybackUrl.baseUrl); } catch (e) {}
+  var n = window.__skanproWaits || {};
+  var kinds = ['playerAds', 'adPlacements', 'adSlots'];
+  return JSON.stringify({
+    buffering: o ? !!o.isBuffering : null,
+    health: s ? String(s.buffer_health_seconds) : '',
+    size: s ? String(s.resolution) : '',
+    debug: (s && s.debug_info) ? String(s.debug_info).slice(0, 8) : '',
+    current: g ? Math.round(g.current * 10) / 10 : -1,
+    duration: g ? Math.round(g.duration) : -1,
+    loaded: g ? Math.round(g.loaded * 10) / 10 : -1,
+    mark: (ua.match(/; (channel|oaeb|eafg|yaf4)\b/) || [])[1] || '',
+    again: base.indexOf('reloadxhr') >= 0,
+    status: (r && r.playabilityStatus) ? String(r.playabilityStatus.status) : '',
+    named: r ? kinds.filter(function (k) { return k in r; }).length : -1,
+    snack: n.snack || 0,
+    piece: n.piece || 0
+  });
+})()
+'@
+# Did uBlock's rule against the wait get into this page? It rewrites the
+# first of the page's own scripts that begins a certain way, and the code
+# it writes in front goes between three of the engine's own functions and
+# their callers. Both can be seen from the page.
+$Patched = @'
+(function () {
+  var all = document.scripts, written = 0, sought = 0, first = -1, own = 0;
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].src) continue;
+    own++;
+    var t = all[i].textContent || '';
+    if (t.indexOf('reloadxhr') >= 0) written++;
+    if (/\(function serverContract\(\)|^if \(window\.ytcsi|^writeEmbed/m.test(t)) { sought++; if (first < 0) first = own; }
+  }
+  var look = function (f) { try { return Function.prototype.toString.call(f).replace(/\s+/g, ' ').slice(0, 40); } catch (e) { return 'cannot be read'; } };
+  return 'of the ' + own + ' scripts written into the page itself, ' + sought + ' begin the way the rule looks for (the first is number ' + first +
+    ') and ' + written + ' hold what the rule writes; Map.has reads as "' + look(Map.prototype.has) + '", Array.push as "' + look(Array.prototype.push) +
+    '", Promise.then as "' + look(Promise.prototype.then) + '", setTimeout as "' + look(window.setTimeout) + '", JSON.stringify as "' + look(JSON.stringify) +
+    '", fetch as "' + look(window.fetch) + '"';
+})()
+'@
+# The two things the player does that the rule takes as a sign of the
+# wait, counted: it asks whether anyone listens for a snackbar message
+# (the small notice at the foot of the page), and it puts a piece of 104
+# or 105 bytes on a list. The counting goes between the same two
+# functions and their callers as the rule does, and passes everything on.
+$SignCounter = @'
+(function () {
+  if (window.top !== window || window.__skanproWaits) return;
+  var n = { snack: 0, piece: 0, when: [], since: Math.round(performance.now()) };
+  Object.defineProperty(window, '__skanproWaits', { value: n });
+  var note = function (what) { if (n.when.length < 24) n.when.push(what + '@' + (Math.round(performance.now()) / 1000)); };
+  Map.prototype.has = new Proxy(Map.prototype.has, { apply: function (f, me, args) {
+    try { if (args && args[0] === 'onSnackbarMessage') { n.snack++; note('s'); } } catch (e) {}
+    return Reflect.apply(f, me, args);
+  } });
+  Array.prototype.push = new Proxy(Array.prototype.push, { apply: function (f, me, args) {
+    try {
+      var o = args && args[0];
+      if (o && typeof o === 'object' && o.constructor && o.constructor.name === 'Uint8Array' && o.buffer && o.buffer.byteLength === o.length && (o.length === 104 || o.length === 105)) { n.piece++; note('p' + o.length); }
+    } catch (e) {}
+    return Reflect.apply(f, me, args);
+  } });
+})()
+'@
+$SignsCounted = @'
+(function () {
+  var n = window.__skanproWaits;
+  if (!n) return 'not counted in this document';
+  return 'asked whether anyone listens for a snackbar message: ' + n.snack + ' times; a piece of 104 or 105 bytes put on a list: ' + n.piece +
+    ' times; counted from ' + (n.since / 1000) + ' s of the document on; when (s of the document; s the snackbar, p a piece with its length): ' + (n.when.join(' ') || 'never');
+})()
+'@
+# Ask the player to load the video again, the way uBlock's rule would once
+# it has seen the wait: the first of its marks goes into the page's own
+# settings (the rules that rewrite the player's question go by it), then
+# the player's own function for loading a video is called.
+$LoadAgain = @'
+(function () {
+  var p = document.getElementById('movie_player');
+  var r = (p && p.getPlayerResponse) ? p.getPlayerResponse() : null;
+  var c = null; try { c = window.ytcfg.data_.INNERTUBE_CONTEXT.client; } catch (e) {}
+  if (!p || !p.loadVideoById || !r || !r.videoDetails || !c) return 'not done: the player, its answer or the settings of the page are not there';
+  var ua = String(c.userAgent || '');
+  var head = (ua.match(/Mozilla\/5\.0 \([^)]+/) || [])[0];
+  if (!head) return 'not done: the name of the browser in the settings of the page has no place for the mark';
+  if (!/; (channel|oaeb|eafg|yaf4)\b/.test(ua)) c.userAgent = ua.replace(head, head + '; channel');
+  p.loadVideoById(r.videoDetails.videoId, 0);
+  return 'the mark "channel" set, the video asked for again';
+})()
+'@
+$script:deep = $false       # ask the player what it holds, at every answer of a start that is followed?
+$script:signs = $false      # ... and count the two signs uBlock's rule goes by?
+$script:remedy = $false     # ... and have the video loaded again once it stands at its start?
+$script:stand = -1          # how long the video stood at its start in the last start that was followed (s)
+
 # One start of the program on the video, followed over the line that stays
 # open. This script presses nothing: what answers YouTube's question is
 # the browser, as its settings in $folder say. `$longest`: the seconds to
@@ -1198,6 +1320,14 @@ function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
         return
     }
     $rows = @(); $trouble = @(); $good = 0
+    $within = @(); $standing = 0; $loadedAt = 0; $loadWord = ""
+    $script:stand = -1
+    if ($script:signs) {
+        # (From the next document on the counting is there before the
+        # page's own scripts: so the page is loaded once more.)
+        [void](Tell "Page.addScriptToEvaluateOnNewDocument" @{ source = $SignCounter })
+        [void](Tell "Page.reload" @{})
+    }
     while ($true) {
         $now = $script:clock.Elapsed.TotalSeconds
         $press = Noted "page*click:*inside the question*"
@@ -1226,6 +1356,26 @@ function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
         } else {
             $trouble += $said
             $good = 0
+        }
+        if ($script:deep) {
+            $look = $null
+            $more = "$(Asks $Inside)"
+            if ($more.StartsWith("{")) {
+                $look = $more | ConvertFrom-Json
+                $look | Add-Member -NotePropertyName at -NotePropertyValue ([math]::Round($now, 1))
+                $within += $look
+            }
+            # The video was started and stands at its start, no question
+            # in the way, for the third answer in a row (a video that is
+            # not made to wait has moved by then, nearly always): have it
+            # loaded again, once.
+            if ($script:remedy -and -not $loadedAt -and $said.StartsWith("{")) {
+                if (-not $row.paused -and $row.time -eq 0 -and -not $row.ask -and -not $row.ad) { $standing++ } else { $standing = 0 }
+                if ($standing -ge 3) {
+                    $loadWord = "$(Asks $LoadAgain)"
+                    $loadedAt = [math]::Round($script:clock.Elapsed.TotalSeconds, 1)
+                }
+            }
         }
         if ($script:broken) { break }
         # Five answers in a row with the video running and no question: it
@@ -1266,6 +1416,41 @@ function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
         Say "... the video itself began to play $began; at the end ($($end.at) s after the start) it was $state at $($end.time) s; $(Asks $Touched)"
         $series = @($rows | ForEach-Object { "{0:0.0}:{1}{2}{3}{4}{5}" -f $_.at, $_.time, $(if ($_.ad) { "A" } else { "" }), $(if ($_.waiting) { "w" } else { "" }), $(if ($_.paused) { "p" } else { "" }), $(if ($_.ask) { "c" } else { "" }) }) -join " "
         Say "... answer by answer (seconds since the start:seconds into the video; A an advertisement, w waiting for data, p halted, c the question about cookies stands): $series"
+        # How long the video stood at its start in the last document: from
+        # the first answer that has it started and at 0 to the first that
+        # has it moving.
+        $zero = -1; $moved = -1
+        foreach ($r in $rows) {
+            if ($r.time -lt 0) { $zero = -1; $moved = -1; continue }
+            if ($zero -lt 0 -and -not $r.paused -and $r.time -le 0) { $zero = $r.at }
+            if ($moved -lt 0 -and $r.time -gt 0 -and -not $r.ad) { $moved = $r.at; if ($zero -lt 0) { $zero = $r.at } }
+        }
+        if ($zero -ge 0 -and $moved -ge 0) { $script:stand = [math]::Round($moved - $zero, 1) }
+    }
+    if ($script:deep) {
+        $lines = @(); $before = ""
+        foreach ($w in $within) {
+            $key = "$($w.buffering)|$($w.health -eq '0.00 s')|$($w.size)|$($w.mark)|$($w.again)|$($w.status)|$($w.named)|$($w.snack)|$($w.piece)|$($w.debug)"
+            if ($key -ne $before) {
+                $before = $key
+                $lines += ("{0:0.0}: waiting for data {1}, in store '{2}', picture '{3}', loaded {4} of {5} s, mark '{6}', from a second asking {7}, the answer '{8}' names {9} kinds, signs {10}+{11}, '{12}'" -f $w.at, $w.buffering, $w.health, $w.size, $w.loaded, $w.duration, $w.mark, $w.again, $w.status, $w.named, $w.snack, $w.piece, $w.debug)
+            }
+        }
+        Say "... the video stood at its start for $($script:stand) s (-1: it never began, or never stood)"
+        Say "... what the player held, answer by answer, written down when something changed ($($within.Count) answers):"
+        foreach ($one in ($lines | Select-Object -First 18)) { Say "        $one" }
+        if ($lines.Count -gt 18) { Say "        ... and $($lines.Count - 18) more changes" }
+        Say "... uBlock's rule against the wait in this page: $(Asks $Patched)"
+        if ($script:signs) { Say "... the two signs that rule goes by, counted by this script: $(Asks $SignsCounted)" }
+        if ($script:remedy) {
+            if ($loadedAt) { Say "... this script had the video loaded again $loadedAt s after the start: $loadWord" } else { Say "... this script did not have the video loaded again: the video never stood at its start for three answers in a row" }
+        }
+        $asked = @(Gathered | Where-Object { $_.what -match '^asked\s+(GET|POST) https://\S*(youtubei/v1/player|youtubei/v1/get_watch|/videoplayback)' } | ForEach-Object {
+            $which = "the video's data"
+            if ($_.what -match 'youtubei/v1/player') { $which = "THE PLAYER'S ANSWER" } elseif ($_.what -match 'get_watch') { $which = "THE WATCH PAGE'S DATA" }
+            "{0:0.00} {1} ({2})" -f (($_.at - $script:born) / 1000), $which, (($_.what -split '\]: ', 2)[-1])
+        })
+        Say "... what the player asked for, seconds since the start ($($asked.Count) askings, the first 24): $(($asked | Select-Object -First 24) -join ' | ')"
     }
     if ($trouble.Count) { Say "... the page could not be asked $($trouble.Count) times; the first time: $($trouble[0])" }
     Say "... the answer YouTube holds about cookies: $(Cookie); advertisements YouTube planned for this video, as the player holds them: $(Asks $Planned)"
@@ -1620,13 +1805,13 @@ function Checked {
     Close
     $script:checked = $one -and $two -and $three -and $four
 }
-if ((Part "answer") -or (Part "causes") -or (Part "again") -or (Part "ways") -or (Part "named")) {
+if ((Part "answer") -or (Part "causes") -or (Part "again") -or (Part "ways") -or (Part "named") -or (Part "waits")) {
     Say ""
     Say "--- a check of this script's own tools, before the starts that are followed ---"
     Checked
     if (-not $script:checked) {
-        Say "the tools of this script do not work on this computer as they should: the parts answer, causes, again, ways and named are left out"
-        $wanted = @($wanted | Where-Object { @("answer", "causes", "again", "ways", "named") -notcontains $_ })
+        Say "the tools of this script do not work on this computer as they should: the parts answer, causes, again, ways, named and waits are left out"
+        $wanted = @($wanted | Where-Object { @("answer", "causes", "again", "ways", "named", "waits") -notcontains $_ })
     }
 }
 
@@ -1921,6 +2106,53 @@ if (Part "named") {
 # What the browser that came with Windows needs for the same page, on this
 # computer, on the same day: a guest window (no account, nothing kept), on
 # a profile folder of this script's own.
+if (Part "waits") {
+    # ===== a video that stands at 0:00 before it begins =====
+    # YouTube makes a video wait at its start when it planned advertisements
+    # and none was shown (docs\RESEARCH.md 4). uBlock's lists hold a rule
+    # against that: it watches for the wait and has the video loaded
+    # again, with a question to YouTube that is answered without
+    # advertisements. Is that rule in the page, do its signs come, and
+    # does loading again end the wait?
+    Say ""
+    Say "--- a video that waits at its start: what the player holds meanwhile, and what loading it again does: $Video ---"
+    $folder = Join-Path $kept "waits"
+    $script:deep = $true
+    Followed "60-waits-first" $folder "a new profile, the question left to the browser, to have an answer in it"
+    Close
+    Say "... $(Departed $folder)"
+    $stands = @()
+    foreach ($n in 1..3) {
+        Followed "61-waits-looked-at-$n" $folder "the same profile started again as it ships; the player is only asked what it holds ($n of 3)" 22
+        $stands += $script:stand
+        Close
+    }
+    Say ""
+    Say "the video's wait, only looked at, 3 starts: it stood at its start for $($stands -join ', ') s"
+    $script:signs = $true
+    $stands = @()
+    foreach ($n in 1..2) {
+        Followed "62-waits-counted-$n" $folder "the same profile started again, the page loaded once more with the two signs counted ($n of 2)" 22
+        $stands += $script:stand
+        Close
+    }
+    $script:signs = $false
+    Say ""
+    Say "the video's wait, the signs counted, 2 starts: it stood at its start for $($stands -join ', ') s"
+    $script:remedy = $true
+    $stands = @()
+    foreach ($n in 1..3) {
+        Followed "63-waits-loaded-again-$n" $folder "the same profile started again; once the video stands, this script has it loaded again ($n of 3)" 22
+        $stands += $script:stand
+        Close
+    }
+    $script:remedy = $false
+    $script:deep = $false
+    Say ""
+    Say "the video's wait, the video loaded again by this script, 3 starts: it stood at its start for $($stands -join ', ') s"
+    Say "... $(Departed $folder)"
+}
+
 if (Part "edge") {
     Say ""
     Say "--- the same video in Microsoft Edge, cookies refused ---"
