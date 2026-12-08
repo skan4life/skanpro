@@ -125,6 +125,8 @@ pub struct App {
     /// The window whose pointer report came last: the main window or one
     /// of the floating ones over the page.
     pointer_window: Option<WindowId>,
+    /// Whether the panel was open at the last paint (for the trace).
+    panel_was_open: bool,
     click: Option<Click>,
     cursor: CursorKind,
     title: String,
@@ -331,6 +333,7 @@ impl App {
             mods: ModifiersState::empty(),
             pointer: (-1.0, -1.0),
             pointer_window: None,
+            panel_was_open: false,
             click: None,
             cursor: CursorKind::Default,
             title: String::new(),
@@ -561,6 +564,12 @@ impl App {
     fn paint(&mut self, force: bool) {
         let Some(ui) = &mut self.ui else { return };
         let repainted = if ui.shell.needs_paint() { ui.shell.paint() } else { (false, false) };
+        // The panel closes in many ways (a press beside it, on the shield
+        // button, a change of tab, the keyboard going elsewhere): said once.
+        let panel_open = ui.shell.panel_open();
+        if std::mem::replace(&mut self.panel_was_open, panel_open) && !panel_open {
+            trace::note("panel\tclosed");
+        }
         if repainted.0 && platform::caption_buttons() {
             // What was drawn is what the frame's hit test goes by.
             platform::set_frame_map(&ui.window, ui.shell.frame_map());
@@ -759,7 +768,6 @@ impl App {
             ui.shell.blur_address();
             if ui.shell.panel_open() {
                 ui.shell.close_panel();
-                trace::note("panel\tclosed");
             }
         }
         self.sync();
@@ -1334,7 +1342,6 @@ impl App {
         if let Some(ui) = &mut self.ui {
             if ui.shell.panel_open() {
                 ui.shell.close_panel();
-                trace::note("panel\tclosed");
             }
         }
     }
@@ -1988,6 +1995,15 @@ impl App {
                 }
             }
             FrameEvent::Press => self.input(Input::Down { button: Button::Left, clicks: 1, shift: false }),
+            // A press on the bar's empty stretch, which Windows takes to move
+            // the window: the shell never hears of it, but the panel closes
+            // as it does for any press beside it.
+            FrameEvent::Caption => {
+                if ui.shell.panel_open() {
+                    ui.shell.close_panel();
+                    self.paint(false);
+                }
+            }
             FrameEvent::Release => self.input(Input::Up { button: Button::Left }),
         }
     }
@@ -2096,7 +2112,6 @@ impl ApplicationHandler<UserEvent> for App {
                     // program) closes the panel, as it does an extension's.
                     if ui.shell.panel_open() {
                         ui.shell.close_panel();
-                        trace::note("panel\tclosed");
                     }
                     if platform::focus_went_to_page(&ui.window) {
                         ui.shell.blur_address();
@@ -2163,7 +2178,7 @@ impl ApplicationHandler<UserEvent> for App {
                 // pointer went from the dock's window back onto the top bar,
                 // to a place the main window had heard of before, so winit
                 // kept quiet about it): ask the system where it is.
-                if self.pointer_window != Some(id) {
+                if state == ElementState::Pressed || self.pointer_window != Some(id) {
                     if let Some((x, y)) = platform::cursor_in(&ui.window) {
                         let scale = ui.window.scale_factor();
                         self.pointer = ((x / scale) as f32, (y / scale) as f32);

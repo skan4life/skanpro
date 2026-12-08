@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GWL_STYLE, HTCAPTION, HTCLIENT, HTMAXBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, NCCALCSIZE_PARAMS, SC_KEYMENU, SM_CXPADDEDBORDER,
     SM_CXSIZEFRAME, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ENTERSIZEMOVE,
     WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
-    WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_PARENTNOTIFY, WM_POINTERDOWN, WM_RBUTTONDOWN, WM_SYSCOMMAND, WM_XBUTTONDOWN, WNDPROC,
+    WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCRBUTTONDOWN, WM_NCMOUSEMOVE, WM_PARENTNOTIFY, WM_POINTERDOWN, WM_RBUTTONDOWN, WM_SYSCOMMAND, WM_XBUTTONDOWN, WNDPROC,
     WS_THICKFRAME,
 };
 use winit::event_loop::EventLoopProxy;
@@ -234,6 +234,12 @@ unsafe fn handle(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option
             WM_NCLBUTTONUP if on_maximize => {
                 let _ = STATE.try_with(|s| post(s, FrameEvent::Release));
                 Some(LRESULT(0))
+            }
+            // Anywhere else on the frame: Windows does what it does there;
+            // the app hears of the press.
+            WM_NCLBUTTONDOWN | WM_NCRBUTTONDOWN => {
+                let _ = STATE.try_with(|s| post(s, FrameEvent::Caption));
+                None
             }
             // A mouse button went down in a window inside ours, which is a
             // page's view: Windows tells the windows around the one that

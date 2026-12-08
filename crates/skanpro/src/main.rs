@@ -67,6 +67,9 @@ pub enum FrameEvent {
     Leave,
     Press,
     Release,
+    /// A press on the frame outside the shell's buttons (Windows moves the
+    /// window from there).
+    Caption,
 }
 
 /// What the command line asked for.
