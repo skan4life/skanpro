@@ -8,7 +8,8 @@
 //!   the shell
 //! - `Engine` (one per browser), `ViewState` (one per view),
 //!   `configure_webview()`, `webview_created()`, `popup_response()`, `stop()`,
-//!   `view_closing()` for the web engine
+//!   `view_closing()` for the web engine; `ViewState::asked()` says what
+//!   stands behind a page's request for a window (`Asked`)
 //! - `add_script()`, `remove_script()` and `ScriptId` for what Shield runs
 //!   inside pages, `when_scripts_ready()` and `await_scripts()` for what
 //!   must not start before those scripts are in place, `watch_requests()`
@@ -30,6 +31,18 @@ pub use self::windows::*;
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
+
+/// What stands behind a page's request for a window, as the system tells
+/// it (never the page).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// The person did something for it. A window nobody clicked for is an
+    /// advertisement, not a link.
+    pub by_user: bool,
+    /// The click asks for a tab behind the page in front: the middle
+    /// button, or Ctrl with a click (`skanpro_core::clicks`).
+    pub behind: bool,
+}
 
 /// A line of a menu, as the system is to show it.
 #[cfg_attr(target_os = "macos", allow(dead_code))]

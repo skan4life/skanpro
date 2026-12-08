@@ -32,12 +32,15 @@ pub enum WebEvent {
     Navigating,
     LoadStarted(String),
     LoadFinished(String),
-    /// One of the browser's own pages links to another in a new tab.
-    NewWindow(String),
-    /// A web page opened a window (`window.open`, `target=_blank`). Its view
-    /// exists already (the engines want it at once, so that the two pages
-    /// can talk to each other) and waits under `key` for a tab.
-    Popup { key: u64, url: String },
+    /// One of the browser's own pages links to another page in a new tab,
+    /// or one of its links was clicked for a tab of its own. `behind`: the
+    /// click asks for that tab to open behind the page.
+    NewWindow { url: String, behind: bool },
+    /// A web page opened a window (`window.open`, `target=_blank`, a link
+    /// clicked for a tab of its own). Its view exists already (the engines
+    /// want it at once, so that the two pages can talk to each other) and
+    /// waits under `key` for a tab. `behind`: as above.
+    Popup { key: u64, url: String, behind: bool },
     /// A message from page script. `source` is the URL it came from.
     Ipc { source: String, body: String },
     /// A browser shortcut pressed while the page had the keyboard, as told
@@ -326,18 +329,18 @@ impl Maker {
             .with_new_window_req_handler({
                 let (maker, opener, send) = (Rc::downgrade(self), shared.clone(), send.clone());
                 move |url, features| {
+                    let asked = opener.platform.asked();
                     // No click behind it: an advertisement, not a link.
-                    if !opener.platform.user_gesture() {
+                    if !asked.by_user {
                         return NewWindowResponse::Deny;
                     }
                     if opener.on_internal.get() {
-                        // Our own pages only link to one another, and need
-                        // no tie between the two tabs.
-                        send(WebEvent::NewWindow(url));
+                        // Our own pages need no tie between the two tabs.
+                        send(WebEvent::NewWindow { url, behind: asked.behind });
                         return NewWindowResponse::Deny;
                     }
                     match maker.upgrade() {
-                        Some(maker) => maker.popup(&opener, &send, url, &features),
+                        Some(maker) => maker.popup(&opener, &send, url, &features, asked.behind),
                         None => NewWindowResponse::Deny,
                     }
                 }
@@ -414,8 +417,9 @@ impl Maker {
         Ok(view)
     }
 
-    /// A web page wants a window. Called from inside the engine.
-    fn popup(self: &Rc<Self>, opener: &Shared, send: &Send, url: String, features: &NewWindowFeatures) -> NewWindowResponse {
+    /// A web page wants a window. Called from inside the engine. `behind`:
+    /// the click behind it asks for a tab behind the page.
+    fn popup(self: &Rc<Self>, opener: &Shared, send: &Send, url: String, features: &NewWindowFeatures, behind: bool) -> NewWindowResponse {
         // A blank window is one the script fills in afterwards (sign-in
         // windows are opened that way).
         let blank = url.is_empty() || url == "about:blank";
@@ -445,7 +449,7 @@ impl Maker {
         let key = self.next_key.get();
         self.next_key.set(key + 1);
         self.parked.borrow_mut().push((key, view));
-        send(WebEvent::Popup { key, url });
+        send(WebEvent::Popup { key, url, behind });
         response
     }
 }

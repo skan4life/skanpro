@@ -20,6 +20,8 @@ pub struct Tab {
     /// The name of the page the tab was on when the person sent it somewhere
     /// else, for as long as nothing has come of that (see `set_off`).
     left: Option<String>,
+    /// The tab whose page asked for this one (see `TabStrip::open_from`).
+    opener: Option<TabId>,
 }
 
 impl Tab {
@@ -169,12 +171,41 @@ impl TabStrip {
             audible: false,
             asleep: false,
             left: None,
+            opener: None,
         };
         self.tabs.insert(index, tab);
         if activate || self.active.is_none() {
             self.active = Some(id);
         }
         id
+    }
+
+    /// A tab for a window that the page in `opener` asked for. In front, it
+    /// stands right beside that page. Behind (a link clicked with the
+    /// middle button, or with Ctrl), it goes after the tabs that have come
+    /// of that page already, so that links opened one after the other stand
+    /// in the order they were clicked.
+    pub fn open_from(&mut self, opener: TabId, url: &str, title: &str, behind: bool) -> TabId {
+        let Some(at) = self.index_of(opener) else { return self.open(url, title, Placement::End, !behind) };
+        let index = if behind { at + 1 + self.came_of(at) } else { at + 1 };
+        let id = self.open(url, title, Placement::Index(index), !behind);
+        if let Some(tab) = self.get_mut(id) {
+            tab.opener = Some(opener);
+        }
+        id
+    }
+
+    /// How many of the tabs right after the one at `index` came of it:
+    /// opened by its page, or by the page of one of those.
+    fn came_of(&self, index: usize) -> usize {
+        let mut family = vec![self.tabs[index].id];
+        for tab in &self.tabs[index + 1..] {
+            match tab.opener {
+                Some(parent) if family.contains(&parent) => family.push(tab.id),
+                _ => break,
+            }
+        }
+        family.len() - 1
     }
 
     /// Close a tab. If it was active, its right neighbour takes over (the
@@ -260,6 +291,83 @@ mod tests {
         let new = s.open("https://new.vn/", "", Placement::AfterActive, false);
         assert_eq!(s.index_of(new), Some(1));
         assert_eq!(s.active(), Some(ids[0]), "background tab does not steal focus");
+    }
+
+    fn order(s: &TabStrip) -> Vec<TabId> {
+        s.tabs().iter().map(|t| t.id).collect()
+    }
+
+    #[test]
+    fn a_window_a_page_asks_for_opens_beside_it_in_front() {
+        let (mut s, ids) = strip(3);
+        s.activate(ids[1]);
+        let new = s.open_from(ids[1], "https://new.vn/", "", false);
+        assert_eq!(order(&s), [ids[0], ids[1], new, ids[2]]);
+        assert_eq!(s.active(), Some(new));
+    }
+
+    #[test]
+    fn a_tab_opened_behind_leaves_its_page_in_front() {
+        let (mut s, ids) = strip(3);
+        s.activate(ids[1]);
+        let new = s.open_from(ids[1], "https://new.vn/", "", true);
+        assert_eq!(order(&s), [ids[0], ids[1], new, ids[2]]);
+        assert_eq!(s.active(), Some(ids[1]));
+    }
+
+    /// Search results opened one after the other with the middle button
+    /// stand in the dock in the order they were clicked.
+    #[test]
+    fn tabs_opened_behind_keep_the_order_they_were_asked_for() {
+        let (mut s, ids) = strip(2);
+        let first = s.open_from(ids[0], "https://first.vn/", "", true);
+        let second = s.open_from(ids[0], "https://second.vn/", "", true);
+        let third = s.open_from(ids[0], "https://third.vn/", "", true);
+        assert_eq!(order(&s), [ids[0], first, second, third, ids[1]]);
+        assert_eq!(s.active(), Some(ids[0]));
+        // One that opens in front stands next to its page, before them.
+        let front = s.open_from(ids[0], "https://front.vn/", "", false);
+        assert_eq!(order(&s), [ids[0], front, first, second, third, ids[1]]);
+        assert_eq!(s.active(), Some(front));
+    }
+
+    #[test]
+    fn what_a_tab_opened_behind_opens_itself_stays_with_it() {
+        let (mut s, ids) = strip(2);
+        let first = s.open_from(ids[0], "https://first.vn/", "", true);
+        let second = s.open_from(ids[0], "https://second.vn/", "", true);
+        s.activate(first);
+        let grandchild = s.open_from(first, "https://grandchild.vn/", "", true);
+        assert_eq!(order(&s), [ids[0], first, grandchild, second, ids[1]]);
+        // Back on the first page: the next one goes behind all that came of it.
+        s.activate(ids[0]);
+        let last = s.open_from(ids[0], "https://last.vn/", "", true);
+        assert_eq!(order(&s), [ids[0], first, grandchild, second, last, ids[1]]);
+    }
+
+    #[test]
+    fn a_tab_from_elsewhere_ends_the_row_of_tabs_a_page_opened() {
+        let (mut s, ids) = strip(3);
+        let first = s.open_from(ids[0], "https://first.vn/", "", true);
+        // The person drags another tab in between.
+        s.move_to(ids[2], 2);
+        assert_eq!(order(&s), [ids[0], first, ids[2], ids[1]]);
+        let second = s.open_from(ids[0], "https://second.vn/", "", true);
+        assert_eq!(order(&s), [ids[0], first, second, ids[2], ids[1]]);
+        // A tab whose row has gone (closed) is no part of it any more.
+        s.close(first);
+        s.close(second);
+        let third = s.open_from(ids[0], "https://third.vn/", "", true);
+        assert_eq!(order(&s), [ids[0], third, ids[2], ids[1]]);
+    }
+
+    #[test]
+    fn a_window_asked_for_by_a_tab_that_is_gone_opens_at_the_end() {
+        let (mut s, ids) = strip(3);
+        s.close(ids[1]);
+        let new = s.open_from(ids[1], "https://new.vn/", "", true);
+        assert_eq!(order(&s), [ids[0], ids[2], new]);
+        assert_eq!(s.active(), Some(ids[0]));
     }
 
     #[test]

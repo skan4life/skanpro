@@ -56,6 +56,12 @@ its own.
   (wheel or drag) and keeps the active tab in view. Edges fade when scrolled.
 - Drag a tile sideways to reorder. Middle click closes. Right click opens the
   tab menu.
+- Where a new tab stands: one from the plus button or Ctrl+T, at the end.
+  One that a page opens, right beside that page, in front. A link
+  clicked with the middle button or with Ctrl opens behind the page and
+  the page keeps the screen; several of them stand after it in the order
+  they were clicked. Shift with either brings the tab to the front
+  (D-062).
 
 ## Menus
 Three, and they are the system's own menus (D-056): they look and behave

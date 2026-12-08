@@ -82,6 +82,11 @@ The shell (M1):
   opener (D-025); a window nobody clicked for is refused. `window.close()`
   closes the tab. Web pages can neither navigate to nor open `skanpro://`
   pages.
+- A link clicked with the middle button or with Ctrl opens its tab
+  behind the page, in the order the links were clicked; Shift with either
+  brings the tab to the front (D-062). Works on Linux for links that ask
+  for a tab of their own; built for Windows, plain links included, and
+  not yet seen there (run 17).
 - A page can fill the screen (video fullscreen); Esc gives the window back.
 - Session and window geometry saved (2 s debounce) and restored.
 - Shortcuts (`crates/skanpro/src/keys.rs`), also while a page has the
@@ -298,7 +303,15 @@ macOS (compiles and lints from Linux, never run):
 Everywhere:
 - Tabs show a letter on a tinted tile; real favicons come in M4.
 - Downloads, find in page, zoom, printing: not handled.
-- Middle click and Ctrl+click do not open a background tab yet.
+- Tabs that open behind the page (D-062): on Linux and on the Mac a
+  plain link is followed in place whichever button clicked it (the
+  engines there ask for no window); on Linux Ctrl+Enter on a link opens
+  in front; on the Mac every tab a page asks for opens in front. A link's
+  menu has no line for it (WebView2's own says "Open link in new
+  window"; not tried).
+- The Linux smoke test once lost the first click of a run: an `xwininfo`
+  left waiting by a run that had been stopped by hand took it
+  (TESTING.md, "Two traps"). The script cannot leave one behind any more.
 - Linux (development only) pumps GTK every 5 ms, so it idles at about
   1.5 % CPU. Windows and macOS sleep in `ControlFlow::Wait`.
 - A hover sweep across the dock cost about 40 % of one core in the debug
@@ -310,8 +323,12 @@ Everywhere:
 1. The owner's word on the second preview: Google sign-in inside the
    browser and typing Vietnamese with UniKey are his to try. Nothing
    waits for it.
-2. "Open in a new tab" (middle click, Ctrl+click, the tab menu) together
-   with priming (D-053), which is what that feature needs.
+2. Run 17 on real Windows for the tabs that open behind (D-062): does
+   Windows tell our window of a button that goes down over a page, and
+   does the engine ask for a window when a plain link is clicked with
+   the middle button or with Ctrl. Then, each on its own: a tab made
+   from the address alone for a plain link, with priming (D-053), which
+   Shield then watches whole; a line for it in a link's menu.
 3. M4's headline: the mini player that keeps playing across tabs; then
    downloads, the history page, favicons.
 4. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
@@ -331,6 +348,29 @@ and takes a few minutes; those runs are not counted here (the eleventh
 session used eight of them).
 
 ## Log
+### 2026-12-08 (twelfth session)
+- Tabs that open behind the page (D-062), test first: a link clicked
+  with the middle button or with Ctrl opens behind, in the order clicked,
+  and Shift brings it to the front. The rule is in the core
+  (`clicks::opens_behind`, `TabStrip::open_from`, twelve unit tests). The
+  engines do not say which click asked for a window, so the browser goes
+  by the system's word about the last button that went down over a page
+  (Windows: `WM_PARENTNOTIFY` to the window around the view; Linux: GTK's
+  `button-press-event`), never by the page's.
+- Linux: the smoke test has twelve more checks for it and passes whole
+  (75 of 75). Two things it brought to light. The browser went black when a
+  tab opened behind: wry leaves the window around a view that is made
+  hidden on the screen (RESEARCH.md 1); each new view is hidden once
+  more now, and a check counts the views on the screen. And a first click
+  that did nothing in one run was the test's own doing: `xwininfo` asked
+  about no window waits for a click, and one left behind by a stopped
+  run took it (TESTING.md).
+- Windows: written and compiled (clippy for the Windows target is clean),
+  with its checks in the smoke test (eighteen, a plain link among
+  them), not yet run there.
+- The trace has `press` (Windows and Linux), `window-asked` (Windows)
+  and, for one run, `raw-button`.
+
 ### 2026-12-08 (eleventh session)
 - Round 5 on the owner's computer (build d2df65d, 26 starts): YouTube's
   video began by itself in all 25 followed starts, Shield answered the

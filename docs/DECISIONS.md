@@ -938,3 +938,75 @@ tenth of a second (RESEARCH.md 10.6).
   rule and Shield said it once more. The build before it, started between
   them, waited 16.8 and 4.4 s in 2 of 3 starts. Hosted: 9 of 9 after 0.8
   to 3.0 s.
+
+## D-062 A tab opens behind its page when the click asks for it, by the system's word about the click (accepted)
+A link clicked with the middle button, or with Ctrl held, opens in a tab
+behind the page that is in front; Shift with either brings that tab to
+the front. Where such tabs go is Chromium's own rule
+(`TabStripModelOrderController::DetermineInsertionIndex`): a tab that
+opens in front stands right beside its page; one that opens behind
+stands after the last of the tabs in a row that came of that page, what
+those opened themselves included, so several links opened one after the
+other stand in the order they were clicked. A tab from elsewhere ends
+the row.
+- How the browser knows which click it was. The engines do not say:
+  WebView2 tells of a window that is asked for without the button or the
+  keys, and wry hands on only the address of what WebKitGTK tells
+  (RESEARCH.md 9.8). So the browser goes by the last mouse button that
+  the system reported going down over a page, and the keys held at that
+  moment: Windows tells the window around a view (`WM_PARENTNOTIFY`),
+  GTK tells the view's widget. A press not older than three seconds
+  decides alone: behind for the middle button or the left one with Ctrl
+  (Command on the Mac), unless Shift is held; any other button asks for
+  nothing. Where no button went down (a link followed from the keyboard)
+  the keys held when the window is asked for decide: Ctrl without Shift
+  opens behind. The rule is one function, `skanpro_core::clicks`.
+- Never by the page's word. A page that could say "this was a click with
+  the middle button" could put the window it opens for any click behind
+  the page that was in front, which is how advertisements hide
+  themselves (a pop-under). No script of ours takes part and the click
+  is never held back or cancelled inside the page, so no click can go
+  dead either: where the system's word is missing, the tab opens in
+  front, as every tab did before.
+- The engine's own window is kept for these tabs (D-025). What the
+  engine does for a new window stays as it is: the Referer, a form's
+  data, the tie between the two pages when a script opened the window.
+  Only where the tab stands and whether it takes the screen is decided
+  here (`TabStrip::open_from`, `WebEvent::Popup` and `NewWindow` carry
+  `behind`). A tab behind loads where it is; the page in front keeps the
+  screen and the keyboard.
+- Rejected. A script in every page that cancels the click and asks the
+  browser for a tab, which is what hosts of WebView2 are advised to do
+  on Microsoft's feedback board (RESEARCH.md 9.8): every page pays for
+  it, a page can forge the request, and when the script and the system
+  disagree a click does nothing. The
+  raw input that winit already asks Windows for: it tells of every
+  button of the mouse wherever the pointer is, with no word on what is
+  under it. It is written into the trace beside the other for one run
+  (`raw-button`), to see what a real machine says, and goes again.
+- Limits. A plain link (one that does not ask for a tab of its own):
+  WebView2 is said to ask for a window when it is clicked with Ctrl or
+  with the middle button (RESEARCH.md 9.8), so on Windows it would open
+  behind like the others; run 17 checks that. WebKitGTK and WebKit on
+  the Mac follow it in place whichever button clicked it: there the
+  link opens in the same tab, as before. On Linux the keys
+  held without a click are not looked up (Ctrl+Enter on a link opens in
+  front). On the Mac nothing of this is built: every tab a page asks for
+  opens in front. And a tab that opens this way is a window that a page
+  opened, so D-054's limit holds for it on Windows: what its site's
+  service worker fetches is not judged there.
+- Not part of this, each a step of its own: a tab made from the address
+  alone for a plain link, which Shield then watches whole (with the
+  first-page cure of D-053); a line "open in a new tab" in a link's
+  menu (WebView2's own menu says "Open link in new window"; what that
+  does in this browser has not been tried); the Mac.
+- Not yet seen on real Windows: whether Windows tells our window of a
+  button that goes down in the engine's window, which belongs to another
+  process. Run 17 says; its checks click with the middle button, with
+  Ctrl and with Ctrl and Shift, on links that ask for a tab, on a plain
+  link and on a button whose script opens a window.
+- Tested: `skanpro_core::clicks` and `tabs` (twelve unit tests); the
+  Linux smoke test (the middle button, Ctrl, the order of two tabs
+  behind, Shift, a script's window with Ctrl and the two pages talking
+  all the same, and that nothing lies over the page in front: TESTING.md);
+  the Windows smoke test has the same and the plain link.

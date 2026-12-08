@@ -129,18 +129,40 @@ function Drag([double]$x, [double]$y, [double]$dx, [double]$dy) {
     foreach ($i in 1..10) { [Native]::MoveTo($at[0] + [int]($dx * $i / 10), $at[1] + [int]($dy * $i / 10)); Start-Sleep -Milliseconds 40 }
     Start-Sleep -Milliseconds 200; [Native]::Up(); Start-Sleep -Milliseconds 500
 }
-# The test pages put their controls 20 px in, 360 x 50, starting 20, 90, 160
-# and 230 px down; the page itself starts under the 44 px top bar.
+# The test pages put their controls 20 px in, 360 x 50, the first 20 px down
+# and one every 70 px from there; the page itself starts under the 44 px top
+# bar.
 function PageButton($n) { Click 200 (44 + 45 + 70 * $n) }
+# One of those controls clicked another way: with the middle button
+# ("middle"), or with the left one ("left") while keys are held down (their
+# key codes; the last one held comes up first).
+function PageClick($n, $button, [byte[]]$keysDown = @()) {
+    Hover 200 (44 + 45 + 70 * $n)
+    foreach ($k in $keysDown) { [Native]::Hold($k) }
+    if ($button -eq "middle") { [Native]::MiddleDown(); Start-Sleep -Milliseconds 70; [Native]::MiddleUp() }
+    else { [Native]::Down(); Start-Sleep -Milliseconds 70; [Native]::Up() }
+    Start-Sleep -Milliseconds 100
+    for ($at = $keysDown.Count - 1; $at -ge 0; $at--) { [Native]::Release($keysDown[$at]) }
+    Start-Sleep -Milliseconds 300
+}
 # An empty part of a page: the click gives the page the keyboard.
 function ClickPage { Click 30 500 }
 function TypeText($text) { [Native]::Text($text, 12); Start-Sleep -Milliseconds 300 }
 function Press($key) { [Native]::Press([byte[]]@(), $key); Start-Sleep -Milliseconds 300 }
 function Ctrl($letter) { [Native]::Press([byte[]]@(0x11), [byte][char]$letter); Start-Sleep -Milliseconds 300 }
-$Enter = 0x0D; $Esc = 0x1B; $Alt = 0x12
+$Enter = 0x0D; $Esc = 0x1B; $Alt = 0x12; $Control = 0x11; $Shift = 0x10
 function Go($address) { Ctrl "L"; TypeText $address; Press $Enter }
 # Close the tab in front, but never the last one: that would close the browser.
 function CloseExtraTab { if ((Tabs) -like "2 *") { Ctrl "W" } }
+# Close every tab but the first, the last one first: never the only one.
+function CloseExtraTabs {
+    foreach ($round in 1..6) {
+        $open = TabCount
+        if ($open -le 1) { return }
+        Ctrl "9"; Ctrl "W"
+        [void](WaitFor 3 { (TabCount) -lt $open })
+    }
+}
 $InBar = { (Keyboard) -eq "the window itself" }
 $InPage = { (Keyboard) -match '^a page \([^()]*\)$' }
 
@@ -404,6 +426,59 @@ PageButton 3
 Check "a target=_blank link opens a tab" (WaitFor 10 { (Title) -eq "Popup - SKANPro" }) (State)
 CloseExtraTab
 Check "... which closes" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+
+# ----- tabs that open behind the page -----
+# The middle button, or Ctrl with a click, opens a link in a tab behind the
+# page; Shift with either brings that tab to the front. The engine does not
+# say which button or keys a window was asked for with, so the browser goes
+# by what Windows tells the window around a page when a button goes down
+# over it ("press" in the trace: the button, Ctrl, Shift) and never by what
+# the page says (DECISIONS.md, D-062).
+$pressedBefore = @(Lines "press").Count
+PageClick 3 "middle"
+Check "a link clicked with the middle button opens its tab behind the page" (WaitFor 10 { (Tabs) -eq "2 0" }) (State)
+Check "... which stays in front and keeps the keyboard" ((Title) -like "Opener*" -and (& $InPage)) (State)
+Start-Sleep -Milliseconds 600
+Shot "04b-behind"
+PageClick 5 "left" @($Control)
+Check "Ctrl with a click opens the next one behind as well" (WaitFor 10 { (Tabs) -eq "3 0" }) (State)
+Ctrl "2"
+Check "... in the order they were clicked: the first beside the page" (WaitFor 5 { (Title) -eq "Popup - SKANPro" }) (State)
+Ctrl "3"
+Check "... then the second" (WaitFor 5 { (Title) -eq "Other - SKANPro" }) (State)
+CloseExtraTabs
+Check "(both closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+PageClick 3 "left" @($Control, $Shift)
+Check "Shift with them brings the tab to the front" (WaitFor 10 { (Tabs) -eq "2 1" -and (Title) -eq "Popup - SKANPro" }) (State)
+CloseExtraTabs
+Check "(closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+PageClick 0 "left" @($Control)
+Check "a window that a script opens for a click with Ctrl goes behind too" (WaitFor 10 { (Tabs) -eq "2 0" }) (State)
+Check "... and the two pages can talk all the same" (WaitFor 10 { (Title) -eq "Opener: message ?from=open from the popup: true - SKANPro" }) (State)
+CloseExtraTabs
+Check "(closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+# A plain link, which a click alone follows in place.
+PageClick 4 "middle"
+Check "a plain link clicked with the middle button opens in a tab behind the page" (WaitFor 10 { (Tabs) -eq "2 0" }) (State)
+Check "... and the page stays where it was" ((Title) -like "Opener*") (State)
+Ctrl "2"
+Check "... with the link's page in the new tab" (WaitFor 8 { (Title) -eq "Plain - SKANPro" }) (State)
+CloseExtraTabs
+Check "(closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+# (Had the engine followed the link in place, the next click would land on
+# the wrong page.)
+if ((Title) -notlike "Opener*") { Go "$site/opener.html"; [void](WaitFor 10 { (Title) -eq "Opener - SKANPro" }) }
+PageClick 4 "left" @($Control)
+Check "... and so with Ctrl and a click" (WaitFor 10 { (Tabs) -eq "2 0" -and (Title) -like "Opener*" }) (State)
+CloseExtraTabs
+Check "(closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+# What the browser was told on the way. Six clicks were made over a page:
+# each is one line, with the button and the keys held.
+$pressed = @(@(Lines "press") | Select-Object -Skip $pressedBefore)
+$expected = "press Middle false false", "press Left true false", "press Left true true", "press Left true false", "press Middle false false", "press Left true false"
+Check "the browser's window was told of every button that went down over a page, and of the keys held with it" (($pressed -join "; ") -eq ($expected -join "; ")) "told: $($pressed -join '; ')"
+Say "note: what the browser made of each window that was asked for (who asked, where the tab goes, ms since the button went down): $(@(Lines 'window-asked') -join '; ')"
+Say "note: buttons by the raw input, which the browser does not go by: $(@(Lines 'raw-button').Count) lines; the first: $(@(Lines 'raw-button') | Select-Object -First 4)"
 # ----- sound that nobody clicked for -----
 # A page that starts sound when it opens, the way a video site starts its
 # video. The engine lets a site do that once it has seen people play things

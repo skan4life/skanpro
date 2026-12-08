@@ -1,14 +1,18 @@
 //! Linux (X11 + WebKitGTK). Not a deliverable: it exists so the shared code
 //! can be run and tested in the cloud container (DECISIONS.md, D-016).
 
-use crate::platform::{MenuLine, MenuPlace};
+use crate::platform::{Asked, MenuLine, MenuPlace};
+use crate::trace;
 use crate::web::{FrameHook, Judge, Send, WebEvent, WorkerHook};
 use crate::UserEvent;
+use gtk::gdk::ModifierType;
+use gtk::glib::Propagation;
 use gtk::prelude::WidgetExt;
+use skanpro_core::clicks::{self, MouseButton, Press};
 use skanpro_ui::{FrameMap, Rgba};
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::EventLoopProxy;
 use winit::window::{Window, WindowAttributes};
@@ -30,16 +34,22 @@ impl Engine {
 pub struct ViewState {
     /// Where the view's scripts are registered.
     scripts: OnceCell<UserContentManager>,
+    /// The last mouse button that went down over the view's page, and
+    /// when: GTK says so before the page hears of the click.
+    press: Cell<Option<(Instant, Press)>>,
 }
 
 /// A script registered with a view.
 pub struct ScriptId(UserScript);
 
 impl ViewState {
+    /// What stands behind the window the view's page asks for now.
     /// WebKitGTK only reports windows that a click opened; the others it
-    /// refuses itself.
-    pub fn user_gesture(&self) -> bool {
-        true
+    /// refuses itself. (What is held on the keyboard without a click is
+    /// not looked up here: a link followed with Ctrl+Enter opens in front.)
+    pub fn asked(&self) -> Asked {
+        let press = self.press.get().map(|(at, press)| (press, at.elapsed()));
+        Asked { by_user: true, behind: clicks::opens_behind(press, false, false) }
     }
 }
 
@@ -189,12 +199,35 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine, popu
 /// blocks no requests here: only what it does inside pages can be tried
 /// out on Linux.
 pub fn webview_created(webview: &WebView, _engine: &Engine, send: &Send, state: &Rc<ViewState>, _on_frame: FrameHook) {
+    // Every view is made hidden, and wry 0.58 hides only half of it on X11:
+    // the page's own widget, not the window it made around it, which then
+    // lies over the browser, black, and takes the clicks. (It hides the
+    // view before it has noted down that window.) Nobody saw it while every
+    // view was shown as soon as it was made; a tab that opens behind the
+    // page is not. Hidden once more, now that wry knows the window.
+    let _ = webview.set_visible(false);
     if let Some(manager) = webview.webview().user_content_manager() {
         let _ = state.scripts.set(manager);
     }
     // wry destroys the view when its page calls `window.close()`.
     let send = send.clone();
     webview.webview().connect_destroy(move |_| send(WebEvent::Close));
+    // Which button a click is made with, and what is held with it.
+    let view = state.clone();
+    webview.webview().connect_button_press_event(move |_, event| {
+        let held = event.state();
+        let button = match event.button() {
+            1 => MouseButton::Left,
+            2 => MouseButton::Middle,
+            _ => MouseButton::Other,
+        };
+        let press = Press { button, primary: held.contains(ModifierType::CONTROL_MASK), shift: held.contains(ModifierType::SHIFT_MASK) };
+        view.press.set(Some((Instant::now(), press)));
+        if trace::on() {
+            trace::note(&format!("press\t{button:?}\t{}\t{}", press.primary, press.shift));
+        }
+        Propagation::Proceed
+    });
 }
 
 /// WebKitGTK does not show us what a page loads.

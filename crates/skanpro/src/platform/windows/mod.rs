@@ -9,11 +9,13 @@ pub use menu::popup_menu;
 pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};
+use crate::platform::Asked;
 use crate::trace;
 use crate::waits::Waits;
 use crate::web::{FrameHook, Judge, Send, WebEvent, WorkerHook};
 use crate::UserEvent;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use skanpro_core::clicks::{self, MouseButton, Press};
 use skanpro_core::omnibox;
 use skanpro_shield::{Kind, Verdict};
 use skanpro_ui::{FrameMap, Rgba};
@@ -46,7 +48,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_C
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowRect, KillTimer, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, MSG,
-    SM_CXICON, SM_CXSMICON, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWMAXIMIZED,
+    SM_CXICON, SM_CXSMICON, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWMAXIMIZED, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_POINTERDOWN,
 };
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -81,11 +83,12 @@ pub struct ViewState {
     /// made: for the trace, where it says which view the engine told what.
     number: Cell<u32>,
     /// For each window a page has asked for and we have not answered yet:
-    /// was there a click behind the request? WebView2 turns its own pop-up
-    /// blocker off inside an application and leaves the decision to it, and
-    /// wry does not pass this flag on, so a handler of ours (which runs
-    /// before wry asks us) notes it here.
-    gestures: RefCell<VecDeque<(Instant, bool)>>,
+    /// was there a click behind the request, and what did the click ask
+    /// for? WebView2 turns its own pop-up blocker off inside an application
+    /// and leaves the decision to it, and wry does not pass the engine's
+    /// word on, so a handler of ours (which runs before wry asks us) notes
+    /// it here.
+    asked: RefCell<VecDeque<(Instant, Asked)>>,
     /// The engine's handle on the view, to register scripts with. Given up
     /// when the view closes.
     core: RefCell<Option<ICoreWebView2>>,
@@ -236,17 +239,42 @@ impl ViewState {
         }
     }
 
-    /// Did the user ask for the window now being requested?
-    pub fn user_gesture(&self) -> bool {
-        let mut gestures = self.gestures.borrow_mut();
-        while let Some((at, by_user)) = gestures.pop_front() {
+    /// What stands behind the window the view's page asks for now.
+    pub fn asked(&self) -> Asked {
+        let mut asked = self.asked.borrow_mut();
+        while let Some((at, answer)) = asked.pop_front() {
             if at.elapsed() < GESTURE_MEMORY {
-                return by_user;
+                return answer;
             }
         }
         // Nothing noted means our handler is not there. Links must still
         // open then.
-        true
+        Asked { by_user: true, behind: false }
+    }
+}
+
+thread_local! {
+    /// The last mouse button that went down over a page, and when. (One
+    /// window per thread, as in `frame.rs`.)
+    static PRESS: Cell<Option<(Instant, Press)>> = const { Cell::new(None) };
+}
+
+/// A mouse button went down over a page: `event` is the button's message,
+/// as Windows names it to the window around the view (`frame.rs`). The
+/// click itself goes to the engine's process, and the engine does not say
+/// which button opened a window or what was held with it; this is the
+/// system's own word on that, which no page can make up.
+fn pressed(event: u32) {
+    let button = match event {
+        // (A finger or a pen that the engine takes as such, not as a mouse.)
+        WM_LBUTTONDOWN | WM_POINTERDOWN => MouseButton::Left,
+        WM_MBUTTONDOWN => MouseButton::Middle,
+        _ => MouseButton::Other,
+    };
+    let held = held();
+    PRESS.set(Some((Instant::now(), Press { button, primary: held.ctrl, shift: held.shift })));
+    if trace::on() {
+        trace::note(&format!("press\t{button:?}\t{}\t{}", held.ctrl, held.shift));
     }
 }
 
@@ -875,13 +903,21 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
             &mut token,
         )?;
 
-        let gestures = state.clone();
+        let asking = state.clone();
         core.add_NewWindowRequested(
             &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
                 let mut by_user = BOOL::default();
                 args.IsUserInitiated(&mut by_user)?;
-                gestures.gestures.borrow_mut().push_back((Instant::now(), by_user.as_bool()));
+                // In front, or behind the page: by the click that asked, or
+                // by the keys held now when no click did.
+                let (press, now) = (PRESS.get().map(|(at, press)| (press, at.elapsed())), held());
+                let asked = Asked { by_user: by_user.as_bool(), behind: clicks::opens_behind(press, now.ctrl, now.shift) };
+                if trace::on() {
+                    let ago = press.map_or(-1.0, |(_, ago)| ago.as_secs_f64() * 1000.0);
+                    trace::note(&format!("window-asked\t{}\t{}\t{ago:.0}", if asked.by_user { "clicked" } else { "unasked" }, if asked.behind { "behind" } else { "in front" }));
+                }
+                asking.asked.borrow_mut().push_back((Instant::now(), asked));
                 Ok(())
             })),
             &mut token,

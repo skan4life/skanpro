@@ -10,6 +10,9 @@
 <button id="close" onclick="window.close()">window.close()</button>
 <p id="info"></p>
 <script>
+// Told apart by its name where two of them are open: ?name=Other is "Other".
+var named = /[?&]name=([^&]*)/.exec(location.search);
+if (named) document.title = decodeURIComponent(named[1]);
 document.getElementById('info').textContent = 'opener: ' + (window.opener ? 'yes' : 'no') + ' ' + location.search;
 if (window.opener) window.opener.postMessage(location.search, '*');
 if (location.search.indexOf('autoclose') >= 0) setTimeout(function () { window.close(); }, 1500);

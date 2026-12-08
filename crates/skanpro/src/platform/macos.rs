@@ -1,6 +1,6 @@
 //! macOS (WKWebView).
 
-use crate::platform::{MenuLine, MenuPlace};
+use crate::platform::{Asked, MenuLine, MenuPlace};
 use crate::web::{FrameHook, Judge, Send, WorkerHook};
 use crate::UserEvent;
 use skanpro_ui::{FrameMap, Rgba};
@@ -33,9 +33,12 @@ impl ViewState {
     /// TODO(macOS pass): WebKit on the Mac lets scripts open windows on
     /// their own unless `javaScriptCanOpenWindowsAutomatically` is turned
     /// off in the configuration; until that is done nothing here can tell
-    /// a click from an advertisement.
-    pub fn user_gesture(&self) -> bool {
-        true
+    /// a click from an advertisement. Nor is it known yet which button a
+    /// click was made with and what was held (`NSEvent` tells), so every
+    /// tab that a page asks for opens in front; and WebKit follows a plain
+    /// link in place whichever button clicked it.
+    pub fn asked(&self) -> Asked {
+        Asked { by_user: true, behind: false }
     }
 }
 

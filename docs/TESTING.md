@@ -88,6 +88,30 @@ pointer over the top bar or over the page before it presses a key
 (`over_bar`, `over_page`). Windows and macOS do not work like that; who
 really has the keyboard is checked on Windows.
 
+Tabs that open behind the page (D-062): `page_click CONTROL BUTTON
+[KEY...]` clicks one of a test page's controls with the left (1) or the
+middle button (2) while keys are held. The script clicks a link that asks
+for a tab with the middle button, another with Ctrl, looks at the order
+of the two tabs, clicks with Ctrl and Shift, and with Ctrl on a button
+whose script opens a window. After the first tab has opened behind it
+counts the views on the screen (`views_shown`: every page's view is a
+window of its own inside the browser's, and `xwininfo` says which are
+shown): one, the page in front. That check is there because wry leaves
+the window around a hidden view on the screen (RESEARCH.md 1); the
+browser was black behind a passing "the tab opened behind". Plain links
+are not clicked here: WebKitGTK follows them in place.
+
+Two traps, each of which has cost a run:
+- `xwininfo -id ""` does not fail. Asked about no window it waits for
+  someone to click on one. With the browser gone (a step that closed the
+  last tab) the script stood still for ever, and when it was stopped by
+  hand that wait stayed behind and took the first click of the next run:
+  a check that had nothing wrong with it failed. The script asks through
+  `about`, which says nothing when there is no window.
+- Never close "the tab in front" blindly at the end of a step that may
+  have failed: where no tab had opened, that closes the last tab and the
+  browser with it. `close_extra` closes every tab but the first.
+
 ## The trace
 `--trace <file>` makes the app write one line per event: milliseconds since
 the start, a tab, the event. On Windows the clock starts when the system
@@ -114,6 +138,8 @@ created the process, elsewhere at `main`.
         dock    moving | [[x,y,w,h],...]        (the tabs' tiles have somewhere else to go | have come to rest, one rectangle per tab)
         menu    main | shield | tab <n> <its lines>     (a menu was put up; n is the tab's place in the dock, from 0)
         menu-closed     <line> | -1     (the menu is gone: the line picked, from 0 with the rules counted, or nothing)
+        press   Left | Middle | Other   <Ctrl: true | false>    <Shift: true | false>   (a mouse button went down over a page, by the system's word; Windows and Linux)
+        raw-button      <n>     down | up       (a button by the raw input, which the browser does not go by; in the trace for one run on Windows, to compare)
 ```
 Shield's lines:
 ```
@@ -143,6 +169,7 @@ Windows only, the engine's side of it:
         workers <the engine's report, JSON>     (DevTools event ServiceWorker.workerVersionUpdated)
         worker-stopped  <ms it had been starting>       <version>       <script>        (a worker that hung)
         worker-stop     done | failed <why>     (the engine's answer to that)
+        window-asked    clicked | unasked       behind | in front       <ms since the last press, -1 without one>       (a page asked for a window, and what the browser made of it, D-062)
 ```
 In `held` and `released`, `tab` is a journey the browser itself starts
 (it sets off when its script is confirmed), `window` a window that a page
@@ -251,7 +278,7 @@ Shield turned off.
 
 | page | what it is for |
 |------|----------------|
-| `opener.html`, `popup.html` | windows that pages open, close and talk to |
+| `opener.html`, `popup.html` | windows that pages open, close and talk to; two links that ask for a tab of their own and a plain one, for the clicks that open a tab behind the page (`popup.html?name=X` takes X for its title, so that two of them can be told apart) |
 | `fullscreen.html` | a page that fills the screen |
 | `scripts.html` | a title in several scripts and an emoji |
 | `shield.html` (+ `shield-*`) | everything Shield does, said in the title |
@@ -434,7 +461,13 @@ bar or the page, by Windows' account and by the app's), our own frame
 bottom edge, minimise, close, how it looks behind another window), a page
 filling the screen, Alt+F4, two restarts (same place; maximised), and a
 last start for keys that arrive all at once, Alt on its own, a title in
-other scripts and the window's own menu. Then:
+other scripts and the window's own menu. Tabs that open behind the page
+(D-062) are clicked as on Linux (`PageClick`, with `MiddleDown` and
+`Hold` in `native.cs`), and a plain link as well, with the middle button
+and with Ctrl; one check compares the `press` lines of the trace with
+the six clicks that were made, button and keys, and `run.log` notes what
+the browser made of every window that was asked for (`window-asked`) and
+how many lines the raw input wrote. Then:
 - the program's face: the icon of the exe and the two icons of the window
   (saved as pictures, and recognised by their colours: mostly dark with a
   patch of the hopping tab's yellow), the version details, the manifest,

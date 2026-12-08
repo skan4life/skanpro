@@ -28,7 +28,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
@@ -1104,45 +1104,44 @@ impl App {
                 self.refresh(id);
                 self.touch();
             }
-            WebEvent::NewWindow(url) => {
+            WebEvent::NewWindow { url, behind } => {
                 let Some(opener) = self.tabs.get(id) else { return };
                 let allowed = is_web(&url) || (omnibox::is_internal(&opener.url) && omnibox::is_internal(&url));
                 if !allowed {
                     return;
                 }
-                let foreground = self.tabs.active() == Some(id);
-                let at = self.tabs.index_of(id).map_or(Placement::End, |i| Placement::Index(i + 1));
-                let new = self.tabs.open(&url, "", at, foreground);
-                if foreground {
-                    self.show_active();
-                } else {
-                    // A tab in the background may not take the screen.
+                // A tab in the background may not take the screen.
+                let behind = behind || self.tabs.active() != Some(id);
+                let new = self.tabs.open_from(id, &url, "", behind);
+                if behind {
+                    // It loads where it is, without waiting to be looked at.
                     self.ensure_view(new);
                     self.sync();
                     self.touch();
+                } else {
+                    self.show_active();
                 }
             }
-            WebEvent::Popup { key, url } => {
+            WebEvent::Popup { key, url, behind } => {
                 let Some(ui) = &mut self.ui else { return };
                 if !ui.host.waiting(key) {
                     return;
                 }
                 // A tab in the background may not take the screen.
-                let foreground = self.tabs.active() == Some(id);
-                let at = self.tabs.index_of(id).map_or(Placement::End, |i| Placement::Index(i + 1));
+                let behind = behind || self.tabs.active() != Some(id);
                 // Opened empty: the page that asked fills it in afterwards.
                 let address = if is_web(&url) { url.as_str() } else { "about:blank" };
-                let new = self.tabs.open(address, "", at, foreground);
+                let new = self.tabs.open_from(id, address, "", behind);
                 ui.host.adopt(key, new);
                 if let Some(tab) = self.tabs.get_mut(new) {
                     tab.loading = is_web(&url);
                 }
                 // What its view said before it had a tab was not heard.
                 self.refresh(new);
-                if foreground {
-                    self.show_active();
-                } else {
+                if behind {
                     self.touch();
+                } else {
+                    self.show_active();
                 }
             }
             WebEvent::Navigating => {
@@ -1591,6 +1590,18 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Open(open) => self.open_from_outside(open),
         }
         self.trace_address();
+    }
+
+    /// For the trace alone, and for one question that only a real machine
+    /// answers: is this program told of a mouse button that goes down over
+    /// a page? What the browser goes by is the word the window around the
+    /// view gets (`press` in the trace, platform/windows); this is the
+    /// other way of hearing it, written down beside it until it is known
+    /// whether a computer ever needs it.
+    fn device_event(&mut self, _el: &ActiveEventLoop, _device: DeviceId, event: DeviceEvent) {
+        if let (DeviceEvent::Button { button, state }, true) = (event, trace::on()) {
+            trace::note(&format!("raw-button\t{button}\t{}", if state == ElementState::Pressed { "down" } else { "up" }));
+        }
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {

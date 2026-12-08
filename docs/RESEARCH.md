@@ -73,6 +73,32 @@ Learned while writing the app (wry 0.58.2 source, and running on Linux):
 - X11 delivers key presses to the child window under the pointer. With the
   pointer over the page, shell shortcuts arrive in the page; on Linux a
   small script forwards them over IPC (development only).
+- A child view made hidden is only half hidden on X11 (wry 0.58.2,
+  `webkitgtk/mod.rs`, `new_x11`). wry makes an X window around the view,
+  shows everything once (`gtk_window.show_all()`, its own cure for a view
+  that would not come up later) and then hides the view again with
+  `set_visible(false)`; but it writes down the window it made only after
+  that call, so the call hides the page's widget and leaves the window
+  around it on the screen: as large as the bounds given, black, above the
+  other views, taking every click. Seen with `xwininfo -tree`: the outer
+  window `IsViewable`, the one inside it `IsUnMapped`. A second
+  `set_visible(false)` once the view exists hides both
+  (`platform/linux.rs`, `webview_created`). Nobody saw it while every
+  view was shown the moment it was made; a tab that opens behind its page
+  (D-062) is not, and the browser went black. Windows is not touched by
+  it: there a view made hidden is hidden (`put_IsVisible`).
+- WebKitGTK does say how a window was asked for: the `create` signal
+  carries a navigation action with the mouse button and the keys held
+  (`webkit2gtk` 3.1, `NavigationAction::mouse_button`, `modifiers`,
+  `is_user_gesture`). wry hands on its address alone, and for a link's
+  ordinary journey (`decide-policy`) likewise, answering the engine
+  itself: a handler of ours connected after wry's never runs. GTK tells
+  the view's widget of the button and the keys before the page hears of
+  the click (`button-press-event`), which is what the browser goes by.
+- WebKitGTK asks for a window when a link that wants a tab of its own
+  (`target=_blank`) is clicked with the middle button; a plain link it
+  follows in place whichever button clicked it (measured under Xvfb,
+  2026-12-08).
 
 ## 2. Drawing the shell
 - `softbuffer` 0.4.8 presents opaque pixels only (Win32: DIB + BitBlt,
@@ -343,6 +369,15 @@ on Windows.
   pointer on purpose (`over_bar`, `over_page`).
 - X11 key repeat: about 660 ms delay, then one press every 40 ms. Those
   are real presses, not synthetic ones.
+- winit asks Windows for raw input by itself: when the event loop is made
+  it registers for every mouse and keyboard
+  (`register_all_mice_and_keyboards_for_raw_input`, with
+  `DeviceEvents::WhenFocused`: no `RIDEV_INPUTSINK`, so only while the
+  program is in front) and turns each `WM_INPUT` into a `DeviceEvent`.
+  The app never asked for that and never read them. They tell of a
+  button or a movement with no word on where the pointer is. A point for
+  M3: `listen_device_events(DeviceEvents::Never)` would spare the program
+  a wake-up for every movement of the mouse.
 
 ## 8. Real Windows: what the CI runner showed
 GitHub's `windows-latest`: Windows Server 2025 Datacenter (build 26100),
@@ -679,6 +714,47 @@ does. The page then waits for ever for what it asked.
 - WKWebView may tell nothing at all at the end of such a journey: to be
   looked at in the macOS pass.
 - What the app makes of it: D-056, last paragraph.
+
+### 9.8 A window that a page asks for: which click was it?
+For D-062 (a tab that opens behind its page).
+- WebView2 does not say. What `NewWindowRequested` carries, by the SDK's
+  own text and by the bindings the program is built with
+  (`webview2-com-sys` 0.39.1): `Uri`, `Handled`, `IsUserInitiated`,
+  `NewWindow`, `WindowFeatures`, `GetDeferral`; `Name` (its second
+  interface) and `OriginalSourceFrameInfo` (its third). No word on where
+  the tab should go (in front, behind, a window of its own), on the mouse
+  button or on the keys.
+- On Microsoft's feedback board a host asks exactly this ("I can not
+  detect the Ctrl in the CoreWebView2_NewWindowRequested") and is told:
+  "By default, a ctrl+click results in a new tab (which in WebView2 is a
+  NewWindowRequested)", and that the easiest way today may be "to inject
+  javascript that listens for link clicks on the page" (WebView2Feedback,
+  discussion 3870, read 2026-12-08). A question on Microsoft's Q&A site
+  takes the same for granted of the middle button and of Shift
+  (learn.microsoft.com/answers/questions/647608). Neither is a
+  measurement: run 17 clicks a plain link both ways.
+- Windows itself tells the windows around a window that is clicked:
+  `WM_PARENTNOTIFY`, "sent to a window when a significant action occurs
+  on a descendant window", and "also sent to all ancestor windows of the
+  child window, including the top-level window". The low word of
+  `wParam` names what happened: `WM_LBUTTONDOWN` (0x0201),
+  `WM_MBUTTONDOWN` (0x0207), `WM_RBUTTONDOWN` (0x0204), `WM_XBUTTONDOWN`
+  (0x020B), `WM_POINTERDOWN` (0x0246), and `WM_CREATE` / `WM_DESTROY`
+  for a child that is made or closed; `lParam` is where the pointer is. A
+  window made with `WS_EX_NOPARENTNOTIFY` does not send it
+  (learn.microsoft.com/windows/win32/inputmsg/wm-parentnotify, read
+  2026-12-08). The engine's windows belong to another process; whether
+  the word reaches ours from there is for run 17 to show (`press` in the
+  trace).
+- The keys held at that moment are read with `GetKeyState`. Inside the
+  engine's handler for shortcuts it is right while a page has the
+  keyboard (section 8, D-026); that it is right at this moment as well is
+  for the same run to show (the `press` line names the keys it saw).
+- Where Chromium puts such tabs
+  (`TabStripModelOrderController::DetermineInsertionIndex`): one that
+  opens in front, right beside the tab that opened it; one that opens
+  behind, after the last of the tabs in a row that came of that tab. The
+  tab strip keeps for every tab which tab opened it.
 
 ## 10. A person's own Windows computer: what the trials showed
 The owner's computer, 2026-12-08, with `tools/pc/try-on-pc.ps1`

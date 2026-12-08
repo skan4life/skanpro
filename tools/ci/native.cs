@@ -93,6 +93,9 @@ public static class Native {
     // The other button.
     public static void RightDown() { mouse_event(8, 0, 0, 0, UIntPtr.Zero); }
     public static void RightUp() { mouse_event(0x10, 0, 0, 0, UIntPtr.Zero); }
+    // The one in the middle (the wheel, pressed).
+    public static void MiddleDown() { mouse_event(0x20, 0, 0, 0, UIntPtr.Zero); }
+    public static void MiddleUp() { mouse_event(0x40, 0, 0, 0, UIntPtr.Zero); }
 
     // ----- a menu on the screen -----
     // Windows keeps a window of its own for every menu that pops up (its
@@ -163,6 +166,10 @@ public static class Native {
         keybd_event(key, (byte)MapVirtualKey(key, 0), up ? 2u : 0u, UIntPtr.Zero);
         System.Threading.Thread.Sleep(pause);
     }
+    // A key that stays down while something else is done (a click), and
+    // comes up again afterwards.
+    public static void Hold(byte key) { Key(key, false, 50); }
+    public static void Release(byte key) { Key(key, true, 50); }
     // A key pressed the way fingers do it: the modifiers go down first and
     // come up last, and everything takes a moment.
     public static void Press(byte[] modifiers, byte key) {

@@ -39,7 +39,7 @@ python3 -I tools/ci/serve.py "$PORT" tools/ci/www >/dev/null 2>&1 &
 server=$!
 # The filters the Shield checks rely on, as the person's own filters.
 mkdir -p "$DATA/profile/shield" && cp tools/ci/shield-user.txt "$DATA/profile/shield/user.txt"
-trap 'kill $server 2>/dev/null; pkill -x skanpro; pkill -x xlogo; xdotool keyup l 2>/dev/null' EXIT
+trap 'kill $server 2>/dev/null; pkill -x skanpro; pkill -x xlogo; xdotool keyup l keyup ctrl keyup shift 2>/dev/null' EXIT
 
 # Never with the network: the lists are the ones in the data pack.
 start() { (cd "$KEPT" && setsid nohup "$APP" --data-dir "$DATA/profile" --trace "$TRACE" --no-updates "$@" >"$DATA/log.txt" 2>&1 &); }
@@ -62,13 +62,27 @@ window() { xdotool search --name "SKANPro" | tail -1; }
 title() { xdotool getwindowname "$(window)" 2>/dev/null; }
 # The last "tabs" line of the trace: "<count> <active>".
 tabs() { awk -F'\t' '$2 == "tabs" { last = $3 " " $5 } END { print last }' "$TRACE"; }
-origin() { xwininfo -id "$(window)" | awk '/Absolute upper-left X/ { x = $NF } /Absolute upper-left Y/ { y = $NF } END { print x, y }'; }
-size() { xwininfo -id "$(window)" | awk '/Width:/ { w = $NF } /Height:/ { h = $NF } END { print w, h }'; }
+# What X says about the browser's window: about [OPTION]. Nothing when the
+# browser is gone. (Asked about no window at all, xwininfo waits for a click
+# on one: the test then stands still for ever, and stopped by hand it leaves
+# that wait behind, which takes the first click of the next run.)
+about() { local id; id=$(window); [ -n "$id" ] && xwininfo "$@" -id "$id"; }
+origin() { about | awk '/Absolute upper-left X/ { x = $NF } /Absolute upper-left Y/ { y = $NF } END { print x, y }'; }
+size() { about | awk '/Width:/ { w = $NF } /Height:/ { h = $NF } END { print w, h }'; }
 # Click a point given in the window's own coordinates.
 click() { read -r ox oy < <(origin); xdotool mousemove $((ox + $1)) $((oy + $2)); sleep 0.25; xdotool click 1; sleep 0.25; }
-# The pages put their controls 20 px in, 360 x 50, starting 20, 90, 160 and
-# 230 px down; the page itself starts under the 44 px top bar.
+# The pages put their controls 20 px in, 360 x 50, the first 20 px down and
+# one every 70 px from there; the page itself starts under the 44 px top bar.
 page_button() { click 200 $((44 + 45 + 70 * $1)); }
+# page_click CONTROL BUTTON [KEY...]: one of those controls, clicked with that
+# button of the mouse (1 the left, 2 the middle one) while the keys are held.
+page_click() {
+    local control=$1 button=$2 key; shift 2
+    read -r ox oy < <(origin); xdotool mousemove $((ox + 200)) $((oy + 44 + 45 + 70 * control)); sleep 0.25
+    for key in "$@"; do xdotool keydown "$key"; done; sleep 0.1
+    xdotool click "$button"; sleep 0.1
+    for key in "$@"; do xdotool keyup "$key"; done; sleep 0.25
+}
 # Keys go to whatever the pointer is over (an X11 habit): the empty part of
 # the top bar for the browser itself, the page for the page.
 over_bar() { read -r ox oy < <(origin); xdotool mousemove $((ox + 170)) $((oy + 22)); sleep 0.2; }
@@ -76,7 +90,24 @@ over_page() { read -r ox oy < <(origin); xdotool mousemove $((ox + 600)) $((oy +
 go() { over_bar; xdotool key ctrl+l; sleep 0.3; xdotool type --delay 8 "$1"; xdotool key Return; }
 # wait_for SECONDS COMMAND...: until the command succeeds.
 wait_for() { local n=$(($1 * 5)); shift; while ((n-- > 0)); do "$@" && return 0; sleep 0.2; done; return 1; }
+# Close every tab but the first, the last one first. (Never the only tab:
+# closing that closes the browser.)
+close_extra() {
+    local n=8
+    while [[ "$(tabs)" != "1 "* ]] && ((n-- > 0)); do over_bar; xdotool key ctrl+9; sleep 0.3; xdotool key ctrl+w; sleep 0.5; done
+}
 title_is() { [[ "$(title)" == "$1" ]]; }
+# How many pages are on the screen. (Every page's view is a window of its own
+# inside the browser's; the ones of the tabs behind are not shown.)
+views_shown() {
+    local id n=0
+    for id in $(about -children | awk '$1 ~ /^0x/ { print $1 }'); do
+        xwininfo -id "$id" | grep -q "Map State: IsViewable" && n=$((n + 1))
+    done
+    echo "$n"
+}
+one_view_shown() { [ "$(views_shown)" = 1 ]; }
+title_begins() { [[ "$(title)" == "$1"* ]]; }
 # What shield.html found (it says so in its title), as far as given.
 shield_is() { [[ "$(title)" == "Shield: $1"* ]]; }
 tabs_are() { [[ "$(tabs)" == "$1" ]]; }
@@ -190,6 +221,33 @@ check "a target=_blank link opens a tab" 8 title_is "Popup - SKANPro"
 over_bar; xdotool key ctrl+w
 check "... which closes" 5 tabs_are "1 0"
 
+# Tabs opened behind the page: the middle button, or Ctrl with a click.
+# Shift with either brings the tab to the front. (Here only with links that
+# ask for a tab of their own. WebKitGTK follows a plain link in place
+# whichever button clicked it and leaves the rest to the application; the
+# Windows smoke test clicks plain links as well.)
+page_click 3 2
+check "a link clicked with the middle button opens its tab behind the page" 8 tabs_are "2 0"
+check "... which stays in front" 2 title_begins "Opener"
+check "... with nothing put over it" 3 one_view_shown
+page_click 5 1 ctrl
+check "Ctrl with a click opens the next one behind as well" 8 tabs_are "3 0"
+over_bar; xdotool key ctrl+2
+check "... in the order they were clicked: the first beside the page" 5 title_is "Popup - SKANPro"
+over_bar; xdotool key ctrl+3
+check "... then the second" 5 title_is "Other - SKANPro"
+close_extra
+check "(both closed)" 5 tabs_are "1 0"
+page_click 3 1 ctrl shift
+check "Shift with them brings the tab to the front" 8 tabs_are "2 1"
+close_extra
+check "(closed)" 5 tabs_are "1 0"
+page_click 0 1 ctrl
+check "a window that a script opens for a click with Ctrl goes behind too" 8 tabs_are "2 0"
+check "... and the two pages can talk all the same" 8 title_is "Opener: message ?from=open from the popup: true - SKANPro"
+close_extra
+check "(closed)" 5 tabs_are "1 0"
+
 # A page that starts sound when it opens, the way a video site starts its
 # video. On Windows the browser lets YouTube do that (web.rs, SOUND_SITES);
 # this engine has one answer for every site, and it stays no.
@@ -203,9 +261,7 @@ check "... and no tab appears" 2 tabs_are "1 0"
 # The window's place and size come back.
 xdotool windowmove "$(window)" 60 50; xdotool windowsize "$(window)" 900 600
 sleep 3
-pkill -x skanpro; sleep 1.5
-: >"$TRACE"
-start
+restart
 check "restarts" 15 grep -qs "window-shown" "$TRACE"
 check "the size comes back" 5 test "$(size)" = "900 600"
 check "the place comes back" 5 grep -q '"x":60,"y":50' "$DATA/profile/session.json"
