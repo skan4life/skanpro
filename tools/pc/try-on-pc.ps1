@@ -83,6 +83,14 @@
 #   its own whether it holds a certain name, which the rule listens for).
 #   At every answer the rule's own flag is read from outside (the engine
 #   tells what a function was made among). Nothing is pressed.
+# - "held" is for a build that carries the browser's own answer to that
+#   wait (docs\DECISIONS.md D-061): Shield listens for the sign from the
+#   start of the page and says it once more when the rule has come. For
+#   that Shield must be the first to listen, so here this script puts
+#   nothing between the page's functions and their callers and counts no
+#   signs: it reads the player every 20 ms and nothing else. -Times
+#   starts, as the browser ships: how long the video waited in each, and
+#   whether the browser noted a video that stayed held back.
 # - Addresses are written down without the values of their query, and the
 #   names of video servers are left out: both can tell where on the
 #   network this computer is. The browser's own traces are cut the same
@@ -99,12 +107,12 @@ param(
     [string]$Video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     [int]$Port = 9347,
     # The parts to run, of: start, first, youtube, mini, refused, consent,
-    # autoplay, answer, causes, again, ways, named, waits, edge. (What
-    # the computer is, is always written down.)
+    # autoplay, answer, causes, again, ways, named, waits, held, edge.
+    # (What the computer is, is always written down.)
     [string]$Parts = "start,first,youtube,mini,refused,edge",
-    # How often the part "answer" starts the browser on each disk, and
-    # the part "waits" as it ships (and twice as often with a sign said
-    # once more).
+    # How often the part "answer" starts the browser on each disk, the
+    # part "held" as it ships, and the part "waits" as it ships (and twice
+    # as often with a sign said once more).
     [int]$Times = 5
 )
 $ErrorActionPreference = "Continue"
@@ -1270,13 +1278,15 @@ $Patched = @'
 # two functions. Where SAY_AGAIN is true, a sign that came while nobody
 # else listened, or while the player did not wait yet, is said once more
 # when somebody else listens and the player waits: the script asks a list
-# of its own whether it holds the name the rule listens for. (SAY_AGAIN
-# is filled in before the text goes to the page.)
+# of its own whether it holds the name the rule listens for. Where
+# COUNT_SIGNS is false, nothing is put between the two functions and their
+# callers and no sign is counted or said: the player is read every 20 ms,
+# and that is all. (Both are filled in before the text goes to the page.)
 $SignCounter = @'
 (function () {
   if (window.top !== window || window.__skanproWaits) return;
-  var sayAgain = SAY_AGAIN;
-  var n = { snack: 0, piece: 0, when: [], turns: [], data: [], said: [], calls: [], since: Math.round(performance.now()),
+  var sayAgain = SAY_AGAIN, counting = COUNT_SIGNS;
+  var n = { counting: counting, snack: 0, piece: 0, when: [], turns: [], data: [], said: [], calls: [], since: Math.round(performance.now()),
     ruleAfter: -1, ruleBy: -1, ready: -1, loaded: -1, inTime: 'not known', waited: -1, begun: -1, hases: 0, pushes: 0 };
   Object.defineProperty(window, '__skanproWaits', { value: n });
   var now = function () { return Math.round(performance.now()) / 1000; };
@@ -1297,7 +1307,7 @@ $SignCounter = @'
   // code in the page by then?)
   document.addEventListener('DOMContentLoaded', function () {
     n.ready = now(); n.inTime = ruleSeen() ? 'yes' : 'NO';
-    n.calls.push('by the time the document was read to its end: has ' + n.hases + ', push ' + n.pushes);
+    if (counting) n.calls.push('by the time the document was read to its end: has ' + n.hases + ', push ' + n.pushes);
   }, true);
   window.addEventListener('load', function () { n.loaded = now(); }, true);
   // What uBlock's rule reads when a sign comes, read the same way: is
@@ -1345,20 +1355,22 @@ $SignCounter = @'
     if (n.when.length < 16) n.when.push(what + '@' + now() + ' [' + h.word + '; the document ' + document.readyState + (there ? '' : '; THE RULE NOT IN THE PAGE YET') + (lone ? '; nobody else listens' : '') + ']');
     if (what === 's' && sayAgain && !pending && (lone || !h.fits)) { pending = true; signAt = performance.now(); again(); }
   };
-  ownHas = new Proxy(Map.prototype.has, { apply: function (f, me, args) {
-    n.hases++;
-    try { if (args && args[0] === 'onSnackbarMessage' && !mine) { n.snack++; sign('s'); } } catch (e) {}
-    return Reflect.apply(f, me, args);
-  } });
-  Map.prototype.has = ownHas;
-  Array.prototype.push = new Proxy(Array.prototype.push, { apply: function (f, me, args) {
-    n.pushes++;
-    try {
-      var o = args && args[0];
-      if (o && typeof o === 'object' && o.constructor && o.constructor.name === 'Uint8Array' && o.buffer && o.buffer.byteLength === o.length && (o.length === 104 || o.length === 105)) { n.piece++; sign('p' + o.length); }
-    } catch (e) {}
-    return Reflect.apply(f, me, args);
-  } });
+  if (counting) {
+    ownHas = new Proxy(Map.prototype.has, { apply: function (f, me, args) {
+      n.hases++;
+      try { if (args && args[0] === 'onSnackbarMessage' && !mine) { n.snack++; sign('s'); } } catch (e) {}
+      return Reflect.apply(f, me, args);
+    } });
+    Map.prototype.has = ownHas;
+    Array.prototype.push = new Proxy(Array.prototype.push, { apply: function (f, me, args) {
+      n.pushes++;
+      try {
+        var o = args && args[0];
+        if (o && typeof o === 'object' && o.constructor && o.constructor.name === 'Uint8Array' && o.buffer && o.buffer.byteLength === o.length && (o.length === 104 || o.length === 105)) { n.piece++; sign('p' + o.length); }
+      } catch (e) {}
+      return Reflect.apply(f, me, args);
+    } });
+  }
   ruleSeen();
   // The same reading every 20 ms for half a minute, written down when it
   // changes: when did the player come to wait, against when a sign came?
@@ -1369,7 +1381,7 @@ $SignCounter = @'
     var h = held();
     if (n.waited < 0 && h.fits) n.waited = now();
     if (n.waited >= 0 && n.begun < 0 && h.begun) n.begun = now();
-    if (ticks === 250 || ticks === 500) n.calls.push('by ' + now() + ' s: has ' + n.hases + ', push ' + n.pushes);
+    if (counting && (ticks === 250 || ticks === 500)) n.calls.push('by ' + now() + ' s: has ' + n.hases + ', push ' + n.pushes);
     if (h.word !== last) { last = h.word; if (n.turns.length < 40) n.turns.push(now() + ': ' + h.word); }
   }, 20);
   // The requests for the video's data that were answered to their end:
@@ -1388,8 +1400,9 @@ $SignsCounted = @'
 (function () {
   var n = window.__skanproWaits;
   if (!n) return 'not counted in this document';
-  return 'asked whether anyone listens for a snackbar message: ' + n.snack + ' times; a piece of 104 or 105 bytes put on a list: ' + n.piece +
-    ' times; counted from ' + (n.since / 1000) + ' s of the document on (all times: s of the document). The player waited with nothing in store from ' + n.waited +
+  var signs = 'asked whether anyone listens for a snackbar message: ' + n.snack + ' times; a piece of 104 or 105 bytes put on a list: ' + n.piece + ' times; counted';
+  if (!n.counting) signs = 'not counted, nothing of this script stood between the page.s functions and their callers; the player was read';
+  return signs + ' from ' + (n.since / 1000) + ' s of the document on (all times: s of the document). The player waited with nothing in store from ' + n.waited +
     ' and had video in store at ' + n.begun + ' (-1: never). The rule.s code came into the page after ' + n.ruleAfter + ' and by ' + n.ruleBy +
     '; the document was read to its end (DOMContentLoaded) at ' + n.ready + ' and loaded at ' + n.loaded + ' (-1: not yet); the rule.s code was in the page when it was read to its end: ' + n.inTime +
     '. Each sign, with what the player held at that moment (s the snackbar, p a piece with its length): ' +
@@ -1458,6 +1471,7 @@ function RuleHolds {
 $script:deep = $false       # ask the player what it holds, at every answer of a start that is followed?
 $script:signs = $false      # ... and count the two signs uBlock's rule goes by?
 $script:sayAgain = $false   # ... and say a sign once more when the player has come to wait?
+$script:counting = $true    # ... or count no signs at all and only read the player (the part "held")?
 $script:stand = -1          # how long the video stood at its start in the last start that was followed (s), as this script saw it
 $script:stood = "-2"        # ... and as the counting in the page measured it
 
@@ -1489,7 +1503,9 @@ function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
         # page's own scripts: so the page is loaded once more.)
         $saying = "false"
         if ($script:sayAgain) { $saying = "true" }
-        [void](Tell "Page.addScriptToEvaluateOnNewDocument" @{ source = $SignCounter.Replace("SAY_AGAIN", $saying) })
+        $signing = "true"
+        if (-not $script:counting) { $signing = "false" }
+        [void](Tell "Page.addScriptToEvaluateOnNewDocument" @{ source = $SignCounter.Replace("SAY_AGAIN", $saying).Replace("COUNT_SIGNS", $signing) })
         [void](Tell "Page.reload" @{})
     }
     while ($true) {
@@ -1601,6 +1617,7 @@ function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
             Say "... the player waited with nothing in store for $($script:stood) s, as the counting in the page measured it (0: it did not wait; -1: it never had video in store)"
             Say "... the two signs that rule goes by, counted by this script: $(Asks $SignsCounted)"
         }
+        Say "... the browser's own notes in this start: a video still held back five seconds after YouTube's order: $(@(Lines 'shield-wait').Count); an advertisement that started: $(@(Lines 'shield-slip').Count)"
         $asked = @(Gathered | Where-Object { $_.what -match '^asked\s+(GET|POST) https://.*?(youtubei/v1/player|youtubei/v1/get_watch|/videoplayback)' } | ForEach-Object {
             $which = "the video's data"
             if ($_.what -match 'youtubei/v1/player') { $which = "THE PLAYER'S ANSWER" } elseif ($_.what -match 'get_watch') { $which = "THE WATCH PAGE'S DATA" }
@@ -1961,13 +1978,13 @@ function Checked {
     Close
     $script:checked = $one -and $two -and $three -and $four
 }
-if ((Part "answer") -or (Part "causes") -or (Part "again") -or (Part "ways") -or (Part "named") -or (Part "waits")) {
+if ((Part "answer") -or (Part "causes") -or (Part "again") -or (Part "ways") -or (Part "named") -or (Part "waits") -or (Part "held")) {
     Say ""
     Say "--- a check of this script's own tools, before the starts that are followed ---"
     Checked
     if (-not $script:checked) {
-        Say "the tools of this script do not work on this computer as they should: the parts answer, causes, again, ways, named and waits are left out"
-        $wanted = @($wanted | Where-Object { @("answer", "causes", "again", "ways", "named", "waits") -notcontains $_ })
+        Say "the tools of this script do not work on this computer as they should: the parts answer, causes, again, ways, named, waits and held are left out"
+        $wanted = @($wanted | Where-Object { @("answer", "causes", "again", "ways", "named", "waits", "held") -notcontains $_ })
     }
 }
 
@@ -2300,6 +2317,36 @@ if (Part "waits") {
     $script:deep = $false
     Say ""
     Say "the video's wait with a sign said once more by this script, $twice starts: the player waited with nothing in store for $($stands -join ', ') s (measured in the page)"
+    Say "... $(Departed $folder)"
+}
+
+if (Part "held") {
+    # ===== the same wait, for a build that answers it itself =====
+    # From D-061 on Shield listens for the sign of YouTube's order from the
+    # start of the page and says it once more when uBlock's rule has come.
+    # It knows that the rule has come by somebody else standing between
+    # Map.prototype.has and its callers: so this script must not stand
+    # there. It only reads the player, every 20 ms.
+    Say ""
+    Say "--- how long a video is held back at its start as the browser ships, with nothing of this script between the page's functions and their callers: $Video ---"
+    $folder = Join-Path $kept "held"
+    $script:deep = $true
+    Followed "66-held-first" $folder "a new profile, the question left to the browser, to have an answer in it"
+    Close
+    Say "... $(Departed $folder)"
+    $script:signs = $true
+    $script:counting = $false
+    $stands = @()
+    foreach ($n in 1..$Times) {
+        Followed "68-held-$n" $folder "the same profile started again as it ships, the page loaded once more with the player read every 20 ms and nothing else ($n of $Times)" 22
+        $stands += $script:stood
+        Close
+    }
+    $script:counting = $true
+    $script:signs = $false
+    $script:deep = $false
+    Say ""
+    Say "the video's wait as it ships, nothing of this script in between, $Times starts: the player waited with nothing in store for $($stands -join ', ') s (measured in the page; 0: it did not wait, -1: it never had video in store)"
     Say "... $(Departed $folder)"
 }
 
