@@ -1,0 +1,17 @@
+﻿Windows PowerShell 5.1.26100.33822, edition Desktop
+the trial script is sound: Windows PowerShell reads it without complaint, none of its functions is hidden by an alias, and it is plain ASCII
+the trial script (parts: held) ran for 117 s and left with 0; the engine was told through the machine's policy: True
+its report has 114 lines; the ones that say how it went:
+    check: what the engine says can be read: True
+    check: addresses are cut before they are written down: True ('https://(a video server).googlevideo.com/videoplayback?ip&id /ip/(left out)/x https://(a video server).c.youtube.com/generate_204')
+    check: a profile's file of preferences can be read and written: True (written into its preferences: YouTube visited 40 times, sound played there 40 times; then: [media_engagement] https://www.youtube.com:443,* = {"expiration":"1","last_modified":"2","lifetime":"3","setting":{"hasHighScore":true,"lastMediaPlaybackTime":13441203097343000.0,"mediaPlaybacks":40,"visits":40}})
+    check: a line to a page of the program stays open, the page answers and its notes arrive: True (the line: ''; six times seven: '42'; notes: 4; the first: 'page    document: skanpro.localhost/newtab, arrived by navigate, complete'; heard of the network: 0; could not be read: 0; cookies asked for: 'no such cookie')
+    check: the story of that start has 11 lines; its first three:
+    RESULT 66-held-first: nothing was asked, the video played
+    RESULT 68-held-1: nothing was asked, the video played
+    RESULT 68-held-2: nothing was asked, the video played
+    RESULT 68-held-3: nothing was asked, the video played
+    the video's wait as it ships, nothing of this script in between, 3 starts: the player waited with nothing in store for 2.99, 3.02, 2.93 s (measured in the page; 0: it did not wait, -1: it never had video in store)
+    the profiles of this trial were taken away again: True
+    0 errors in this script itself
+the trial script came to its end without an error of its own

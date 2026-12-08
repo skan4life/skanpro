@@ -1,0 +1,90 @@
+12.2	main
+15.4	loop-ready
+15.9	shield-started
+29.1	window-created
+31.2	colours-read
+31.6	shell-ready
+32.0	surface-ready
+32.1	host-ready
+32.1	more-fonts
+34.0	tabs	3	active	2
+34.1	dock	[[381.0,670.0,36.0,36.0],[423.0,670.0,36.0,36.0],[465.0,670.0,136.0,36.0]]
+34.2	laid-out
+75.6	on-screen
+82.2	top	{"height":44.0,"parts":{"close":[978.0,0.0,46.0,44.0],"field":[209.0,6.0,563.0,32.0],"maximize":[932.0,0.0,46.0,44.0],"menu":[848.0,6.0,32.0,32.0],"minimize":[886.0,0.0,46.0,44.0],"reload":[76.0,6.0,32.0,32.0],"shield":[784.0,6.0,32.0,32.0]},"scale":1.0}
+84.0	window-shown
+616.5	view	1
+619.0	shield-script	tab	www.youtube.com	108201	true
+619.1	held	tab	www.youtube.com
+619.2	view-created	535.0
+638.2	keyboard	page
+641.8	address	off
+649.1	window-focus	on
+654.5	keyboard	page
+658.2	shield-ready	338.8	10	0
+658.3	window-focus	off
+661.4	sound-from	https://www.youtube.com	yes
+661.5	workers-watch	on
+661.5	sound-from	https://m.youtube.com	yes
+661.5	sound-from	https://music.youtube.com	yes
+661.6	shield-script-ready	43.5	www.youtube.com
+661.6	released	tab	ready	42.5
+661.8	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","versionId":"0"}]}
+672.7	nav-start	new	https://www.youtube.com/watch?v	1
+697.9	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","versionId":"0"}]}
+698.0	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+698.1	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+703.8	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+718.9	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+798.4	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+798.5	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+1002.6	load-started	https://www.youtube.com/watch?v
+1510.1	nav-start	new	https://www.youtube.com/watch?v	1
+1511.9	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+1514.8	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+1514.9	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+1582.3	dock	moving
+1582.3	load-finished	https://www.youtube.com/watch?v
+1618.0	load-started	https://www.youtube.com/watch?v
+1631.6	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"1965D3A74BEF9A03EF7C13DD9D9FC515","versionId":"0"}]}
+2187.4	dock	[[354.0,670.0,36.0,36.0],[396.0,670.0,36.0,36.0],[438.0,670.0,190.0,36.0]]
+2422.1	worker-request	4	7	let through	https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/annotations_module.js	https://www.youtube.com/watch?v	1
+2491.7	kept-out	replaced	https://static.doubleclick.net/instream/ad_status.js
+2492.1	blocked	2	1
+2503.8	top	{"height":44.0,"parts":{"close":[978.0,0.0,46.0,44.0],"field":[209.0,6.0,563.0,32.0],"maximize":[932.0,0.0,46.0,44.0],"menu":[848.0,6.0,32.0,32.0],"minimize":[886.0,0.0,46.0,44.0],"reload":[76.0,6.0,32.0,32.0],"shield":[784.0,6.0,40.599998474121094,32.0]},"scale":1.0}
+3123.4	kept-out	replaced	https://googleads.g.doubleclick.net/pagead/id
+3123.6	blocked	2	2
+3171.1	frame-start	about:blank
+3303.0	frame-start	about:blank
+3343.7	kept-out	blocked	https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&cat&cmt&bwm&bat&vis&bh&qclc
+3346.7	blocked	2	3
+3701.8	kept-out	blocked	https://www.youtube.com/generate_204?3mrqAQ
+3701.9	blocked	2	4
+3778.3	dock	moving
+4226.1	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/jsbin/lottie-light.vflset/lottie-light.js	https://www.youtube.com/watch?v	1
+4447.9	dock	[[354.0,670.0,36.0,36.0],[396.0,670.0,36.0,36.0],[438.0,670.0,190.0,36.0]]
+4632.8	kept-out	blocked	https://www.google.com/pagead/lvz?evtid&req_ts&pg&az&sigh
+4632.9	blocked	2	5
+4874.6	kept-out	blocked	https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&seq&event&docid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&ctmp&cat&cmt&error&bat&vis&bh&qclc
+4876.0	blocked	2	6
+4896.9	kept-out	blocked	https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&seq&event&docid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&user_intent&bat&cmt&bh&qclc
+4897.1	blocked	2	7
+5291.7	kept-out	replaced	https://googleads.g.doubleclick.net/pagead/id
+5292.1	worker-request	4	7	let through	https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAQAACAAEgN/d=1/exm=kevlar_base_module,kevlar_base_sync_mod_chunk,kevlar_main_module/ed=1/br=1/rs=AGKMywHXwLPu1kxHhrjH4N1EsqBydy6YtA/m=QlbBce,De8mUc	https://www.youtube.com/watch?v	1
+5299.7	blocked	2	8
+5300.0	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt&afmt&cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&cat&cmt&afs&vfs&view&bwm&bwe&bat&vis&bh&qclc
+5307.1	blocked	2	9
+5411.2	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt
+5411.4	blocked	2	10
+5415.0	top	{"height":44.0,"parts":{"close":[978.0,0.0,46.0,44.0],"field":[209.0,6.0,563.0,32.0],"maximize":[932.0,0.0,46.0,44.0],"menu":[848.0,6.0,32.0,32.0],"minimize":[886.0,0.0,46.0,44.0],"reload":[76.0,6.0,32.0,32.0],"shield":[784.0,6.0,47.20000076293945,32.0]},"scale":1.0}
+5680.9	worker-request	4	7	let through	https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAQAACAAEgN/d=1/exm=De8mUc,QlbBce,kevlar_base_module,kevlar_base_sync_mod_chunk,kevlar_main_module/ed=1/br=1/rs=AGKMywHXwLPu1kxHhrjH4N1EsqBydy6YtA/m=yTIahe	https://www.youtube.com/watch?v	1
+5739.3	load-finished	https://www.youtube.com/watch?v
+5920.7	kept-out	blocked	https://www.youtube.com/ptracking?html5&video_id&cpn&ei&ptk&oid&ptchn&pltype&m
+5923.1	kept-out	blocked	https://www.google.com/pagead/1p-user-list/962985656/?backend&cname&cver&data&is_vtc&ptype&random&utuid
+5932.3	blocked	2	12
+6127.1	kept-out	replaced	https://googleads.g.doubleclick.net/measurement/follow_on/962985656/?backend&cname&cver&data&foc_id&label&ptype&random&utuid&cv_attributed
+6127.7	blocked	2	13
+10828.5	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt
+10828.6	blocked	2	14
+14913.6	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt&afmt&cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&user_intent&bh&cmt&vps&bwm&bwe&bat&df&qclc
+14913.7	blocked	2	15

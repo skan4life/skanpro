@@ -1,0 +1,29 @@
+21.8	main
+26.7	loop-ready
+27.2	shield-started
+44.2	window-created
+46.5	colours-read
+70.6	shell-ready
+71.0	surface-ready
+71.1	host-ready
+72.6	tabs	1	active	0
+72.7	dock	[[374.0,550.0,110.0,36.0]]
+72.8	laid-out
+140.8	on-screen
+154.7	top	{"height":44.0,"parts":{"close":[854.0,0.0,46.0,44.0],"field":[153.0,6.0,495.0,32.0],"maximize":[808.0,0.0,46.0,44.0],"menu":[724.0,6.0,32.0,32.0],"minimize":[762.0,0.0,46.0,44.0],"reload":[76.0,6.0,32.0,32.0],"shield":[660.0,6.0,32.0,32.0]},"scale":1.0}
+157.5	window-shown
+2888.4	view	1
+2890.4	view-created	2732.8
+2911.7	keyboard	shell
+2919.0	address	on	0
+2925.0	window-focus	on
+2928.6	shield-ready	248.6	10	0
+2930.3	more-fonts
+2936.7	sound-from	https://www.youtube.com	yes
+2937.3	nav-start	new	https://skanpro.localhost/newtab	1
+2937.7	workers-watch	on
+2937.7	workers	{"versions":[]}
+2994.7	sound-from	https://m.youtube.com	yes
+2994.8	sound-from	https://music.youtube.com	yes
+3019.6	load-started	https://skanpro.localhost/newtab
+3044.5	load-finished	https://skanpro.localhost/newtab

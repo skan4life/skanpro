@@ -1,0 +1,234 @@
+    0.681  browser shield-script tab www.youtube.com 108201 true
+    0.681  browser held tab www.youtube.com
+    0.728  browser sound-from https://www.youtube.com yes
+    0.729  browser shield-script-ready 49.3 www.youtube.com
+    0.729  browser released tab ready 48.0
+    0.729  browser sound-from https://m.youtube.com yes
+    0.729  browser sound-from https://music.youtube.com yes
+    0.729  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","versionId":"0"}]}
+    0.750  browser nav-start new https://www.youtube.com/watch?v 1
+    0.750  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    0.750  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","versionId":"0"}]}
+    0.751  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    0.756  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    0.771  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    0.782  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    0.782  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    0.948  asked   GET https://i.ytimg.com/generate_204 [Other]: 204; 389 ms
+    0.948  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/base.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 168 ms
+    0.948  asked   GET https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg [Image]: 200, out of the engine's store; 255 ms
+    0.949  asked   GET https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAQAACAAEgN/d=1/br=1/rs=AGKMywHXwLPu1kxHhrjH4N1EsqBydy6YtA/m=kev... [Script]: 200, answered by the service worker of the site, out of the engine's store; 244 ms
+    0.949  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/webcomponents-sd.vflset/webcomponents-sd.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 90 ms
+    0.949  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/scheduler.vflset/scheduler.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 61 ms
+    0.949  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/www-i18n-constants-en_US.vflset/www-i18n-constants.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 62 ms
+    0.949  asked   GET https://fonts.googleapis.com/css2?family&family&display [Stylesheet]: 200, out of the engine's store; 285 ms
+    0.949  asked   GET https://www.youtube.com/s/player/4478f82b/www-player.css [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 120 ms
+    0.949  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-main-desktop-watch-page-skeleton.css [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 56 ms
+    0.949  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-main-desktop-player-skeleton.css [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 125 ms
+    0.949  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-onepick.css [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 115 ms
+    0.949  asked   GET https://www.youtube.com/s/_/ytmainappweb/_/ss/k=ytmainappweb.kevlar_base.ung7assI5SI.L.B1.O/am=AAAAAAAQwACAAOwP/d=0/br=1/rs=AGKMywGi9Mxw8Ytl8D2SU6SLSLxro3E9Zw [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 186 ms
+    0.979  browser load-started https://www.youtube.com/watch?v
+    1.085  engine  the tab now shows https://www.youtube.com/watch?v
+    1.409  page    document: www.youtube.com/watch, arrived by navigate, loading
+    1.410  page    question: not in the page
+    1.410  page    touched: the page counts as touched by its user: false
+    1.411  page    answer: the cookie that holds the answer, as the page can read it: not there
+    1.440  asked   GET https://(a video server).googlevideo.com/generate_204 [Other]: 204; 80 ms
+    1.440  asked   GET https://(a video server).c.youtube.com/generate_204 [Other]: 204; 76 ms
+    1.473  asked   GET https://fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2 [Font]: 200, out of the engine's store; 34 ms
+    1.590  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/offline.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 10 ms
+    1.610  asked   POST https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&source&requiressl&xpc&cps&met&mh&mm&mn&ms&mv&mvi&pl&rms&pcm2&spc&svpuc&ns&sabr&rqh&mt&fvip&epbp&kee... [Fetch]: 200; 29 ms
+    1.612  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/remote.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 110 ms
+    1.612  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/miniplayer.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 55 ms
+    1.613  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/captions.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 112 ms
+    1.613  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/endscreen.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 57 ms
+    1.613  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/annotations_module.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 167 ms
+    1.637  browser worker-request 4 7 let through https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/annotations_module.js https://www.youtube.com/watch?v 1
+    1.678  page    video: play at 0 s
+    1.680  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/spf.vflset/spf.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 79 ms
+    1.685  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/network.vflset/network.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 81 ms
+    1.708  asked   GET https://static.doubleclick.net/instream/ad_status.js [Script]: 200; 13 ms
+    1.713  browser kept-out replaced https://static.doubleclick.net/instream/ad_status.js
+    1.714  browser blocked 3 1
+    1.725  asked   GET https://www.gstatic.com/cv/js/sender/v1/cast_sender.js [Script]: 200, out of the engine's store; 56 ms
+    2.281  asked   GET data:(not kept) [Other]: 200; 35 ms
+    2.294  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&ctier&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&rateb... [Fetch]: 403, then failed: net::ERR_ABORTED, given up by the page; 286 ms
+    2.295  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&ratebypass&... [Fetch]: 403, then failed: net::ERR_ABORTED, given up by the page; 286 ms
+    2.297  page    leaving: beforeunload
+    2.303  asked   GET https://www.google.com/js/th/OHQtWPqaEBVP0JG0jAGmscEwUog0Or_3e8xwi59PEkQ.js [Script]: 200, out of the engine's store; 128 ms
+    2.305  asked   GET https://www.youtube.com/watch?v [Document]: 200, answered by the service worker of the site; 766 ms
+    2.309  browser nav-start new https://www.youtube.com/watch?v 1
+    2.333  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    2.353  asked   GET https://googleads.g.doubleclick.net/pagead/id [XHR]: failed: net::ERR_FAILED; 122 ms
+    2.363  browser kept-out replaced https://googleads.g.doubleclick.net/pagead/id
+    2.363  browser blocked 3 2
+    2.384  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    2.385  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    2.446  asked   GET https://yt3.ggpht.com/_ShEGOdg-t5YGJse14Ooq6FYBZqX_QSlhaTNjG06miYusm5lWm1UroLyVxnYtahADfRTVLtuVQ=s400-c-k-c0x00ffffff-no-rj [Image]: failed: net::ERR_ABORTED, given up by the page; 134 ms
+    2.447  asked   GET https://i.ytimg.com/vi/qQDrqV5Hw4c/maxresdefault.jpg?sqp&rs [Image]: failed: net::ERR_ABORTED, given up by the page; 134 ms
+    2.447  asked   GET https://i.ytimg.com/vi_webp/yi6fWPV6qXg/maxresdefault.webp [Image]: failed: net::ERR_ABORTED, given up by the page; 134 ms
+    2.447  asked   GET https://i.ytimg.com/vi_webp/LLFhKaqnWwk/maxresdefault.webp [Image]: failed: net::ERR_ABORTED, given up by the page; 133 ms
+    2.466  asked   GET data:(not kept) [Image]: 200; 0 ms
+    2.476  page    not-loaded: img www.youtube.com/watch
+    2.476  page    not-loaded: img www.youtube.com/watch
+    2.481  asked   GET data:(not kept) [Other]: failed: net::ERR_ABORTED, given up by the page; 98 ms
+    2.483  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&ctier&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&rateb... [Fetch]: failed: net::ERR_ABORTED, given up by the page; 97 ms
+    2.493  asked   GET https://i.ytimg.com/an/uAXFkgsw1L7xaCfnd5JJOw/featured_channel.jpg?v [Image]: failed: net::ERR_ABORTED, given up by the page; 88 ms
+    2.493  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&ratebypass&... [Fetch]: failed: net::ERR_ABORTED, given up by the page; 87 ms
+    2.523  asked   POST https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&cat&cmt&bwm&bat&vis&bh&qclc [Fetch]: failed: net::ERR_ABORTED, given up by the page; 57 ms
+    2.539  asked   POST https://www.youtube.com/youtubei/v1/player?prettyPrint [Fetch]: failed: net::ERR_ABORTED, given up by the page; 40 ms
+    2.569  browser kept-out blocked https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&cat&cmt&bwm&bat&vis&bh&qclc
+    2.569  browser blocked 3 3
+    2.575  page    leaving: pagehide
+    2.581  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&ratebypass&... [Fetch]: -; no answer by the end
+    2.581  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&ctier&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&rateb... [Fetch]: -; no answer by the end
+    2.599  asked   GET https://i.ytimg.com/generate_204 [Other]: 204; 54 ms
+    2.600  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/base.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.600  asked   GET https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg [Image]: 200, out of the engine's store; 0 ms
+    2.600  asked   GET https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAQAACAAEgN/d=1/br=1/rs=AGKMywHXwLPu1kxHhrjH4N1EsqBydy6YtA/m=kev... [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.601  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/webcomponents-sd.vflset/webcomponents-sd.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.601  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/scheduler.vflset/scheduler.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.601  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/www-i18n-constants-en_US.vflset/www-i18n-constants.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.601  asked   GET https://fonts.googleapis.com/css2?family&family&display [Stylesheet]: 200, out of the engine's store; 0 ms
+    2.601  asked   GET https://www.youtube.com/s/player/4478f82b/www-player.css [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.601  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-main-desktop-watch-page-skeleton.css [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.601  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-main-desktop-player-skeleton.css [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.601  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-onepick.css [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.601  asked   GET https://www.youtube.com/s/_/ytmainappweb/_/ss/k=ytmainappweb.kevlar_base.ung7assI5SI.L.B1.O/am=AAAAAAAQwACAAOwP/d=0/br=1/rs=AGKMywGi9Mxw8Ytl8D2SU6SLSLxro3E9Zw [Stylesheet]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    2.605  page    document: www.youtube.com/watch, arrived by reload, loading
+    2.605  page    question: not in the page
+    2.605  page    touched: the page counts as touched by its user: false
+    2.609  browser load-finished https://www.youtube.com/watch?v
+    2.609  browser workers {"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796729508.926674,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"D0727032A9E1C82CDB4447AAC3723CA2","versionId":"0"}]}
+    2.609  browser load-started https://www.youtube.com/watch?v
+    2.613  page    answer: the cookie that holds the answer, as the page can read it: not there
+    2.639  asked   GET https://fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2 [Font]: 200, out of the engine's store; 0 ms
+    2.673  engine  the tab now shows https://www.youtube.com/watch?v
+    3.034  asked   GET https://(a video server).googlevideo.com/generate_204 [Other]: 204; 67 ms
+    3.034  asked   GET https://(a video server).c.youtube.com/generate_204 [Other]: 204; 70 ms
+    3.155  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/offline.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    3.167  asked   POST https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&source&requiressl&xpc&cps&met&mh&mm&mn&ms&mv&mvi&pl&rms&pcm2&spc&svpuc&ns&sabr&rqh&mt&fvip&epbp&kee... [Fetch]: 200; 15 ms
+    3.169  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/remote.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    3.169  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/miniplayer.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    3.171  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/captions.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    3.171  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/endscreen.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    3.172  asked   GET https://www.youtube.com/s/player/4478f82b/player_es6_tcl.vflset/en_US/annotations_module.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    3.224  page    video: play at 0 s
+    3.226  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/spf.vflset/spf.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    3.228  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/network.vflset/network.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 0 ms
+    3.815  asked   GET data:(not kept) [Other]: 200; 63 ms
+    3.852  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&ctier&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&rateb... [Fetch]: failed: net::ERR_NAME_NOT_RESOLVED; 259 ms
+    3.853  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&ratebypass&... [Fetch]: failed: net::ERR_NAME_NOT_RESOLVED; 259 ms
+    3.919  asked   GET https://www.gstatic.com/cv/js/sender/v1/cast_sender.js [Script]: 200, out of the engine's store; 0 ms
+    4.002  asked   GET https://googleads.g.doubleclick.net/pagead/id [XHR]: failed: net::ERR_FAILED; 111 ms
+    4.006  browser kept-out replaced https://googleads.g.doubleclick.net/pagead/id
+    4.007  browser blocked 3 1
+    4.062  asked   GET https://yt3.ggpht.com/_ShEGOdg-t5YGJse14Ooq6FYBZqX_QSlhaTNjG06miYusm5lWm1UroLyVxnYtahADfRTVLtuVQ=s400-c-k-c0x00ffffff-no-rj [Image]: 200, out of the engine's store; 98 ms
+    4.062  asked   GET https://i.ytimg.com/vi/qQDrqV5Hw4c/maxresdefault.jpg?sqp&rs [Image]: 200; 35 ms
+    4.062  asked   GET https://i.ytimg.com/vi_webp/yi6fWPV6qXg/maxresdefault.webp [Image]: 200; 40 ms
+    4.062  asked   GET https://i.ytimg.com/vi_webp/LLFhKaqnWwk/maxresdefault.webp [Image]: 200; 64 ms
+    4.067  asked   GET data:(not kept) [Image]: 200; 0 ms
+    4.078  asked   GET https://i.ytimg.com/an/uAXFkgsw1L7xaCfnd5JJOw/featured_channel.jpg?v [Image]: 200, out of the engine's store; 127 ms
+    4.082  asked   GET https://www.google.com/js/th/OHQtWPqaEBVP0JG0jAGmscEwUog0Or_3e8xwi59PEkQ.js [Script]: 200, out of the engine's store; 0 ms
+    4.110  asked   GET https://www.gstatic.com/eureka/clank/158/cast_sender.js [Script]: 200, out of the engine's store; 98 ms
+    4.112  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&ctier&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&rateb... [Fetch]: failed: net::ERR_NAME_NOT_RESOLVED; 137 ms
+    4.112  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&ratebypass&... [Fetch]: failed: net::ERR_NAME_NOT_RESOLVED; 137 ms
+    4.113  page    not-loaded: img www.youtube.com/watch
+    4.113  page    not-loaded: img www.youtube.com/watch
+    4.180  asked   POST https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&cat&cmt&bwm&bat&vis&bh&qclc [Fetch]: 403 (kept out by Shield); 32 ms
+    4.195  asked   POST https://www.youtube.com/youtubei/v1/player?prettyPrint [Fetch]: 200; 97 ms
+    4.209  browser kept-out blocked https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&cat&cmt&bwm&bat&vis&bh&qclc
+    4.211  browser blocked 3 2
+    4.216  asked   GET data:(not kept) [Other]: 200; 24 ms
+    4.249  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&ctier&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&rateb... [Fetch]: failed: net::ERR_NAME_NOT_RESOLVED; 820 ms
+    4.249  asked   GET https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&itag&source&requiressl&mh&mm&mn&ms&mv&mvi&pl&initcwndbps&siu&spc&vprv&svpuc&mime&ns&cnr&ratebypass&... [Fetch]: failed: net::ERR_NAME_NOT_RESOLVED; 820 ms
+    4.263  asked   GET data:(not kept) [Other]: 200; 3 ms
+    4.272  asked   GET data:(not kept) [Other]: 200; 1 ms
+    4.274  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/img/favicon.ico [Other]: 200, answered by the service worker of the site, out of the engine's store; 88 ms
+    4.280  asked   GET data:(not kept) [Other]: 200; 5 ms
+    4.288  asked   GET https://static.doubleclick.net/instream/ad_status.js [Script]: 200; 135 ms
+    4.422  browser kept-out replaced https://static.doubleclick.net/instream/ad_status.js
+    4.423  browser load-finished https://www.youtube.com/watch?v
+    4.423  browser blocked 3 3
+    4.511  asked   GET https://fonts.gstatic.com/s/youtubemarquee/v5/4C_uLib5EqLYrvNwmhJbK1iC8opN7itB.woff2 [Font]: 200, out of the engine's store; 103 ms
+    4.830  asked   GET https://www.youtube.com/s/desktop/f20cf4c8/jsbin/lottie-light.vflset/lottie-light.js [Script]: 200, answered by the service worker of the site, out of the engine's store; 29 ms
+    4.835  browser worker-request 4 7 let through https://www.youtube.com/s/desktop/f20cf4c8/jsbin/lottie-light.vflset/lottie-light.js https://www.youtube.com/watch?v 1
+    4.861  asked   GET https://fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2 [Font]: 200, out of the engine's store; 10 ms
+    5.122  asked   GET https://yt3.ggpht.com/_ShEGOdg-t5YGJse14Ooq6FYBZqX_QSlhaTNjG06miYusm5lWm1UroLyVxnYtahADfRTVLtuVQ=s48-c-k-c0x00ffffff-no-rj [Image]: 200, out of the engine's store; 21 ms
+    5.126  asked   GET https://i.ytimg.com/vi/ErHApjBo_No/hqdefault.jpg?sqp&rs&usqp [Image]: 200; 28 ms
+    5.126  asked   GET https://i.ytimg.com/vi/yPYZpwSpKmA/hqdefault.jpg?sqp&rs&usqp [Image]: 200, out of the engine's store; 20 ms
+    5.126  asked   GET https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg?sqp&rs&usqp [Image]: 200; 25 ms
+    5.126  asked   GET https://i.ytimg.com/vi/E9de-cmycx8/hqdefault.jpg?sqp&rs&usqp [Image]: 200; 30 ms
+    5.167  asked   GET https://i.ytimg.com/vi/r0UdN91kkOM/hqdefault.jpg?sqp&rs&usqp [Image]: 200, out of the engine's store; 15 ms
+    5.227  asked   GET data:(not kept) [Image]: 200; 0 ms
+    5.237  asked   GET https://www.gstatic.com/youtube/img/lottie/subscribe_action/subscribe_action_container_light_v5.json [Fetch]: 200, out of the engine's store; 32 ms
+    5.237  asked   GET https://www.gstatic.com/youtube/img/lottie/subscribe_action/subscribe_action_sparkles_light_v4.json [Fetch]: 200, out of the engine's store; 33 ms
+    5.238  asked   GET https://www.youtube.com/s/search/audio/failure.mp3 [Media]: 206; 63 ms
+    5.239  asked   GET https://www.youtube.com/s/search/audio/no_input.mp3 [Media]: 206; 93 ms
+    5.239  asked   GET https://www.youtube.com/s/search/audio/open.mp3 [Media]: 206; 121 ms
+    5.240  asked   GET https://www.youtube.com/s/search/audio/success.mp3 [Media]: 206; 123 ms
+    5.289  asked   GET https://www.google.com/pagead/lvz?evtid&req_ts&pg&az&sigh [Image]: 403 (kept out by Shield); 9 ms
+    5.292  browser kept-out blocked https://www.google.com/pagead/lvz?evtid&req_ts&pg&az&sigh
+    5.292  browser blocked 3 4
+    5.303  asked   GET https://i.ytimg.com/vi/RYk0_U7kf3g/hqdefault.jpg?sqp&rs&usqp [Image]: 200; 78 ms
+    5.409  asked   GET https://www.youtube.com/generate_204?vlnJmA [Image]: 403 (kept out by Shield); 51 ms
+    5.456  browser kept-out blocked https://www.youtube.com/generate_204?vlnJmA
+    5.456  browser blocked 3 5
+    5.527  asked   POST https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&seq&event&docid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&ctmp&cat&cmt&error&bat&vis&bh&qclc [Fetch]: 403 (kept out by Shield); 12 ms
+    5.530  browser kept-out blocked https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&seq&event&docid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&ctmp&cat&cmt&error&bat&vis&bh&qclc
+    5.531  browser blocked 3 6
+    5.555  asked   POST https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&seq&event&docid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&user_intent&bat&cmt&bh&qclc [Fetch]: 403 (kept out by Shield); 85 ms
+    5.558  browser kept-out blocked https://www.youtube.com/api/stats/qoe?cpn&el&ns&fexp&cl&seq&event&docid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&user_intent&bat&cmt&bh&qclc
+    5.558  browser blocked 3 7
+    5.568  asked   POST https://www.youtube.com/youtubei/v1/player?prettyPrint [Fetch]: 200; 150 ms
+    5.642  asked   POST https://www.youtube.com/api/jnn/v1/GenerateIT [XHR]: 200; 54 ms
+    5.793  asked   POST https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&source&requiressl&xpc&cps&met&mh&mm&mn&ms&mv&mvi&pl&rms&pcm2&spc&svpuc&ns&sabr&rqh&mt&fvip&epbp&kee... [Fetch]: 200; 63 ms
+    5.828  asked   GET https://www.youtube.com/api/timedtext?v&ei&caps&opi&exp&xoaf&xowf&hl&ip&ipbits&expire&sparams&signature&key&lang&potc&pot&fmt&xorb&xobt&xovt&cbr&cbrver&c&cver&cplayer&cos... [XHR]: failed: net::ERR_ABORTED, given up by the page; 35 ms
+    5.831  asked   POST https://www.youtube.com/youtubei/v1/next?prettyPrint [Fetch]: 200; 634 ms
+    5.841  page    video: play at 0 s
+    5.856  asked   POST https://www.youtube.com/api/stats/qoe?fmt&afmt&cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&cat&cmt&afs&vfs&view&bwm&b... [Fetch]: 403 (kept out by Shield); 67 ms
+    5.860  asked   GET https://www.youtube.com/api/timedtext?v&ei&caps&opi&exp&xoaf&xowf&hl&ip&ipbits&expire&sparams&signature&key&lang&potc&pot&fmt&xorb&xobt&xovt&cbr&cbrver&c&cver&cplayer&cos... [XHR]: 200; 191 ms
+    5.891  asked   POST https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&source&requiressl&xpc&cps&met&mh&mm&mn&ms&mv&mvi&pl&rms&pcm2&spc&svpuc&ns&sabr&rqh&mt&fvip&epbp&kee... [Fetch]: 200; 36 ms
+    5.914  browser kept-out blocked https://www.youtube.com/api/stats/qoe?fmt&afmt&cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&vps&cat&cmt&afs&vfs&view&bwm&bwe&bat&vis&bh&qclc
+    5.915  browser blocked 3 8
+    5.928  asked   POST https://www.youtube.com/api/stats/watchtime?ns&el&cpn&ver&cmt&fmt&fs&rt&euri&lact&cl&state&volume&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&final&hl&cr&len&afmt&idpj... [XHR]: 204; 11 ms
+    6.005  page    video: playing at 0 s
+    6.039  asked   GET https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp&rs [Other]: 200, out of the engine's store; 18 ms
+    6.102  asked   POST https://www.youtube.com/api/stats/playback?ns&el&cpn&ver&cmt&fmt&fs&rt&euri&lact&cl&mos&volume&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&hl&cr&len&fexp&rtn&afmt&mute... [XHR]: 204; 30 ms
+    6.102  asked   GET https://www.youtube.com/ptracking?html5&video_id&cpn&ei&ptk&oid&ptchn&pltype&m [Fetch]: 403 (kept out by Shield); 22 ms
+    6.103  asked   GET https://www.youtube.com/measurement/follow_on/962985656/?backend&cname&cver&data&foc_id&label&ptype&random&utuid [Fetch]: sent on to another address (302); 311 ms
+    6.105  asked   GET https://www.google.com/pagead/1p-user-list/962985656/?backend&cname&cver&data&is_vtc&ptype&random&utuid [Image]: 403 (kept out by Shield); 23 ms
+    6.113  browser kept-out blocked https://www.youtube.com/ptracking?html5&video_id&cpn&ei&ptk&oid&ptchn&pltype&m
+    6.114  browser kept-out blocked https://www.google.com/pagead/1p-user-list/962985656/?backend&cname&cver&data&is_vtc&ptype&random&utuid
+    6.114  browser blocked 3 10
+    6.118  asked   GET https://fonts.googleapis.com/css?family [Stylesheet]: 200, out of the engine's store; 200 ms
+    6.119  asked   GET https://fonts.googleapis.com/css?family [Stylesheet]: 200, out of the engine's store; 227 ms
+    6.150  asked   GET https://googleads.g.doubleclick.net/pagead/id [XHR]: failed: net::ERR_FAILED; 74 ms
+    6.152  browser kept-out replaced https://googleads.g.doubleclick.net/pagead/id
+    6.153  asked   GET https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAQAACAAEgN/d=1/exm=kevlar_base_module,kevlar_base_sync_mod_chun... [Script]: 200, answered by the service worker of the site, out of the engine's store; 196 ms
+    6.157  browser blocked 3 11
+    6.168  browser worker-request 4 7 let through https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAQAACAAEgN/d=1/exm=kevlar_base_module,kevlar_base_sync_mod_chunk,kevlar_main_module/ed=1/br=1/rs=AGKMywHXwLPu1kxHhrjH4N1EsqBydy6YtA/m=QlbBce,De8mUc https://www.youtube.com/watch?v 1
+    6.273  asked   POST https://www.youtube.com/api/stats/playback?ns&el&cpn&ver&cmt&fmt&fs&rt&euri&lact&cl&mos&volume&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&hl&cr&len&fexp&rtn&afmt&mute... [XHR]: 204; 24 ms
+    6.414  asked   GET https://googleads.g.doubleclick.net/measurement/follow_on/962985656/?backend&cname&cver&data&foc_id&label&ptype&random&utuid&cv_attributed [Fetch]: failed: net::ERR_FAILED; 156 ms
+    6.461  asked   OPTIONS https://googleads.g.doubleclick.net/measurement/follow_on/962985656/?backend&cname&cver&data&foc_id&label&ptype&random&utuid&cv_attributed [Other]: 200; 28 ms
+    6.461  asked   POST https://www.youtube.com/youtubei/v1/log_event?alt [XHR]: 403 (kept out by Shield); 30 ms
+    6.475  browser kept-out replaced https://googleads.g.doubleclick.net/measurement/follow_on/962985656/?backend&cname&cver&data&foc_id&label&ptype&random&utuid&cv_attributed
+    6.476  browser blocked 3 12
+    6.488  browser kept-out blocked https://www.youtube.com/youtubei/v1/log_event?alt
+    6.488  browser blocked 3 13
+    6.564  asked   GET https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAQAACAAEgN/d=1/exm=De8mUc,QlbBce,kevlar_base_module,kevlar_base... [Script]: 200, answered by the service worker of the site, out of the engine's store; 47 ms
+    6.569  browser worker-request 4 7 let through https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAQAACAAEgN/d=1/exm=De8mUc,QlbBce,kevlar_base_module,kevlar_base_sync_mod_chunk,kevlar_main_module/ed=1/br=1/rs=AGKMywHXwLPu1kxHhrjH4N1EsqBydy6YtA/m=yTIahe https://www.youtube.com/watch?v 1
+    6.625  asked   HEAD https://www.youtube.com/generate_204 [Fetch]: 204; 17 ms
+    9.181  asked   POST https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&source&requiressl&xpc&cps&met&mh&mm&mn&ms&mv&mvi&pl&rms&pcm2&spc&svpuc&ns&sabr&rqh&mt&fvip&epbp&kee... [Fetch]: 200; 26 ms
+   11.834  asked   POST https://www.youtube.com/youtubei/v1/log_event?alt [XHR]: 403 (kept out by Shield); 20 ms
+   11.851  browser kept-out blocked https://www.youtube.com/youtubei/v1/log_event?alt
+   11.851  browser blocked 3 14
+   11.856  asked   HEAD https://www.youtube.com/generate_204 [Fetch]: 204; 6 ms
+   13.483  asked   POST https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&source&requiressl&xpc&cps&met&mh&mm&mn&ms&mv&mvi&pl&rms&pcm2&spc&svpuc&ns&sabr&rqh&mt&fvip&epbp&kee... [Fetch]: 200; 25 ms
+   14.564  asked   POST https://www.youtube.com/api/stats/watchtime?ns&el&cpn&ver&cmt&fmt&fs&rt&euri&lact&cl&state&volume&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&hl&cr&len&rtn&afmt&idpj&l... [XHR]: 204; 10 ms
+   15.581  asked   POST https://www.youtube.com/api/stats/qoe?fmt&afmt&cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&user_intent&bh&cmt&vps&bwm&bwe... [Fetch]: 403 (kept out by Shield); 6 ms
+   15.584  browser kept-out blocked https://www.youtube.com/api/stats/qoe?fmt&afmt&cpn&el&ns&fexp&cl&dai&seq&docid&ei&event&plid&cbr&cbrver&c&cver&cplayer&cos&cosver&cplatform&user_intent&bh&cmt&vps&bwm&bwe&bat&df&qclc
+   15.584  browser blocked 3 15
+   17.538  asked   GET https://(a video server).googlevideo.com/videogoodput?id&source&range&expire&ip&ms&mm&pl&sparams&signature&key&cpn [XHR]: 200; 505 ms
+   20.039  asked   POST https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&source&requiressl&xpc&cps&met&mh&mm&mn&ms&mv&mvi&pl&rms&pcm2&spc&svpuc&ns&sabr&rqh&mt&fvip&epbp&kee... [Fetch]: 200; 16 ms
+   20.068  asked   POST https://(a video server).googlevideo.com/videoplayback?expire&ei&ip&id&source&requiressl&xpc&cps&met&mh&mm&mn&ms&mv&mvi&pl&rms&pcm2&spc&svpuc&ns&sabr&rqh&mt&fvip&epbp&kee... [Fetch]: 200; 8 ms
