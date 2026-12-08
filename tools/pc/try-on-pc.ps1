@@ -194,6 +194,9 @@ function Close {
 function Scrubbed($text) {
     $cut = [regex]::Replace("$text", '([?&][^=&#\s"]+)=[^&#\s"]*', '$1')
     $cut = [regex]::Replace($cut, '//[A-Za-z0-9.-]*\.googlevideo\.com', '//(a video server).googlevideo.com')
+    # (The same servers under YouTube's own name, rr2---sn-....c.youtube.com:
+    # the letters after "sn-" name the place the server stands in.)
+    $cut = [regex]::Replace($cut, '//[A-Za-z0-9.-]*---sn-[A-Za-z0-9-]+\.', '//(a video server).')
     # (An address of this computer on the network can also stand in the
     # path of an address, or anywhere as four numbers.)
     $cut = [regex]::Replace($cut, '/ip/[^/\s"]+', '/ip/(left out)')
@@ -1585,8 +1588,8 @@ function Checked {
     $probe = $script:reader.DeserializeObject('{"a":{"b":[{"name":"x","value":"yz"}],"t":1.5,"id":7}}')
     $one = ("$($probe.a.b[0].value)" -eq "yz") -and ([double]$probe.a.t -eq 1.5) -and ([int]$probe.a.id -eq 7)
     Say "check: what the engine says can be read: $one"
-    $cut = Scrubbed "https://rr1---sn-x.googlevideo.com/videoplayback?ip=203.0.113.9&id=1 /ip/203.0.113.9/x"
-    $two = $cut -eq "https://(a video server).googlevideo.com/videoplayback?ip&id /ip/(left out)/x"
+    $cut = Scrubbed "https://rr1---sn-x.googlevideo.com/videoplayback?ip=203.0.113.9&id=1 /ip/203.0.113.9/x https://rr2---sn-abc7de.c.youtube.com/generate_204"
+    $two = $cut -eq "https://(a video server).googlevideo.com/videoplayback?ip&id /ip/(left out)/x https://(a video server).c.youtube.com/generate_204"
     Say "check: addresses are cut before they are written down: $two ('$cut')"
     $sample = '{"profile":{"content_settings":{"exceptions":{"media_engagement":{"https://www.youtube.com:443,*":{"expiration":"1","last_modified":"2","lifetime":"3","setting":{"hasHighScore":false,"lastMediaPlaybackTime":0.0,"mediaPlaybacks":0,"visits":2}}}}}}}'
     $file = Join-Path $kept "check-preferences\webview\EBWebView\Default\Preferences"
