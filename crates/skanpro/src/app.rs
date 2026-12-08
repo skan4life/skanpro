@@ -1289,8 +1289,9 @@ impl App {
                         }
                     }
                     "shield.slip" => {
-                        self.shield.slip(view, source);
-                        trace::note("shield-slip");
+                        let what = text("what").unwrap_or("");
+                        self.shield.slip(view, source, what);
+                        trace::note(if what == "youtube-wait" { "shield-wait" } else { "shield-slip" });
                     }
                     _ => self.shield.page_error(view, source, text("what").unwrap_or("")),
                 }

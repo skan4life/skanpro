@@ -86,6 +86,7 @@
   "settings.shield.log.empty": "Chưa có lỗi nào.",
   "settings.shield.log.clear": "Xoá nhật ký",
   "shield.log.slip": "Quảng cáo lọt qua trên YouTube",
+  "shield.log.wait": "Video trên YouTube bị giữ lại lúc bắt đầu",
   "shield.log.fetch-failed": "Không cập nhật được bộ lọc",
   "shield.log.page-error": "Mã của Khiên gặp lỗi trong trang",
   "shield.log.build": "Lỗi khi nạp bộ lọc",

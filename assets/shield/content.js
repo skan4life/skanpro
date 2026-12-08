@@ -292,23 +292,23 @@
     // listened is said once more when somebody does. All that follows is
     // the rule's own doing.
     var sign = 'onSnackbarMessage', maps = Map.prototype, none = new Map(), call = Reflect.apply;
-    var listener = null, heard = '', since = 0, ours = false;
+    var listener = null, heard = '', since = 0, watched = '', ours = false;
     var video = function () { return location.pathname + ' ' + new URLSearchParams(location.search).get('v'); };
-    var retell = function () {
-      // Held back is what the rule itself goes by: the player waits for
-      // data, has none in store and no picture yet.
-      var held = false;
+    // Held back is what the rule itself goes by: the player waits for data,
+    // has none in store and no picture yet.
+    var held = function () {
       ours = true;
       try {
         var player = document.getElementById('movie_player'), figures = player.getStatsForNerds();
-        held = player.getPlayerStateObject().isBuffering && figures.buffer_health_seconds === '0.00 s' && figures.resolution === '0x0';
-      } catch (e) {}
-      ours = false;
+        return player.getPlayerStateObject().isBuffering && figures.buffer_health_seconds === '0.00 s' && figures.resolution === '0x0';
+      } catch (e) { return false; } finally { ours = false; }
+    };
+    var retell = function () {
       // The sign is kept only for a video that has been held back at every
       // look since: said of any other, the rule would have a video loaded
       // again that was about to play. Another video by now, or too long
       // ago: forgotten as well.
-      if (!held || video() !== heard || Date.now() - since > 20000) { heard = ''; return; }
+      if (!held() || video() !== heard || Date.now() - since > 20000) { heard = ''; return; }
       if (maps.has === listener) { setTimeout(retell, 50); return; }
       heard = '';
       ours = true;
@@ -316,10 +316,20 @@
       ours = false;
     };
     listener = new Proxy(maps.has, { apply: function (has, map, args) {
-      if (args[0] === sign && !ours && maps.has === listener) {
-        if (!heard) setTimeout(retell, 50);
-        heard = video();
-        since = Date.now();
+      if (args[0] === sign && !ours) {
+        var now = video();
+        // Whoever undoes the order needs a second or two for it. A video
+        // that is still held back after five has not been helped: the app
+        // is told, once for a video, and looks for newer lists.
+        if (now !== watched) {
+          watched = now;
+          setTimeout(function () { if (video() === now && held()) post({ t: 'shield.slip', what: 'youtube-wait' }); }, 5000);
+        }
+        if (maps.has === listener) {
+          if (!heard) setTimeout(retell, 50);
+          heard = now;
+          since = Date.now();
+        }
       }
       return call(has, map, args);
     } });

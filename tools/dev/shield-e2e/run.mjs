@@ -26,8 +26,9 @@ function shield(args) {
   return JSON.parse(execFileSync(tool, ['--pack', pack, ...args], { maxBuffer: 64 * 1024 * 1024 }).toString());
 }
 
-/** A page with Shield's script in it, the way the app sets one up. */
-async function open(browser, url, html, plan, onSeen) {
+/** A page with Shield's script in it, the way the app sets one up. `until`:
+ * how much of the page to wait for, where that is not all of it. */
+async function open(browser, url, html, plan, onSeen, until) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const messages = [];
@@ -52,7 +53,7 @@ async function open(browser, url, html, plan, onSeen) {
     if (address.pathname === '/slow.js') return void setTimeout(() => route.fulfill({ contentType: 'text/javascript', body: '' }).catch(() => {}), Number(address.searchParams.get('ms')));
     return route.fulfill({ status: 404, body: '' });
   });
-  await page.goto(url);
+  await page.goto(url, until ? { waitUntil: until } : undefined);
   return { page, messages, errors, context };
 }
 
@@ -221,10 +222,10 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
   const plan = shield(['--url', 'https://www.youtube.com/watch?v=e2e']);
   const html = fs.readFileSync(path.join(here, 'youtube-wait.html'), 'utf8');
   // `rule`: how long the page takes to reach the script the rule rides on.
-  const visit = async times => {
+  const visit = async (times, stay) => {
     const url = 'https://www.youtube.com/watch?v=e2e&' + new URLSearchParams(times);
-    const { page, errors, context } = await open(browser, url, html.replace('RULE_MS', times.rule), plan, null);
-    await page.waitForTimeout(times.rule + 1500);
+    const { page, messages, errors, context } = await open(browser, url, html.replace('RULE_MS', times.rule), plan, null, 'commit');
+    await page.waitForTimeout(stay || times.rule + 1500);
     const seen = await page.evaluate(() => ({
       loads: window.loads,
       // Only the rule stands between Promise.prototype.then and its callers.
@@ -232,6 +233,7 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
       errors: window.pageErrors,
     }));
     seen.errors = seen.errors.concat(errors);
+    seen.held = messages.filter(m => m.t === 'shield.slip' && m.what === 'youtube-wait').length;
     await context.close();
     return seen;
   };
@@ -253,7 +255,14 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
   check('an order before the rule, but the video has begun by then: it is left alone', begun.rule && begun.loads.length === 0, begun.loads);
   const left = await visit({ sign: 100, leave: 300, rule: 600 });
   check('an order before the rule for a video the page has left: the next one is left alone', left.rule && left.loads.length === 0, left.loads);
-  const all = [late, early, none, idle, begun, left].flatMap(seen => seen.errors);
+  // Should the order stand all the same (the rule has changed, or never
+  // comes), the app is told: it notes it and looks for newer lists.
+  check('an order that was undone is not reported', late.held === 0 && early.held === 0, { late: late.held, early: early.held });
+  const stuck = await visit({ sign: 100, rule: 60000 }, 6000);
+  check('a video that is still held back seconds after the order is reported, once', !stuck.rule && stuck.loads.length === 0 && stuck.held === 1, { rule: stuck.rule, loads: stuck.loads, held: stuck.held });
+  const slow = await visit({ rule: 60000 }, 6000);
+  check('a video that waits that long without an order is not', slow.held === 0, slow.held);
+  const all = [late, early, none, idle, begun, left, stuck, slow].flatMap(seen => seen.errors);
   check('no errors in these pages', all.length === 0, all);
 }
 

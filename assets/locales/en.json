@@ -86,6 +86,7 @@
   "settings.shield.log.empty": "Nothing has gone wrong.",
   "settings.shield.log.clear": "Clear the log",
   "shield.log.slip": "An ad got through on YouTube",
+  "shield.log.wait": "A video was held back at its start on YouTube",
   "shield.log.fetch-failed": "A filter list could not be updated",
   "shield.log.page-error": "Shield's script failed in a page",
   "shield.log.build": "A problem while loading the filters",

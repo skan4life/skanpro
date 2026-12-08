@@ -663,12 +663,17 @@ impl Runtime {
         count < PAGE_NOTES_PER_MINUTE
     }
 
-    /// The page in `view` says an advertisement got through. Believed of
-    /// YouTube only, where our own watch reports it.
-    pub fn slip<Id>(&self, view: &ViewShield<Id>, source: &str) {
+    /// The page in `view` says an advertisement got through, or (`what` is
+    /// "youtube-wait") that a video stayed held back at its start. Believed
+    /// of YouTube only, where our own watch reports it. Either way newer
+    /// lists may know better.
+    pub fn slip<Id>(&self, view: &ViewShield<Id>, source: &str, what: &str) {
         let Some(host) = self.reporter(view, source).filter(|host| is_youtube(host)) else { return };
         if self.page_may_note() {
-            self.log.note("slip", &host, "an advertisement started in the player");
+            match what {
+                "youtube-wait" => self.log.note("wait", &host, "a video stayed held back at its start"),
+                _ => self.log.note("slip", &host, "an advertisement started in the player"),
+            }
         }
         let _ = self.orders.send(Order::QuickFixes);
     }
@@ -988,17 +993,30 @@ mod tests {
     }
 
     #[test]
+    fn a_video_that_stays_held_back_is_noted_apart_from_an_advertisement() {
+        let (runtime, orders) = runtime("held", &ShieldSettings::default());
+        let view = ViewShield::<u32>::default();
+        view.committed("https://www.youtube.com/watch?v=x");
+        runtime.slip(&view, "https://www.youtube.com/watch?v=x", "youtube-wait");
+        // Newer lists may hold a rule that undoes it.
+        assert!(matches!(orders.try_recv(), Ok(Order::QuickFixes)));
+        let log = runtime.log.recent(10);
+        assert_eq!(log.iter().filter(|entry| entry.kind == "wait" && entry.host == "www.youtube.com").count(), 1, "{log:?}");
+        assert_eq!(log.iter().filter(|entry| entry.kind == "slip").count(), 0, "{log:?}");
+    }
+
+    #[test]
     fn what_pages_report_goes_to_the_log_within_limits() {
         let (runtime, orders) = runtime("reports", &ShieldSettings::default());
         let view = ViewShield::<u32>::default();
         view.committed("https://news.example/");
         // Only YouTube's player is watched; anyone else saying so is ignored.
-        runtime.slip(&view, "https://news.example/");
+        runtime.slip(&view, "https://news.example/", "youtube-ad");
         assert!(orders.try_recv().is_err());
         view.committed("https://www.youtube.com/watch?v=x");
-        runtime.slip(&view, "https://evil.example/");
+        runtime.slip(&view, "https://evil.example/", "youtube-ad");
         assert!(orders.try_recv().is_err());
-        runtime.slip(&view, "https://www.youtube.com/watch?v=x");
+        runtime.slip(&view, "https://www.youtube.com/watch?v=x", "youtube-ad");
         assert!(matches!(orders.try_recv(), Ok(Order::QuickFixes)));
         for n in 0..(PAGE_NOTES_PER_MINUTE * 2) {
             runtime.page_error(&view, "https://www.youtube.com/watch?v=x", &format!("failure {n}"));

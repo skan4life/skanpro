@@ -1245,7 +1245,7 @@ function Visit($address, $name, $seconds) {
     $loaded = WaitFor 45 { (Loads) -gt $before }
     Start-Sleep -Seconds $seconds
     Shot $name
-    Say "note: ${address}: loaded $loaded, title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count)"
+    Say "note: ${address}: loaded $loaded, title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count)"
 }
 # ----- asking a page what it sees -----
 # The engine can open a debugging port: its makers' own way of looking
@@ -1445,7 +1445,7 @@ $before = Loads
 Go "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 Sampled 6
 Shot "19-youtube-watch"
-Say "note: https://www.youtube.com/watch?v=dQw4w9WgXcQ: loaded $((Loads) -gt $before), title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count)"
+Say "note: https://www.youtube.com/watch?v=dQw4w9WgXcQ: loaded $((Loads) -gt $before), title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count)"
 Sampled 16
 Shot "20-youtube-later"
 VideoNote "the video with Shield on"
@@ -1453,7 +1453,7 @@ VideoNote "the video with Shield on"
 Say "note: the video, asked to play as a click on it would: $(AskPage $Video $VideoPlay $true)"
 Start-Sleep -Seconds 4
 Shot "21-youtube-after-click"
-Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
+Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
 Memory "memory, a YouTube video page:"
 
 # ----- the mini video -----
