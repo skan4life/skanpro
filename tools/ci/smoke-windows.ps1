@@ -184,8 +184,17 @@ $ShieldFields = [ordered]@{
     worker  = "keeps out what a worker of the page asks for"
     sw      = "keeps out what the site's service worker asks for"
 }
-$Filtered = @{ start = "true"; site = "hidden"; generic = "hidden"; late = "hidden"; plain = "shown"; blank = "true"; frame = "start/hidden"; bframe = "blocked"; img = "blocked"; fetch = "blocked"; script = "stand-in"; worker = "blocked"; sw = "blocked" }
-$Untouched = @{ start = "false"; site = "shown"; generic = "shown"; late = "shown"; plain = "shown"; blank = "false"; frame = "late/shown"; bframe = "loaded"; img = "loaded"; fetch = "loaded"; script = "loaded"; worker = "loaded"; sw = "loaded" }
+# (sw2 and sw3: what the service worker asks for again 0.3 s and 1.5 s later.)
+$Filtered = @{ start = "true"; site = "hidden"; generic = "hidden"; late = "hidden"; plain = "shown"; blank = "true"; frame = "start/hidden"; bframe = "blocked"; img = "blocked"; fetch = "blocked"; script = "stand-in"; worker = "blocked"; sw = "blocked"; sw2 = "blocked"; sw3 = "blocked" }
+$Untouched = @{ start = "false"; site = "shown"; generic = "shown"; late = "shown"; plain = "shown"; blank = "false"; frame = "late/shown"; bframe = "loaded"; img = "loaded"; fetch = "loaded"; script = "loaded"; worker = "loaded"; sw = "loaded"; sw2 = "loaded"; sw3 = "loaded" }
+# A page whose site the browser learns of only while the page is on its way,
+# and which the engine starts where the page before it was: the engine takes
+# no script for it in time (docs\RESEARCH.md, 9), so the app sends its script
+# after the page. Everything is filtered there, but the scriptlets run a
+# moment after the page's start, and an empty frame made in that moment has
+# none. How long the moment was is noted with each such page.
+$FilteredLate = @{}
+foreach ($field in $Filtered.Keys) { if ($field -ne "start" -and $field -ne "blank") { $FilteredLate[$field] = $Filtered[$field] } }
 # What the page in front says it found, field by field.
 function ShieldSays {
     $found = @{}
@@ -194,16 +203,23 @@ function ShieldSays {
     }
     $found
 }
-# For reading, not judged: the page's service worker asks three times (at
-# once, 0.3 s and 1.5 s later; tools\ci\www\shield-sw.js says why), and
-# says for how long it had been running when the page asked.
-function ShieldWorkerNote($found) {
-    Say "note: the service worker's requests there: at once $($found['sw']), 0.3 s later $($found['sw2']), 1.5 s later $($found['sw3']); the worker had been running for $($found['swage']) ms"
+# For reading: when the scriptlets ran, and what became of the requests of
+# the page's service worker (at once, then 25, 50, 100 and 200 ms, 0.3 s and
+# 1.5 s later; tools\ci\www\shield-sw.js says why).
+function ShieldNote($found) {
+    Say "note: there: scriptlets at the page's start $($found['start']) (ms after its first script: $($found['startlate'])), in an empty frame $($found['blank']); the service worker's requests: at once $($found['sw']), 25/50/100/200 ms later $($found['early']), 0.3 s later $($found['sw2']), 1.5 s later $($found['sw3']); the worker had been running for $($found['swage']) ms, and was there before this visit: $($found['swold'])"
 }
+# A service worker kept from an earlier visit that the engine started again
+# less than a second ago: WebView2 shows the browser what such a worker asks
+# for only from a moment after its start, so its very first request is not
+# judged (docs\RESEARCH.md, 9). What it asks for 0.3 s later is.
+function JustStarted($found) { ($found['swold'] -eq 'true') -and ($found['swage'] -match '^\d+$') -and ([int]$found['swage'] -lt 1000) }
+$script:unseen = 0
+$script:lateStarts = @()
 # One check per thing Shield does, so that a run says which of them work.
 function ShieldChecks($when, $expected) {
     $found = ShieldSays
-    ShieldWorkerNote $found
+    ShieldNote $found
     foreach ($field in $ShieldFields.Keys) {
         Check "${when}: Shield $($ShieldFields[$field])" ($found[$field] -eq $expected[$field]) "$field is '$($found[$field])', not '$($expected[$field])'"
     }
@@ -211,8 +227,15 @@ function ShieldChecks($when, $expected) {
 # Does the page in front say all of that, field for field?
 function ShieldIs($expected) {
     $found = ShieldSays
-    ShieldWorkerNote $found
-    foreach ($field in $ShieldFields.Keys) { if ($found[$field] -ne $expected[$field]) { return $false } }
+    ShieldNote $found
+    if ($expected['sw'] -eq 'blocked' -and $found['start'] -eq 'false') { $script:lateStarts += "$($found['startlate']) ms" }
+    foreach ($field in $expected.Keys) {
+        if ($field -eq "sw" -and (JustStarted $found)) {
+            if ($expected['sw'] -eq 'blocked' -and $found['sw'] -ne 'blocked') { $script:unseen++ }
+            continue
+        }
+        if ($found[$field] -ne $expected[$field]) { return $false }
+    }
     return $true
 }
 # Has shield.html said what it found? (Two and a half seconds after it
@@ -694,8 +717,16 @@ PageButton 0
 [void](WaitFor 15 { (Tabs) -eq "2 1" })
 [void](WaitFor 20 $ShieldSaid)
 Check "... and a page in a window that a page opened" (((Tabs) -eq "2 1") -and (ShieldIs $Filtered)) (State)
-CloseExtraTab
+# What workers ask for is shown to one view of the browser, the oldest. When
+# its tab is closed another view takes that over: here the one of the window
+# that the page opened.
+Ctrl "1"
+[void](WaitFor 5 { (Tabs) -eq "2 0" })
+Ctrl "W"
 [void](WaitFor 5 { (Tabs) -eq "1 0" })
+ShieldVisit "$site4/shield.html"
+Check "when the first tab is closed, what workers ask for is still kept out" (((Tabs) -eq "1 0") -and (ShieldIs $Filtered)) (State)
+Check "... because another view was shown it" (@(Lines "workers-shown").Count -eq 2 -and -not (Traced "`tworkers-shown`tfailed")) "workers-shown: $((Lines 'workers-shown') -join '; ')"
 # What the person asks for by its address is never kept from loading, even
 # where the filters would block it as a frame of some page.
 Go "$site3/shield-blocked-frame.html"
@@ -707,6 +738,7 @@ Say "note: how the documents were told apart: $((Lines 'doc-request') -join '; '
 # must not be what lets anything go.
 Check "nothing was let go before the engine had confirmed its script" (-not (Traced "`treleased`t[^`t]+`tlate`t")) "let go: $((Lines 'released') -join '; ')"
 Say "note: the engine confirmed scripts after (ms): $((Lines 'shield-script-ready') -join ', '); what waited for that: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
+Say "note: scripts sent after a page: $((Lines 'shield-script-late') -join '; ')"
 Say "note: what workers asked for: $((Lines 'worker-request') -join '; ')"
 StopApp
 
@@ -715,7 +747,8 @@ StopApp
 # the journey is under way, and the view has never shown anything.
 StartApp "shield-hop" @("--window-size", "900x620", "$site2/go?to=$site5/shield.html")
 [void](WaitFor 40 $ShieldSaid)
-Check "the first page of a tab is filtered when a redirect led to it" (ShieldIs $Filtered) (State)
+Check "the first page of a tab is filtered when a redirect led to it, a moment after its start" (ShieldIs $FilteredLate) (State)
+Check "... with the script that the app sent after it" (Traced "`tshield-script-late`tran`t") "scripts sent after a page: $((Lines 'shield-script-late') -join '; ')"
 # The same for a window that a page opens.
 Go "$site2/shield-opener.html"
 [void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
@@ -726,8 +759,29 @@ PageButton 3
 Check "... and so is a page in a window that a page opened, when a redirect led to it" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
 if ((TabCount) -gt $had) { Ctrl "W" }
 [void](WaitFor 5 { (TabCount) -eq $had })
+# ... and for a window with no tie to the page that asked for it, which is
+# how a link that wants a new tab opens one.
+Go "$site2/shield-opener.html"
+[void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
+PageButton 4
+[void](WaitFor 15 { (TabCount) -eq ($had + 1) })
+[void](WaitFor 20 $ShieldSaid)
+Check "... and in a window with no tie to the page that asked for it" (((TabCount) -eq ($had + 1)) -and (ShieldIs $FilteredLate)) (State)
+if ((TabCount) -gt $had) { Ctrl "W" }
+[void](WaitFor 5 { (TabCount) -eq $had })
+# A new tab shows the browser's own page first. A journey from there starts
+# the page afresh, and the engine gives a page that it starts afresh every
+# script it has been handed, also one handed while the page was on its way.
+Ctrl "T"
+[void](WaitFor 10 { (TabCount) -eq ($had + 1) })
+Start-Sleep -Seconds 1
+ShieldVisit "$site3/go?to=$site4/shield.html"
+Check "a new tab that a redirect sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
+if ((TabCount) -gt $had) { Ctrl "W" }
+[void](WaitFor 5 { (TabCount) -eq $had })
 Say "note: journeys through a redirect: $((Lines 'nav-start') -join '; ')"
-Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
+Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); sent after a page: $((Lines 'shield-script-late') -join '; '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
+Say "note: what workers asked for: $((Lines 'worker-request') -join '; ')"
 StopApp
 
 # One site with several hosts (names that end in .localhost are this
@@ -737,7 +791,7 @@ StopApp
 $siteA = "http://a.shield.localhost:8017"; $siteB = "http://b.shield.localhost:8017"
 StartApp "shield-hosts" @("--window-size", "900x620", "$siteA/go?to=$siteB/shield.html")
 [void](WaitFor 40 $ShieldSaid)
-Check "... and the first page of a tab when the redirect led to another host of the same site" (ShieldIs $Filtered) (State)
+Check "... and the first page of a tab when the redirect led to another host of the same site" (ShieldIs $FilteredLate) (State)
 ShieldVisit "$siteA/shield.html"
 Check "a page on another host of the site the tab is on is filtered" (ShieldIs $Filtered) (State)
 # By a link, to a host of the site that this tab has not been to.
@@ -748,9 +802,18 @@ PageButton 2
 [void](WaitFor 20 { (Loads) -gt $before })
 Start-Sleep -Milliseconds 500
 [void](WaitFor 15 $ShieldSaid)
-Check "... and so is one reached by a link from another host of its site" (ShieldIs $Filtered) (State)
+Check "... and so is one reached by a link from another host of its site, a moment after its start" (ShieldIs $FilteredLate) (State)
+# From a new tab the same redirect starts the page afresh.
+$had = TabCount
+Ctrl "T"
+[void](WaitFor 10 { (TabCount) -eq ($had + 1) })
+Start-Sleep -Seconds 1
+ShieldVisit "$siteA/go?to=$siteB/shield.html"
+Check "a new tab that a redirect inside one site sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
+if ((TabCount) -gt $had) { Ctrl "W" }
+[void](WaitFor 5 { (TabCount) -eq $had })
 Say "note: journeys inside one site: $((Lines 'nav-start') -join '; ')"
-Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
+Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); sent after a page: $((Lines 'shield-script-late') -join '; '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 StopApp
 
 # Paused on a site: nothing is done to its pages, their frames and their
@@ -781,6 +844,37 @@ StartApp "shield3" @("--window-size", "900x620", "$site2/shield.html")
 Check "with Shield turned off nothing is touched" (ShieldIs $Untouched) (State)
 Check "... and no engine is built" (-not (Traced "shield-ready"))
 StopApp
+Say "note: pages whose scriptlets came after their start in this run, and by how much: $($script:lateStarts -join ', ')"
+Say "note: a worker that the engine had just started again had its first request pass unseen $($script:unseen) times (a limit of the engine)"
+
+# For reading only, nothing of it is judged: the two journeys on which a
+# page starts where the page before it was, with the engine asked to give
+# every page a start of its own (Chromium calls that RenderDocument, and
+# does it by itself in its own browser). If the scriptlets are there at the
+# start with this, the browser could ask for it as well. A profile of its
+# own, so that the engine comes up with these arguments.
+$script:folder = Join-Path $PWD "ci-data-swap"
+New-Item -ItemType Directory -Force (Join-Path $script:folder "shield") | Out-Null
+Copy-Item (Join-Path $PSScriptRoot "shield-user.txt") (Join-Path $script:folder "shield\user.txt")
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--enable-features=RenderDocument:level/all-frames"
+StartApp "shield-swap" @("--window-size", "900x620", "$siteA/go?to=$siteB/shield.html")
+[void](WaitFor 40 $ShieldSaid)
+# (Whether the engine was in fact started with that argument, so that "no
+# difference" can be told from "never asked".)
+$asked = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction Ignore | ForEach-Object { $_.CommandLine } | Where-Object { $_ -match "RenderDocument" })
+Say "note: with a start of its own asked for every page: engine processes started with that argument: $($asked.Count)"
+Say "note: ... the first page of a tab, by a redirect inside one site (the engine starts a view's very first page in place whatever is asked): $(Title)"
+Go "$siteA/shield-opener.html"
+[void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
+$before = Loads
+PageButton 2
+[void](WaitFor 20 { (Loads) -gt $before })
+Start-Sleep -Milliseconds 500
+[void](WaitFor 15 $ShieldSaid)
+Say "note: ... a page reached by a link from another host of its site: $(Title)"
+Say "note: ... scripts given: $((Lines 'shield-script') -join '; '); confirmed after (ms): $((Lines 'shield-script-ready') -join ', '); sent after a page: $((Lines 'shield-script-late') -join '; ')"
+StopApp
+Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
 
 # ===== 7. As it ships, on real sites =====
 # A fresh profile and no test filters; the app may look for newer lists as

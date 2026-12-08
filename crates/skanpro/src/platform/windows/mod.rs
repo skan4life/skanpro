@@ -26,11 +26,11 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
-    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
+    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
 };
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
-    ContentLoadingEventHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    ContentLoadingEventHandler, ExecuteScriptCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
@@ -90,6 +90,10 @@ pub struct ViewState {
     /// The scripts handed to the engine that it has not confirmed yet, and
     /// what waits for which of them (`when_script_ready`).
     waits: RefCell<Waits<Held>>,
+    /// Those scripts themselves, each with its site, until the engine has
+    /// answered for them: a tab that sets off for a site meanwhile is sent
+    /// its script once more (`send_after`).
+    unanswered: RefCell<Vec<(String, HSTRING)>>,
 }
 
 /// Something that waits for a script: whose it is (for the trace), and how
@@ -197,8 +201,18 @@ impl ViewState {
         if trace::on() {
             trace::note(&format!("shield-script-ready\t{:.1}\t{site}", began.elapsed().as_secs_f64() * 1000.0));
         }
+        self.answered(site);
         let gone = self.waits.borrow_mut().confirmed(site, Instant::now());
         self.let_go(gone, "ready");
+    }
+
+    /// The engine has answered for one script of `site` (or never will):
+    /// that script need not be kept for sending after a tab any more.
+    fn answered(&self, site: &str) {
+        let mut unanswered = self.unanswered.borrow_mut();
+        if let Some(at) = unanswered.iter().position(|(of, _)| of == site) {
+            unanswered.remove(at);
+        }
     }
 
     /// Let go what waited for a script. (Nothing of ours is borrowed here:
@@ -428,9 +442,12 @@ pub fn add_script(state: &Rc<ViewState>, site: &str, source: &str) -> Option<Scr
         }
         Ok(())
     }));
+    let source = HSTRING::from(source);
     state.waits.borrow_mut().handed(site);
-    if unsafe { core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), &handler) }.is_err() {
+    state.unanswered.borrow_mut().push((site.to_string(), source.clone()));
+    if unsafe { core.AddScriptToExecuteOnDocumentCreated(&source, &handler) }.is_err() {
         // Refused on the spot: no answer will come.
+        state.answered(site);
         let gone = state.waits.borrow_mut().confirmed(site, Instant::now());
         state.let_go(gone, "refused");
         return None;
@@ -457,6 +474,27 @@ pub fn view_closing(engine: &Engine, state: &ViewState) {
     engine.workers.view_gone(state);
     state.core.borrow_mut().take();
     state.waits.borrow_mut().clear();
+    state.unanswered.borrow_mut().clear();
+}
+
+/// Run `source`, the script for `site`, in the document the tab is on its
+/// way to. The engine runs what it is given during a journey in the new
+/// document, as that begins to load: later than a registered script would
+/// run (the page's first script may have run), but the document does not
+/// go without. The script itself sees to it that it acts once in a
+/// document, should the registered one have been there after all.
+fn send_after(core: &ICoreWebView2, site: &str, source: &HSTRING) {
+    // (Only a trace wants to know how it went.)
+    let answered = trace::on().then(|| {
+        trace::note(&format!("shield-script-late\tsent\t{site}"));
+        let (began, site) = (Instant::now(), site.to_string());
+        ExecuteScriptCompletedHandler::create(Box::new(move |result, _| {
+            let how = if result.is_ok() { "ran" } else { "failed" };
+            trace::note(&format!("shield-script-late\t{how}\t{:.1}\t{site}", began.elapsed().as_secs_f64() * 1000.0));
+            Ok(())
+        }))
+    });
+    let _ = unsafe { core.ExecuteScript(source, answered.as_ref()) };
 }
 
 /// A frame's document on its way to the view waits here while the script
@@ -510,7 +548,7 @@ unsafe fn follow(webview: &WebView, state: &Rc<ViewState>, on_frame: FrameHook) 
         // The tab sets off (again for every redirect on the way)...
         let starting = state.clone();
         core.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+            &NavigationStartingEventHandler::create(Box::new(move |core, args| {
                 let Some(args) = args else { return Ok(()) };
                 let mut cancelled = BOOL::default();
                 args.Cancel(&mut cancelled)?;
@@ -528,6 +566,22 @@ unsafe fn follow(webview: &WebView, state: &Rc<ViewState>, on_frame: FrameHook) 
                 let mut journey = 0u64;
                 args.NavigationId(&mut journey)?;
                 *starting.heading.borrow_mut() = Some((journey, without_fragment(&uri).to_string()));
+                // The script for where the tab is going, when it was handed
+                // to the engine only now (by the handler before this one, as
+                // the journey began or turned) or is unanswered for another
+                // reason: the engine passes on nothing while a tab is under
+                // way, so the document will have started without it, unless
+                // it lands in a part of the engine all of its own, which gets
+                // every script on the spot (RESEARCH.md 9). We cannot tell
+                // which it will be, so the script is sent after the tab too.
+                if let (Some(core), Some(site)) = (core, skanpro_shield::host_of(&uri)) {
+                    // (Nothing of ours stays borrowed while the engine is
+                    // called. The newest first: it is the one that acts.)
+                    let late: Vec<HSTRING> = starting.unanswered.borrow().iter().rev().filter(|(of, _)| *of == site).map(|(_, source)| source.clone()).collect();
+                    for source in late {
+                        send_after(&core, &site, &source);
+                    }
+                }
                 Ok(())
             })),
             &mut token,
@@ -596,14 +650,18 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
     unsafe {
         let core = webview.controller().CoreWebView2()?;
         let mut token = 0i64;
-        // Everything, from the page and from the workers it starts. (Older
-        // engines only show what the page itself asks for.)
+        // Everything the page asks for, its frames and the workers it
+        // starts for itself included. (Older engines only show what the
+        // page itself asks for.) What the workers ask for that a site
+        // keeps behind its pages is shown to one view of them all, which
+        // then hears of it here like the others do of their pages:
+        // `workers::Watch::show`.
         let everything = HSTRING::from("*");
         match core.cast::<ICoreWebView2_22>() {
             Ok(core) => core.AddWebResourceRequestedFilterWithRequestSourceKinds(
                 &everything,
                 COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
             )?,
             Err(_) => core.AddWebResourceRequestedFilter(&everything, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?,
         }
@@ -633,9 +691,9 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                 // A document on its way: whose, when it is let through.
                 let mut document = None;
                 let verdict = if source != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT {
-                    // A worker belongs to a site, not to a tab: the engine
-                    // tells every view about its requests. Judged by where
-                    // the request says it comes from.
+                    // A worker belongs to a site, not to a tab (and this
+                    // is the one view that is shown what workers ask for).
+                    // Judged by where the request says it comes from.
                     let mut referrer = PWSTR::null();
                     let from = match request.Headers().and_then(|headers| headers.GetHeader(&HSTRING::from("Referer"), &mut referrer)) {
                         Ok(()) => take_pwstr(referrer),

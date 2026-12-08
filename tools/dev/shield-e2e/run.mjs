@@ -119,6 +119,29 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
   check('no errors in the page', errors.length === 0, errors);
   check('no error reports from our script', !messages.some(m => m.t === 'shield.error'), messages.filter(m => m.t === 'shield.error'));
 
+  // The app also sends the script after a document, when it cannot tell
+  // whether the document started with it. Where it did, the second one
+  // must do nothing.
+  const once = { sheets: await page.evaluate(() => document.adoptedStyleSheets.length), told: messages.length };
+  await page.evaluate(plan.script);
+  await page.waitForTimeout(300);
+  const twice = { sheets: await page.evaluate(() => document.adoptedStyleSheets.length), told: messages.length };
+  check('the script sent a second time into a document does nothing', twice.sheets === once.sheets && twice.told === once.told, { once, twice });
+
+  // Where the document did start without it, the script does its work
+  // when it comes: it hides, and what the scriptlets set is what the page
+  // reads from then on.
+  const late = await open(browser, url, fs.readFileSync(path.join(here, 'page.html'), 'utf8'), { script: '' }, null);
+  await late.page.evaluate(plan.script);
+  await late.page.waitForTimeout(300);
+  const caught = await late.page.evaluate(() => ({ s1: getComputedStyle(document.getElementById('s1')).display, atStart: window.atStart, ads: window.adsEnabled }));
+  check('the script sent after a document that started without it still does its work', caught.s1 === 'none' && caught.atStart === true && caught.ads === false, caught);
+  const sheets = await late.page.evaluate(() => document.adoptedStyleSheets.length);
+  await late.page.evaluate(plan.script);
+  await late.page.waitForTimeout(200);
+  const again = await late.page.evaluate(() => document.adoptedStyleSheets.length);
+  check('... once', sheets > 0 && again === sheets, { sheets, again });
+
   // The same script in a page of another site does nothing at all.
   const other = await open(browser, 'http://other.test/', fs.readFileSync(path.join(here, 'page.html'), 'utf8'), plan, null);
   await other.page.waitForTimeout(300);

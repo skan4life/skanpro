@@ -7,6 +7,21 @@
 // The page's first script. Shield's scriptlets must have run before it:
 // tools/ci/shield-user.txt asks for shieldTestFlag to be set to true.
 var atStart = window.shieldTestFlag === true;
+// Where they had not: how many milliseconds later they ran, looked for
+// between any two tasks of the page during its first third of a second
+// (-1: not in that time). A script that the app could hand to the engine
+// only while the page was on its way comes a moment after the page's start.
+var startLate = atStart ? 0 : -1;
+if (!atStart) (function () {
+  var began = performance.now();
+  var channel = new MessageChannel();
+  channel.port1.onmessage = function () {
+    var now = performance.now();
+    if (window.shieldTestFlag === true) { startLate = Math.max(1, Math.round(now - began)); return; }
+    if (now - began < 300) channel.port2.postMessage(0);
+  };
+  channel.port2.postMessage(0);
+})();
 </script>
 <style>
 body { font: 14px sans-serif; margin: 20px; }
@@ -34,9 +49,14 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
 //   script   a script the filters replace with an empty stand-in
 //   worker   a request the filters block, made by a worker of this page
 //   sw       ... and by the site's service worker
-// and, for reading only (shield-sw.js says what for):
-//   sw2, sw3  the same request again, 0.3 and 1.5 seconds later
+//   sw2, sw3  ... and again 0.3 and 1.5 seconds later
+// and, for reading (shield-sw.js says what for):
 //   swage     for how long the service worker had been running, ms
+//   swold     the site's service worker was there before this visit
+//   early     the same request 25, 50, 100 and 200 ms after the first: a
+//             letter each, b for blocked, l for loaded, - for no answer
+//   startlate how long after the page's first script the scriptlet ran,
+//             ms (0: before it, -1: not in the first third of a second)
 (function () {
   // The sites of the Shield checks are 127.0.0.2 to 127.0.0.5 (see
   // tools/ci/serve.py); the frames come from another one than the page.
@@ -71,6 +91,7 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
   s.src = '/shield-standin.js?' + Date.now();
   document.head.appendChild(s);
   out.worker = out.sw = out.sw2 = out.sw3 = out.swage = 'none';
+  out.swold = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
   try {
     var worker = new Worker('/shield-worker.js');
     worker.onmessage = function (e) { out.worker = e.data; };
@@ -98,7 +119,9 @@ iframe { display: block; border: 1px solid #ccc; margin-bottom: 6px; }
     try { out.blank = blank.contentWindow.shieldTestFlag === true; } catch (e) { out.blank = 'error'; }
     out.frame = frames.other ? (frames.other.start ? 'start' : 'late') + '/' + frames.other.site : 'none';
     out.bframe = frames.blocked ? 'loaded' : 'blocked';
-    var order = ['start', 'site', 'generic', 'late', 'plain', 'blank', 'frame', 'bframe', 'img', 'fetch', 'script', 'worker', 'sw', 'sw2', 'sw3', 'swage'];
+    out.early = ['p25', 'p50', 'p100', 'p200'].map(function (k) { return out[k] ? out[k].charAt(0) : '-'; }).join('');
+    out.startlate = startLate;
+    var order = ['start', 'site', 'generic', 'late', 'plain', 'blank', 'frame', 'bframe', 'img', 'fetch', 'script', 'worker', 'sw', 'sw2', 'sw3', 'swage', 'swold', 'early', 'startlate'];
     document.title = 'Shield: ' + order.map(function (k) { return k + '=' + out[k]; }).join(' ');
   })();
 })();

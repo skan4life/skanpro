@@ -14,6 +14,14 @@
   var host = '';
   try { host = location.hostname || new URL(self.origin).hostname; } catch (e) {}
   if (host !== site) return;
+  // Once per document. The app sends this script after a document as well,
+  // when it cannot tell whether the document started with it. The mark is
+  // a style property registered under our name: a document takes a name
+  // once and says so the second time, and unlike a property of `document`
+  // it is in no list a page can read.
+  try { CSS.registerProperty({ name: '--skanpro-shield', syntax: '*', inherits: false }); } catch (e) {
+    if (e && e.name === 'InvalidModificationError') return;
+  }
   var cfg = JSON.parse(settings);
 
   var top = false;

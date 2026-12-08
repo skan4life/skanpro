@@ -1,12 +1,13 @@
 // The service worker of the Shield test sites: when a page asks, it requests
 // something the filters block and tells the page how that went.
 //
-// It asks three times: at once (sw), and again when a third of a second
-// (sw2) and a second and a half (sw3) have passed. WebView2 has let the
-// first request of a worker that was installed on an earlier visit pass
-// unseen; the later ones tell whether that is a matter of time. `age` is
-// for how long the worker had been running when the page asked, in
-// milliseconds.
+// It asks at once (sw), and again when a third of a second (sw2) and a
+// second and a half (sw3) have passed. WebView2 shows the browser what a
+// worker asks for only from a moment after it has started the worker again
+// (one kept from an earlier visit): the first request passes unseen, the
+// later ones do not. Four more requests, 25, 50, 100 and 200 ms after the
+// first (p25 to p200), say how long that moment is. `age` is for how long
+// the worker had been running when the page asked, in milliseconds.
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('message', function (e) {
   var age = Math.round(performance.now());
@@ -18,5 +19,7 @@ self.addEventListener('message', function (e) {
   function later(name, ms) {
     return new Promise(function (done) { setTimeout(done, ms); }).then(function () { return ask(name); });
   }
-  e.waitUntil(Promise.all([ask('sw'), later('sw2', 300), later('sw3', 1500)]));
+  e.waitUntil(Promise.all([
+    ask('sw'), later('p25', 25), later('p50', 50), later('p100', 100), later('p200', 200),
+    later('sw2', 300), later('sw3', 1500)]));
 });
