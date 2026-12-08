@@ -15,6 +15,11 @@ change as the work it describes. Newest log entry first.
 
 ## Waiting on the owner
 Nothing blocks the work right now.
+- A third preview went to him on 2026-12-08 after run 22 (commit a58727b,
+  `preview/SKANPro-ban-thu-3-windows.zip`, folder `SKANPro-ban-thu-3/`):
+  his feedback on preview 2 built in (D-063 to D-068). Asked of him:
+  several YouTube videos in a row (does the notice of interruptions or an
+  ad still show), the mini player, Google sign-in and UniKey.
 - A first preview went to the owner on 2026-12-08: run 13's build as a
   zip (the exe, `shield\`, an empty file `portable` so that all data stays
   beside the program, a guide in Vietnamese). It has no menus yet. Asked
@@ -347,7 +352,7 @@ Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback); only with the owner's
 word, since it is a message to the outside.
 
-CI budget: 20 Windows runs used so far (10 to 17 minutes each, billed
+CI budget: 22 Windows runs used so far (10 to 17 minutes each, billed
 double) and 2 macOS runs (the first window spike, a minute each, billed
 tenfold). The next Windows run should carry a whole batch. Trying the
 trial script on a hosted machine (workflow `pc-script`) builds nothing
@@ -364,7 +369,13 @@ session used eight of them).
   for hidden views, tab sleep on), D-067 (YouTube's notice of
   interruptions hidden), D-068 (dislikes), and the mini player's second
   half (D-063).
-- Windows runs 18 (407d37a), 19 (e2041db) and 20 (4402817). Run 18: the
+- Windows runs 18 (407d37a), 19 (e2041db), 20 (4402817), 21 (74dc539,
+  223 of 223) and 22 (a58727b, 225 of 225: Return YouTube Dislike answered
+  and the count shows on the button, Google's suggestions arrive, the mini
+  player floats by itself and comes back). Run 20 met Google's robot check
+  instead of YouTube; the mini player is tested on a page of ours
+  (`tools/ci/www/mini.html`) since. Run 21: ureq's native-tls had no roots
+  (RootCerts::PlatformVerifier now). Run 18: the
   floating dock, its shadow and the site icons work over WebView2. Runs 18
   and 19 lost the first click on the top bar after a tab's menu: winit
   drops a move to a place a window last heard of, so the main window never
