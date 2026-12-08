@@ -8,6 +8,7 @@ pub mod canvas;
 pub mod dockbar;
 pub mod field;
 pub mod icons;
+pub mod shieldpanel;
 pub mod suggestbox;
 pub mod text;
 pub mod theme;
@@ -15,6 +16,7 @@ pub mod topbar;
 
 pub use canvas::RectF;
 pub use dockbar::TabView;
+pub use shieldpanel::{PanelPart, ShieldInfo};
 pub use suggestbox::SuggestRow;
 pub use text::MoreFonts;
 pub use theme::{Rgba, Theme};
@@ -23,6 +25,7 @@ pub use tiny_skia::Pixmap;
 use canvas::Canvas;
 use dockbar::Dock;
 use field::FieldEvent;
+use shieldpanel::ShieldPanel;
 use suggestbox::SuggestBox;
 use skanpro_core::dock::DockMetrics;
 use skanpro_core::{omnibox, TabId};
@@ -123,6 +126,8 @@ pub enum UiAction {
     Query(String),
     /// A suggestion under the address bar was picked (by its number).
     Pick(usize),
+    /// A part of SKANFkinAD's panel was pressed.
+    Panel(PanelPart),
     Back,
     Forward,
     Reload,
@@ -205,6 +210,7 @@ enum Band {
     Top,
     Dock,
     Suggest,
+    Panel,
     Page,
 }
 
@@ -223,6 +229,11 @@ pub struct Shell {
     /// The suggestions were painted again since the app last showed them.
     suggest_fresh: bool,
     suggest_dirty: bool,
+    panel: ShieldPanel,
+    panel_px: Pixmap,
+    panel_fresh: bool,
+    panel_dirty: bool,
+    reduce_motion: bool,
     top_dirty: bool,
     dock_dirty: bool,
     pointer: (f32, f32),
@@ -262,6 +273,11 @@ impl Shell {
             suggest_px: pixmap(1.0, 1.0, 1.0),
             suggest_fresh: false,
             suggest_dirty: false,
+            panel: ShieldPanel::default(),
+            panel_px: pixmap(1.0, 1.0, 1.0),
+            panel_fresh: false,
+            panel_dirty: false,
+            reduce_motion: o.reduce_motion,
             top_dirty: true,
             dock_dirty: true,
             pointer: (-1.0, -1.0),
@@ -282,6 +298,8 @@ impl Shell {
         self.dock_px = pixmap(width, self.dock.height(), scale);
         let (w, h) = self.suggest.size(self.top.field_full().w);
         self.suggest_px = pixmap(w, h, scale);
+        let (w, h) = self.panel.size();
+        self.panel_px = pixmap(w, h, scale);
         self.dirty();
     }
 
@@ -289,6 +307,7 @@ impl Shell {
         self.top_dirty = true;
         self.dock_dirty = true;
         self.suggest_dirty = !self.suggest.rows.is_empty();
+        self.panel_dirty = self.panel.open;
     }
 
     /// The fonts for emoji and for scripts the UI font lacks have been
@@ -350,6 +369,89 @@ impl Shell {
 
     pub fn set_reduce_motion(&mut self, on: bool) {
         self.dock.reduce_motion = on;
+        self.reduce_motion = on;
+    }
+
+    /// Open SKANFkinAD's panel under the shield button (only where the
+    /// dock floats: the panel needs a window over the page like it).
+    pub fn open_panel(&mut self, info: ShieldInfo) {
+        if !self.dock.floating {
+            return;
+        }
+        self.blur_address();
+        self.panel.open_with(info, self.reduce_motion);
+        let (w, h) = self.panel.size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+    }
+
+    /// New numbers for the open panel (it keeps its place and its size).
+    pub fn update_panel(&mut self, info: ShieldInfo) {
+        if self.panel.open && info != self.panel.info {
+            let resize = info.site.is_some() != self.panel.info.site.is_some();
+            self.panel.update(info);
+            if resize {
+                let (w, h) = self.panel.size();
+                self.panel_px = pixmap(w, h, self.scale);
+            }
+            self.panel_dirty = true;
+        }
+    }
+
+    pub fn close_panel(&mut self) {
+        if self.panel.open {
+            self.panel.close();
+            self.panel_dirty = true;
+        }
+    }
+
+    pub fn panel_open(&self) -> bool {
+        self.panel.open
+    }
+
+    /// Where the panel's picture goes, in window coordinates (its shadow
+    /// included), while it is open: under the shield button, right edges
+    /// in line.
+    pub fn panel_rect(&self) -> Option<RectF> {
+        if !self.panel.open || self.hidden {
+            return None;
+        }
+        let button = self.top.rect_of(TopButton::Shield);
+        let (w, h) = self.panel.size();
+        let right = (button.right() + 40.0).min(self.width - 6.0) + shieldpanel::MARGIN;
+        Some(RectF::new(right - w, topbar::HEIGHT + 2.0 - shieldpanel::MARGIN, w, h))
+    }
+
+    pub fn panel_pixels(&self) -> &Pixmap {
+        &self.panel_px
+    }
+
+    pub fn take_panel_fresh(&mut self) -> bool {
+        std::mem::take(&mut self.panel_fresh)
+    }
+
+    /// The panel's parts by name, in window coordinates (for the trace).
+    pub fn panel_parts(&self) -> Vec<(String, RectF)> {
+        let Some(r) = self.panel_rect() else { return Vec::new() };
+        self.panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect.offset(r.x, r.y))).collect()
+    }
+
+    fn in_panel(&self, x: f32, y: f32) -> bool {
+        self.panel_rect().is_some_and(|r| self.panel.panel().offset(r.x, r.y).contains(x, y))
+    }
+
+    /// A press outside the open panel closes it. Returns false: the press
+    /// goes on to do what it does there (except on the shield button,
+    /// whose press would only open the panel again).
+    fn close_panel_for(&mut self, band: Band) -> bool {
+        self.close_panel();
+        let (x, y) = self.pointer;
+        band == Band::Top && self.top.button_at(x, y) == Some(TopButton::Shield)
+    }
+
+    fn panel_part_at(&self, x: f32, y: f32) -> Option<PanelPart> {
+        let r = self.panel_rect()?;
+        self.panel.part_at(x - r.x, y - r.y)
     }
 
     pub fn set_placeholder(&mut self, text: &str) {
@@ -467,6 +569,8 @@ impl Shell {
     fn band(&self, y: f32) -> Band {
         if self.hidden {
             Band::Page
+        } else if self.in_panel(self.pointer.0, y) {
+            Band::Panel
         } else if self.in_suggestions(self.pointer.0, y) {
             Band::Suggest
         } else if y < topbar::HEIGHT {
@@ -507,6 +611,11 @@ impl Shell {
                     self.suggest.hover = row;
                     self.suggest_dirty = true;
                 }
+                let part = self.panel_part_at(x, y);
+                if part != self.panel.hover {
+                    self.panel.hover = part;
+                    self.panel_dirty = true;
+                }
             }
             Input::Leave => {
                 if self.suggest.hover.take().is_some() {
@@ -517,6 +626,15 @@ impl Shell {
                 self.dirty();
             }
             Input::Down { button, clicks, shift } => match self.band(y) {
+                Band::Panel => {
+                    if button == Button::Left {
+                        self.panel.pressed = self.panel_part_at(x, y);
+                        self.panel_dirty = true;
+                    }
+                }
+                // A press anywhere else of ours closes the panel (and then
+                // does what it does).
+                band if self.panel.open && self.close_panel_for(band) => {}
                 Band::Top => {
                     if let Some(b) = self.top.button_at(x, y) {
                         if button == Button::Left {
@@ -554,6 +672,12 @@ impl Shell {
                 Band::Page => {}
             },
             Input::Up { button } => {
+                if let (Button::Left, Some(part)) = (button, self.panel.pressed.take()) {
+                    if self.panel_part_at(x, y) == Some(part) {
+                        self.actions.push(UiAction::Panel(part));
+                    }
+                    self.panel_dirty = true;
+                }
                 if button == Button::Left {
                     if let Some(b) = self.top.pressed.take() {
                         if self.top.button_at(x, y) == Some(b) {
@@ -663,12 +787,14 @@ impl Shell {
         let motion_dt = if self.moving { dt } else { 0.0 };
         let top = self.top.tick(motion_dt);
         let dock = self.dock.tick(motion_dt);
+        let panel = self.panel.open && self.panel.tick(motion_dt, self.reduce_motion);
+        self.panel_dirty |= panel;
         self.top_dirty |= top;
         self.dock_dirty |= dock;
         if self.top.focused && self.top.field.tick(dt) {
             self.top_dirty = true;
         }
-        self.moving = top || dock;
+        self.moving = top || dock || panel;
         self.moving
     }
 
@@ -678,7 +804,7 @@ impl Shell {
     }
 
     pub fn needs_paint(&self) -> bool {
-        self.top_dirty || self.dock_dirty || self.suggest_dirty
+        self.top_dirty || self.dock_dirty || self.suggest_dirty || self.panel_dirty
     }
 
     /// Repaint whatever changed. Returns which bands were repainted
@@ -692,6 +818,12 @@ impl Shell {
         if self.dock_dirty {
             let mut canvas = Canvas::new(&mut self.dock_px, self.scale);
             self.dock.paint(&mut canvas, &mut self.engine, &self.theme);
+        }
+        if self.panel_dirty {
+            let mut canvas = Canvas::new(&mut self.panel_px, self.scale);
+            self.panel.paint(&mut canvas, &mut self.engine, &self.theme);
+            self.panel_dirty = false;
+            self.panel_fresh = true;
         }
         if self.suggest_dirty {
             let mut canvas = Canvas::new(&mut self.suggest_px, self.scale);

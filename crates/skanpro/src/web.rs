@@ -503,6 +503,8 @@ impl TabHost {
     /// `set_background`).
     pub fn create(&mut self, id: TabId, url: &str, background: (u8, u8, u8)) -> Result<(), String> {
         let view = self.maker.make(Some(id), Start::Address { url, background }, self.bounds())?;
+        // Born hidden: the engine may keep it small until it is shown.
+        platform::set_in_front(&view.webview, false);
         self.views.insert(id, view);
         Ok(())
     }
@@ -557,9 +559,11 @@ impl TabHost {
         if let Some(view) = self.views.get(&id) {
             let _ = view.webview.set_bounds(bounds);
             let _ = view.webview.set_visible(true);
+            platform::set_in_front(&view.webview, true);
         }
         if let Some(old) = self.visible.replace(id).and_then(|old| self.views.get(&old)) {
             let _ = old.webview.set_visible(false);
+            platform::set_in_front(&old.webview, false);
         }
     }
 

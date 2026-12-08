@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod dislikes;
 mod instance;
 mod keys;
 mod menus;
@@ -46,6 +47,8 @@ pub enum UserEvent {
     Open(Vec<String>),
     /// The search engine's suggestions for what was typed (`suggest.rs`).
     Suggestions(String, Vec<String>),
+    /// A YouTube video's dislike count for a tab's page (`dislikes.rs`).
+    Dislikes(TabId, String, u64),
 }
 
 /// What the pointer does over our maximise button on Windows. The system

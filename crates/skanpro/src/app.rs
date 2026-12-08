@@ -22,7 +22,7 @@ use skanpro_core::settings::{Settings, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
-use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, SuggestRow, TabView, Theme, UiAction};
+use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, ShieldInfo, SuggestRow, TabView, Theme, UiAction};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
@@ -38,6 +38,8 @@ const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
 /// Session and history are written this long after the last change.
 const SAVE_DELAY: Duration = Duration::from_secs(2);
+/// How often hidden tabs are looked at for sleep.
+const SLEEP_CHECK: Duration = Duration::from_secs(30);
 /// Shield's count of what it blocked moves all the time; it is written at
 /// most this often.
 const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
@@ -70,6 +72,8 @@ struct Ui {
     overlay: Option<platform::Overlay>,
     /// The same for the suggestions under the address bar.
     suggest_overlay: Option<platform::Overlay>,
+    /// The same for SKANFkinAD's panel.
+    panel_overlay: Option<platform::Overlay>,
     window: Rc<Window>,
 }
 
@@ -150,6 +154,11 @@ pub struct App {
     /// What is typed in the address bar now, and the rows shown for it.
     typed_now: String,
     suggestions: Vec<skanpro_core::suggest::Row>,
+    dislikes: crate::dislikes::Dislikes,
+    /// Since when each tab with a page has been out of sight (tab sleep).
+    hidden_since: HashMap<TabId, Instant>,
+    /// When to look for tabs to put to sleep next.
+    sleep_check_at: Instant,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -328,6 +337,9 @@ impl App {
             more_fonts: Some(more_fonts),
             icons: HashMap::new(),
             asker: crate::suggest::Asker::new(proxy.clone()),
+            dislikes: crate::dislikes::Dislikes::new(proxy.clone()),
+            hidden_since: HashMap::new(),
+            sleep_check_at: Instant::now() + SLEEP_CHECK,
             typed_now: String::new(),
             suggestions: Vec::new(),
         }
@@ -390,6 +402,7 @@ impl App {
         trace::note("colours-read");
         let overlay = platform::Overlay::new(el, &window);
         let suggest_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
+        let panel_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
@@ -407,7 +420,7 @@ impl App {
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone(), &self.args.sound_from);
         host.set_insets(shell.top_height(), shell.page_bottom());
         self.scale = scale;
-        self.ui = Some(Ui { host, presenter, shell, overlay, suggest_overlay, window });
+        self.ui = Some(Ui { host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
         trace::note("host-ready");
         self.add_more_fonts();
 
@@ -443,6 +456,45 @@ impl App {
         trace::note("window-shown");
         self.show_active();
         Ok(())
+    }
+
+    // ----- sleeping tabs -----
+
+    /// A tab out of sight for longer than the setting says gives its page
+    /// back: the engine's process for it ends and its memory with it. The
+    /// tab stays in the dock and loads again when it is shown. Not a tab
+    /// that plays sound (music in the background) and not one whose video
+    /// is in the mini player.
+    fn put_tabs_to_sleep(&mut self, now: Instant) {
+        let Some(ui) = &mut self.ui else { return };
+        let active = self.tabs.active();
+        let with_page = ui.host.ids();
+        self.hidden_since.retain(|id, _| with_page.contains(id) && Some(*id) != active);
+        for id in &with_page {
+            if Some(*id) != active {
+                self.hidden_since.entry(*id).or_insert(now);
+            }
+        }
+        if !self.settings.sleep_tabs {
+            return;
+        }
+        let limit = Duration::from_secs(u64::from(self.settings.discard_after_minutes) * 60);
+        let tired: Vec<TabId> = self
+            .hidden_since
+            .iter()
+            .filter(|(id, since)| now.duration_since(**since) >= limit && self.tabs.get(**id).is_some_and(|t| !t.audible))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in tired {
+            ui.host.destroy(id);
+            self.hidden_since.remove(&id);
+            if let Some(tab) = self.tabs.get_mut(id) {
+                tab.asleep = true;
+                tab.loading = false;
+            }
+            trace::note(&format!("tab-slept\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+        }
+        self.sync();
     }
 
     // ----- suggestions -----
@@ -517,6 +569,21 @@ impl App {
                 overlay.present(ui.shell.dock_pixels());
             }
         }
+        if let Some(overlay) = &mut ui.panel_overlay {
+            let fresh = ui.shell.take_panel_fresh();
+            match ui.shell.panel_rect() {
+                Some(r) => {
+                    if fresh || force {
+                        let scale = ui.window.scale_factor() as f32;
+                        let px = ui.shell.panel_pixels();
+                        overlay.place((r.x * scale).round() as i32, (r.y * scale).round() as i32, px.width(), px.height());
+                        overlay.present(px);
+                    }
+                    overlay.set_visible(true);
+                }
+                None => overlay.set_visible(false),
+            }
+        }
         if let Some(overlay) = &mut ui.suggest_overlay {
             let fresh = ui.shell.take_suggest_fresh();
             match ui.shell.suggest_rect() {
@@ -585,6 +652,12 @@ impl App {
         if title != self.title {
             ui.window.set_title(&title);
             self.title = title;
+        }
+        if ui.shell.panel_open() {
+            let info = self.shield_info();
+            if let Some(ui) = &mut self.ui {
+                ui.shell.update_panel(info);
+            }
         }
         if trace::on() {
             let tabs = format!("tabs\t{}\tactive\t{}", self.tabs.len(), self.tabs.active_index().map_or(-1, |i| i as i64));
@@ -666,8 +739,13 @@ impl App {
             if let Some(overlay) = &ui.overlay {
                 overlay.raise();
             }
-            // Whatever was being typed belonged to the tab left behind.
+            // Whatever was being typed belonged to the tab left behind, and
+            // the panel spoke of its page.
             ui.shell.blur_address();
+            if ui.shell.panel_open() {
+                ui.shell.close_panel();
+                trace::note("panel\tclosed");
+            }
         }
         self.sync();
         if self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
@@ -1010,7 +1088,33 @@ impl App {
             // button opens the settings.
             UiAction::MainMenu if !platform::has_menus() => self.open_internal("settings"),
             UiAction::MainMenu => self.show_menu(el, Menu::Main),
+            UiAction::ShieldMenu if self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) => {
+                let info = self.shield_info();
+                if let Some(ui) = &mut self.ui {
+                    ui.shell.open_panel(info);
+                }
+                self.trace_panel();
+            }
             UiAction::ShieldMenu => self.show_menu(el, Menu::Shield),
+            UiAction::Panel(part) => {
+                trace::note(&format!("panel-picked\t{}", format!("{part:?}").to_lowercase()));
+                match part {
+                    skanpro_ui::PanelPart::Toggle => {
+                        if let Some((site, paused)) = self.shield_site() {
+                            self.set_paused(&site, !paused);
+                        }
+                        let info = self.shield_info();
+                        if let Some(ui) = &mut self.ui {
+                            ui.shell.update_panel(info);
+                        }
+                        self.trace_panel();
+                    }
+                    skanpro_ui::PanelPart::Settings | skanpro_ui::PanelPart::Log => {
+                        self.close_panel();
+                        self.open_shield();
+                    }
+                }
+            }
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::CloseWindow => self.quit(el),
             UiAction::FocusAddress => self.take_keyboard(),
@@ -1151,6 +1255,74 @@ impl App {
             Pick::Pause(site, pause) => self.set_paused(&site, pause),
             Pick::OpenShield => self.open_shield(),
         }
+    }
+
+    /// The site in front where SKANFkinAD can be paused, and whether it is.
+    fn shield_site(&self) -> Option<(String, bool)> {
+        let page = self.tabs.active_tab()?;
+        let site = Some(page).filter(|tab| self.settings.shield.enabled && is_web(&tab.url)).and_then(|tab| omnibox::host(&tab.url)).map(|host| shield::site_of(&host))?;
+        Some((site, !self.shield.active_on(&page.url)))
+    }
+
+    /// What SKANFkinAD's panel says about the page in front.
+    fn shield_info(&self) -> ShieldInfo {
+        let t = &self.i18n;
+        let group = |n: u64| {
+            let digits = n.to_string();
+            let sep = if t.lang() == "vi" { "." } else { "," };
+            let mut out = String::new();
+            for (i, c) in digits.chars().enumerate() {
+                if i > 0 && (digits.len() - i).is_multiple_of(3) {
+                    out.push_str(sep);
+                }
+                out.push(c);
+            }
+            out
+        };
+        let site = self.shield_site();
+        let on = site.as_ref().is_some_and(|(_, paused)| !paused);
+        let blocked = self.tabs.active_tab().map_or(0, |tab| tab.blocked);
+        let (blocked, state) = match &site {
+            _ if !self.settings.shield.enabled => (t.t("panel.off_title").to_string(), t.t("panel.everywhere_off").to_string()),
+            Some((_, false)) => (t.tf("panel.blocked", &[("n", &group(u64::from(blocked)))]), t.t("panel.on").to_string()),
+            Some((_, true)) => (t.t("panel.off_title").to_string(), t.t("panel.off").to_string()),
+            None => (t.tf("panel.blocked", &[("n", "0")]), String::new()),
+        };
+        ShieldInfo {
+            title: "SKANFkinAD".to_string(),
+            site: site.map(|(site, _)| site),
+            blocked,
+            total: t.tf("panel.total", &[("n", &group(self.shield.total()))]),
+            on,
+            state,
+            settings: t.t("panel.settings").to_string(),
+            log: t.t("panel.log").to_string(),
+        }
+    }
+
+    fn close_panel(&mut self) {
+        if let Some(ui) = &mut self.ui {
+            if ui.shell.panel_open() {
+                ui.shell.close_panel();
+                trace::note("panel\tclosed");
+            }
+        }
+    }
+
+    /// For the trace: the panel is open, what it says and where its parts
+    /// are (window coordinates, logical pixels).
+    fn trace_panel(&self) {
+        if !trace::on() {
+            return;
+        }
+        let Some(ui) = &self.ui else { return };
+        if !ui.shell.panel_open() {
+            return;
+        }
+        let info = self.shield_info();
+        let parts: serde_json::Map<String, Value> = ui.shell.panel_parts().into_iter().map(|(name, r)| (name, json!([r.x, r.y, r.w, r.h]))).collect();
+        let said = json!({ "site": info.site, "blocked": info.blocked, "on": info.on, "state": info.state, "parts": parts });
+        trace::note(&format!("panel\topen\t{said}"));
     }
 
     /// The settings, at Shield's part of them.
@@ -1397,6 +1569,21 @@ impl App {
                 }
             }
             "url" => self.refresh(id),
+            // A YouTube page names the video it shows: it gets the dislike
+            // count. Only from YouTube itself and only a real video id.
+            "dislikes" => {
+                let from_youtube = omnibox::host(source).is_some_and(|h| h == "youtube.com" || h.ends_with(".youtube.com"));
+                let Some(video) = text("id").filter(|v| crate::dislikes::is_video_id(v)) else { return };
+                if !from_youtube || !self.settings.youtube_dislikes {
+                    return;
+                }
+                trace::note(&format!("dislikes-asked\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+                if let Some(n) = self.dislikes.get(id, video) {
+                    if let Some(ui) = &self.ui {
+                        ui.host.eval(id, &crate::dislikes::script(video, n));
+                    }
+                }
+            }
             // Site icons arrive with the history milestone.
             "icon" => {}
             // Shield's script in the page. Like everything a page says,
@@ -1724,6 +1911,13 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::MoreFonts => self.add_more_fonts(),
             UserEvent::Shield(news) => self.on_shield(news),
             UserEvent::Open(open) => self.open_from_outside(open),
+            UserEvent::Dislikes(tab, video, n) => {
+                self.dislikes.keep(&video, n);
+                if let Some(ui) = &self.ui {
+                    // The page checks that it still shows that video.
+                    ui.host.eval(tab, &crate::dislikes::script(&video, n));
+                }
+            }
             UserEvent::Suggestions(typed, list) => {
                 if typed == self.typed_now && self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
                     self.show_suggestions(&list);
@@ -1741,11 +1935,14 @@ impl ApplicationHandler<UserEvent> for App {
         // address bar.
         let from_dock = ui.overlay.as_ref().is_some_and(|o| o.id() == id);
         let from_suggestions = ui.suggest_overlay.as_ref().is_some_and(|o| o.id() == id);
+        let from_panel = ui.panel_overlay.as_ref().is_some_and(|o| o.id() == id);
         let origin = if from_dock {
             let scale = ui.window.scale_factor();
             Some((0.0, ui.window.inner_size().to_logical::<f32>(scale).height - ui.shell.dock_height()))
         } else if from_suggestions {
             ui.shell.suggest_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
+        } else if from_panel {
+            ui.shell.panel_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
         } else {
             None
         };
@@ -1779,8 +1976,16 @@ impl ApplicationHandler<UserEvent> for App {
                     if !ui.shell.address_focused() {
                         self.give_keyboard();
                     }
-                } else if platform::focus_went_to_page(&ui.window) {
-                    ui.shell.blur_address();
+                } else {
+                    // Anything else that takes the keyboard (the page, another
+                    // program) closes the panel, as it does an extension's.
+                    if ui.shell.panel_open() {
+                        ui.shell.close_panel();
+                        trace::note("panel\tclosed");
+                    }
+                    if platform::focus_went_to_page(&ui.window) {
+                        ui.shell.blur_address();
+                    }
                 }
             }
             WindowEvent::ModifiersChanged(mods) => self.mods = mods.state(),
@@ -1888,6 +2093,11 @@ impl ApplicationHandler<UserEvent> for App {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
         }
+        if now >= self.sleep_check_at {
+            self.sleep_check_at = now + SLEEP_CHECK;
+            self.put_tabs_to_sleep(now);
+        }
+        deadline = Some(deadline.map_or(self.sleep_check_at, |d| d.min(self.sleep_check_at)));
         if let Some(at) = self.count_save_at {
             if now >= at {
                 self.count_save_at = None;

@@ -130,7 +130,7 @@ mod tests {
     fn the_main_menu_offers_what_works_and_names_the_shortcuts() {
         let t = I18n::new("en");
         let menu = main(&t, false, MiniLine::Open);
-        assert_eq!(labels(&menu), ["New tab", "Reopen closed tab", "-", "Mini player", "-", "Shield", "Settings", "-", "Quit SKANPro"]);
+        assert_eq!(labels(&menu), ["New tab", "Reopen closed tab", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Settings", "-", "Quit SKANPro"]);
         assert_eq!(menu[0], Entry::Line { label: "New tab".into(), keys: "Ctrl+T", pick: Pick::Run(Command::NewTab), enabled: true });
         // Nothing to reopen: the line is there, and cannot be picked.
         assert!(matches!(&menu[1], Entry::Line { enabled: false, .. }));
@@ -174,21 +174,21 @@ mod tests {
     fn the_shield_menu_pauses_and_resumes_the_site_in_front() {
         let t = I18n::new("en");
         let on = shield(&t, Some("news.example"), false, 12);
-        assert_eq!(labels(&on), ["12 blocked on this page", "Pause Shield on this site", "-", "Open Shield"]);
+        assert_eq!(labels(&on), ["12 blocked on this page", "Pause SKANFkinAD on this site", "-", "Open SKANFkinAD"]);
         assert!(matches!(&on[0], Entry::Words(_)));
         assert!(matches!(&on[1], Entry::Line { pick: Pick::Pause(site, true), .. } if site == "news.example"));
         // Paused: no count (nothing is kept out there), and the way back.
         let paused = shield(&t, Some("news.example"), true, 0);
-        assert_eq!(labels(&paused), ["Turn Shield back on for this site", "-", "Open Shield"]);
+        assert_eq!(labels(&paused), ["Turn SKANFkinAD back on for this site", "-", "Open SKANFkinAD"]);
         assert!(matches!(&paused[0], Entry::Line { pick: Pick::Pause(site, false), .. } if site == "news.example"));
         // One of the browser's own pages, or Shield off: only the way in.
-        assert_eq!(labels(&shield(&t, None, false, 0)), ["Open Shield"]);
+        assert_eq!(labels(&shield(&t, None, false, 0)), ["Open SKANFkinAD"]);
     }
 
     #[test]
     fn the_trace_shows_a_menu_in_one_line() {
         let t = I18n::new("en");
         assert_eq!(outline(&tab(&t, TabId(1), false)), "Reload | Duplicate | - | Close tab | (Close other tabs)");
-        assert_eq!(outline(&shield(&t, Some("a.example"), false, 3)), "(3 blocked on this page) | Pause Shield on this site | - | Open Shield");
+        assert_eq!(outline(&shield(&t, Some("a.example"), false, 3)), "(3 blocked on this page) | Pause SKANFkinAD on this site | - | Open SKANFkinAD");
     }
 }

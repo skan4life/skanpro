@@ -315,7 +315,7 @@ check "... while other sites are filtered" 20 shield_is "${FILTERED% frame=*}"
 # is the last of them.
 read -r count page < <(tabs)
 open_menu 1 $(part menu)
-check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | (Mở lại thẻ vừa đóng) | - | (Video thu nhỏ) | - | Khiên chặn quảng cáo | Cài đặt | - | Thoát SKANPro"
+check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | (Mở lại thẻ vừa đóng) | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Cài đặt | - | Thoát SKANPro"
 pick Down Return
 check "... and its first line opens a tab" 5 tabs_are "$((count + 1)) $count"
 open_menu 3 $(tab_at "$page")
@@ -334,7 +334,7 @@ check "(the second tab's menu)" 3 menu_like '^tab 1: '
 pick Down Down Down Return
 check "Close tab closes the tab that was clicked" 5 tabs_are "1 0"
 open_menu 1 $(part menu)
-check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Mở lại thẻ vừa đóng | - | (Video thu nhỏ) | - | Khiên chặn quảng cáo | Cài đặt | - | Thoát SKANPro"
+check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Mở lại thẻ vừa đóng | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Cài đặt | - | Thoát SKANPro"
 pick Down Down Return
 check "... and does" 5 tabs_are "2 1"
 over_bar; xdotool key ctrl+w
@@ -342,11 +342,11 @@ check "(closed again)" 5 tabs_are "1 0"
 open_menu 1 $(part shield)
 # (How many: nothing is counted here, where the engine does not let Shield
 # keep requests out; on Windows the count is checked against the top bar's.)
-check "the shield's menu says how much it kept out and offers to pause the site" 3 menu_like '^shield: \(Đã chặn [0-9]+ trên trang này\) \| Tạm tắt Khiên trên trang này \| - \| Mở Khiên$'
+check "the shield's menu says how much it kept out and offers to pause the site" 3 menu_like '^shield: \(Đã chặn [0-9]+ trên trang này\) \| Tạm tắt SKANFkinAD trên trang này \| - \| Mở SKANFkinAD$'
 pick Down Return
 check "... which leaves the page alone at once" 20 shield_is "${UNTOUCHED% frame=*}"
 open_menu 1 $(part shield)
-check "on a paused site the menu offers the way back, and no count" 3 menu_is "shield: Bật lại Khiên cho trang này | - | Mở Khiên"
+check "on a paused site the menu offers the way back, and no count" 3 menu_is "shield: Bật lại SKANFkinAD cho trang này | - | Mở SKANFkinAD"
 pick Down Return
 check "... which filters the page again" 20 shield_is "${FILTERED% frame=*}"
 open_menu 1 $(part shield)
@@ -354,7 +354,7 @@ pick Up Return
 check "Open Shield opens the settings in a tab" 8 title_is "Cài đặt - SKANPro"
 check "... in front" 2 tabs_are "2 1"
 open_menu 1 $(part shield)
-check "on one of the browser's own pages the shield's menu has only the way in" 3 menu_is "shield: Mở Khiên"
+check "on one of the browser's own pages the shield's menu has only the way in" 3 menu_is "shield: Mở SKANFkinAD"
 pick Escape
 check "Escape closes a menu and nothing happens" 2 tabs_are "2 1"
 over_bar; xdotool key ctrl+w

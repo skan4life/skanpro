@@ -405,3 +405,90 @@ fn suggestions_under_the_address_bar() {
     shell.input(Input::Key { key: EditKey::Up, mods: Mods::default() }, &mut clip);
     assert_eq!(shell.take_actions(), vec![]);
 }
+
+fn panel_info(on: bool) -> ShieldInfo {
+    ShieldInfo {
+        title: "SKANFkinAD".into(),
+        site: Some("youtube.com".into()),
+        blocked: if on { "Đã chặn: 133".into() } else { "Đang tắt".into() },
+        total: "Đã chặn tổng cộng: 87.644".into(),
+        on,
+        state: if on { "Đang chặn trên trang này".into() } else { "Đã tắt trên trang này".into() },
+        settings: "Cài đặt SKANFkinAD".into(),
+        log: "Nhật ký lỗi".into(),
+    }
+}
+
+/// SKANFkinAD's panel opens under the shield button with a bounce, its
+/// switch and rows answer clicks, and a press anywhere else closes it.
+#[test]
+fn the_shield_panel() {
+    for (name, dark) in [("panel-light", false), ("panel-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            dark,
+            accent: None,
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 500.0, 1.0);
+        shell.set_page(youtube_page());
+        let mut clip = MemoryClipboard::default();
+        shell.open_panel(panel_info(true));
+        assert!(shell.panel_open());
+        let r = shell.panel_rect().unwrap();
+        let button = shell.menu_anchor(true);
+        assert!(r.y < topbar::HEIGHT && r.x < button.x && r.right() > button.right());
+        // Still opening: it overshoots on the way.
+        let mut biggest: f32 = 0.0;
+        for _ in 0..90 {
+            shell.tick(1.0 / 60.0);
+            biggest = biggest.max(shell.panel.pop_value());
+        }
+        assert!(biggest > 1.0, "a bounce: {biggest}");
+        shell.paint();
+        assert!(shell.take_panel_fresh());
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        shell.panel_pixels().save_png(dir.join(format!("{name}.png"))).unwrap();
+        // The switch.
+        let parts = shell.panel_parts();
+        let toggle = parts.iter().find(|(n, _)| n == "toggle").unwrap().1;
+        shell.input(Input::Move { x: toggle.cx(), y: toggle.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::Panel(PanelPart::Toggle)]);
+        shell.update_panel(panel_info(false));
+        for _ in 0..60 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-off.png"))).unwrap();
+        // The settings row.
+        let settings = parts.iter().find(|(n, _)| n == "settings").unwrap().1;
+        shell.input(Input::Move { x: settings.cx(), y: settings.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::Panel(PanelPart::Settings)]);
+        // A press on the shield button closes it and does not open it again.
+        shell.input(Input::Move { x: button.cx(), y: button.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![]);
+        assert!(!shell.panel_open());
+        // A press on a tab closes it and still switches.
+        shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        shell.open_panel(panel_info(true));
+        for _ in 0..60 {
+            shell.tick(1.0 / 60.0);
+        }
+        let t = shell.tab_rect(TabId(4)).unwrap();
+        shell.input(Input::Move { x: t.cx(), y: t.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::ActivateTab(TabId(4))]);
+        assert!(!shell.panel_open());
+    }
+}

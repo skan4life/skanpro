@@ -65,6 +65,10 @@ pub struct Settings {
     /// A video that plays with sound goes into the mini player when the
     /// person leaves its tab, and back when they return (D-063).
     pub auto_mini_player: bool,
+    /// Show the dislike count on YouTube, from the Return YouTube Dislike
+    /// service (the owner asked for it; the video's id goes to that
+    /// service, which the switch's hint says).
+    pub youtube_dislikes: bool,
     pub shield: ShieldSettings,
 }
 
@@ -81,6 +85,7 @@ impl Default for Settings {
             sleep_tabs: true,
             discard_after_minutes: 30,
             auto_mini_player: true,
+            youtube_dislikes: true,
             shield: ShieldSettings::default(),
         }
     }
@@ -161,6 +166,8 @@ mod tests {
         assert_eq!(s.dock_size, DockSize::Medium);
         // "thu nhỏ video có thể qua tab khác mà vẫn xem video được"
         assert!(s.auto_mini_player);
+        // "Hiện lại nút dislike youtube"
+        assert!(s.youtube_dislikes);
     }
 
     #[test]

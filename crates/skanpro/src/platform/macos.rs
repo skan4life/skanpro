@@ -197,3 +197,6 @@ impl Overlay {
         match *self {}
     }
 }
+
+/// (Only WebView2 can be asked to keep a hidden page small.)
+pub fn set_in_front(_webview: &WebView, _front: bool) {}
