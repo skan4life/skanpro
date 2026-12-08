@@ -71,20 +71,18 @@
 # - "waits" asks why a video stands at 0:00 for some seconds before it
 #   begins (docs\RESEARCH.md 4). On a profile that has its answer it
 #   starts the browser straight into the video and asks the player, about
-#   once a second, what it holds. Two starts only look. In three, this
-#   script counts in the page two things the player does that uBlock's
-#   rule against the wait goes by (its signs), writes down what the
-#   player held at the moment of each and from when on it waited, and
-#   loads the page once more so that the counting is there from the
-#   document's start. In one, once the video has stood for three answers
-#   in a row, it asks the player to load the video again the way that
-#   rule would: a mark in the page's own settings, then the player's own
-#   loadVideoById. In three, it says one of the signs once more as soon
-#   as the rule's code is in the page and the player has come to wait (it
-#   asks a list of its own whether it holds a certain name, which the
-#   rule listens for). At every answer the rule's own flag is read from
-#   outside (the engine tells what a function was made among). Nothing
-#   is pressed.
+#   once a second, what it holds. In every start this script counts in
+#   the page two things the player does that uBlock's rule against the
+#   wait goes by (its signs), writes down what the player held at the
+#   moment of each, when the rule's own code came into the page and how
+#   long the player waited, and loads the page once more so that the
+#   counting is there from the document's start. -Times starts are as the
+#   browser ships. In twice as many, a sign that came while nobody else
+#   listened, or before the player waited, is said once more as soon as
+#   somebody else listens and the player waits (the script asks a list of
+#   its own whether it holds a certain name, which the rule listens for).
+#   At every answer the rule's own flag is read from outside (the engine
+#   tells what a function was made among). Nothing is pressed.
 # - Addresses are written down without the values of their query, and the
 #   names of video servers are left out: both can tell where on the
 #   network this computer is. The browser's own traces are cut the same
@@ -104,7 +102,9 @@ param(
     # autoplay, answer, causes, again, ways, named, waits, edge. (What
     # the computer is, is always written down.)
     [string]$Parts = "start,first,youtube,mini,refused,edge",
-    # How often the part "answer" starts the browser on each disk.
+    # How often the part "answer" starts the browser on each disk, and
+    # the part "waits" as it ships (and twice as often with a sign said
+    # once more).
     [int]$Times = 5
 )
 $ErrorActionPreference = "Continue"
@@ -1264,21 +1264,23 @@ $Patched = @'
 # the way the rule reads it; the same reading is taken every 20 ms for
 # half a minute and written down when it changes. It also notes when the
 # rule's code came into the page (the rule alone goes between
-# Promise.prototype.then and its callers) and when the document was read
-# to its end: the rule begins to watch the page at that event. Where
-# SAY_AGAIN is true, a sign that came before the rule's code was in the
-# page, or while the player did not wait yet, is said once more when both
-# hold: the script asks a list of its own whether it holds the name the
-# rule listens for. (SAY_AGAIN is filled in before the text goes to the
-# page.)
+# Promise.prototype.then and its callers), when the document was read to
+# its end (the rule begins to watch the page at that event), how long the
+# player waited with nothing in store, and how often the page calls the
+# two functions. Where SAY_AGAIN is true, a sign that came while nobody
+# else listened, or while the player did not wait yet, is said once more
+# when somebody else listens and the player waits: the script asks a list
+# of its own whether it holds the name the rule listens for. (SAY_AGAIN
+# is filled in before the text goes to the page.)
 $SignCounter = @'
 (function () {
   if (window.top !== window || window.__skanproWaits) return;
   var sayAgain = SAY_AGAIN;
-  var n = { snack: 0, piece: 0, when: [], turns: [], data: [], said: [], since: Math.round(performance.now()), ruleAfter: -1, ruleBy: -1, ready: -1, loaded: -1, inTime: 'not known' };
+  var n = { snack: 0, piece: 0, when: [], turns: [], data: [], said: [], calls: [], since: Math.round(performance.now()),
+    ruleAfter: -1, ruleBy: -1, ready: -1, loaded: -1, inTime: 'not known', waited: -1, begun: -1, hases: 0, pushes: 0 };
   Object.defineProperty(window, '__skanproWaits', { value: n });
   var now = function () { return Math.round(performance.now()) / 1000; };
-  var busy = false, mine = false, pending = false;
+  var busy = false, mine = false, pending = false, signAt = 0, ownHas = null;
   // Is the rule's code in the page yet? It is the only one that puts a
   // function of its own between Promise.prototype.then and its callers.
   var ruleIn = function () { try { return !/^function \w/.test(Function.prototype.toString.call(Promise.prototype.then)); } catch (e) { return false; } };
@@ -1288,68 +1290,87 @@ $SignCounter = @'
     n.ruleAfter = now();
     return false;
   };
-  ruleSeen();
+  // Does anyone but this script listen at Map.prototype.has? (Whoever
+  // comes later puts his function around the one that is there.)
+  var alone = function () { return Map.prototype.has === ownHas; };
   // (The rule begins to watch the page when this event comes: was its
   // code in the page by then?)
-  document.addEventListener('DOMContentLoaded', function () { n.ready = now(); n.inTime = ruleSeen() ? 'yes' : 'NO'; }, true);
+  document.addEventListener('DOMContentLoaded', function () {
+    n.ready = now(); n.inTime = ruleSeen() ? 'yes' : 'NO';
+    n.calls.push('by the time the document was read to its end: has ' + n.hases + ', push ' + n.pushes);
+  }, true);
   window.addEventListener('load', function () { n.loaded = now(); }, true);
   // What uBlock's rule reads when a sign comes, read the same way: is
   // there a player, does it wait for data, how much video has it in
-  // store, how large is the picture. "fits": the rule would take the sign.
+  // store, how large is the picture. "fits": the rule would take the
+  // sign. "begun": the player has video in store.
   var held = function () {
-    if (busy) return { fits: false, word: 'being read' };
+    if (busy) return { fits: false, begun: false, word: 'being read' };
     busy = true;
     try {
       var p = document.getElementById('movie_player'), o = null, s = null, st = null;
-      if (!p) return { fits: false, word: 'no player' };
+      if (!p) return { fits: false, begun: false, word: 'no player' };
       try { o = p.getPlayerStateObject ? p.getPlayerStateObject() : null; } catch (e) {}
       try { s = p.getStatsForNerds ? p.getStatsForNerds() : null; } catch (e) {}
       try { st = p.getPlayerState ? p.getPlayerState() : null; } catch (e) {}
       var fits = !!(o && o.isBuffering && s && s.buffer_health_seconds === '0.00 s' && s.resolution === '0x0');
-      return { fits: fits, word: 'state ' + st + ', ' + (o ? (o.isBuffering ? 'waiting' : 'not waiting') : 'no word on waiting') + ', ' +
+      var begun = !!(s && s.buffer_health_seconds && s.buffer_health_seconds !== '0.00 s');
+      return { fits: fits, begun: begun, word: 'state ' + st + ', ' + (o ? (o.isBuffering ? 'waiting' : 'not waiting') : 'no word on waiting') + ', ' +
         (s ? 'in store ' + s.buffer_health_seconds + ', picture ' + s.resolution : 'no figures') + (fits ? ', FITS' : '') };
     } finally { busy = false; }
   };
-  // The sign said once more, when the rule's code is in the page and the
-  // player waits: the rule asks the player only at the moment a sign
-  // comes, and hears no sign that came before its code did.
-  var steps = [30, 50, 70, 150, 300, 400, 500, 1000, 1500];
-  var later = function (i) {
-    if (i >= steps.length) { pending = false; if (n.said.length < 8) n.said.push('given up@' + now()); return; }
+  // The sign said once more: the rule asks the player only at the moment
+  // a sign comes, and hears no sign that came before its code did. So a
+  // sign that came while nobody else listened, or while the player did
+  // not wait yet, is said again as soon as somebody else listens and the
+  // player waits with nothing in store; not at all once the video has
+  // begun, and not later than 20 s after the sign.
+  var again = function () {
     setTimeout(function () {
       var h = held();
-      if (!h.fits || !ruleSeen()) { later(i + 1); return; }
+      if (h.begun || performance.now() - signAt > 20000) {
+        pending = false;
+        if (n.said.length < 8) n.said.push((h.begun ? 'no need, the video had begun@' : 'given up@') + now());
+        return;
+      }
+      if (alone() || !h.fits) { again(); return; }
       mine = true;
       try { Map.prototype.has.call(new Map(), 'onSnackbarMessage'); } catch (e) {} finally { mine = false; }
       pending = false;
       if (n.said.length < 8) n.said.push('said@' + now() + ' [' + h.word + ']');
-    }, steps[i]);
+    }, 50);
   };
   var sign = function (what) {
-    if (mine) return;
-    var h = held(), there = ruleSeen();
-    if (n.when.length < 16) n.when.push(what + '@' + now() + ' [' + h.word + '; the document ' + document.readyState + (there ? '' : '; THE RULE NOT IN THE PAGE YET') + ']');
-    if (sayAgain && !pending && !(h.fits && there)) { pending = true; later(0); }
+    var h = held(), there = ruleSeen(), lone = alone();
+    if (n.when.length < 16) n.when.push(what + '@' + now() + ' [' + h.word + '; the document ' + document.readyState + (there ? '' : '; THE RULE NOT IN THE PAGE YET') + (lone ? '; nobody else listens' : '') + ']');
+    if (what === 's' && sayAgain && !pending && (lone || !h.fits)) { pending = true; signAt = performance.now(); again(); }
   };
-  Map.prototype.has = new Proxy(Map.prototype.has, { apply: function (f, me, args) {
+  ownHas = new Proxy(Map.prototype.has, { apply: function (f, me, args) {
+    n.hases++;
     try { if (args && args[0] === 'onSnackbarMessage' && !mine) { n.snack++; sign('s'); } } catch (e) {}
     return Reflect.apply(f, me, args);
   } });
+  Map.prototype.has = ownHas;
   Array.prototype.push = new Proxy(Array.prototype.push, { apply: function (f, me, args) {
+    n.pushes++;
     try {
       var o = args && args[0];
       if (o && typeof o === 'object' && o.constructor && o.constructor.name === 'Uint8Array' && o.buffer && o.buffer.byteLength === o.length && (o.length === 104 || o.length === 105)) { n.piece++; sign('p' + o.length); }
     } catch (e) {}
     return Reflect.apply(f, me, args);
   } });
+  ruleSeen();
   // The same reading every 20 ms for half a minute, written down when it
   // changes: when did the player come to wait, against when a sign came?
   var last = '', ticks = 0;
   var watch = setInterval(function () {
     if (++ticks > 1500) { clearInterval(watch); return; }
     ruleSeen();
-    var w = held().word;
-    if (w !== last) { last = w; if (n.turns.length < 40) n.turns.push(now() + ': ' + w); }
+    var h = held();
+    if (n.waited < 0 && h.fits) n.waited = now();
+    if (n.waited >= 0 && n.begun < 0 && h.begun) n.begun = now();
+    if (ticks === 250 || ticks === 500) n.calls.push('by ' + now() + ' s: has ' + n.hases + ', push ' + n.pushes);
+    if (h.word !== last) { last = h.word; if (n.turns.length < 40) n.turns.push(now() + ': ' + h.word); }
   }, 20);
   // The requests for the video's data that were answered to their end:
   // when each began and ended (the address is not kept).
@@ -1368,29 +1389,26 @@ $SignsCounted = @'
   var n = window.__skanproWaits;
   if (!n) return 'not counted in this document';
   return 'asked whether anyone listens for a snackbar message: ' + n.snack + ' times; a piece of 104 or 105 bytes put on a list: ' + n.piece +
-    ' times; counted from ' + (n.since / 1000) + ' s of the document on (all times: s of the document). The rule.s code came into the page after ' + n.ruleAfter + ' and by ' + n.ruleBy +
-    '; the document was read to its end (DOMContentLoaded) at ' + n.ready + ' and loaded at ' + n.loaded + ' (-1: not yet); the rule.s code was in the page when it was read to its end: ' + n.inTime + '. Each sign, with what the player held at that moment (s the snackbar, p a piece with its length): ' +
+    ' times; counted from ' + (n.since / 1000) + ' s of the document on (all times: s of the document). The player waited with nothing in store from ' + n.waited +
+    ' and had video in store at ' + n.begun + ' (-1: never). The rule.s code came into the page after ' + n.ruleAfter + ' and by ' + n.ruleBy +
+    '; the document was read to its end (DOMContentLoaded) at ' + n.ready + ' and loaded at ' + n.loaded + ' (-1: not yet); the rule.s code was in the page when it was read to its end: ' + n.inTime +
+    '. Each sign, with what the player held at that moment (s the snackbar, p a piece with its length): ' +
     (n.when.join(' | ') || 'none came') + ' || what the player held, read every 20 ms, written down when it changed: ' + (n.turns.join(' | ') || 'nothing read') +
     ' || requests for the video.s data answered to their end, from when to when: ' + (n.data.join(', ') || 'none') +
-    ' || the sign said once more by this script: ' + (n.said.join(' | ') || 'not done');
+    ' || the sign said once more by this script: ' + (n.said.join(' | ') || 'not done') +
+    ' || how often the page called the two functions: ' + (n.calls.join('; ') || 'not counted yet');
 })()
 '@
-# Ask the player to load the video again, the way uBlock's rule would once
-# it has seen the wait: the first of its marks goes into the page's own
-# settings (the rules that rewrite the player's question go by it), then
-# the player's own function for loading a video is called.
-$LoadAgain = @'
+# How long the player waited with nothing in store, as the counting in
+# the page measured it every 20 ms: seconds; 0 if it never waited, -1 if
+# it never had video in store, -2 if nothing was counted.
+$PageStood = @'
 (function () {
-  var p = document.getElementById('movie_player');
-  var r = (p && p.getPlayerResponse) ? p.getPlayerResponse() : null;
-  var c = null; try { c = window.ytcfg.data_.INNERTUBE_CONTEXT.client; } catch (e) {}
-  if (!p || !p.loadVideoById || !r || !r.videoDetails || !c) return 'not done: the player, its answer or the settings of the page are not there';
-  var ua = String(c.userAgent || '');
-  var head = (ua.match(/Mozilla\/5\.0 \([^)]+/) || [])[0];
-  if (!head) return 'not done: the name of the browser in the settings of the page has no place for the mark';
-  if (!/; (channel|oaeb|eafg|yaf4)\b/.test(ua)) c.userAgent = ua.replace(head, head + '; channel');
-  p.loadVideoById(r.videoDetails.videoId, 0);
-  return 'the mark "channel" set, the video asked for again';
+  var n = window.__skanproWaits;
+  if (!n) return -2;
+  if (n.waited < 0) return 0;
+  if (n.begun < 0) return -1;
+  return Math.round((n.begun - n.waited) * 100) / 100;
 })()
 '@
 # What uBlock's rule against the wait holds at this moment, read from
@@ -1440,8 +1458,8 @@ function RuleHolds {
 $script:deep = $false       # ask the player what it holds, at every answer of a start that is followed?
 $script:signs = $false      # ... and count the two signs uBlock's rule goes by?
 $script:sayAgain = $false   # ... and say a sign once more when the player has come to wait?
-$script:remedy = $false     # ... and have the video loaded again once it stands at its start?
-$script:stand = -1          # how long the video stood at its start in the last start that was followed (s)
+$script:stand = -1          # how long the video stood at its start in the last start that was followed (s), as this script saw it
+$script:stood = "-2"        # ... and as the counting in the page measured it
 
 # One start of the program on the video, followed over the line that stays
 # open. This script presses nothing: what answers YouTube's question is
@@ -1463,8 +1481,9 @@ function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
         return
     }
     $rows = @(); $trouble = @(); $good = 0
-    $within = @(); $standing = 0; $loadedAt = 0; $loadWord = ""
+    $within = @()
     $script:stand = -1
+    $script:stood = "-2"
     if ($script:signs) {
         # (From the next document on the counting is there before the
         # page's own scripts: so the page is loaded once more.)
@@ -1510,17 +1529,6 @@ function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
                 $look | Add-Member -NotePropertyName at -NotePropertyValue ([math]::Round($now, 1))
                 $look | Add-Member -NotePropertyName rule -NotePropertyValue "$(RuleHolds)"
                 $within += $look
-            }
-            # The video was started and stands at its start, no question
-            # in the way, for the third answer in a row (a video that is
-            # not made to wait has moved by then, nearly always): have it
-            # loaded again, once.
-            if ($script:remedy -and -not $loadedAt -and $said.StartsWith("{")) {
-                if (-not $row.paused -and $row.time -eq 0 -and -not $row.ask -and -not $row.ad) { $standing++ } else { $standing = 0 }
-                if ($standing -ge 3) {
-                    $loadWord = "$(Asks $LoadAgain)"
-                    $loadedAt = [math]::Round($script:clock.Elapsed.TotalSeconds, 1)
-                }
             }
         }
         if ($script:broken) { break }
@@ -1576,20 +1584,22 @@ function Followed($name, $folder, $what, $longest = 40, $withTouch = $false) {
     if ($script:deep) {
         $lines = @(); $before = ""
         foreach ($w in $within) {
-            $key = "$($w.buffering)|$($w.health -eq '0.00 s')|$($w.size)|$($w.mark)|$($w.again)|$($w.status)|$($w.snack)|$($w.piece)|$($w.debug)|$($w.rule)"
+            # (The player's word about itself has the time in it: not a change.)
+            $key = "$($w.buffering)|$($w.health -eq '0.00 s')|$($w.size)|$($w.mark)|$($w.again)|$($w.status)|$($w.snack)|$($w.piece)|$($w.debug -replace ' t:.*$', '')|$($w.rule)"
             if ($key -ne $before) {
                 $before = $key
                 $lines += ("{0:0.0}: waiting for data {1}, in store '{2}', picture '{3}', loaded {4} of {5} s, mark '{6}', from a second asking {7}, the answer '{8}', signs {9}+{10}, '{11}'; the rule holds: {12}" -f $w.at, $w.buffering, $w.health, $w.size, $w.loaded, $w.duration, $w.mark, $w.again, $w.status, $w.snack, $w.piece, $w.debug, $w.rule)
             }
         }
-        Say "... the video stood at its start for $($script:stand) s (-1: it never began, or never stood)"
+        Say "... the video stood at its start for $($script:stand) s, as this script saw it with a question about once a second (-1: it never began, or never stood)"
         Say "... what the player held, answer by answer, written down when something changed ($($within.Count) answers):"
         foreach ($one in ($lines | Select-Object -First 18)) { Say "        $one" }
         if ($lines.Count -gt 18) { Say "        ... and $($lines.Count - 18) more changes" }
         Say "... uBlock's rule against the wait in this page: $(Asks $Patched)"
-        if ($script:signs) { Say "... the two signs that rule goes by, counted by this script: $(Asks $SignsCounted)" }
-        if ($script:remedy) {
-            if ($loadedAt) { Say "... this script had the video loaded again $loadedAt s after the start: $loadWord" } else { Say "... this script did not have the video loaded again: the video never stood at its start for three answers in a row" }
+        if ($script:signs) {
+            $script:stood = "$(Asks $PageStood)"
+            Say "... the player waited with nothing in store for $($script:stood) s, as the counting in the page measured it (0: it did not wait; -1: it never had video in store)"
+            Say "... the two signs that rule goes by, counted by this script: $(Asks $SignsCounted)"
         }
         $asked = @(Gathered | Where-Object { $_.what -match '^asked\s+(GET|POST) https://.*?(youtubei/v1/player|youtubei/v1/get_watch|/videoplayback)' } | ForEach-Object {
             $which = "the video's data"
@@ -2256,58 +2266,40 @@ if (Part "waits") {
     # ===== a video that stands at 0:00 before it begins =====
     # YouTube makes a video wait at its start when it planned advertisements
     # and none was shown (docs\RESEARCH.md 4). uBlock's lists hold a rule
-    # against that: it watches for the wait and has the video loaded
-    # again, with a question to YouTube that is answered without
-    # advertisements. Is that rule in the page, do its signs come, and
-    # does loading again end the wait?
+    # against that: it listens for two signs of the wait and has the video
+    # loaded again, with a question to YouTube that is answered without
+    # advertisements. The rule's code is written into one of the page's own
+    # scripts, far down the page: does it come before the signs do, and
+    # does saying a sign once more help where it came after them?
     Say ""
-    Say "--- a video that waits at its start: what the player holds meanwhile, and what loading it again does: $Video ---"
+    Say "--- a video that waits at its start: when the signs of the wait come, when the rule that listens for them comes, and what saying a sign once more does: $Video ---"
     $folder = Join-Path $kept "waits"
     $script:deep = $true
     Followed "60-waits-first" $folder "a new profile, the question left to the browser, to have an answer in it"
     Close
     Say "... $(Departed $folder)"
-    $stands = @()
-    foreach ($n in 1..2) {
-        Followed "61-waits-looked-at-$n" $folder "the same profile started again as it ships; the player is only asked what it holds ($n of 2)" 22
-        $stands += $script:stand
-        Close
-    }
-    Say ""
-    Say "the video's wait, only looked at, 2 starts: it stood at its start for $($stands -join ', ') s"
     $script:signs = $true
     $stands = @()
-    foreach ($n in 1..3) {
-        Followed "62-waits-counted-$n" $folder "the same profile started again, the page loaded once more with the two signs counted and what the player held at each ($n of 3)" 22
-        $stands += $script:stand
+    foreach ($n in 1..$Times) {
+        Followed "62-waits-counted-$n" $folder "the same profile started again as it ships, the page loaded once more with the signs counted and what the player held at each ($n of $Times)" 22
+        $stands += $script:stood
         Close
     }
-    $script:signs = $false
     Say ""
-    Say "the video's wait, the signs counted, 3 starts: it stood at its start for $($stands -join ', ') s"
-    $script:remedy = $true
-    $stands = @()
-    foreach ($n in 1..1) {
-        Followed "63-waits-loaded-again-$n" $folder "the same profile started again; once the video stands, this script has it loaded again ($n of 1)" 22
-        $stands += $script:stand
-        Close
-    }
-    $script:remedy = $false
-    Say ""
-    Say "the video's wait, the video loaded again by this script, 1 start: it stood at its start for $($stands -join ', ') s"
-    $script:signs = $true
+    Say "the video's wait as it ships, $Times starts: the player waited with nothing in store for $($stands -join ', ') s (measured in the page; 0: it did not wait, -1: it never had video in store)"
     $script:sayAgain = $true
     $stands = @()
-    foreach ($n in 1..3) {
-        Followed "64-waits-said-again-$n" $folder "the same profile started again, the page loaded once more; a sign that comes before the rule's code or before the player waits is said once more ($n of 3)" 22
-        $stands += $script:stand
+    $twice = $Times * 2
+    foreach ($n in 1..$twice) {
+        Followed "64-waits-said-again-$n" $folder "the same profile started again, the page loaded once more; a sign that comes while nobody else listens or before the player waits is said once more ($n of $twice)" 22
+        $stands += $script:stood
         Close
     }
     $script:sayAgain = $false
     $script:signs = $false
     $script:deep = $false
     Say ""
-    Say "the video's wait, the sign said once more by this script, 3 starts: it stood at its start for $($stands -join ', ') s"
+    Say "the video's wait with a sign said once more by this script, $twice starts: the player waited with nothing in store for $($stands -join ', ') s (measured in the page)"
     Say "... $(Departed $folder)"
 }
 
