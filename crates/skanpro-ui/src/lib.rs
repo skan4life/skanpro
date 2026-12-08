@@ -628,6 +628,12 @@ impl Shell {
         self.dock.rect_of(id).map(|r| r.offset(0.0, self.height - self.dock.height()))
     }
 
+    /// True when the tabs' tiles are where they will stay, which is when
+    /// `tab_rect` is worth telling anyone.
+    pub fn tabs_at_rest(&self) -> bool {
+        self.dock.at_rest()
+    }
+
     /// Where a top bar button is in window coordinates (to anchor its menu).
     pub fn menu_anchor(&self, shield: bool) -> RectF {
         self.top.rect_of(if shield { TopButton::Shield } else { TopButton::Menu })

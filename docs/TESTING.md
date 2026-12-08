@@ -12,8 +12,8 @@ Pure logic (settings, i18n, omnibox, tab strip, dock layout, springs,
 history, session, the filter engine's wrapper, Shield's bookkeeping in the
 app, who waits for which script, which service workers have been starting
 for too long, what two starts of the program say to each other) is
-unit-tested in its own crate: 145 tests today (53 app, 44 core, 34
-shield, 14 UI).
+unit-tested in its own crate: 155 tests today (58 app, 47 core, 34
+shield, 16 UI).
 After a change to anything Shield puts into pages, also run
 `tools/dev/shield-e2e.sh` (below).
 
@@ -64,6 +64,22 @@ the tabs come back. One PASS or FAIL line per check; the exit code is the
 number of failures. Run it after any change to `app.rs`, `web.rs` or
 `platform/`. It serves the pages in `tools/ci/www` itself (port 8017).
 
+Its last line names the folder with what the run left behind. Every start
+of the app writes its trace anew, so the script keeps the trace of each
+start before the last as `trace-1.txt`, `trace-2.txt`, ... beside
+`trace.txt`: a failure can be read up whichever start it happened in. The
+app is started in a folder of its own there (`kept/`), because a machine
+like the container has no Downloads folder and the engine then keeps a
+file that a page hands over in the folder the app was started in.
+
+The three menus are GTK's here. The script opens them with the pointer (a
+click on the button, a right click on a tab), reads what the app says it
+put up (`menu` in the trace) and picks lines with the keys. Where a tab is
+in the dock it takes from the trace's `dock` line, and waits for the tabs
+to have come to rest first (below). Nothing is counted as kept out on
+Linux, so the shield's menu says 0 there; the number is checked on
+Windows.
+
 On X11 a key goes to the window under the pointer when that window is
 inside the one with the keyboard, so there the page gets the keys whenever
 the pointer is over it, whatever the app asked for. The script moves the
@@ -94,6 +110,9 @@ created the process, elsewhere at `main`.
         frame   syscommand      <code>  <argument>      (Windows: what the system asked of the window)
         handed-over                     (this start found SKANPro running, gave it its addresses and left)
         handed  <n>                     (the running one: another start handed over n things to open)
+        dock    moving | [[x,y,w,h],...]        (the tabs' tiles have somewhere else to go | have come to rest, one rectangle per tab)
+        menu    main | shield | tab <n> <its lines>     (a menu was put up; n is the tab's place in the dock, from 0)
+        menu-closed     <line> | -1     (the menu is gone: the line picked, from 0 with the rules counted, or nothing)
 ```
 Shield's lines:
 ```
@@ -137,10 +156,24 @@ start-up numbers: `window-shown` is when the user sees the browser,
 `more-fonts` says when the fonts for emoji and other scripts arrived
 (D-035). Any part of the program can add a line: `trace::note`.
 
-The last four kinds are the keyboard's journal. A `key` line says a key
+`window-focus`, `keyboard`, `address` and `key` are the keyboard's
+journal. A `key` line says a key
 reached the browser through the window (`shell`) or was handed over by the
 page that has the keyboard (`page`), and what it was taken for. What was
 typed is never written, only how many characters.
+
+`dock` is for tests that click a tab. A tile that is still sliding is not
+where the trace last said it was, and a click meant for one tab lands on
+its neighbour (that made seven checks fail at once before the line said
+`moving`). So `dock moving` is written the moment the tiles have somewhere
+else to go, in the same breath as the `tabs` line that caused it, and the
+rectangles when every tile has arrived (`DockBar::at_rest`): a test waits
+for rectangles. A tile that lifts under the pointer does not count as
+moving.
+
+In a `menu` line the menu's lines are joined by ` | `, a rule is `-`, and
+a line that cannot be picked stands in brackets:
+`tab 0: Reload | Duplicate | - | Close tab | (Close other tabs)`.
 
 ## Shield
 Three layers, from the cheapest up.
@@ -244,7 +277,8 @@ each (the number to quote: one start on a shared machine says little); a
 trace per start of the app (`trace1.txt` to `trace4.txt`, `again*.txt`,
 `routed1.txt` to `routed3.txt`, `start1.txt` to `start5.txt`,
 `shield1.txt` to `shield3.txt`, `shield-hop.txt`, `shield-hosts.txt`,
-`shield-views.txt`, `live.txt`, `live-plain.txt`, `kept.txt`); what
+`shield-views.txt`, `menus.txt`, `live.txt`, `live-plain.txt`,
+`kept.txt`); what
 reached the test server
 (`served.txt`); numbered screenshots; the
 icons as Windows shows them (`icon-exe.png`, `icon-window-small.png`,
@@ -297,12 +331,38 @@ other scripts and the window's own menu. Then:
   opened everything else must be. Each visit has a note of the views that
   the engine told about the worker's requests, and of requests told more
   than once (none so far);
+- the three menus (section 6b), in a profile of its own with the test
+  filters. Each menu is read from two sides: what the app says it put up
+  (the trace) and what Windows has on the screen. For the second,
+  `native.cs` finds the menu's window among the program's windows (its
+  class is `#32768`), asks it for its menu (`MN_GETHMENU`) and has Windows
+  name the lines, which of them are greyed, the shortcut at the right of
+  each and each line's rectangle. Lines are picked with the pointer, and
+  once with the keys. The words are read from `assets/locales/vi.json`
+  while the script runs: it is plain ASCII itself. What is checked: the
+  lines of each menu and where it stands (under its button, above its
+  tab); that a click on a menu's own button closes it and does not open
+  it again; that Escape closes a menu also when a page had the keyboard,
+  which then goes back to the page; every line of the tab's menu; pausing
+  and resuming the site from the shield's menu (the page loads again and
+  is left alone or filtered, `settings.json` remembers the pause); the way
+  into the settings; and a file that a site offers for keeping (it lands
+  in Downloads, and the tab keeps its page's name and count);
 - the program as it ships on real sites (section 7): VnExpress, YouTube's
   front page and a video, with pictures and notes for reading. Nothing
   there is judged, because what real sites do changes by the day. For
-  these starts the engine's debugging port is open (the environment
-  variable `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which the engine reads
-  by itself: the program has no part in it), and the script asks the video
+  these starts the engine's debugging port is open. The program has no
+  part in that: the engine is told from outside, by the environment
+  variable `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and by a value named
+  `skanpro.exe` under
+  `HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`,
+  which the script writes before the start and takes away when the first
+  page is there. The second is what counts on the runner, which starts
+  everything as an administrator: an engine started that way takes no word
+  from the environment (RESEARCH.md 9.6; run 13 lost all its measurements
+  to that). A note after each such start says what the engine's main
+  process was started with and which ports it listens on. The script asks
+  the video
   page every half second what its player is doing (`AskPage`: one
   `Runtime.evaluate` over the port). The notes say how long after the
   page began the video itself started to play, how often an advertisement
@@ -311,11 +371,11 @@ other scripts and the window's own menu. Then:
   one by one. The same video is then played in a second profile with
   Shield paused on YouTube (`live-plain`), to compare: YouTube makes
   videos wait for people who block advertisements (RESEARCH.md 4). The
-  same port serves three probes of things not built yet: whether the
+  same port serves two probes of things not built yet: whether the
   engine's own mini video (picture-in-picture) opens and goes on while
-  another tab is in front, whether a video that waits starts on a click,
-  and whether a file that a site offers for keeping lands in the person's
-  Downloads folder;
+  another tab is in front, and whether a video that waits starts on a
+  click. A picture is taken after a file was kept (run 13: nothing on
+  the screen says so);
 - the program as a person keeps and starts it (the last part). Every
   other start names its profile folder and writes a trace; these two are
   the kind a person makes. One from a folder with Vietnamese letters and
@@ -359,6 +419,26 @@ the build.
 - The app keeps its trace file open and writes at its own place in it: a
   line appended by a script is overwritten. To find what a step added,
   count the lines before and read from there after.
+
+More of the kind, seen before they cost anything except the last, which
+cost run 13 its measurements on real sites:
+- `ConvertFrom-Json` hands a list on thing by thing: a list with one
+  rectangle in it arrives as four numbers. The `dock` line is read with a
+  regular expression for that reason.
+- An error that is caught still lands in `$Error`, which the script counts
+  at its end. Where an error is expected and said in a note, take it out
+  again: `$mark = $Error.Count` before, and after
+  `while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }`.
+- `New-Item -Force` on a registry key that exists makes it anew, empty.
+  Test for the key first.
+- A script variable and a function's parameter of the same name are two
+  things, but a script block that a function is handed (`WaitFor 5 { ... }`)
+  reads the variables of whoever runs it first: do not name anything in a
+  check `$seconds`, `$test` or `$until`, which are `WaitFor`'s own.
+- The runner starts everything as an administrator. Things behave
+  differently for such a program (the engine ignores its environment
+  variables, RESEARCH.md 9.6); `run.log` says near its top whether the
+  script ran that way.
 
 Only REST works for `gh` here (`gh api`); `gh run`, `gh pr` and GraphQL are
 refused.

@@ -4,7 +4,8 @@
 //! they meet.
 
 use crate::keys::{self, Chord, Command};
-use crate::platform;
+use crate::menus::{self, Entry, Pick};
+use crate::platform::{self, MenuLine, MenuPlace};
 use crate::present::Presenter;
 use crate::shield::{self, News, Runtime};
 use crate::trace;
@@ -22,7 +23,6 @@ use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
 use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, TabView, Theme, UiAction};
-use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -109,9 +109,6 @@ pub struct App {
     history: History,
     shield: Rc<Runtime>,
     tabs: TabStrip,
-    /// Tabs told to load an address the engine has not committed yet. Until
-    /// it does, the address bar keeps showing where the tab is going.
-    pending: HashSet<TabId>,
     ui: Option<Ui>,
     clipboard: SystemClipboard,
     mods: ModifiersState,
@@ -135,13 +132,24 @@ pub struct App {
     frame_pointer: bool,
     /// The tab whose page fills the screen.
     fullscreen: Option<TabId>,
-    /// What the trace last said about the top bar, the tabs and the address
-    /// bar.
-    traced: (String, String, String),
+    /// What the trace last said about the top bar, the tabs, the address
+    /// bar and the dock.
+    traced: (String, String, String, String),
     /// Where the fonts for emoji and other scripts turn up once a thread
     /// has found them; `None` when the shell has them.
     more_fonts: Option<Receiver<MoreFonts>>,
 }
+
+/// The browser's menus (`menus.rs` says what is in them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Menu {
+    Main,
+    Shield,
+    Tab(TabId),
+}
+
+/// The air between a menu and what it hangs on, in logical pixels.
+const MENU_GAP: f32 = 4.0;
 
 fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -285,7 +293,6 @@ impl App {
             history,
             shield,
             tabs: TabStrip::new(),
-            pending: HashSet::new(),
             ui: None,
             clipboard: SystemClipboard::default(),
             mods: ModifiersState::empty(),
@@ -303,7 +310,7 @@ impl App {
             scale: 1.0,
             frame_pointer: false,
             fullscreen: None,
-            traced: (String::new(), String::new(), String::new()),
+            traced: (String::new(), String::new(), String::new(), String::new()),
             more_fonts: Some(more_fonts),
         }
     }
@@ -482,6 +489,7 @@ impl App {
                 self.traced.1 = tabs;
             }
         }
+        self.trace_dock();
     }
 
     /// Something worth remembering changed: save soon.
@@ -641,7 +649,6 @@ impl App {
             return;
         }
         let Some(outcome) = self.tabs.close(id) else { return };
-        self.pending.remove(&id);
         if let Some(ui) = &mut self.ui {
             ui.host.destroy(id);
         }
@@ -657,11 +664,7 @@ impl App {
         self.ensure_view(id);
         let Some(ui) = &mut self.ui else { return };
         let Some(tab) = self.tabs.get_mut(id) else { return };
-        tab.url = url.to_string();
-        tab.title.clear();
-        tab.loading = true;
-        tab.blocked = 0;
-        self.pending.insert(id);
+        tab.set_off(url);
         ui.host.load(id, url);
         self.sync();
         self.touch();
@@ -675,7 +678,7 @@ impl App {
         let Some(tab) = self.tabs.get_mut(id) else { return };
         tab.can_go_back = back;
         tab.can_go_forward = forward;
-        if let Some(url) = url.filter(|u| *u != tab.url && !self.pending.contains(&id)) {
+        if let Some(url) = url.filter(|u| *u != tab.url && !tab.is_on_its_way()) {
             // The page moved without loading a new document (a video site
             // going from one video to the next).
             tab.url = url;
@@ -883,10 +886,12 @@ impl App {
                 self.sync();
                 self.touch();
             }
-            // The menus arrive with the per-platform passes; until then the
-            // menu button opens the settings.
-            UiAction::MainMenu => self.open_internal("settings"),
-            UiAction::TabMenu(_) | UiAction::ShieldMenu => {}
+            // Where this system's menus are not written yet, the menu
+            // button opens the settings.
+            UiAction::MainMenu if !platform::has_menus() => self.open_internal("settings"),
+            UiAction::MainMenu => self.show_menu(el, Menu::Main),
+            UiAction::ShieldMenu => self.show_menu(el, Menu::Shield),
+            UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::CloseWindow => self.quit(el),
             UiAction::FocusAddress => self.take_keyboard(),
             UiAction::FocusPage => self.give_keyboard(),
@@ -899,6 +904,147 @@ impl App {
                         let _ = ui.window.drag_window();
                     }
                 }
+            }
+        }
+    }
+
+    /// For the trace: where the dock's tabs have come to rest, in the
+    /// window's logical pixels and in the tabs' order; and `moving`, once,
+    /// from the moment they have somewhere else to go. Whoever reads this to
+    /// point at a tab must know both: a place that is gone the next moment
+    /// is no use, and neither is one that has stopped being true unsaid.
+    fn trace_dock(&mut self) {
+        if !trace::on() {
+            return;
+        }
+        let Some(ui) = &self.ui else { return };
+        if !ui.shell.tabs_at_rest() {
+            if self.traced.3 != "moving" {
+                trace::note("dock\tmoving");
+                self.traced.3 = "moving".to_string();
+            }
+            return;
+        }
+        let tiles: Vec<Value> = self
+            .tabs
+            .tabs()
+            .iter()
+            .filter_map(|tab| ui.shell.tab_rect(tab.id))
+            .map(|r| json!([r.x.round(), r.y.round(), r.w.round(), r.h.round()]))
+            .collect();
+        let dock = Value::from(tiles).to_string();
+        if dock != self.traced.3 {
+            trace::note(&format!("dock\t{dock}"));
+            self.traced.3 = dock;
+        }
+    }
+
+    // ----- the menus -----
+
+    /// Put one of the menus on the screen and do what is picked in it. The
+    /// system has the pointer and the keyboard until the menu is gone, and
+    /// hands out everything else meanwhile (the web engine's work among
+    /// it): this returns when the menu has closed.
+    fn show_menu(&mut self, el: &ActiveEventLoop, which: Menu) {
+        if !platform::has_menus() {
+            return;
+        }
+        let (name, entries) = match which {
+            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed())),
+            Menu::Tab(id) => {
+                // (The trace names the tab by its place in the dock.)
+                let Some(index) = self.tabs.index_of(id) else { return };
+                (format!("tab {index}"), menus::tab(&self.i18n, id, self.tabs.len() > 1))
+            }
+            Menu::Shield => {
+                let page = self.tabs.active_tab();
+                // A site can be paused where Shield is at work at all.
+                let site = page
+                    .filter(|tab| self.settings.shield.enabled && is_web(&tab.url))
+                    .and_then(|tab| omnibox::host(&tab.url))
+                    .map(|host| shield::site_of(&host));
+                let paused = page.is_some_and(|tab| !self.shield.active_on(&tab.url));
+                ("shield".to_string(), menus::shield(&self.i18n, site.as_deref(), paused, page.map_or(0, |tab| tab.blocked)))
+            }
+        };
+        let Some(ui) = &self.ui else { return };
+        let (place, button) = match which {
+            Menu::Tab(id) => {
+                let Some(tile) = ui.shell.tab_rect(id) else { return };
+                (MenuPlace::Above { left: tile.x, bottom: tile.y - MENU_GAP }, None)
+            }
+            Menu::Main | Menu::Shield => {
+                let button = ui.shell.menu_anchor(which == Menu::Shield);
+                (MenuPlace::Below { right: button.right(), top: button.bottom() + MENU_GAP }, Some((button.x, button.y, button.w, button.h)))
+            }
+        };
+        let lines: Vec<MenuLine<'_>> = entries
+            .iter()
+            .map(|entry| match entry {
+                Entry::Line { label, keys, enabled, .. } => MenuLine::Pick { text: label, keys, enabled: *enabled },
+                Entry::Words(text) => MenuLine::Words(text),
+                Entry::Rule => MenuLine::Rule,
+            })
+            .collect();
+        if trace::on() {
+            trace::note(&format!("menu\t{name}\t{}", menus::outline(&entries)));
+        }
+        let picked = platform::popup_menu(&ui.window, &lines, place, button);
+        if trace::on() {
+            trace::note(&format!("menu-closed\t{}", picked.map_or(-1, |line| line as i64)));
+        }
+        if let Some(Entry::Line { pick, enabled: true, .. }) = picked.and_then(|line| entries.get(line)) {
+            self.pick(el, pick.clone());
+        }
+    }
+
+    fn pick(&mut self, el: &ActiveEventLoop, pick: Pick) {
+        match pick {
+            Pick::Run(command) => self.run(el, command),
+            Pick::Reload(id) => {
+                if self.ui.as_ref().is_some_and(|ui| ui.host.has(id)) {
+                    if let Some(ui) = &self.ui {
+                        ui.host.reload(id);
+                    }
+                } else if let Some(url) = self.tabs.get(id).map(|tab| tab.url.clone()) {
+                    // A tab that sleeps has no page to load again: it wakes.
+                    self.load(id, &url);
+                }
+            }
+            Pick::Duplicate(id) => {
+                let Some((tab, index)) = self.tabs.get(id).zip(self.tabs.index_of(id)) else { return };
+                let (url, title) = (tab.url.clone(), tab.title.clone());
+                self.tabs.open(&url, &title, Placement::Index(index + 1), true);
+                self.show_active();
+            }
+            Pick::Close(id) => self.close_tab(el, id),
+            Pick::CloseOthers(id) => {
+                if self.tabs.get(id).is_none() {
+                    return;
+                }
+                self.activate(id);
+                let others: Vec<TabId> = self.tabs.tabs().iter().map(|tab| tab.id).filter(|other| *other != id).collect();
+                for other in others {
+                    self.close_tab(el, other);
+                }
+            }
+            Pick::Pause(site, pause) => self.set_paused(&site, pause),
+            Pick::OpenShield => self.open_shield(),
+        }
+    }
+
+    /// The settings, at Shield's part of them.
+    fn open_shield(&mut self) {
+        match self.tabs.tabs().iter().find(|tab| omnibox::internal_page(&tab.url) == Some("settings")).map(|tab| tab.id) {
+            Some(id) => {
+                self.activate(id);
+                if let Some(ui) = &self.ui {
+                    ui.host.eval(id, "location.hash = 'shield'; document.getElementById('shield')?.scrollIntoView();");
+                }
+            }
+            None => {
+                self.tabs.open(&format!("{}#shield", omnibox::internal_url("settings")), "", Placement::End, true);
+                self.show_active();
             }
         }
     }
@@ -933,14 +1079,8 @@ impl App {
                     // was ready.
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
-                self.pending.remove(&id);
                 let Some(tab) = self.tabs.get_mut(id) else { return };
-                if tab.url != url {
-                    tab.title.clear();
-                }
-                tab.url = url;
-                tab.loading = true;
-                tab.blocked = 0;
+                tab.page_started(url);
                 if let Some(ui) = &self.ui {
                     ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
                 }
@@ -949,12 +1089,17 @@ impl App {
             }
             WebEvent::LoadFinished(url) => {
                 trace::note(&format!("load-finished\t{url}"));
-                self.pending.remove(&id);
+                let kept_out = self.ui.as_ref().and_then(|ui| ui.host.shield(id)).map(|view| view.blocked());
                 let Some(tab) = self.tabs.get_mut(id) else { return };
-                tab.url = url;
-                tab.loading = false;
-                if is_web(&tab.url) {
-                    self.history.record(&tab.url, &tab.title, now_secs());
+                if tab.journey_ended(url) {
+                    if is_web(&tab.url) {
+                        self.history.record(&tab.url, &tab.title, now_secs());
+                    }
+                } else if let Some(count) = kept_out {
+                    // No page came of it (the address was a file to keep,
+                    // say): the tab is on the page it was on, which was not
+                    // visited again, and what was kept out of it still counts.
+                    tab.blocked = count;
                 }
                 self.refresh(id);
                 self.touch();
@@ -1564,6 +1709,7 @@ impl ApplicationHandler<UserEvent> for App {
             if let Some(ui) = &mut self.ui {
                 self.moving = ui.shell.tick(dt);
             }
+            self.trace_dock();
             self.paint(false);
             self.place_ime();
         }

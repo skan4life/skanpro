@@ -7,18 +7,22 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows; the three menus (main, tab, shield) are still missing; macOS glue compiles but has never run |
-| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows: 138 checks of the smoke test pass there, none fails (run 47989550914), VnExpress and YouTube included. Its limits are listed below. On macOS nothing is judged yet |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows; the three menus (main, tab, shield) are written and pass on Linux, on Windows they wait for run 14; macOS glue compiles but has never run, and has no menus |
+| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows: 139 checks of the smoke test pass there, none fails (run 47992436051), VnExpress and YouTube included. Its limits are listed below. On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
 | M4 Mini player, downloads, history, favicons, settings polish | not started |
 | M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
 
 ## Waiting on the owner
 Nothing blocks the work right now.
-- Real YouTube with the owner's own account, Google sign-in and Vietnamese
-  typing (Telex, Unikey) can only be checked on the owner's PC. The
-  Windows build of the last CI run is good enough to try: `skanpro.exe`
-  with the folder `shield\` beside it, from the branch `dist-windows`.
+- A first preview went to the owner on 2026-12-08: run 13's build as a
+  zip (the exe, `shield\`, an empty file `portable` so that all data stays
+  beside the program, a guide in Vietnamese). It has no menus yet. Asked
+  of them, because no test machine can: real YouTube with their own
+  account, Google sign-in, Vietnamese typing (Telex, Unikey), and how the
+  browser looks on their screen.
+- The same day the owner offered their Windows PC for testing. What was
+  tried there is in the log.
 - Later: where Shield data updates are hosted if the public mirrors ever
   refuse us, and code signing (unsigned builds trigger SmartScreen and
   Gatekeeper warnings).
@@ -66,6 +70,12 @@ The shell (M1):
   address, reload, stop, back/forward, devtools, settings. History,
   downloads and mini player are in the table but have nothing behind them
   yet.
+- Three menus, the system's own (D-056, UI.md): behind the menu button,
+  on a tab by a right click, and behind the shield, where the count for
+  the page stands and the site in front can be paused. Linux and Windows
+  (there not run yet); macOS has none.
+- A tab whose journey ends on no new page (an address that is a file to
+  keep) stays on its page, under its name and with its count.
 - The accent colour is the system's (D-032).
 - Windows: the exe has our icon, a manifest and version information
   (D-048, D-049). One SKANPro per profile: a second start hands its
@@ -92,8 +102,8 @@ Shield (M2), on by default:
   per tab, and the settings page has the total since a date.
 - Settings page: Shield on or off, the YouTube guard, the six groups, the
   paused sites, "update now" with the time of the last check, and the
-  problem log (D-044, D-045). Pausing the site in front still needs the
-  shield's own menu, which does not exist.
+  problem log (D-044, D-045). The site in front is paused from the
+  shield's menu.
 - Shield writes down what went wrong, on this computer only: an
   advertisement that got through, a list that could not be fetched, a
   script that failed, a site's service worker that hung (D-045, D-052).
@@ -101,13 +111,13 @@ Shield (M2), on by default:
   loads is judged, because WebKitGTK does not show it to the application.
   macOS: not done, see "Known limits".
 
-Tests: 145 unit and snapshot tests (53 app, 44 core, 34 Shield, 14 UI), a
-Linux smoke test of 36 checks, 35 checks of Shield's page script in a real
+Tests: 155 unit and snapshot tests (58 app, 47 core, 34 Shield, 16 UI), a
+Linux smoke test of 62 checks, 35 checks of Shield's page script in a real
 Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
-(TESTING.md): 138 checks in its last run (47989550914). Written since
-and not run yet: one more check (the exe asks for no runtime libraries,
-D-055) and the measurements on real sites through the engine's debugging
-port.
+(TESTING.md): 139 checks in its last run (47992436051). Written since
+and not run on Windows yet: the part about the menus (41 checks) and the
+new way of opening the engine's debugging port for the measurements on
+real sites, which run 13 could not make (RESEARCH.md 9.6).
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
@@ -165,8 +175,10 @@ Shield, Windows:
   compiled (`WKContentRuleList`) and the page script as a `WKUserScript`.
 
 Windows:
-- The menu button opens Settings; the tab menu and the shield button do
-  nothing yet.
+- While a menu is up the shell stands still, and Windows draws our menus
+  light also on a dark system (D-056).
+- A file that a site offers for keeping lands in the Downloads folder and
+  nothing on the screen says so.
 - The caption buttons do not dim while another window is in front.
 - Alt+Space opens the window's own menu; Esc closes it but, as on any
   window, Windows stays in its menu mode until the next key press, which
@@ -180,6 +192,8 @@ Windows:
   cold machine), during which the chrome is painted but does not animate.
 
 macOS (compiles and lints from Linux, never run):
+- No menus: the menu button opens the settings, a tab and the shield
+  have none (D-056).
 - `javaScriptCanOpenWindowsAutomatically` must be turned off through
   `with_webview_configuration` (it defaults to on).
 - Shortcuts while the page has focus need a real menu bar (`muda`).
@@ -203,8 +217,9 @@ Everywhere:
   `cargo fmt` without a `rustfmt.toml` and a commit of its own.
 
 ## Next steps
-1. The three menus (main, tab, shield with "pause on this site"), as
-   native menus (`muda`, as the design document says).
+1. Run 14: the menus on real Windows and the measurements through the
+   engine's debugging port. Fix what it shows, then a second preview for
+   the owner, with the menus. What the owner's PC shows goes first.
 2. "Open in a new tab" (middle click, Ctrl+click, the tab menu) together
    with priming (D-053), which is what that feature needs.
 3. M4's headline: the mini player that keeps playing across tabs; then
@@ -218,11 +233,37 @@ Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback); only with the owner's
 word, since it is a message to the outside.
 
-CI budget: 12 Windows runs used so far (the last ones about 9.5 minutes
-each, billed double) and 2 macOS runs (the first window spike, a minute
-each, billed tenfold). The next Windows run should carry a whole batch.
+CI budget: 13 Windows runs used so far (10 to 17 minutes each, billed
+double) and 2 macOS runs (the first window spike, a minute each, billed
+tenfold). The next Windows run should carry a whole batch.
 
 ## Log
+### 2026-12-08 (eighth session)
+- Run 13 on real Windows (47992436051, commit 948bb43): all 139 checks
+  pass, no script error; the exe asks Windows for no runtime library
+  (D-055). Its build went to the owner as the first preview.
+- That run could not ask the real pages anything: the engine's debugging
+  port stayed shut. The runner starts everything as an administrator, and
+  an engine started that way takes no word from the environment
+  (RESEARCH.md 9.6). The smoke test now tells the engine through the
+  machine's policy and notes what the engine was started with. The
+  pictures of the run show the video playing six seconds after its
+  address was entered, with Shield on and with Shield paused alike.
+- The three menus (D-056): what stands in them and what a line does in
+  `menus.rs`, the system's part behind `platform::popup_menu` (Windows:
+  `TrackPopupMenu`; Linux: GTK; macOS: none yet). On Linux all 62 smoke
+  checks pass. On the way seven checks failed from one cause in the test
+  itself, a click on a tab that was still sliding: the trace now says
+  `dock moving` and where the tabs are when they have come to rest, and
+  the tests wait for that (TESTING.md).
+- Found in run 13's last picture and fixed, tests first: a tab forgot its
+  page's name and count when an address turned out to be a file to keep
+  (D-056, last paragraph; RESEARCH.md 9.7).
+- The Windows smoke test has a part for the menus (6b, 41 checks) that
+  reads each menu from two sides: the app's trace, and Windows itself
+  through `native.cs`. It cannot be run here; run 14 will say.
+- The owner offered their Windows PC for testing.
+
 ### 2026-12-08 (seventh session)
 - Run 11 on real Windows (47985837391): 122 checks pass, none fails, no
   script error. It settled which view the engine tells what a site's

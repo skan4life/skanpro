@@ -1,5 +1,6 @@
 //! macOS (WKWebView).
 
+use crate::platform::{MenuLine, MenuPlace};
 use crate::web::{FrameHook, Judge, Send, WorkerHook};
 use crate::UserEvent;
 use skanpro_ui::{FrameMap, Rgba};
@@ -84,6 +85,16 @@ pub fn show(window: &Window, maximized: bool) {
 /// The content size to ask for when the window's scale changes, if winit's
 /// own answer needs correcting. Only Windows does.
 pub fn rescaled_size(_window: &Window, _from: f64, _to: f64) -> Option<PhysicalSize<u32>> {
+    None
+}
+
+/// TODO(macOS pass): `NSMenu`. Until then the menu button opens the
+/// settings, and a tab and the shield have no menu.
+pub fn has_menus() -> bool {
+    false
+}
+
+pub fn popup_menu(_window: &Window, _lines: &[MenuLine<'_>], _place: MenuPlace, _button: Option<(f32, f32, f32, f32)>) -> Option<usize> {
     None
 }
 

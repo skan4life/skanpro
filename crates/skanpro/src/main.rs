@@ -6,6 +6,7 @@
 mod app;
 mod instance;
 mod keys;
+mod menus;
 mod pages;
 mod platform;
 mod present;

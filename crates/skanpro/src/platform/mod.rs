@@ -13,6 +13,8 @@
 //!   inside pages, `when_scripts_ready()` and `await_scripts()` for what
 //!   must not start before those scripts are in place, `watch_requests()`
 //!   for what pages load
+//! - `popup_menu()` puts a menu on the screen and says what was picked;
+//!   `has_menus()` says whether this system's has been written yet
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -28,6 +30,25 @@ pub use self::windows::*;
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
+
+/// A line of a menu, as the system is to show it.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub enum MenuLine<'a> {
+    /// A line to pick; `keys` names the shortcut that does the same.
+    Pick { text: &'a str, keys: &'a str, enabled: bool },
+    /// A line that only says something.
+    Words(&'a str),
+    Rule,
+}
+
+/// Where a menu hangs, in the window's own logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MenuPlace {
+    /// Under a button of the top bar: the menu's top right corner here.
+    Below { right: f32, top: f32 },
+    /// Over a tab in the dock: the menu's bottom left corner here.
+    Above { left: f32, bottom: f32 },
+}
 
 /// A window size that leaves the window whole on the screen it is on. A
 /// laptop screen is smaller than our default window.

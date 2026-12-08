@@ -37,6 +37,13 @@ public static class Native {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint message, IntPtr w, IntPtr l, uint flags, uint wait, out IntPtr answer);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint process);
+    [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu, uint item, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint item, StringBuilder text, int max, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr h, IntPtr menu, uint item, out RECT r);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);
     // The icon a window shows of itself: 0 the small one (lists of windows),
     // 1 the large one (the taskbar, the window switcher). Zero: none of its
@@ -83,6 +90,75 @@ public static class Native {
     }
     public static void Down() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
     public static void Up() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+    // The other button.
+    public static void RightDown() { mouse_event(8, 0, 0, 0, UIntPtr.Zero); }
+    public static void RightUp() { mouse_event(0x10, 0, 0, 0, UIntPtr.Zero); }
+
+    // ----- a menu on the screen -----
+    // Windows keeps a window of its own for every menu that pops up (its
+    // class is "#32768") and tells whoever asks which menu that window
+    // shows. So a menu the browser put up can be read from outside, line by
+    // line, as Windows has it: not as the browser says it is.
+    //
+    // The window of the menu that a program (by its process number) has up,
+    // and the menu in it; zero when it has none.
+    static IntPtr MenuWindow(int process, out IntPtr menu) {
+        menu = IntPtr.Zero;
+        IntPtr w = IntPtr.Zero;
+        while ((w = FindWindowEx(IntPtr.Zero, w, "#32768", null)) != IntPtr.Zero) {
+            uint owner;
+            GetWindowThreadProcessId(w, out owner);
+            if (owner != (uint)process || !IsWindowVisible(w)) continue;
+            IntPtr answer;
+            // 0x01E1 asks the window for its menu (MN_GETHMENU).
+            if (SendMessageTimeout(w, 0x01E1, IntPtr.Zero, IntPtr.Zero, 2, 2000, out answer) != IntPtr.Zero && answer != IntPtr.Zero) {
+                menu = answer;
+                return w;
+            }
+        }
+        return IntPtr.Zero;
+    }
+    static string[] MenuParts(int process, bool keys) {
+        IntPtr menu;
+        if (MenuWindow(process, out menu) == IntPtr.Zero) return new string[0];
+        int count = GetMenuItemCount(menu);
+        List<string> parts = new List<string>();
+        for (int i = 0; i < count; i++) {
+            // By position (0x400). 0x800: a rule; 1 and 2: greyed, not to be picked.
+            uint state = GetMenuState(menu, (uint)i, 0x400);
+            if ((state & 0x800) != 0) { parts.Add("-"); continue; }
+            StringBuilder text = new StringBuilder(512);
+            GetMenuString(menu, (uint)i, text, 512, 0x400);
+            string whole = text.ToString();
+            // A tab parts the line's words from the name of its shortcut,
+            // and "&&" stands for one "&".
+            int tab = whole.IndexOf('\t');
+            string words = (tab < 0 ? whole : whole.Substring(0, tab)).Replace("&&", "&");
+            if (keys) parts.Add(tab < 0 ? "" : whole.Substring(tab + 1));
+            else parts.Add((state & 3) != 0 ? "(" + words + ")" : words);
+        }
+        return parts.ToArray();
+    }
+    // The lines of that menu, joined by " | ": "-" for a rule, brackets
+    // around a line that cannot be picked. Empty: the program has no menu up.
+    public static string MenuOnScreen(int process) { return string.Join(" | ", MenuParts(process, false)); }
+    // The shortcuts named at the right of the lines, in the same order.
+    public static string MenuKeys(int process) { return string.Join(" | ", MenuParts(process, true)); }
+    // Where a line of it is on the screen (left, top, width, height), the
+    // lines counted from 0 with the rules among them. Empty: no such line.
+    public static int[] MenuLine(int process, int index) {
+        IntPtr menu; RECT r;
+        if (MenuWindow(process, out menu) == IntPtr.Zero || index < 0 || index >= GetMenuItemCount(menu)) return new int[0];
+        if (!GetMenuItemRect(IntPtr.Zero, menu, (uint)index, out r)) return new int[0];
+        return new int[] { r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top };
+    }
+    // Where the whole menu is, the same way. Empty: no menu.
+    public static int[] MenuRect(int process) {
+        IntPtr menu; RECT r;
+        IntPtr w = MenuWindow(process, out menu);
+        if (w == IntPtr.Zero || !GetWindowRect(w, out r)) return new int[0];
+        return new int[] { r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top };
+    }
     static void Key(byte key, bool up, int pause) {
         keybd_event(key, (byte)MapVirtualKey(key, 0), up ? 2u : 0u, UIntPtr.Zero);
         System.Threading.Thread.Sleep(pause);

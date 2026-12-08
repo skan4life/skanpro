@@ -180,3 +180,70 @@ fn clicks_reach_the_right_targets() {
     assert!(s.shell.address_focused());
     assert_eq!(s.shell.cursor(), CursorKind::Text);
 }
+
+/// A tab's menu is asked for when the right button comes up over the same
+/// tab, as menus are everywhere: not on the press, and not after the
+/// pointer slid off the tab.
+#[test]
+fn a_tab_menu_is_asked_for_on_release() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    let mut clip = MemoryClipboard::default();
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.settle();
+    let r = s.shell.tab_rect(TabId(4)).unwrap();
+    s.shell.input(Input::Move { x: r.cx(), y: r.cy() }, &mut clip);
+    s.shell.input(Input::Down { button: Button::Right, clicks: 1, shift: false }, &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![]);
+    s.shell.input(Input::Up { button: Button::Right }, &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::TabMenu(TabId(4))]);
+    // Pressed on the tab, let go above the dock: no menu.
+    s.shell.input(Input::Move { x: r.cx(), y: r.cy() }, &mut clip);
+    s.shell.input(Input::Down { button: Button::Right, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Move { x: r.cx(), y: r.y - 60.0 }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Right }, &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![]);
+    // A right press does not switch tabs and does not drag one.
+    s.shell.input(Input::Move { x: r.cx(), y: r.cy() }, &mut clip);
+    s.shell.input(Input::Down { button: Button::Right, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Move { x: r.cx() + 80.0, y: r.cy() }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Right }, &mut clip);
+    assert!(!s.shell.take_actions().iter().any(|a| matches!(a, UiAction::MoveTab(..) | UiAction::ActivateTab(_))));
+}
+
+/// Whoever wants to point at a tab from outside (the trace, a test) must
+/// know when the tiles are where they will stay: not from the moment the
+/// tabs change until the last tile has arrived, however long that takes.
+#[test]
+fn the_dock_says_when_its_tabs_have_come_to_rest() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    let mut tabs = sample_tabs();
+    s.shell.set_tabs(&tabs, Some(TabId(2)));
+    s.settle();
+    assert!(s.shell.tabs_at_rest());
+    let before = s.shell.tab_rect(TabId(2)).unwrap();
+
+    // One more tab: the others make room, and that takes a while.
+    tabs.push(tab(9, "One more", "https://example.com/more"));
+    s.shell.set_tabs(&tabs, Some(TabId(9)));
+    assert!(!s.shell.tabs_at_rest());
+    s.shell.tick(1.0 / 60.0);
+    s.shell.tick(1.0 / 60.0);
+    assert!(!s.shell.tabs_at_rest());
+    s.settle();
+    assert!(s.shell.tabs_at_rest());
+    assert_ne!(s.shell.tab_rect(TabId(2)).unwrap(), before);
+
+    // A tab on its way out still takes up room until it is gone.
+    tabs.pop();
+    s.shell.set_tabs(&tabs, Some(TabId(2)));
+    assert!(!s.shell.tabs_at_rest());
+    s.settle();
+    assert!(s.shell.tabs_at_rest());
+    assert_eq!(s.shell.tab_rect(TabId(2)).unwrap(), before);
+
+    // The pointer over the dock lifts tiles but moves none of them.
+    s.shell.input(Input::Move { x: before.cx(), y: before.cy() }, &mut MemoryClipboard::default());
+    s.shell.tick(1.0 / 60.0);
+    s.shell.tick(1.0 / 60.0);
+    assert!(s.shell.tabs_at_rest());
+}

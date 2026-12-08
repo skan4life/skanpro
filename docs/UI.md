@@ -57,6 +57,27 @@ its own.
 - Drag a tile sideways to reorder. Middle click closes. Right click opens the
   tab menu.
 
+## Menus
+Three, and they are the system's own menus (D-056): they look and behave
+as menus do on the computer they run on, keys included, and nothing of
+ours has to float over the page.
+- The menu button (three dots): New tab, Reopen closed tab, a rule, Shield,
+  Settings, a rule, Quit. Each line names its shortcut at the right. Only
+  what the browser can do today stands in it: a line that does nothing
+  teaches people not to look.
+- A tab, by a right click: Reload, Duplicate, a rule, Close tab, Close
+  other tabs. The click does not switch to that tab.
+- The shield: how much was kept out of the page in front (a line that only
+  says so), Pause Shield on this site or the way back, a rule, Open Shield
+  (the settings at Shield's part). On the browser's own pages only the last
+  line.
+A line that cannot be picked now stays in its place, greyed (nothing to
+reopen, no other tabs to close): menus that change their length make the
+hand miss. A menu hangs 4 px from what opened it: the button's menus under
+the button with their right edges in line, a tab's menu above the tab with
+their left edges in line. A click on a menu's own button closes it.
+macOS has no menus yet.
+
 ## Motion
 All motion is a damped spring integrated per frame; nothing uses fixed-time
 easing. Two presets:

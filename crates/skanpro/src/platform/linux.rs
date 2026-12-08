@@ -1,6 +1,7 @@
 //! Linux (X11 + WebKitGTK). Not a deliverable: it exists so the shared code
 //! can be run and tested in the cloud container (DECISIONS.md, D-016).
 
+use crate::platform::{MenuLine, MenuPlace};
 use crate::web::{FrameHook, Judge, Send, WebEvent, WorkerHook};
 use crate::UserEvent;
 use gtk::prelude::WidgetExt;
@@ -103,6 +104,57 @@ pub fn show(window: &Window, maximized: bool) {
 /// own answer needs correcting. Only Windows does.
 pub fn rescaled_size(_window: &Window, _from: f64, _to: f64) -> Option<PhysicalSize<u32>> {
     None
+}
+
+pub fn has_menus() -> bool {
+    true
+}
+
+/// A menu on the screen: GTK's, at the place asked for. Returns when the
+/// menu has closed, as the other systems' menus do; GTK's own loop runs
+/// meanwhile, which is the one the pages live on.
+pub fn popup_menu(window: &Window, lines: &[MenuLine<'_>], place: MenuPlace, _button: Option<(f32, f32, f32, f32)>) -> Option<usize> {
+    use gtk::gdk::{Gravity, Rectangle, Screen};
+    use gtk::prelude::{GtkMenuExt, GtkMenuItemExt, MenuShellExt};
+    let menu = gtk::Menu::new();
+    let picked = Rc::new(Cell::new(None));
+    for (index, line) in lines.iter().enumerate() {
+        match line {
+            MenuLine::Pick { text, keys, enabled } => {
+                let label = if keys.is_empty() { text.to_string() } else { format!("{text}    {keys}") };
+                let item = gtk::MenuItem::with_label(&label);
+                item.set_sensitive(*enabled);
+                let picked = picked.clone();
+                item.connect_activate(move |_| picked.set(Some(index)));
+                menu.append(&item);
+            }
+            MenuLine::Words(text) => {
+                let item = gtk::MenuItem::with_label(text);
+                item.set_sensitive(false);
+                menu.append(&item);
+            }
+            MenuLine::Rule => menu.append(&gtk::SeparatorMenuItem::new()),
+        }
+    }
+    menu.show_all();
+    let origin = window.inner_position().ok()?;
+    let scale = window.scale_factor();
+    let at = |x: f32, y: f32| Rectangle::new(origin.x + (f64::from(x) * scale) as i32, origin.y + (f64::from(y) * scale) as i32, 1, 1);
+    let (point, corner) = match place {
+        MenuPlace::Below { right, top } => (at(right, top), Gravity::NorthEast),
+        MenuPlace::Above { left, bottom } => (at(left, bottom), Gravity::SouthWest),
+    };
+    let root = Screen::default()?.root_window()?;
+    menu.popup_at_rect(&root, &point, Gravity::NorthWest, corner, None);
+    // (A menu that could not take the pointer is never shown.)
+    while menu.is_mapped() {
+        gtk::main_iteration();
+    }
+    // What a picked line says can come after the menu has gone.
+    while gtk::events_pending() {
+        gtk::main_iteration();
+    }
+    picked.get()
 }
 
 pub fn set_frame_map(_window: &Window, _map: FrameMap) {}

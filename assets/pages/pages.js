@@ -222,12 +222,21 @@
     });
   }
 
+  // An address that names a part of the page (settings#shield) shows that
+  // part: once, when the page has been filled in and has its real height.
+  var shown = false;
+  function showPart() {
+    var part = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
+    if (part) part.scrollIntoView();
+  }
+
   window.__skanproBoot = function (data) {
     state = data;
     applyTheme();
     applyStrings();
     if (render[page]) render[page]();
     root.dataset.ready = '1';
+    if (!shown) { shown = true; showPart(); }
   };
 
   if (page === 'settings') bindSettings();

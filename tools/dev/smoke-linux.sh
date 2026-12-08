@@ -22,7 +22,14 @@ SITE2="http://127.0.0.2:$PORT"
 SITE3="http://127.0.0.3:$PORT"
 DATA=$(mktemp -d /tmp/skanpro-smoke.XXXXXX)
 TRACE="$DATA/trace.txt"
+APP="$PWD/target/debug/skanpro"
+# Where the app is started: a machine like this one has no Downloads folder,
+# and the engine then keeps a file a page hands over in the folder the app was
+# started in.
+KEPT="$DATA/kept"
+mkdir -p "$KEPT"
 fails=0
+kept=0
 
 pgrep -x Xvfb >/dev/null || (setsid nohup Xvfb :99 -screen 0 1400x900x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &)
 sleep 0.5
@@ -35,8 +42,10 @@ mkdir -p "$DATA/profile/shield" && cp tools/ci/shield-user.txt "$DATA/profile/sh
 trap 'kill $server 2>/dev/null; pkill -x skanpro; pkill -x xlogo; xdotool keyup l 2>/dev/null' EXIT
 
 # Never with the network: the lists are the ones in the data pack.
-start() { (setsid nohup ./target/debug/skanpro --data-dir "$DATA/profile" --trace "$TRACE" --no-updates "$@" >"$DATA/log.txt" 2>&1 &); }
-restart() { pkill -x skanpro; sleep 1.5; : >"$TRACE"; start "$@"; }
+start() { (cd "$KEPT" && setsid nohup "$APP" --data-dir "$DATA/profile" --trace "$TRACE" --no-updates "$@" >"$DATA/log.txt" 2>&1 &); }
+# Each start writes its trace anew: the one before is kept beside it, numbered,
+# so that a failure can be read up afterwards whichever start it happened in.
+restart() { pkill -x skanpro; sleep 1.5; kept=$((kept + 1)); cp "$TRACE" "$DATA/trace-$kept.txt"; : >"$TRACE"; start "$@"; }
 # Change the saved settings while the app is not running: setting VALUE (JSON).
 # (The file is only there once a setting has been changed; what it leaves
 # out has its default.)
@@ -79,6 +88,50 @@ nothing_typed_on_focus() {
         $2 == "key" && $3 == "shell" { key = $1; if (at != "" && key - at < 20) bad = 1 }
         END { exit bad }' "$TRACE"
 }
+# The middle of a part of the top bar ("menu", "shield", ...), as last drawn.
+part() { python3 -I -c 'import json, sys
+last = None
+for line in open(sys.argv[1], encoding="utf-8"):
+    fields = line.rstrip("\n").split("\t")
+    if len(fields) > 2 and fields[1] == "top":
+        last = fields[2]
+x, y, w, h = json.loads(last)["parts"][sys.argv[2]]
+print(int(x + w / 2), int(y + h / 2))' "$TRACE" "$1"; }
+# The middle of a tab in the dock, counted from 0, once the tabs have come to
+# rest: the app says "moving" from the moment they have somewhere else to go,
+# and where they are when they have arrived.
+tab_at() { python3 -I -c 'import json, sys, time
+want, until = int(sys.argv[2]), time.time() + 8
+while True:
+    last = None
+    for line in open(sys.argv[1], encoding="utf-8"):
+        fields = line.rstrip("\n").split("\t")
+        if len(fields) > 2 and fields[1] == "dock":
+            last = fields[2]
+    try:
+        tiles = json.loads(last) if last and last != "moving" else []
+    except ValueError:  # a line the app is still writing
+        tiles = []
+    if len(tiles) > want:
+        x, y, w, h = tiles[want]
+        print(int(x + w / 2), int(y + h / 2))
+        break
+    if time.time() > until:
+        sys.exit("tab %d never came to rest in the dock (last said: %s)" % (want, last))
+    time.sleep(0.1)' "$TRACE" "$1"; }
+# The last menu the app put up, "<which>: <its lines>", and how many it has
+# closed so far.
+menu() { awk -F'\t' '$2 == "menu" { last = $3 ": " $4 } END { print last }' "$TRACE"; }
+menu_is() { [[ "$(menu)" == "$1" ]]; }
+menu_like() { [[ "$(menu)" =~ $1 ]]; }
+closed() { grep -cP '\tmenu-closed\t' "$TRACE"; }
+# open_menu BUTTON X Y: click there (1 the left button, 3 the right one).
+open_menu() {
+    [ $# -eq 3 ] || { echo "FAIL  (there was no place to click for a menu)"; fails=$((fails + 1)); return; }
+    read -r ox oy < <(origin); xdotool mousemove $((ox + $2)) $((oy + $3)); sleep 0.3; xdotool click "$1"; sleep 0.6
+}
+# pick KEYS...: press them in the menu that is up, and wait until it is gone.
+pick() { local before; before=$(closed); xdotool key --delay 120 "$@"; wait_for 4 bash -c "[ \$(grep -cP '\tmenu-closed\t' '$TRACE') -gt $before ]"; sleep 0.3; }
 check() { # check NAME SECONDS COMMAND...
     local name=$1 seconds=$2; shift 2
     if wait_for "$seconds" "$@"; then echo "PASS  $name"; else echo "FAIL  $name   (title: $(title) | tabs: $(tabs))"; fails=$((fails + 1)); fi
@@ -101,6 +154,14 @@ check "a key held down while the window comes to the front is not typed into it"
 
 go "$SITE/opener.html"
 check "an address typed into the bar loads" 10 title_is "Opener - SKANPro"
+
+# An address that turns out to be a file to keep, not a page: the engine
+# keeps the file and stays where it was. So does the tab, under its name.
+finished=$(grep -c "load-finished" "$TRACE")
+go "$SITE/download"
+check "an address that is a file to keep ends without a new page" 8 bash -c "[ \$(grep -c load-finished '$TRACE') -gt $finished ]"
+check "... the file is kept" 5 test -s "$KEPT/skanpro-download-test.txt"
+check "... and the tab still shows the page it was on, under its name" 3 title_is "Opener - SKANPro"
 
 over_page; xdotool key ctrl+t
 check "Ctrl+T inside a page opens a tab" 5 tabs_are "2 1"
@@ -184,6 +245,58 @@ restart "$SITE2/shield.html"
 check "a paused site is left alone" 20 shield_is "${UNTOUCHED% frame=*}"
 go "$SITE3/shield.html"
 check "... while other sites are filtered" 20 shield_is "${FILTERED% frame=*}"
+
+# ----- the three menus -----
+# (GTK shows them here; what is in them and what they do is the same code
+# on every system.)
+# The tabs of the starts before are still there: the page being looked at
+# is the last of them.
+read -r count page < <(tabs)
+open_menu 1 $(part menu)
+check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | (Mở lại thẻ vừa đóng) | - | Khiên chặn quảng cáo | Cài đặt | - | Thoát SKANPro"
+pick Down Return
+check "... and its first line opens a tab" 5 tabs_are "$((count + 1)) $count"
+open_menu 3 $(tab_at "$page")
+check "a right click on a tab puts up that tab's menu" 3 menu_is "tab $page: Tải lại | Nhân đôi thẻ | - | Đóng thẻ | Đóng các thẻ khác"
+check "... without switching to it" 1 tabs_are "$((count + 1)) $count"
+pick Up Return
+check "... and its last line closes the other tabs" 5 tabs_are "1 0"
+check "... leaving the tab that was clicked" 5 shield_is "${FILTERED% frame=*}"
+open_menu 3 $(tab_at 0)
+check "a lone tab has no others to close" 3 menu_is "tab 0: Tải lại | Nhân đôi thẻ | - | Đóng thẻ | (Đóng các thẻ khác)"
+pick Down Down Return
+check "Duplicate opens the same page in a tab beside it, in front" 5 tabs_are "2 1"
+check "... filtered like the first" 20 shield_is "${FILTERED% frame=*}"
+open_menu 3 $(tab_at 1)
+check "(the second tab's menu)" 3 menu_like '^tab 1: '
+pick Down Down Down Return
+check "Close tab closes the tab that was clicked" 5 tabs_are "1 0"
+open_menu 1 $(part menu)
+check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Mở lại thẻ vừa đóng | - | Khiên chặn quảng cáo | Cài đặt | - | Thoát SKANPro"
+pick Down Down Return
+check "... and does" 5 tabs_are "2 1"
+over_bar; xdotool key ctrl+w
+check "(closed again)" 5 tabs_are "1 0"
+open_menu 1 $(part shield)
+# (How many: nothing is counted here, where the engine does not let Shield
+# keep requests out; on Windows the count is checked against the top bar's.)
+check "the shield's menu says how much it kept out and offers to pause the site" 3 menu_like '^shield: \(Đã chặn [0-9]+ trên trang này\) \| Tạm tắt Khiên trên trang này \| - \| Mở Khiên$'
+pick Down Return
+check "... which leaves the page alone at once" 20 shield_is "${UNTOUCHED% frame=*}"
+open_menu 1 $(part shield)
+check "on a paused site the menu offers the way back, and no count" 3 menu_is "shield: Bật lại Khiên cho trang này | - | Mở Khiên"
+pick Down Return
+check "... which filters the page again" 20 shield_is "${FILTERED% frame=*}"
+open_menu 1 $(part shield)
+pick Up Return
+check "Open Shield opens the settings in a tab" 8 title_is "Cài đặt - SKANPro"
+check "... in front" 2 tabs_are "2 1"
+open_menu 1 $(part shield)
+check "on one of the browser's own pages the shield's menu has only the way in" 3 menu_is "shield: Mở Khiên"
+pick Escape
+check "Escape closes a menu and nothing happens" 2 tabs_are "2 1"
+over_bar; xdotool key ctrl+w
+check "(the settings closed)" 5 tabs_are "1 0"
 
 setting shield.allowlist '[]'
 setting shield.enabled false

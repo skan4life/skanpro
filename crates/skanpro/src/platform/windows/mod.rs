@@ -1,9 +1,11 @@
 //! Windows (WebView2).
 
 mod frame;
+mod menu;
 mod single;
 mod workers;
 
+pub use menu::popup_menu;
 pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};
@@ -377,6 +379,10 @@ pub fn set_frame_map(window: &Window, map: FrameMap) {
 
 pub fn pointer_on_frame() -> bool {
     frame::pointer_on_frame()
+}
+
+pub fn has_menus() -> bool {
+    true
 }
 
 pub fn caption_buttons() -> bool {

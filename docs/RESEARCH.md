@@ -159,6 +159,11 @@ https://iter.ca/post/yt-adblock/ (2025-06-20).
   run 47989550914 the same address was playing four seconds after the
   load. Since run 13 the smoke test measures it at every run, with Shield
   on and with Shield paused on YouTube (TESTING.md).
+- Run 13 [47992436051] could not ask the page (9.6), so there are only its
+  pictures: the video itself was playing six seconds after its address
+  was entered, with Shield on (19 requests kept out by then) and with
+  Shield paused on YouTube alike, and no advertisement is to be seen in
+  either. No twelve seconds of waiting that day.
 - What a browser could do and an extension in Chromium cannot: change the
   page's HTML answer before the page sees it (uBO does that on Firefox
   only, where extensions may filter response bodies). Not built.
@@ -184,7 +189,8 @@ quick-fixes refresh, the immediate refresh on a slip, and the guard.
   bridge runs a Linux VM that cannot reach GitHub and cannot delete files.
 
 ## 6. Still unknown (verify on the owner's PC)
-- Does WebView2 allow native picture-in-picture for `<video>`?
+- Does WebView2 allow native picture-in-picture for `<video>`? (Asked in
+  every Windows run since 13; that run could not ask, see 9.6.)
 - Cost of a wildcard `WebResourceRequested` filter on a heavy page.
 - Google sign-in inside WebView2 and WKWebView.
 - Mica through an alpha-aware GDI presenter.
@@ -247,6 +253,8 @@ test minimises everything.
 What cannot be judged there:
 - Corners and Mica. Without a GPU the compositor squares the corners and
   has no backdrop materials.
+- Anything that differs for a program started by an administrator: the
+  runner starts everything that way, a person does not (9.6).
 - Absolute speed. Two starts of the same binary minutes apart: window on
   screen after 82 and after 164 ms.
 
@@ -510,3 +518,63 @@ does. The page then waits for ever for what it asked.
   `https://raw.githubusercontent.com/chromium/chromium/<tag>/<path>`. The
   tag is the Chromium version, which shares its first number with the
   WebView2 runtime's (`run.log` names the runtime).
+
+### 9.6 An engine started by an administrator takes no word from the environment
+- Run 13 [47992436051] set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to
+  `--remote-debugging-port=9333` (and 9334) before starting the program,
+  and every question to that port ended with "No connection could be made
+  because the target machine actively refused it": the port was never
+  opened.
+- Why: when the program that hosts WebView2 runs elevated, the engine
+  ignores the `WEBVIEW2_*` environment variables and the same settings
+  under the person's own part of the registry (`HKCU`). It honours what
+  the program itself asks for through the API and what stands under the
+  machine's part (`HKLM`). Microsoft, "Develop secure WebView2 apps",
+  section "For an elevated host app, use appropriate override flags"
+  (learn.microsoft.com/microsoft-edge/webview2/concepts/security, read
+  2026-12-08); "WebView2 browser flags" says it in one sentence: elevated
+  apps ignore flags set through the local device's environment.
+- GitHub's hosted Windows machines run every step as an administrator
+  with UAC turned off (GitHub's documentation of its runners), so there
+  the program is always elevated. `run.log` says so near its top from run
+  14 on.
+- Where the setting stands in the registry (the SDK's text for
+  `CreateCoreWebView2EnvironmentWithOptions`):
+  `{Root}\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`,
+  a value named after the program. `HKLM` is looked at first, then
+  `HKCU`; the name tried first is the process's Application User Model
+  ID, then the name of its exe (`skanpro.exe`), then `*` for every
+  WebView2 program. What is found is appended to what the program asked
+  for.
+- From the sources: Chromium 158 starts the debugging server whenever
+  the switch reaches it, unless a policy forbids it or, in branded
+  builds, the user data folder is the default one (ours never is:
+  `remote_debugging_server.cc`). And nothing in our exe reads these
+  overrides: the variable's name is nowhere in it, and the loader's
+  function for it is not linked in. That leaves the runtime's own client
+  library.
+- The smoke test now writes the machine's value for `skanpro.exe` (and
+  still sets the variable), takes both away when the first page is there,
+  and notes what the engine's main process was started with and which
+  ports it listens on. Whether the port opens that way is for run 14 to
+  show.
+- For people: nothing changes. A person's start is not elevated, and if
+  someone does start the browser as an administrator, nothing in their
+  environment can hand the engine extra switches, which is as it should
+  be.
+
+### 9.7 A journey that ends on no new page
+- An address that turns out to be a file to keep (the server answers with
+  `Content-Disposition: attachment`): WebView2 saves the file into the
+  account's Downloads folder by itself and stays on the page it was on.
+  Nothing on the screen says so: the picture taken a second after the
+  file had arrived shows no list of downloads. The trace of run 13
+  [47992436051] has `nav-start` and `doc-request` for the address and then
+  `load-finished` for the page the tab was on, with no `load-started`
+  between them.
+- WebKitGTK ends such a journey the same way. Where the account has no
+  Downloads folder (the cloud container) it keeps the file in the folder
+  the program was started in.
+- WKWebView may tell nothing at all at the end of such a journey: to be
+  looked at in the macOS pass.
+- What the app makes of it: D-056, last paragraph.

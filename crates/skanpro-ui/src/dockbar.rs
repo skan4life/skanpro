@@ -294,6 +294,14 @@ impl Dock {
         self.tiles.iter().find(|t| t.view.id == id && !t.closing).map(|t| self.tile_rect(t))
     }
 
+    /// True when every tile is where it will stay: none slides, grows,
+    /// shrinks or is on its way out. (Tiles lifting under the pointer do not
+    /// count: that moves none of them.)
+    pub fn at_rest(&self) -> bool {
+        self.tiles.iter().all(|t| !t.closing && t.x.settled() && t.w.settled())
+            && [&self.pill_x, &self.pill_w, &self.scroll].iter().all(|s| s.settled())
+    }
+
     fn close_rect(&self, tile: RectF) -> RectF {
         RectF::new(tile.right() - 7.0 - CLOSE, tile.cy() - CLOSE / 2.0, CLOSE, CLOSE)
     }
@@ -357,22 +365,17 @@ impl Dock {
         let mut out = Vec::new();
         let Some(target) = self.target_at(x, y) else { return out };
         let mut grab = 0.0;
-        match (button, target) {
-            (Button::Left, Target::Tile(id)) => {
-                // Switch on press, like every desktop browser: it feels instant.
-                if self.active != Some(id) {
-                    out.push(UiAction::ActivateTab(id));
-                }
-                if let Some(t) = self.tiles.iter().find(|t| t.view.id == id) {
-                    grab = x - self.tile_rect(t).x;
-                }
+        if let (Button::Left, Target::Tile(id)) = (button, target) {
+            // Switch on press, like every desktop browser: it feels instant.
+            if self.active != Some(id) {
+                out.push(UiAction::ActivateTab(id));
             }
-            (Button::Right, Target::Tile(id)) | (Button::Right, Target::Close(id)) => {
-                out.push(UiAction::TabMenu(id));
-                return out;
+            if let Some(t) = self.tiles.iter().find(|t| t.view.id == id) {
+                grab = x - self.tile_rect(t).x;
             }
-            _ => {}
         }
+        // (The other buttons act when they come up: the middle one closes
+        // the tab, the right one asks for its menu.)
         self.press = Some(Press { target, button, x0: x, grab, dragging: false });
         out
     }
@@ -388,9 +391,11 @@ impl Dock {
         match (button, press.target) {
             (Button::Left, Target::Close(id)) if over == Some(Target::Close(id)) => out.push(UiAction::CloseTab(id)),
             (Button::Left, Target::Plus) if over == Some(Target::Plus) => out.push(UiAction::NewTab),
-            (Button::Middle, Target::Tile(id)) | (Button::Middle, Target::Close(id)) => {
+            (Button::Middle | Button::Right, Target::Tile(id)) | (Button::Middle | Button::Right, Target::Close(id)) => {
+                // The middle button closes the tab, the right one asks for
+                // its menu: both when they come up where they went down.
                 if matches!(over, Some(Target::Tile(i)) | Some(Target::Close(i)) if i == id) {
-                    out.push(UiAction::CloseTab(id));
+                    out.push(if button == Button::Middle { UiAction::CloseTab(id) } else { UiAction::TabMenu(id) });
                 }
             }
             (Button::Left, Target::Tile(id)) if press.dragging => {

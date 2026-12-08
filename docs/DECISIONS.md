@@ -675,3 +675,59 @@ them.
   must not be lost, for a program that is handed over as a folder.
 - The smoke test reads the exe and fails if it names one of Microsoft's
   runtime libraries (`vcruntime*`, `msvcp*`, `concrt*`, `vcomp*`).
+
+## D-056 The three menus are the system's own, behind one small door (accepted)
+The main menu, a tab's menu and the shield's menu (UI.md). What stands in
+them and what each line does is ours and the same everywhere
+(`menus.rs`, tested by itself); putting a menu on the screen and saying
+which line was picked is the system's part, one function per system
+(`platform::popup_menu`), which returns when the menu has closed.
+- Windows: `CreatePopupMenu` and `TrackPopupMenu` with `TPM_RETURNCMD`,
+  after `SetForegroundWindow` (a menu closes when its window stops being
+  the one in front, and one that never was would stay for ever). Microsoft's
+  own WebView2 sample shows its menus this way.
+- Linux (development only): a GTK menu, with GTK's loop turned by hand
+  until it is gone.
+- macOS: not written. `has_menus()` says so, and there the menu button
+  still opens the settings. To do in the macOS pass, together with the
+  menu bar that shortcuts need there.
+- Not `muda`, which the design document named. Read in its source
+  (0.17.1): on Windows it makes the same two calls and nothing more, hangs
+  a menu by its top left corner only (two of ours hang by another corner,
+  and placing them otherwise needs the menu's size beforehand), reports
+  the pick through a channel of its own, and brings a menu bar,
+  accelerator tables, icons and check marks that three small menus do not
+  need. About sixty lines of our own instead of a dependency. On macOS it
+  may still be the shortest way to the menu bar: decide there.
+- Not menus drawn by us over the page: every tab's page is a window of
+  its own on top of ours, so a menu of ours would need a window of its
+  own too, with the keyboard, the screen's edges and the way menus close
+  all to be done again. The system has done them.
+- A menu is asked for when the button comes up, as a click is, not when
+  it goes down: the same press cannot then pick a line by accident.
+- A click on a menu's own button closes the menu, as any click beside a
+  menu does, and Windows then hands that click on to the window, which
+  would open the menu again at once. So after a menu has closed, a click
+  on its button that waits in the queue is taken out (`swallow_click`).
+- A tab's menu does not switch to the tab. "Close other tabs" does: the
+  tab that is left is the one in front.
+- Pausing a site from the shield's menu loads its pages again at once.
+Debts, known and left:
+- While a menu is up the shell stands still (a spinner stops turning):
+  the system's menu loop runs inside our event handler, and winit keeps
+  our events back until it returns. Pages go on loading; the engine's
+  callbacks are served by the menu's loop.
+- Windows draws these menus light also when the system is dark.
+- What only a real Windows can answer is in the smoke test from run 14
+  on: whether the keys reach a menu that was opened while a page had the
+  keyboard, and whether the swallowed click works as described.
+
+A tab's journey that ends on no new page, found on the way: an address
+that turns out to be a file to keep (also a jump inside the page, a
+journey given up) ends with `load-finished` for the page the tab was on,
+without a `load-started`. The tab used to show the new address at once
+and forget its name and its count, and never got them back (run 13's
+picture of the download). Now the tab remembers what it left when it sets
+off (`Tab::set_off`), takes the new page's when one starts
+(`page_started`), and keeps its own when the journey ends without one
+(`journey_ended`); no visit is written to the history for such a journey.

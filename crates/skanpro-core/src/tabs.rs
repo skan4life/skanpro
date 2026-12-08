@@ -17,6 +17,9 @@ pub struct Tab {
     pub audible: bool,
     /// The page was discarded to save memory; it reloads when activated.
     pub asleep: bool,
+    /// The name of the page the tab was on when the person sent it somewhere
+    /// else, for as long as nothing has come of that (see `set_off`).
+    left: Option<String>,
 }
 
 impl Tab {
@@ -28,6 +31,56 @@ impl Tab {
         }
         let (site, _) = crate::omnibox::display_parts(&self.url);
         site
+    }
+
+    /// The person sent this tab to `url`. It says so at once: the new
+    /// address, a name not known yet, nothing kept out yet. And it remembers
+    /// the name of the page it is on, because not every journey ends on a
+    /// new page (see `journey_ended`).
+    pub fn set_off(&mut self, url: &str) {
+        let name = std::mem::take(&mut self.title);
+        // (Sent on again before anything came of it: the page is still the
+        // one whose name was put by the first time.)
+        self.left.get_or_insert(name);
+        self.url = url.to_string();
+        self.loading = true;
+        self.blocked = 0;
+    }
+
+    /// True from `set_off` until the engine says what came of it.
+    pub fn is_on_its_way(&self) -> bool {
+        self.left.is_some()
+    }
+
+    /// A new page began to load, at `url`: sent for or not (a link, a
+    /// redirect, a page loading again).
+    pub fn page_started(&mut self, url: String) {
+        self.left = None;
+        if self.url != url {
+            self.title.clear();
+        }
+        self.url = url;
+        self.loading = true;
+        self.blocked = 0;
+    }
+
+    /// The engine is done, and the tab is at `url`. True when a page was
+    /// loaded. False when none began since the tab was sent off: the address
+    /// was a file to keep, or a place inside the page the tab was on, or the
+    /// engine would not go there. Then the page is the one from before, and
+    /// has its name back (what it kept out is for the caller to ask anew).
+    pub fn journey_ended(&mut self, url: String) -> bool {
+        self.url = url;
+        self.loading = false;
+        match self.left.take() {
+            Some(name) => {
+                if self.title.is_empty() {
+                    self.title = name;
+                }
+                false
+            }
+            None => true,
+        }
     }
 }
 
@@ -115,6 +168,7 @@ impl TabStrip {
             blocked: 0,
             audible: false,
             asleep: false,
+            left: None,
         };
         self.tabs.insert(index, tab);
         if activate || self.active.is_none() {
@@ -175,6 +229,11 @@ impl TabStrip {
     pub fn pop_closed(&mut self) -> Option<ClosedTab> {
         self.closed.pop()
     }
+
+    /// Is there a closed tab to bring back?
+    pub fn has_closed(&self) -> bool {
+        !self.closed.is_empty()
+    }
 }
 
 #[cfg(test)]
@@ -226,13 +285,20 @@ mod tests {
     fn reopen_closed_in_reverse_order_and_skips_internal_pages() {
         let (mut s, ids) = strip(3);
         let internal = s.open("skanpro://localhost/settings", "", Placement::End, false);
+        assert!(!s.has_closed());
         s.close(ids[1]);
         s.close(internal);
         s.close(ids[2]);
+        assert!(s.has_closed());
         assert_eq!(s.pop_closed().unwrap().url, "https://site2.vn/");
         let c = s.pop_closed().unwrap();
         assert_eq!((c.url.as_str(), c.index), ("https://site1.vn/", 1));
         assert!(s.pop_closed().is_none());
+        assert!(!s.has_closed());
+        // One of the browser's own pages is not something to bring back.
+        let internal = s.open("skanpro://localhost/settings", "", Placement::End, false);
+        s.close(internal);
+        assert!(!s.has_closed());
     }
 
     #[test]
@@ -252,5 +318,66 @@ mod tests {
     fn label_falls_back_to_site() {
         let (s, ids) = strip(1);
         assert_eq!(s.get(ids[0]).unwrap().label(), "site0.vn");
+    }
+
+    /// A tab the person sends somewhere shows the new address at once, but
+    /// not every journey ends on a new page: an address can be a file to
+    /// keep, or a place inside the page the tab is on. Then the engine says
+    /// "done" without a page having begun, and the tab is what it was.
+    #[test]
+    fn a_journey_that_ends_on_no_new_page_leaves_the_tab_as_it_was() {
+        let mut s = TabStrip::new();
+        let id = s.open("https://video.example/watch?v=1", "A video", Placement::End, true);
+        let tab = s.get_mut(id).unwrap();
+        tab.blocked = 23;
+        tab.set_off("https://files.example/report.pdf");
+        assert_eq!((tab.url.as_str(), tab.title.as_str(), tab.loading, tab.blocked), ("https://files.example/report.pdf", "", true, 0));
+        assert_eq!(tab.label(), "files.example");
+        assert!(tab.is_on_its_way());
+        // The engine keeps the file and stays where it was.
+        assert!(!tab.journey_ended("https://video.example/watch?v=1".into()));
+        assert_eq!((tab.url.as_str(), tab.title.as_str(), tab.loading), ("https://video.example/watch?v=1", "A video", false));
+        assert!(!tab.is_on_its_way());
+    }
+
+    #[test]
+    fn a_journey_that_ends_on_a_new_page_takes_that_pages_name() {
+        let mut s = TabStrip::new();
+        let id = s.open("https://a.example/", "A", Placement::End, true);
+        let tab = s.get_mut(id).unwrap();
+        tab.set_off("https://b.example/");
+        tab.page_started("https://b.example/".into());
+        assert!(!tab.is_on_its_way());
+        // (The page has not named itself yet when the engine is done.)
+        assert!(tab.journey_ended("https://b.example/".into()));
+        assert_eq!((tab.url.as_str(), tab.title.as_str(), tab.loading), ("https://b.example/", "", false));
+        // A page that loads by itself (a link, a redirect) was never sent
+        // for: it is a new page all the same.
+        tab.title = "B".into();
+        tab.blocked = 5;
+        tab.page_started("https://c.example/".into());
+        assert_eq!((tab.title.as_str(), tab.loading, tab.blocked), ("", true, 0));
+        assert!(tab.journey_ended("https://c.example/".into()));
+        // The same page loaded again keeps its name while it loads.
+        tab.title = "C".into();
+        tab.page_started("https://c.example/".into());
+        assert_eq!(tab.title, "C");
+    }
+
+    #[test]
+    fn a_tab_that_stays_keeps_the_newest_name_of_its_page() {
+        let mut s = TabStrip::new();
+        let id = s.open("https://video.example/watch?v=1", "A video", Placement::End, true);
+        let tab = s.get_mut(id).unwrap();
+        // Sent somewhere twice before anything came of it ...
+        tab.set_off("https://files.example/one.zip");
+        tab.set_off("https://files.example/two.zip");
+        assert!(!tab.journey_ended("https://video.example/watch?v=1".into()));
+        assert_eq!(tab.title, "A video");
+        // ... and a page that renamed itself while the tab was waiting.
+        tab.set_off("https://files.example/three.zip");
+        tab.title = "(1) A video".into();
+        assert!(!tab.journey_ended("https://video.example/watch?v=1".into()));
+        assert_eq!(tab.title, "(1) A video");
     }
 }

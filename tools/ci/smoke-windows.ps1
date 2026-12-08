@@ -274,6 +274,11 @@ $Error.Clear()
 # Nothing else on the screen: what shows around our window is the desktop.
 try { (New-Object -ComObject Shell.Application).MinimizeAll() } catch { Say "could not minimise the other windows: $_" }
 Start-Sleep -Seconds 1
+# This machine runs everything as an administrator; a person's computer
+# does not. Where that makes a difference it is said (the engine, for one,
+# takes no word from the environment of a program started that way).
+$script:admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+Say "note: this script, and so the program it starts, runs as an administrator: $($script:admin)"
 
 # ===== 1. A fresh profile =====
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -948,6 +953,257 @@ StopApp
 Say "note: pages whose scriptlets came after their start in this run, and by how much: $($script:lateStarts -join ', ')"
 Say "note: a worker that the engine had just started again had its first request pass unseen $($script:unseen) times (a limit of the engine)"
 
+# ===== 6b. The three menus =====
+# What stands in a menu and what each of its lines does is the same code on
+# every system (its own tests and the Linux smoke test go through it). Here
+# it is Windows that puts the menu on the screen, so each one is read from
+# two sides: what the app says it put up (its trace) and what Windows has
+# on the screen (native.cs asks Windows itself). Lines are picked as a
+# person picks them, with the mouse, and once with the keys.
+#
+# The words are the ones the program ships with, read from its Vietnamese
+# texts: this file is plain ASCII and could not spell them.
+$vi = Get-Content (Join-Path $PSScriptRoot "..\..\assets\locales\vi.json") -Raw -Encoding utf8 | ConvertFrom-Json
+function Word($key) { "$($vi.$key)" }
+function MainLines($reopen) {
+    $again = Word "menu.reopen_tab"
+    if (-not $reopen) { $again = "($again)" }
+    @((Word "menu.new_tab"), $again, "-", (Word "menu.shield"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+}
+function TabLines($others) {
+    $rest = Word "tabmenu.close_others"
+    if (-not $others) { $rest = "($rest)" }
+    @((Word "tabmenu.reload"), (Word "tabmenu.duplicate"), "-", (Word "tabmenu.close"), $rest) -join " | "
+}
+# The menu the app has on the screen as Windows describes it ("" when there
+# is none), and as the app last said it put one up ("<which>: <its lines>");
+# how many menus the app has put up, and how many of them have gone.
+function MenuUp { [Native]::MenuOnScreen($script:p.Id) }
+function MenuSaid {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "menu" } | Select-Object -Last 1
+    if ($line) { $f = $line -split "`t"; "$($f[2]): $($f[3])" } else { "" }
+}
+function MenusPut { @(Lines "menu").Count }
+function MenusGone { @(Lines "menu-closed").Count }
+# Where a tab's tile is in the dock (x, y, width, height in logical pixels,
+# the tabs counted from 0) once the tabs have come to rest: the app says
+# "moving" from the moment they have somewhere else to go, and where they
+# are when they have arrived. Nothing, if the tab never came to rest there.
+function TabRect($n) {
+    $script:tiles = @()
+    [void](WaitFor 8 {
+        $script:tiles = @([regex]::Matches((Last "dock"), '\[(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\]'))
+        $script:tiles.Count -gt $n
+    })
+    if ($script:tiles.Count -le $n) { return $null }
+    $g = $script:tiles[$n].Groups
+    @([double]$g[1].Value, [double]$g[2].Value, [double]$g[3].Value, [double]$g[4].Value)
+}
+function RightClick($x, $y) { Hover $x $y; [Native]::RightDown(); Start-Sleep -Milliseconds 70; [Native]::RightUp(); Start-Sleep -Milliseconds 300 }
+# Open a menu and wait until Windows shows it: the main menu and the
+# shield's by a click on their button in the top bar, a tab's by a right
+# click on the tab.
+function OpenMenu($part) {
+    $c = Center (Part $part)
+    Click $c[0] $c[1]
+    [void](WaitFor 3 { (MenuUp) -ne "" })
+}
+function OpenTabMenu($n) {
+    $t = TabRect $n
+    if (-not $t) { Say "note: tab $n never came to rest in the dock (the app last said: $(Last 'dock'))"; return }
+    $c = Center $t
+    RightClick $c[0] $c[1]
+    [void](WaitFor 3 { (MenuUp) -ne "" })
+}
+# Click line $n of the menu that is up (the lines counted from 0, the rules
+# among them). PickLine also waits until the app says the menu has gone.
+function ClickLine($n) {
+    $r = [Native]::MenuLine($script:p.Id, $n)
+    if ($r.Count -ne 4) { Say "note: there was no line $n to click (the menu on the screen: '$(MenuUp)')"; return }
+    [Native]::MoveTo($r[0] + [int]($r[2] / 2), $r[1] + [int]($r[3] / 2)); Start-Sleep -Milliseconds 250
+    [Native]::Down(); Start-Sleep -Milliseconds 70; [Native]::Up(); Start-Sleep -Milliseconds 300
+}
+function PickLine($n) {
+    $gone = MenusGone
+    ClickLine $n
+    [void](WaitFor 4 { (MenusGone) -gt $gone })
+    Start-Sleep -Milliseconds 300
+}
+# What the app last counted as kept out of the tab at a place in the dock.
+function Kept($tab) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { $f = $_ -split "`t"; $f[1] -eq "blocked" -and $f[2] -eq "$tab" } | Select-Object -Last 1
+    if ($line) { [int](($line -split "`t")[3]) } else { 0 }
+}
+# Wait for shield.html to have loaded once more and to say what it found.
+function ShieldAgain($loads) {
+    [void](WaitFor 20 { (Loads) -gt $loads })
+    Start-Sleep -Milliseconds 500
+    [void](WaitFor 15 $ShieldSaid)
+}
+# A menu that is still up when it should be gone would swallow all that
+# follows: said, and put away with a click beside it.
+function NoMenuLeft($when) {
+    if ((MenuUp) -eq "") { return }
+    Say "note: a menu was still up ${when}: '$(MenuUp)'; put away with a click beside it"
+    $beside = Gap; Click $beside[0] $beside[1]
+    Start-Sleep -Milliseconds 500
+}
+$ArrowDown = 0x28
+
+# A profile of its own, with the test filters: the shield's menu is about
+# what Shield does on the page in front.
+$script:folder = Join-Path $PWD "ci-data-menus"
+New-Item -ItemType Directory -Force (Join-Path $script:folder "shield") | Out-Null
+Copy-Item (Join-Path $PSScriptRoot "shield-user.txt") (Join-Path $script:folder "shield\user.txt")
+StartApp "menus" @("--window-size", "900x620", "$site2/shield.html")
+[void](WaitFor 40 $ShieldSaid)
+$had = TabCount
+$page = [int](((Tabs) -split " ")[1])
+
+# ----- the main menu -----
+$held = Keyboard
+OpenMenu "menu"
+Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
+Check "... and Windows has those lines on the screen, the one that cannot be picked greyed" ((MenuUp) -eq (MainLines $false)) "on the screen: '$(MenuUp)'"
+Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+T | - |  | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
+Check "... and holds the keyboard, as menus do" ((Keyboard) -match "a menu is open") (State)
+$b = Part "menu"; $want = ToScreen ($b[0] + $b[2]) ($b[1] + $b[3]); $m = [Native]::MenuRect($script:p.Id)
+Check "... under its button, their right edges in line" (($m.Count -eq 4) -and ([math]::Abs($m[0] + $m[2] - $want[0]) -le 8) -and ($m[1] -ge $want[1]) -and (($m[1] - $want[1]) -le 12)) "the menu (left, top, width, height): $($m -join ' '); the button's lower right corner: $($want -join ' ')"
+Shot "28-main-menu"
+# A click beside a menu closes it, and Windows hands that click on to the
+# window: on the menu's own button it would open the menu again at once.
+$put = MenusPut
+$c = Center (Part "menu"); Click $c[0] $c[1]
+Start-Sleep -Milliseconds 700
+Check "a click on the button while its menu is up closes the menu, and does not open it again" (((MenuUp) -eq "") -and ((MenusPut) -eq $put) -and ((Last "menu-closed") -eq "-1")) "on the screen: '$(MenuUp)'; menus put up: $(MenusPut), before the click: $put; the last one ended with: '$(Last 'menu-closed')'"
+Check "... and the keyboard is where it was" ((Keyboard) -eq $held) "before: $held; now: $(Keyboard)"
+$put = MenusPut
+$c = Center (Part "menu"); Click $c[0] $c[1]
+Check "... and the click after that opens it" ((WaitFor 3 { (MenuUp) -ne "" }) -and ((MenusPut) -eq ($put + 1))) "on the screen: '$(MenuUp)'; menus put up: $(MenusPut), before the click: $put"
+$gone = MenusGone
+Press $ArrowDown; Press $Enter
+[void](WaitFor 4 { (MenusGone) -gt $gone })
+Check "with the keys: Down and Enter pick the first line" ((Last "menu-closed") -eq "0") "the last menu ended with: '$(Last 'menu-closed')'"
+Check "... which opens a tab" (WaitFor 5 { (Tabs) -eq "$($had + 1) $had" }) (State)
+NoMenuLeft "after the main menu"
+
+# ----- a tab's menu -----
+OpenTabMenu $page
+Check "a right click on a tab puts up that tab's menu" ((MenuSaid) -eq "tab ${page}: $(TabLines $true)") "the app says: '$(MenuSaid)'"
+Check "... and Windows has those lines on the screen" ((MenuUp) -eq (TabLines $true)) "on the screen: '$(MenuUp)'"
+Check "... without switching to that tab" ((Tabs) -eq "$($had + 1) $had") (State)
+$t = TabRect $page; $m = [Native]::MenuRect($script:p.Id)
+if ($t -and $m.Count -eq 4) {
+    $want = ToScreen $t[0] $t[1]
+    Check "... above the tab, their left edges in line" (([math]::Abs($m[0] - $want[0]) -le 8) -and (($m[1] + $m[3]) -le $want[1]) -and (($want[1] - $m[1] - $m[3]) -le 12)) "the menu (left, top, width, height): $($m -join ' '); the tab's upper left corner: $($want -join ' ')"
+} else {
+    Check "... above the tab, their left edges in line" $false "the tab: '$($t -join ' ')'; the menu: '$($m -join ' ')'"
+}
+Shot "29-tab-menu"
+PickLine 4
+Check "its last line closes the other tabs" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+Check "... leaving the tab that was clicked" (WaitFor 5 $ShieldSaid) (State)
+OpenTabMenu 0
+Check "a lone tab has no others to close" ((MenuUp) -eq (TabLines $false)) "on the screen: '$(MenuUp)'"
+ClickLine 4
+Start-Sleep -Milliseconds 500
+Say "note: after a click on the greyed line the menu on the screen is: '$(MenuUp)'"
+Check "... and a click on that line closes nothing" ((Tabs) -eq "1 0" -and -not $script:p.HasExited) (State)
+if ((MenuUp) -eq "") { OpenTabMenu 0 }
+$gone = MenusGone
+Press $Esc
+Check "Escape closes a menu and nothing happens" ((WaitFor 3 { (MenusGone) -gt $gone }) -and ((Last "menu-closed") -eq "-1") -and ((MenuUp) -eq "") -and ((Tabs) -eq "1 0")) "the last menu ended with: '$(Last 'menu-closed')'; on the screen: '$(MenuUp)' $(State)"
+$loads = Loads
+OpenTabMenu 0
+PickLine 1
+Check "Duplicate opens the same page in a tab beside it, in front" (WaitFor 5 { (Tabs) -eq "2 1" }) (State)
+ShieldAgain $loads
+Check "... a page of its own, filtered like the first (what its site's service worker asks for apart: another part looks at that)" (ShieldIs $FilteredPage) (State)
+OpenTabMenu 1
+Check "(the second tab's menu is the second tab's)" ((MenuSaid) -like "tab 1: *") "the app says: '$(MenuSaid)'"
+PickLine 3
+Check "Close tab closes the tab that was clicked" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+OpenMenu "menu"
+Check "now the main menu can reopen a tab" ((MenuUp) -eq (MainLines $true)) "on the screen: '$(MenuUp)'"
+PickLine 1
+Check "... and does, where the tab was" (WaitFor 5 { (Tabs) -eq "2 1" }) (State)
+NoMenuLeft "after the tabs' menus"
+$gap = Gap; Click $gap[0] $gap[1]
+Ctrl "W"
+Check "(closed again)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+
+# ----- the shield's menu -----
+[void](WaitFor 20 $ShieldSaid)
+ClickPage
+[void](WaitFor 3 $InPage)
+# (What the tab that just closed had asked for has arrived by now.)
+Start-Sleep -Seconds 2
+$held = Keyboard
+$count = Kept 0
+$said = (Word "shield.blocked_here").Replace("{n}", "$count")
+$wanted = @("($said)", (Word "shield.pause_site"), "-", (Word "shield.open")) -join " | "
+OpenMenu "shield"
+Check "the shield's menu says how much was kept out of the page, the number beside the shield, and offers to pause the site" (((MenuUp) -eq $wanted) -and ($count -ge 1)) "on the screen: '$(MenuUp)'; looked for: '$wanted'"
+Check "... as the app says too" ((MenuSaid) -eq "shield: $wanted") "the app says: '$(MenuSaid)'"
+Shot "30-shield-menu"
+# The page has the keyboard, and a page is the engine's window, not ours:
+# the keys must find the menu all the same.
+$gone = MenusGone
+Press $Esc
+Check "Escape closes a menu that was opened while a page had the keyboard" (WaitFor 3 { (MenusGone) -gt $gone }) "on the screen: '$(MenuUp)' $(State)"
+NoMenuLeft "after Escape, the keyboard in a page"
+Check "... and the page has the keyboard again" (WaitFor 2 { (Keyboard) -eq $held }) "before: $held; now: $(Keyboard)"
+OpenMenu "shield"
+$loads = Loads
+PickLine 1
+ShieldAgain $loads
+Check "its second line pauses Shield on the site: the page loads again and is left alone, at once" (ShieldIs $Untouched) (State)
+$badge = Part "shield"
+Check "... with no count beside the shield" ($badge -and $badge[2] -le 32) "the shield's part of the top bar: $($badge -join ' ')"
+$remembered = Join-Path $script:folder "settings.json"
+Check "... and the browser remembers the pause" (WaitFor 10 { "$(Get-Content $remembered -Raw -ErrorAction Ignore)" -match '"allowlist"\s*:\s*\[\s*"127\.0\.0\.2"\s*\]' }) "settings.json: $(Get-Content $remembered -Raw -ErrorAction Ignore)"
+OpenMenu "shield"
+$wanted = @((Word "shield.resume_site"), "-", (Word "shield.open")) -join " | "
+Check "on a paused site the menu offers the way back, and no count" ((MenuUp) -eq $wanted) "on the screen: '$(MenuUp)'; looked for: '$wanted'"
+$loads = Loads
+PickLine 0
+ShieldAgain $loads
+Check "... which filters the page again, from its start" (ShieldIs $Filtered) (State)
+OpenMenu "shield"
+PickLine 3
+Check "Open Shield opens the settings in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'settings.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+Start-Sleep -Seconds 1
+Shot "31-shield-settings"
+OpenMenu "shield"
+Check "on one of the browser's own pages the shield's menu has only the way in" ((MenuUp) -eq (Word "shield.open")) "on the screen: '$(MenuUp)'"
+$gone = MenusGone
+Press $Esc
+[void](WaitFor 3 { (MenusGone) -gt $gone })
+NoMenuLeft "after the shield's menus"
+$gap = Gap; Click $gap[0] $gap[1]
+Ctrl "W"
+Check "(the settings closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+
+# ----- an address that is a file to keep, not a page -----
+# The engine keeps the file and stays on the page it was on. So does the
+# tab: its address, its name and what was kept out of the page are those of
+# the page, not of a journey that led nowhere.
+[void](WaitFor 20 $ShieldSaid)
+$titled = Title; $badge = Part "shield"
+$saved = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\skanpro-download-test.txt"
+Remove-Item $saved -ErrorAction Ignore
+$loads = Loads
+Go "$site/download"
+Check "a file that a site offers for keeping lands in the person's Downloads folder" (WaitFor 10 { Test-Path $saved }) "the folder holds: $(@(Get-ChildItem (Split-Path $saved) -Name -ErrorAction Ignore) -join ', ')"
+[void](WaitFor 10 { (Loads) -gt $loads })
+Start-Sleep -Milliseconds 500
+Check "... and the tab still shows the page it was on, under its name" (((Title) -eq $titled) -and ((Tabs) -eq "1 0")) "before: '$titled'; $(State)"
+$after = Part "shield"
+Check "... with what was kept out of that page still beside the shield" ($after -and $badge -and ($after[2] -eq $badge[2]) -and ($after[2] -gt 32)) "the shield's part of the top bar before: $($badge -join ' '); now: $($after -join ' ')"
+Remove-Item $saved -ErrorAction Ignore
+StopApp
+$script:folder = $data
+
 # ===== 7. As it ships, on real sites =====
 # A fresh profile and no test filters; the app may look for newer lists as
 # it does on a person's computer, half a minute after it started. What real
@@ -965,15 +1221,66 @@ function Visit($address, $name, $seconds) {
 }
 # ----- asking a page what it sees -----
 # The engine can open a debugging port: its makers' own way of looking
-# into a page from outside (the environment variable below; the program
-# has no part in it and a person's start never opens one). Through it a
-# real page can be asked what its video is doing, which no picture tells.
+# into a page from outside. Through it a real page can be asked what its
+# video is doing, which no picture tells. The program has no part in it
+# and a person's start never opens one: the engine is told from outside,
+# for the one start. For an ordinary program an environment variable does
+# that. A program started by an administrator, as everything is on this
+# machine, gets an engine that takes no word from the environment or from
+# the person's own part of the registry, only from the machine's policy
+# (Microsoft, "Develop secure WebView2 apps"; docs\RESEARCH.md 9.6: run
+# 13 found the port shut for that reason). So both are set, for
+# skanpro.exe alone, and taken away again once the engine is up.
 $script:port = 0
+$EnginePolicy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+# What the engine's main process was started with and where it listens:
+# noted after every watched start, so that a port that stays shut is
+# explained by the run itself.
+function EngineSaid {
+    $mark = $Error.Count
+    $answer = "no main process of the engine was found"
+    try {
+        # (The engine's other processes each say of what type they are.)
+        $main = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction Stop | Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' })
+        $each = foreach ($one in $main) {
+            $asked = "without a debugging port"
+            if ($one.CommandLine -match '--remote-debugging-port=(\d+)') { $asked = "with the debugging port $($Matches[1])" }
+            $open = "not to be had"
+            try { $open = @(Get-NetTCPConnection -State Listen -OwningProcess $one.ProcessId -ErrorAction Ignore | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" }) -join ", " } catch { $open = "not to be had ($($_.Exception.Message))" }
+            "process $($one.ProcessId) was started $asked and listens on [$open]; its command line: $($one.CommandLine)"
+        }
+        if ($main.Count -gt 0) { $answer = $each -join " || " }
+    } catch {
+        $answer = "could not look: $($_.Exception.Message)"
+    }
+    # Said in the note; none of it is one of this script's own errors.
+    while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+    $answer
+}
 function StartWatched($name, $port) {
     $script:port = $port
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
+    $flag = "--remote-debugging-port=$port"
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $flag
+    $made = $false; $told = $false
+    if ($script:admin) {
+        $mark = $Error.Count
+        try {
+            # (Made only if it is not there: making a key anew empties it.)
+            if (-not (Test-Path $EnginePolicy)) { New-Item -Path $EnginePolicy -Force -ErrorAction Stop | Out-Null; $made = $true }
+            New-ItemProperty -Path $EnginePolicy -Name "skanpro.exe" -Value $flag -PropertyType String -Force -ErrorAction Stop | Out-Null
+            $told = $true
+        } catch {
+            Say "note: the machine's policy for the engine could not be written: $($_.Exception.Message)"
+            while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+        }
+    }
     StartApp $name @("--window-size", "900x620")
+    # The engine is up when it has shown its first page.
+    $up = WaitFor 30 { (Loads) -ge 1 }
     Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
+    if ($told) { Remove-ItemProperty -Path $EnginePolicy -Name "skanpro.exe" -ErrorAction Ignore }
+    if ($made) { Remove-Item -Path $EnginePolicy -ErrorAction Ignore }
+    Say "note: start '$name', to be watched through port ${port}: the engine was told through the environment, and through the machine's policy: $told; its first page loaded: $up; $(EngineSaid)"
 }
 # What a script says in the page whose address is like $like; with
 # $gesture, as if a click in the page had run it. Always text: the answer,
@@ -1142,8 +1449,8 @@ Start-Sleep -Seconds 1
 Say "note: ... and asked to close: $(AskPage $Video $MiniOff $true) (tabs: $(Tabs)); the engine's windows after: $(EngineWindows)"
 
 # ----- a file that a site offers for keeping -----
-# The engine saves it and shows its own small list of downloads; the
-# browser has no page of its own for them yet.
+# The engine saves it by itself. Nothing on the screen says so (run 13),
+# and the browser has no page of its own for downloads yet.
 $saved = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\skanpro-download-test.txt"
 Remove-Item $saved -ErrorAction Ignore
 Go "$site/download"
