@@ -1,0 +1,67 @@
+# Measures how much memory SKANPro, Microsoft Edge, Google Chrome and Servo
+# take for the same pages on a hosted Windows machine:
+# tools/ci/measure-memory.ps1. Nothing is built: SKANPro is the program the
+# last build left on the branch dist-windows; Chrome and Edge are the ones
+# the machine comes with; Servo is its latest nightly. Started by hand:
+#   gh api -X POST repos/<owner>/<repo>/actions/workflows/measure.yml/dispatches \
+#     -f ref=main -f 'inputs[settle]=45'
+# What it leaves (memory.log, memory.csv, a picture of each window) is
+# force-pushed to the branch dist-measure.
+name: measure
+
+on:
+  workflow_dispatch:
+    inputs:
+      settle:
+        description: "Seconds each browser is given before it is measured"
+        type: string
+        default: "45"
+      rounds:
+        description: "How often each browser is started on each scenario"
+        type: string
+        default: "1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: measure-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the program the last build left
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin dist-windows
+          mkdir -p program out
+          git archive FETCH_HEAD skanpro.exe shield BUILD_INFO.txt | tar -x -C program
+          cp program/BUILD_INFO.txt out/PROGRAM.txt
+      - name: Fetch Servo's nightly
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://download.servo.org/nightly/windows-msvc/servo-x86_64-windows-msvc.zip -OutFile servo.zip
+          Expand-Archive servo.zip -DestinationPath servo
+          (Get-ChildItem servo -Recurse -Filter servo.exe | Select-Object -First 1).FullName | Set-Content servo-path.txt
+      # (What was typed into the form reaches the script through the
+      # environment, never as a piece of the command itself.)
+      - name: Measure
+        shell: powershell
+        env:
+          MEASURE_SETTLE: ${{ inputs.settle }}
+          MEASURE_ROUNDS: ${{ inputs.rounds }}
+        run: |
+          $servo = ""
+          if (Test-Path servo-path.txt) { $servo = (Get-Content servo-path.txt -Raw).Trim() }
+          ./tools/ci/measure-memory.ps1 -Program program\skanpro.exe -Servo $servo -Settle ([int]$env:MEASURE_SETTLE) -Rounds ([int]$env:MEASURE_ROUNDS)
+      - name: Publish to dist-measure
+        if: always()
+        shell: bash
+        run: ./tools/ci/publish.sh dist-measure out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
