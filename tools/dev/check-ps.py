@@ -5,7 +5,7 @@ under tools/ci are written here and run elsewhere.
 
     python3 tools/dev/check-ps.py tools/pc/try-on-pc.ps1 [more.ps1 ...]
 
-Three things, each of which has cost a run before:
+Four things, each of which has cost a run before:
 - brackets and quotes balance;
 - the file is plain ASCII (Windows PowerShell 5.1 reads a script without
   a mark at its start in the computer's own code page);
@@ -16,14 +16,23 @@ Three things, each of which has cost a run before:
   (a text) and `$script:notes` (a list) are one variable, and a function
   with a parameter `$touch` hides the script's `$Touch` from everything it
   calls. Both happened in one script (docs/TESTING.md, "Traps").
+- the JavaScript a script carries for pages (a here-string that begins
+  with "(function") parses, as far as `node --check` can say; and if a
+  file note-taker.js lies beside the script, the script's $NoteTaker is
+  that file to the letter (the file is the one tried against a Chromium,
+  tools/pc/dev/harness.mjs).
 
 It knows single- and double-quoted strings, backtick escapes, $( ) inside
 strings, here-strings and # comments, and nothing more of the language:
 what it reports is to be looked at, not taken as proven. Exit code 1 if
 anything is reported that is not marked "note".
 """
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 AUTOMATIC = {
     '_', 'null', 'true', 'false', 'args', 'error', 'input', 'this', 'matches', 'myinvocation',
@@ -314,6 +323,30 @@ def study(path):
             outside.setdefault(name, line_of(text, m.start()))
     for name, at in sorted(outside.items(), key=lambda x: x[1]):
         said.append((True, f"the script reads a variable (line {at}, ${name}) that it never sets"))
+
+    # The JavaScript it carries.
+    carried = {m.group(1): m.group(2) for m in re.finditer(r"^\$([A-Za-z_][A-Za-z0-9_]*) = @'\r?\n(.*?)\r?\n'@", text, re.S | re.M)}
+    pieces = {name: body for name, body in carried.items() if body.lstrip().startswith('(function')}
+    node = shutil.which('node')
+    if pieces and not node:
+        said.append((False, f"note: no node on this machine: the {len(pieces)} pieces of JavaScript in it were not parsed"))
+    elif pieces:
+        with tempfile.TemporaryDirectory(prefix='check-ps-') as folder:
+            for name, body in sorted(pieces.items()):
+                piece = os.path.join(folder, name + '.js')
+                with open(piece, 'w', encoding='utf-8') as out:
+                    out.write('void ' + body.strip().rstrip(';') + ';\n')
+                done = subprocess.run([node, '--check', piece], capture_output=True, text=True)
+                if done.returncode != 0:
+                    said.append((True, f"the JavaScript in ${name} does not parse: {done.stderr.strip().splitlines()[-1] if done.stderr.strip() else 'node said no'}"))
+    beside = os.path.join(os.path.dirname(os.path.abspath(path)), 'note-taker.js')
+    if os.path.exists(beside):
+        tried = open(beside, encoding='utf-8').read().rstrip('\n')
+        if 'NoteTaker' not in carried:
+            said.append((True, "note-taker.js lies beside the script, and the script has no $NoteTaker"))
+        elif carried['NoteTaker'].replace('\r\n', '\n') != tried:
+            said.append((True, "$NoteTaker in the script is not note-taker.js to the letter: copy the file in again"))
+    said.append((False, f"note: {len(pieces)} pieces of JavaScript in it" + (", each parses" if node and pieces else "")))
     return said
 
 
@@ -325,10 +358,11 @@ for path in [a for a in sys.argv[1:] if not a.startswith('--')]:
     print(f"{path}: {'balanced, plain ASCII, no clash of names' if not grave else str(len(grave)) + ' to look at'}")
     for w in grave:
         print('  ' + w)
-    if notes and '--notes' in sys.argv:
-        for w in notes:
+    shared = [w for w in notes if 'of its own with the name' in w]
+    for w in notes:
+        if w not in shared or '--notes' in sys.argv:
             print('  ' + w)
-    elif notes:
-        print(f"  ({len(notes)} names that a function shares with the script without harm; --notes lists them)")
+    if shared and '--notes' not in sys.argv:
+        print(f"  ({len(shared)} names that a function shares with the script without harm; --notes lists them)")
     status |= 1 if grave else 0
 sys.exit(status)

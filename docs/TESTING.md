@@ -7,6 +7,7 @@ cargo clippy --workspace --all-targets
 cargo clippy -p skanpro --target x86_64-pc-windows-gnu    # Windows glue
 tools/dev/check-macos.sh clippy                           # macOS glue
 tools/dev/smoke-linux.sh                                  # the app itself, about a minute
+python3 tools/dev/check-ps.py tools/pc/*.ps1 tools/ci/*.ps1   # after a change to a PowerShell script
 ```
 Pure logic (settings, i18n, omnibox, tab strip, dock layout, springs,
 history, session, the filter engine's wrapper, Shield's bookkeeping in the
@@ -273,20 +274,65 @@ powershell -NoProfile -ExecutionPolicy Bypass -File try-on-pc.ps1 -Program <skan
   paused; `consent`, the browser answering YouTube's question; `autoplay`,
   whether a video starts that nobody clicked on; `edge`, the same video
   in Microsoft Edge on a guest profile, to weigh the two.
+- Three parts follow a start more closely than a question every half
+  second can. A line to the page stays open on that port, and a small
+  script of the trial's own takes notes inside the page
+  (`tools/pc/note-taker.js`, of which the script carries a copy): when
+  YouTube's question comes, what is pressed in it and whether a person or
+  a script pressed, when the page leaves and comes back, when the video
+  starts. The engine tells what the page asks the network for and what
+  became of each request. It listens and presses nothing.
+  `answer`: the question left to the browser as it ships, `-Times` new
+  profiles on each disk. `causes`: one thing about Shield changed at a
+  time. `again`: the browser started again on a profile that has its
+  answer: as it ships, with the page told that its user touched it, and
+  with YouTube written into the profile's preferences as a site where
+  sound is often played.
+  Before any of the three the script checks its own tools without the
+  network (the lines `check:` of the report) and leaves the three parts
+  out if a tool fails.
 - Everything is written to `<Out>\report.txt`, with pictures and traces
-  beside it.
+  beside it. A start that was followed has a line `RESULT <name>: ...`
+  there, and all that is known of it, in the order it happened, in
+  `<name>.story.txt`.
+- Addresses are written down without the values of their query and
+  without the names of video servers, and the browser's own traces are
+  cut the same way once the browser has left: both can tell where on the
+  network the computer is. What the engine itself writes down about the
+  network in the part `first` (`first-netlog.json`, `first-trace.json`)
+  stays on the computer and is never fetched.
 
 The computer has Windows PowerShell 5.1 and nothing newer, so the script
 is plain ASCII, uses no `&&` and no `? :`, and names its own folder
 itself (`$PSScriptRoot` is empty in the defaults of `param()` there). It
-cannot be run in the cloud container; before it is sent, its brackets are
-counted and it is searched for letters outside ASCII, and that is all the
-checking it gets. A slip shows as a script error in the report.
+cannot be run in the cloud container. Two things stand in for that:
+- `tools/dev/check-ps.py` says what can be said without PowerShell:
+  brackets, plain ASCII, names that clash ("Traps" below), and that the
+  JavaScript the script carries parses and its note taker is
+  `note-taker.js` to the letter. That file is tried against a Chromium
+  in the container by `tools/pc/dev/harness.mjs`, which talks to a page
+  the way the script does (a page that imitates YouTube's question and a
+  rule pressing its button is beside it).
+- Before the script goes to anyone's computer it is run on a hosted
+  Windows machine, with Windows PowerShell 5.1
+  (`.github/workflows/pc-script.yml`, `tools/ci/try-pc-script.ps1`):
+  parsed, then run as on such a computer, on the program the last build
+  left on `dist-windows`. Nothing is built, so it takes a few minutes:
+  ```
+  gh api -X POST repos/skan4life/skanpro/actions/workflows/pc-script.yml/dispatches \
+    -f ref=main -f 'inputs[parts]=again'
+  git fetch --depth 1 origin dist-pc-script
+  mkdir -p /tmp/dist/pc-script && git archive FETCH_HEAD | tar -x -C /tmp/dist/pc-script
+  ```
+  `check.txt` there says how it went, `pc/` holds what the script left.
+  The first such run stopped after 14 seconds on the script's own check
+  and saved a round on the owner's computer.
 
 A round, from the cloud container: the script and the build go to the
 folder `_pctest` inside the project's folder on the computer; a session
-on the computer runs the one command and reports; the report, pictures
-and traces are fetched back and read here, picture by picture. They are
+on the computer runs the commands, part by part (a command there may run
+ten minutes at most), and reports; the reports, stories, pictures and
+traces are fetched back and read here, picture by picture. They are
 kept in the project files under `pc/round<n>/`, each with the script as
 it ran. What the rounds found is in RESEARCH.md 10.
 
@@ -458,8 +504,17 @@ the build.
   Take the last thing: `@(Routed "routed1")[-1]`.
 - There is no PowerShell in the cloud container (and it must not be
   installed from Microsoft's package source: that was refused). What can
-  be done there: read the script again, check that its brackets balance,
-  compile `native.cs` with `mcs -target:library`.
+  be done there: read the script again, run `tools/dev/check-ps.py` on
+  it, compile `native.cs` with `mcs -target:library`.
+- PowerShell does not tell capitals from small letters in the names of
+  variables, and a variable set outside every function is the script's:
+  `$Notes` (a text) and `$script:notes` (a list) were one variable, and
+  the list had overwritten the text before it was used. Nothing
+  complains; the script ran to its end "without an error".
+- A function sees the variables of whoever called it before it sees the
+  script's. A function with a parameter `$touch` hid the script's
+  `$Touch` from every function it called. (Both of these in the trial
+  script's first version; `check-ps.py` looks for them now.)
 - The app keeps its trace file open and writes at its own place in it: a
   line appended by a script is overwritten. To find what a step added,
   count the lines before and read from there after.

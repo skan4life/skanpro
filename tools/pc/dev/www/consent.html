@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A question like YouTube's</title>
+<body>
+<p>The page under the question.</p>
+<video id="v" muted width="160" height="90"></video>
+<script>
+  var answered = /(?:^|; )SOCS=/.test(document.cookie);
+  var hang = /[?&]hang/.test(location.search);
+  if (!answered) {
+    setTimeout(function () {
+      var box = document.createElement('ytd-consent-bump-v2-lightbox');
+      box.innerHTML = '<tp-yt-paper-dialog style="display:block;border:1px solid #888;padding:12px"><div class="words">Before you continue to this page</div>' +
+        '<div class="ytd-consent-bump-v2-lightbox"><yt-button-shape><button aria-label="Reject the use of cookies and other data for the purposes described">Reject all</button></yt-button-shape></div>' +
+        '<div class="ytd-consent-bump-v2-lightbox"><yt-button-shape><button aria-label="Accept the use of cookies and other data for the purposes described">Accept all</button></yt-button-shape></div></tp-yt-paper-dialog>';
+      document.body.appendChild(box);
+      var clicks = 0;
+      box.querySelectorAll('button')[1].addEventListener('click', function () {
+        clicks++;
+        box.querySelector('.words').textContent = 'Saving your choice (' + clicks + ')';
+        fetch('shield-blocked.json?why=save&secret=12345').catch(function () {});
+        if (hang) return;
+        setTimeout(function () { document.cookie = 'SOCS=CAISomething; path=/'; location.reload(); }, 300);
+      });
+    }, 700);
+    // What a rule of uBlock's list does: press the button as soon as it is there.
+    var seen = new MutationObserver(function () {
+      var b = document.querySelector('.ytd-consent-bump-v2-lightbox > yt-button-shape > button[aria-label="Accept the use of cookies and other data for the purposes described"]');
+      if (b) { seen.disconnect(); b.click(); b.click(); }
+    });
+    seen.observe(document.documentElement, { childList: true, subtree: true });
+  } else {
+    document.querySelector('p').textContent = 'Answered: ' + document.cookie;
+    Promise.reject(new Error('a rejection nobody caught, with https://example.com/x?token=abc in it'));
+  }
+</script>
