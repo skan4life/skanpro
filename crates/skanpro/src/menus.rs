@@ -47,8 +47,6 @@ pub enum MiniLine {
     /// Nothing: no web page in front, or no such window on this system.
     Unavailable,
     /// Put the page's video into the window.
-    // Until the app asks the engine for the window (D-063, docs/PROGRESS.md).
-    #[allow(dead_code)]
     Open,
     /// The page's video is in the window: bring it back.
     Back,

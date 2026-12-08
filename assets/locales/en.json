@@ -58,6 +58,8 @@
   "settings.language": "Language",
   "settings.search_engine": "Search engine",
   "settings.restore_session": "Reopen my tabs at startup",
+  "settings.auto_mini_player": "Pop out a playing video when you switch tabs",
+  "settings.auto_mini_player.hint": "A video playing with sound floats in a corner of the screen while you use another tab, and goes back when you return.",
   "settings.performance": "Performance",
   "settings.sleep_tabs": "Put background tabs to sleep",
   "settings.sleep_tabs.hint": "Tabs you are not looking at give their memory and CPU back.",

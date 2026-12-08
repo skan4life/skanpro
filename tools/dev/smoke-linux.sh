@@ -194,6 +194,10 @@ check "an address that is a file to keep ends without a new page" 8 bash -c "[ \
 check "... the file is kept" 5 test -s "$KEPT/skanpro-download-test.txt"
 check "... and the tab still shows the page it was on, under its name" 3 title_is "Opener - SKANPro"
 
+# The mini player (D-063): this engine has no window for it, and says so.
+over_bar; xdotool key alt+p
+check "Alt+P asks the page for the mini player, and this engine answers that it has none" 5 grep -qsP '\tmini\t0\topen\tunsupported$' "$TRACE"
+
 over_page; xdotool key ctrl+t
 check "Ctrl+T inside a page opens a tab" 5 tabs_are "2 1"
 # The new tab has the address bar ready; the key belongs there.

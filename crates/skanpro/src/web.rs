@@ -44,6 +44,8 @@ pub enum WebEvent {
     Popup { key: u64, url: String, behind: bool },
     /// A message from page script. `source` is the URL it came from.
     Ipc { source: String, body: String },
+    /// The page's answer to what the mini player asked of its video.
+    Mini { ask: Ask, answer: skanpro_core::mini::Answer },
     /// A browser shortcut pressed while the page had the keyboard, as told
     /// by the engine (not by the page, which could make it up).
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -671,6 +673,26 @@ impl TabHost {
         self.views.keys().copied().collect()
     }
 
+    /// Ask the video of a tab's page into the mini player's window or out
+    /// of it, as a click in the page would (D-063). The answer comes back
+    /// as `WebEvent::Mini`. False: the tab has no page to ask.
+    pub fn mini(&self, id: TabId, ask: Ask) -> bool {
+        let Some(view) = self.views.get(&id) else { return false };
+        let proxy = self.maker.proxy.clone();
+        platform::run_as_clicked(
+            &view.webview,
+            &mini_expression(ask),
+            Box::new(move |said| {
+                let answer = match said {
+                    Ok(word) => skanpro_core::mini::Answer::from_word(&word),
+                    Err(why) => skanpro_core::mini::Answer::Refused(why.chars().take(100).collect()),
+                };
+                let _ = proxy.send_event(UserEvent::Web(id, WebEvent::Mini { ask, answer }));
+            }),
+        );
+        true
+    }
+
     pub fn eval(&self, id: TabId, js: &str) {
         if let Some(view) = self.views.get(&id) {
             let _ = view.webview.evaluate_script(js);
@@ -696,12 +718,9 @@ impl TabHost {
 
 /// The mini player's script (D-063), run in a page only when the browser
 /// asks something of its video.
-// The three items below wait for `TabHost::mini` (D-063, docs/PROGRESS.md).
-#[allow(dead_code)]
 const MINI_SCRIPT: &str = include_str!("../../../assets/scripts/mini.js");
 
 /// The script for one ask: the mini player's script, handed the ask's word.
-#[allow(dead_code)]
 fn mini_expression(ask: Ask) -> String {
     // The script opens with a line comment: the closing bracket goes on a
     // line of its own.

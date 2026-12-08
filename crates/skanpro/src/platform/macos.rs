@@ -29,6 +29,18 @@ impl Engine {
     }
 }
 
+/// The engine's picture-in-picture window, asked for by the browser: not
+/// on WKWebView (D-063).
+pub fn has_mini_player() -> bool {
+    false
+}
+
+/// Run a script as a click in the page would (D-063). This engine cannot
+/// open its video window that way: the answer is that it has none.
+pub fn run_as_clicked(_webview: &WebView, _expression: &str, done: Box<dyn FnOnce(Result<String, String>)>) {
+    done(Ok("unsupported".to_string()));
+}
+
 /// (Only WebView2 names the processes of a page.)
 pub fn main_frame_id(_webview: &WebView) -> Option<u32> {
     None

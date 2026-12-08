@@ -1025,6 +1025,42 @@ pub fn set_in_front(webview: &WebView, front: bool) {
     }
 }
 
+/// WebView2 opens its picture-in-picture window for a script that runs
+/// as a click would (D-063, RESEARCH 9.9).
+pub fn has_mini_player() -> bool {
+    true
+}
+
+/// Run a script in the view's page as a click would: through the DevTools
+/// protocol, with `userGesture`, its promise awaited and its value
+/// returned. `done` gets the value as text, or why there is none; it runs
+/// on this thread, once.
+pub fn run_as_clicked(webview: &WebView, expression: &str, done: Box<dyn FnOnce(Result<String, String>)>) {
+    let done = Rc::new(RefCell::new(Some(done)));
+    let params = serde_json::json!({ "expression": expression, "userGesture": true, "awaitPromise": true, "returnByValue": true }).to_string();
+    let answer_to = done.clone();
+    let handler = webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, answer| {
+        if let Some(done) = answer_to.borrow_mut().take() {
+            done(match result {
+                Ok(()) => crate::web::devtools_answer(&answer),
+                Err(e) => Err(e.message().to_string()),
+            });
+        }
+        Ok(())
+    }));
+    let asked = unsafe {
+        webview
+            .controller()
+            .CoreWebView2()
+            .and_then(|core| core.CallDevToolsProtocolMethod(&HSTRING::from("Runtime.evaluate"), &HSTRING::from(params), &handler))
+    };
+    if let Err(e) = asked {
+        if let Some(done) = done.borrow_mut().take() {
+            done(Err(e.message().to_string()));
+        }
+    }
+}
+
 /// Hand a view made for `window.open` to the engine.
 pub fn popup_response(webview: &WebView) -> NewWindowResponse {
     NewWindowResponse::Create { webview: webview.webview() }

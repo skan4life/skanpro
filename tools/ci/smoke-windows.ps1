@@ -1070,9 +1070,9 @@ function Word($key) { "$($vi.$key)" }
 function MainLines($reopen) {
     $again = Word "menu.reopen_tab"
     if (-not $reopen) { $again = "($again)" }
-    # The mini player's line stays greyed until the app asks the engine for
-    # its window (D-063, docs/PROGRESS.md); then it can be picked here.
-    $mini = "(" + (Word "menu.mini_player") + ")"
+    # The page in front is a web page: its video can go into the mini
+    # player (D-063), whether it has one or not.
+    $mini = Word "menu.mini_player"
     @((Word "menu.new_tab"), $again, "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 function TabLines($others) {
@@ -1572,6 +1572,39 @@ Check "... SKANPro's own and at least three of the engine's, and the tabs' pages
 Shot "21b-task-manager"
 CloseExtraTab
 Check "(the task manager closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
+
+# ----- the mini player, asked by the browser (D-063) -----
+# The video plays with sound (the engine said "audible ... on" above).
+function MiniSaid { "the app: $((Lines 'mini') -join '; ') | asked: $((Lines 'mini-ask') -join '; ') | told: $((Lines 'mini-told') -join '; ') | audible: $(Last 'audible') | windows: $(EngineWindows) | tabs: $(Tabs)" }
+Ctrl "T"
+Check "leaving a tab whose video plays with sound puts the video into the mini player by itself" (WaitFor 6 { (Last "mini") -eq "0 auto opened" }) (MiniSaid)
+Start-Sleep -Seconds 1
+Check "... the engine's window for it is on the screen" ((EngineWindows) -like "*Picture in picture*") (MiniSaid)
+Shot "21c-mini-by-itself"
+Ctrl "1"
+Check "... and coming back to its tab puts it back into the page" (WaitFor 6 { (Last "mini") -eq "0 close closed" }) (MiniSaid)
+OpenMenu "menu"
+Check "the main menu offers the mini player for the video in front" ((MenuUp) -like "*| $(Word 'menu.mini_player') |*") "on the screen: '$(MenuUp)'"
+PickLine 3
+Check "... and its line puts the video into the mini player" (WaitFor 6 { (Last "mini") -eq "0 open opened" }) (MiniSaid)
+Ctrl "2"
+Start-Sleep -Seconds 2
+Check "... where it stays while another tab is in front, as asked" (((Last "mini") -eq "0 open opened") -and ((EngineWindows) -like "*Picture in picture*")) (MiniSaid)
+Ctrl "1"
+Start-Sleep -Seconds 1
+Check "... and when its tab comes back" (((Last "mini") -eq "0 open opened") -and ((EngineWindows) -like "*Picture in picture*")) (MiniSaid)
+OpenMenu "menu"
+Check "then the menu's line says it puts the video back" ((MenuUp) -like "*| $(Word 'menu.mini_player_back') |*") "on the screen: '$(MenuUp)'"
+PickLine 3
+Check "... which it does" (WaitFor 6 { (Last "mini") -eq "0 close closed" }) (MiniSaid)
+[Native]::Press([byte[]]@($Alt), [byte][char]'P'); Start-Sleep -Milliseconds 300
+Check "Alt+P puts the video in front into the mini player" (WaitFor 6 { (Last "mini") -eq "0 open opened" }) (MiniSaid)
+[Native]::Press([byte[]]@($Alt), [byte][char]'P'); Start-Sleep -Milliseconds 300
+Check "... and Alt+P again puts it back" (WaitFor 6 { (Last "mini") -eq "0 close closed" }) (MiniSaid)
+Ctrl "2"
+[void](WaitFor 6 { (Last "mini") -eq "0 auto opened" })
+Ctrl "W"
+Check "closing the other tab brings back the video that went up by itself" (WaitFor 6 { ((Last "mini") -eq "0 close closed") -and ((Tabs) -eq "1 0") }) (MiniSaid)
 
 # ----- the mini video -----
 # Does the engine's own picture-in-picture come up, and does the video go

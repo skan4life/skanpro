@@ -161,6 +161,10 @@ pub struct App {
     sleep_check_at: Instant,
     /// Processor time between two looks of the task manager page.
     sampler: crate::tasks::Sampler,
+    /// Whose video is in the engine's picture-in-picture window (D-063).
+    mini: skanpro_core::mini::MiniPlayer,
+    /// The tab shown last, for the mini player's look at a change of tabs.
+    shown: Option<TabId>,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -344,6 +348,8 @@ impl App {
             hidden_since: HashMap::new(),
             sleep_check_at: Instant::now() + SLEEP_CHECK,
             sampler: crate::tasks::Sampler::new(),
+            mini: Default::default(),
+            shown: None,
             typed_now: String::new(),
             suggestions: Vec::new(),
         }
@@ -486,7 +492,7 @@ impl App {
         let tired: Vec<TabId> = self
             .hidden_since
             .iter()
-            .filter(|(id, since)| now.duration_since(**since) >= limit && self.tabs.get(**id).is_some_and(|t| !t.audible))
+            .filter(|(id, since)| now.duration_since(**since) >= limit && self.tabs.get(**id).is_some_and(|t| !t.audible) && !self.mini.holds(**id))
             .map(|(id, _)| *id)
             .collect();
         for id in tired {
@@ -737,6 +743,7 @@ impl App {
             self.end_fullscreen();
         }
         self.ensure_view(id);
+        let from = self.shown.replace(id);
         if let Some(ui) = &mut self.ui {
             ui.host.show(id);
             // A page's window that was just made stands above the dock's.
@@ -752,6 +759,7 @@ impl App {
             }
         }
         self.sync();
+        self.mini_on_switch(from, id);
         if self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
             self.focus_address();
         } else {
@@ -841,6 +849,10 @@ impl App {
         }
         let Some(outcome) = self.tabs.close(id) else { return };
         self.icons.remove(&id);
+        self.mini.gone(id);
+        if self.shown == Some(id) {
+            self.shown = None;
+        }
         if let Some(ui) = &mut self.ui {
             ui.host.destroy(id);
         }
@@ -1032,7 +1044,16 @@ impl App {
             Command::History => self.open_internal("history"),
             Command::Downloads => self.open_internal("downloads"),
             // The mini player arrives with its milestone.
-            Command::MiniPlayer => {}
+            Command::MiniPlayer => {
+                let Some(front) = self.tabs.active() else { return };
+                let has_page = self.ui.as_ref().is_some_and(|ui| ui.host.has(front)) && self.tabs.get(front).is_some_and(|t| !omnibox::is_internal(&t.url));
+                if !has_page {
+                    trace::note("mini-ask\t-1\tnothing to ask");
+                    return;
+                }
+                let ask = self.mini.toggle(front);
+                self.ask_mini(front, ask);
+            }
             Command::Quit => self.quit(el),
         }
     }
@@ -1179,7 +1200,7 @@ impl App {
             return;
         }
         let (name, entries) = match which {
-            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), menus::MiniLine::Unavailable)),
+            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), self.mini_line())),
             Menu::Tab(id) => {
                 // (The trace names the tab by its place in the dock.)
                 let Some(index) = self.tabs.index_of(id) else { return };
@@ -1376,6 +1397,7 @@ impl App {
                     // was ready.
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
+                self.mini.gone(id);
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 tab.page_started(url);
                 if let Some(ui) = &self.ui {
@@ -1509,6 +1531,12 @@ impl App {
                 self.sync();
             }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
+            WebEvent::Mini { ask, answer } => {
+                trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
+                if let Some(next) = self.mini.answered(id, ask, &answer, self.tabs.active()) {
+                    self.ask_mini(id, next);
+                }
+            }
         }
     }
 
@@ -1594,6 +1622,14 @@ impl App {
             // Shield's script in the page. Like everything a page says,
             // these are hints: Shield itself checks that they come from the
             // page the tab shows, and nothing in them is trusted.
+            // A page's video went into the engine's window or left it, by the
+            // page's own doing (page.js). A hint: only the page in front can
+            // claim the window.
+            "mini" => {
+                let inside = message.get("on").and_then(Value::as_bool).unwrap_or(false);
+                trace::note(&format!("mini-told\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), if inside { "in" } else { "out" }));
+                self.mini.told(id, inside, self.tabs.active());
+            }
             // YouTube's notice of interruptions was kept out of sight (content.js).
             "shield.quiet" => trace::note("shield-quiet"),
             "shield.seen" | "shield.slip" | "shield.error" => {
@@ -1698,6 +1734,44 @@ impl App {
         }
     }
 
+    // ----- the mini player (D-063) -----
+
+    fn ask_mini(&mut self, tab: TabId, ask: skanpro_core::mini::Ask) {
+        trace::note(&format!("mini-ask\t{}\t{}", self.tabs.index_of(tab).map_or(-1, |i| i as i64), ask.word()));
+        let asked = self.ui.as_ref().is_some_and(|ui| ui.host.mini(tab, ask));
+        if !asked {
+            self.mini.gone(tab);
+        }
+    }
+
+    /// The tab in front changed from `from` to `to`: a video that plays
+    /// with sound in the tab left goes up by itself, and one that went up
+    /// by itself comes back when its tab does.
+    fn mini_on_switch(&mut self, from: Option<TabId>, to: TabId) {
+        if !platform::has_mini_player() {
+            return;
+        }
+        let from = from.filter(|f| self.ui.as_ref().is_some_and(|ui| ui.host.has(*f)));
+        let asks = self.mini.switched(from, to, self.settings.auto_mini_player, |t| self.tabs.get(t).is_some_and(|tab| tab.audible));
+        for (tab, ask) in asks {
+            self.ask_mini(tab, ask);
+        }
+    }
+
+    /// What the main menu's mini player line can do now.
+    fn mini_line(&self) -> menus::MiniLine {
+        let Some(front) = self.tabs.active() else { return menus::MiniLine::Unavailable };
+        if self.mini.holds(front) {
+            return menus::MiniLine::Back;
+        }
+        let web_page = self.tabs.get(front).is_some_and(|t| !omnibox::is_internal(&t.url) && !is_new_tab(&t.url));
+        if platform::has_mini_player() && web_page && self.ui.as_ref().is_some_and(|ui| ui.host.has(front)) {
+            menus::MiniLine::Open
+        } else {
+            menus::MiniLine::Unavailable
+        }
+    }
+
     // ----- the browser's own pages -----
 
     /// Hand the task manager page what was measured.
@@ -1765,7 +1839,7 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": true },
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player() },
             "sites": self.sites(theme),
             "blocked": self.shield.total(),
             // Read from disk in part, so only for the page that shows it.
