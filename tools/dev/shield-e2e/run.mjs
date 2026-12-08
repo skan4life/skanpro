@@ -1,6 +1,6 @@
 // Runs what Shield puts into pages in a real browser engine (Chromium,
-// through Playwright) and checks what it does to two pages: one that has a
-// bit of everything the filter syntax can ask for, and one shaped like
+// through Playwright) and checks what it does to three pages: one that has
+// a bit of everything the filter syntax can ask for, and two shaped like
 // YouTube's player page, with the real filter lists.
 //
 //   tools/dev/shield-e2e.sh
@@ -48,6 +48,8 @@ async function open(browser, url, html, plan, onSeen) {
     const address = new URL(route.request().url());
     if (address.href === url) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
     if (address.pathname.startsWith('/youtubei/v1/player')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify(playerResponse()) });
+    // A script that takes its time: the page is not read past it meanwhile.
+    if (address.pathname === '/slow.js') return void setTimeout(() => route.fulfill({ contentType: 'text/javascript', body: '' }).catch(() => {}), Number(address.searchParams.get('ms')));
     return route.fulfill({ status: 404, body: '' });
   });
   await page.goto(url);
@@ -204,6 +206,55 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
   await page.waitForTimeout(500);
   check('the sound comes back with the video', await page.evaluate(() => document.getElementById('v').muted) === false);
   check('no errors in the page', errors.length === 0 && (await page.evaluate(() => window.pageErrors)).length === 0, errors);
+}
+
+// ----- 3. The wait YouTube orders, on a page that arrives in pieces -----
+// Where its advertisements are not shown, YouTube tells the player to hold
+// the video back for some seconds. uBlock Origin's rule against that has the
+// video loaded again when it notices the order, but the rule's code rides on
+// a script near the end of YouTube's page and the player starts from the
+// head: on a fast connection the order has come before the rule listens,
+// and the video stands for the whole time (RESEARCH.md 4). Shield's watch
+// listens from the start of the page and says the order once more when the
+// rule is there.
+{
+  const plan = shield(['--url', 'https://www.youtube.com/watch?v=e2e']);
+  const html = fs.readFileSync(path.join(here, 'youtube-wait.html'), 'utf8');
+  // `rule`: how long the page takes to reach the script the rule rides on.
+  const visit = async times => {
+    const url = 'https://www.youtube.com/watch?v=e2e&' + new URLSearchParams(times);
+    const { page, errors, context } = await open(browser, url, html.replace('RULE_MS', times.rule), plan, null);
+    await page.waitForTimeout(times.rule + 1500);
+    const seen = await page.evaluate(() => ({
+      loads: window.loads,
+      // Only the rule stands between Promise.prototype.then and its callers.
+      rule: !/^function \w/.test(Function.prototype.toString.call(Promise.prototype.then)),
+      errors: window.pageErrors,
+    }));
+    seen.errors = seen.errors.concat(errors);
+    await context.close();
+    return seen;
+  };
+  const late = await visit({ sign: 100, rule: 600 });
+  // Should this one fail after a change to the lists and not to our code,
+  // the rule has changed: read it again (RESEARCH.md 4) before touching
+  // anything, the checks below say nothing without it.
+  check('uBlock\'s rule against the ordered wait is in the page', late.rule, late);
+  check('an order to wait that came before the rule: the video is loaded again, once', late.loads.length === 1, late.loads);
+  const early = await visit({ sign: 600, rule: 100 });
+  check('an order that came after the rule: the video is loaded again once, by the rule alone', early.rule && early.loads.length === 1, early.loads);
+  const none = await visit({ rule: 300 });
+  check('no order: a video that waits for its data is left alone', none.rule && none.loads.length === 0, none.loads);
+  // The rule goes by what the player holds at the sign. A sign that found
+  // the video not held back would not have moved it, had it been there.
+  const idle = await visit({ sign: 100, waits: 300, rule: 600 });
+  check('a sign before the rule that found the video not held back: a wait that begins later is left alone', idle.rule && idle.loads.length === 0, idle.loads);
+  const begun = await visit({ sign: 100, begun: 300, rule: 600 });
+  check('an order before the rule, but the video has begun by then: it is left alone', begun.rule && begun.loads.length === 0, begun.loads);
+  const left = await visit({ sign: 100, leave: 300, rule: 600 });
+  check('an order before the rule for a video the page has left: the next one is left alone', left.rule && left.loads.length === 0, left.loads);
+  const all = [late, early, none, idle, begun, left].flatMap(seen => seen.errors);
+  check('no errors in these pages', all.length === 0, all);
 }
 
 await browser.close();

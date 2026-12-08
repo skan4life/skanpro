@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>watch</title>
+<script>
+  window.pageErrors = [];
+  addEventListener('error', function (e) { window.pageErrors.push(String(e.message)); });
+  // The settings uBlock Origin's rule against the ordered wait reads at its
+  // start and writes its mark into.
+  window.ytcfg = { data_: { INNERTUBE_CONTEXT: { client: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36,gzip(gfe)' } } } };
+</script>
+</head>
+<body>
+<div id="movie_player" class="html5-video-player"></div>
+<script>
+  // YouTube's player starts from the head of the page, while the rest of
+  // the page is still on its way. This one answers what the rule asks a
+  // player, and does what the real one does at the times the page's
+  // address names (in ms from here):
+  //   sign   the first answer to the request for video data is handled, and
+  //          it orders the wait (left out: no order comes)
+  //   waits  the player comes to wait for data (left out: it waits from the
+  //          start)
+  //   begun  the video has data in store by itself (left out: it never has)
+  //   leave  the page goes on to another video
+  (function () {
+    var asked = new URLSearchParams(location.search);
+    var at = function (name, what) { if (asked.has(name)) setTimeout(what, Number(asked.get(name))); };
+    var player = document.getElementById('movie_player');
+    var waiting = !asked.has('waits'), stored = 0;
+    window.loads = [];
+    player.getPlayerStateObject = function () { return { isBuffering: waiting }; };
+    player.getStatsForNerds = function () {
+      return { buffer_health_seconds: stored.toFixed(2) + ' s', resolution: stored ? '1280x720' : '0x0', debug_info: '' };
+    };
+    player.getProgressState = function () { return { current: 0, duration: 213, loaded: stored }; };
+    player.getPlayerResponse = function () {
+      return {
+        videoDetails: { videoId: 'e2e' }, playabilityStatus: { status: 'OK' }, playerConfig: {},
+        playbackTracking: { videostatsPlaybackUrl: { baseUrl: 'https://s.youtube.com/api/stats/playback?x=1' } }
+      };
+    };
+    var begin = function () { waiting = false; stored = 5; };
+    // A video that is loaded again waits for its data like any other, with
+    // nothing in store, and then plays.
+    player.loadVideoById = function (id, from) {
+      var mark = /x64; (\w+)\)/.exec(window.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent);
+      window.loads.push({ id: id, from: from, mark: mark ? mark[1] : '' });
+      waiting = true; stored = 0;
+      setTimeout(begin, 300);
+    };
+    // Handling that answer, the real player does two things the rule takes
+    // for signs of the order, each of them twice.
+    at('sign', function () {
+      for (var n = 0; n < 2; n++) { new Map().has('onSnackbarMessage'); [].push(new Uint8Array(105)); }
+    });
+    at('waits', function () { waiting = true; });
+    at('begun', begin);
+    at('leave', function () { history.pushState(null, '', '/watch?v=another'); });
+    // A page of YouTube's changes all the time, and the rule looks at the
+    // player at every change.
+    setInterval(function () { document.body.appendChild(document.createElement('i')); }, 50);
+  })();
+</script>
+<p>the head of the page</p>
+<!-- What holds the reader of the page back: the scripts between the head
+     and the one the rule rides on. -->
+<script src="/slow.js?ms=RULE_MS"></script>
+<script>if (window.ytcsi) {window.ytcsi.tick('js_ld', null, '');}</script>
+<p>the rest of the page</p>
+</body>
+</html>

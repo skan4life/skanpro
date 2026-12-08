@@ -278,6 +278,52 @@
       if (skip) { try { skip.click(); } catch (e) {} }
       if (!told) { told = true; post({ t: 'shield.slip', what: 'youtube-ad' }); }
     }, 300);
+
+    // The wait YouTube orders. Where its advertisements are not shown,
+    // YouTube tells the player to hold the video back for the time they
+    // would have taken. A rule in the lists undoes that: the player asking
+    // whether anyone listens for a "snackbar message" is the rule's sign of
+    // the order, and at that sign it has the video loaded again in a way
+    // that is not held back. But the rule's code rides on a script near the
+    // end of YouTube's page, and the player starts from the head: on a fast
+    // connection the sign has come before the rule listens, and the video
+    // stands for the whole time (RESEARCH.md 4, D-061). So this listens
+    // from the start of the page, and a sign that came while nobody else
+    // listened is said once more when somebody does. All that follows is
+    // the rule's own doing.
+    var sign = 'onSnackbarMessage', maps = Map.prototype, none = new Map(), call = Reflect.apply;
+    var listener = null, heard = '', since = 0, ours = false;
+    var video = function () { return location.pathname + ' ' + new URLSearchParams(location.search).get('v'); };
+    var retell = function () {
+      // Held back is what the rule itself goes by: the player waits for
+      // data, has none in store and no picture yet.
+      var held = false;
+      ours = true;
+      try {
+        var player = document.getElementById('movie_player'), figures = player.getStatsForNerds();
+        held = player.getPlayerStateObject().isBuffering && figures.buffer_health_seconds === '0.00 s' && figures.resolution === '0x0';
+      } catch (e) {}
+      ours = false;
+      // The sign is kept only for a video that has been held back at every
+      // look since: said of any other, the rule would have a video loaded
+      // again that was about to play. Another video by now, or too long
+      // ago: forgotten as well.
+      if (!held || video() !== heard || Date.now() - since > 20000) { heard = ''; return; }
+      if (maps.has === listener) { setTimeout(retell, 50); return; }
+      heard = '';
+      ours = true;
+      try { call(maps.has, none, [sign]); } catch (e) {}
+      ours = false;
+    };
+    listener = new Proxy(maps.has, { apply: function (has, map, args) {
+      if (args[0] === sign && !ours && maps.has === listener) {
+        if (!heard) setTimeout(retell, 50);
+        heard = video();
+        since = Date.now();
+      }
+      return call(has, map, args);
+    } });
+    maps.has = listener;
   }
 })(/*HOST*/, /*CONFIG*/, function () {
 // uBlock Origin's scriptlets look their shared settings up in this object
