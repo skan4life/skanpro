@@ -1836,24 +1836,34 @@ $Tone = @'
   return Promise.race([played, late]);
 })()
 '@
-# The same tone, started by every new document of the tab before the
-# page's own scripts run; what came of it waits in the page to be read.
-$ToneAtStart = @'
+# The same tone, started by every new document of the tab: once before
+# the page's own scripts run, and again and again in its first seconds.
+# What came of each waits in the page to be read.
+$TonesAtStart = @'
 (function () {
   if (window !== window.top) return;
-  window.__skanproTone = 'asked, no answer yet';
-  var rate = 8000, n = rate / 2, bytes = new Uint8Array(44 + n), view = new DataView(bytes.buffer);
-  function text(at, s) { for (var i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); }
-  text(0, 'RIFF'); view.setUint32(4, 36 + n, true); text(8, 'WAVEfmt ');
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
-  text(36, 'data'); view.setUint32(40, n, true);
-  for (var i = 0; i < n; i++) bytes[44 + i] = 128 + Math.round(6 * Math.sin(i * 2 * Math.PI * 440 / rate));
+  var said = [];
+  window.__skanproTones = function () {
+    return said.length ? said.map(function (x) { return x.at + ' ms: ' + x.what; }).join('; ') : 'no tone has been asked for';
+  };
+  function tone() {
+    var rate = 8000, n = rate / 2, bytes = new Uint8Array(44 + n), view = new DataView(bytes.buffer);
+    function text(at, s) { for (var i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); }
+    text(0, 'RIFF'); view.setUint32(4, 36 + n, true); text(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+    text(36, 'data'); view.setUint32(40, n, true);
+    for (var i = 0; i < n; i++) bytes[44 + i] = 128 + Math.round(6 * Math.sin(i * 2 * Math.PI * 440 / rate));
+    return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+  }
   var began = performance.now();
-  var sound = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
-  sound.play().then(function () { window.__skanproTone = 'it plays'; }, function (e) {
-    window.__skanproTone = (e.name === 'NotAllowedError' ? 'refused (NotAllowedError)' : 'allowed, but ' + e.name) + ', ' + Math.round(performance.now() - began) + ' ms after it was asked';
-  });
+  function ask() {
+    var row = { at: Math.round(performance.now() - began), what: 'no answer yet' };
+    said.push(row);
+    new Audio(tone()).play().then(function () { row.what = 'plays'; }, function (e) { row.what = e.name === 'NotAllowedError' ? 'refused' : 'allowed, but ' + e.name; });
+  }
+  ask();
+  [5, 20, 50, 100, 200, 400, 800, 1600].forEach(function (wait) { setTimeout(ask, wait); });
 })()
 '@
 
@@ -1861,21 +1871,25 @@ if (Part "named") {
     # ===== a site named to the engine as free to start sound =====
     # The browser names sites to the engine with the engine's own switch
     # for one site (DECISIONS.md, D-058). What does a page of such a site
-    # get, and when: with its document, or only a while after?
+    # get, and from when on: with its document, or only a while after?
+    # In the third start the tab comes to the named site from another
+    # site, the way a link leads to a video.
     Say ""
     Say "--- a site named to the engine as free to start sound: may its page start a tone that nobody clicked for? ---"
     $site = "https://example.com"
+    $other = "https://example.org"
     $cases = @(
-        @("50-named-not", "example.com, not named to the engine", @()),
-        @("51-named", "example.com, named to the engine (--sound-from)", @("--sound-from", $site))
+        @("50-named-not", "example.com, not named to the engine", @(), $site),
+        @("51-named", "example.com, named to the engine (--sound-from)", @("--sound-from", $site), $site),
+        @("52-named-arrived", "example.com, named to the engine, reached from example.org in the same tab", @("--sound-from", $site), $other)
     )
     foreach ($case in $cases) {
         $folder = Join-Path $kept $case[0]
         $script:touching = $false
         $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port --mute-audio"
-        Launch $case[0] $folder (@("--window-size", "1100x720") + $case[2] + @("$site/"))
+        Launch $case[0] $folder (@("--window-size", "1100x720") + $case[2] + @("$($case[3])/"))
         Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
-        $wired = Wire "*example.com*" 40
+        $wired = Wire "*example.*" 40
         Say ""
         Say "$($case[1]):"
         if ($wired) {
@@ -1883,15 +1897,17 @@ if (Part "named") {
             Close
             continue
         }
-        [void](Tell "Page.addScriptToEvaluateOnNewDocument" @{ source = $ToneAtStart })
+        [void](Tell "Page.addScriptToEvaluateOnNewDocument" @{ source = $TonesAtStart })
         Listen 3000
-        $first = Asks $Tone
-        [void](Tell "Page.reload" @{})
+        $first = "on $(Asks 'location.hostname'), 3 s after the page came: $(Asks $Tone)"
+        # (The next document: the same page again, or the named site
+        # reached from the other one.)
+        if ($case[3] -eq $site) { [void](Tell "Page.reload" @{}) } else { [void](Tell "Page.navigate" @{ url = "$site/" }) }
         Listen 4000
-        $early = Asks "String(window.__skanproTone || 'the tone was not asked for')"
+        $early = Asks "window.__skanproTones ? window.__skanproTones() : 'the tones were not asked for'"
         $later = Asks $Tone
-        Say "RESULT $($case[0]): a tone started 3 s after the page came: $first; the page loaded again, a tone started with its document: $early; a tone started 4 s after that: $later"
-        Say "... the page is $(Asks 'location.origin + location.pathname'); $(Asks $Touched)"
+        Say "RESULT $($case[0]): a tone started $first; in the next document, on $(Asks 'location.hostname'), tones started so long after the document began: $early; a tone started 4 s later: $later"
+        Say "... $(Asks $Touched)"
         Say "... the sites the engine took as free to start sound: $(@(Lines 'sound-from') -join '; ')"
         Close
         Say "... $(Departed $folder)"
