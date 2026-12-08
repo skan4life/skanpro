@@ -105,6 +105,19 @@ System UI font (Segoe UI on Windows, SF on macOS). 13 px in the address pill,
 Drawn as vector paths in `skanpro-ui/src/icons.rs`, 1.5 px strokes, round caps.
 No icon font, no bitmap assets.
 
+## The app icon
+`assets/icons/skanpro.ico` (Windows), `skanpro.icns` (macOS), `skanpro.png`
+(512 px), all drawn by `tools/icon/make.py` (D-048). A graphite plate with
+rounded corners (top `#2D2D33` to bottom `#1C1C20`, a faint light rim), the
+dock as a strip of glass in its lower half with four places, three small
+tabs at rest in them, and the tab of the second place in the air above,
+turned by ten degrees, in yellow `#FFC629`: the one that hops. The yellow
+belongs to the icon alone; inside the browser the accent stays the
+system's (D-032).
+From 16 to 32 px the picture is set by hand on whole pixels (no turn, and
+at 16 px three tabs in all); from 40 px up it is laid out by proportion. Change the numbers at the top of the script and run it again;
+then look at every size, the small ones enlarged, before committing.
+
 ## Text rules
 Every visible string goes through i18n. Vietnamese is the default. Labels are
 short verbs or nouns; no exclamation marks; no jargon.

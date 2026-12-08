@@ -273,3 +273,227 @@ bar, so Windows went into a menu mode nobody could see and swallowed the
 next key press (Ctrl+T after it did nothing). The frame answers that
 command itself when it comes without a key (Alt or F10 alone). With a key
 it goes on to Windows as before: Alt+Space opens the window's own menu.
+
+## D-037 Shield's lists: thirteen in six groups (accepted)
+`skanpro-shield/src/catalog.rs` is the whole list. On by default: ads
+(uBlock filters, unbreak, quick fixes, EasyList, Peter Lowe's hosts),
+privacy (uBlock privacy, EasyPrivacy), malware (uBlock badware) and
+Vietnamese sites (ABPVN). Off by default, one switch each on the settings
+page: cookie notices and annoyances. Nine lists are in use by default, and
+no list is chosen one by one: a person decides about kinds of things, not
+about file names.
+Only uBlock Origin's own lists are trusted, which is what lets a list use
+the scriptlets that rewrite what a page receives (the YouTube rules need
+them). Any other list that tries is ignored for that rule.
+Each list has several addresses, tried in turn (uBlock Origin publishes its
+lists on four hosts). The copies come from uBlock Origin's own mirror of
+other people's lists where it has one: those are the copies uBlock Origin
+itself ships and has checked.
+
+## D-038 The data pack beside the program (accepted, carries out D-006)
+`tools/shield-pack/build.sh` makes a folder with `resources.json` (uBlock
+Origin's scriptlets and stand-in resources, generated from `gorhill/uBlock`
+at the release named in `tools/shield-pack/UBLOCK_REF`, 1.77.4 today) and
+`lists/` (today's copy of every list in the catalog). It ships beside the
+exe as `shield\` (in the app bundle on macOS: `Resources/shield`), so the
+first start of a fresh install blocks at once, without a download. The
+program finds it with `shield::find_pack` (`SKANPRO_SHIELD_PACK` names
+another folder, for development).
+All of it is other people's work under GPLv3 or CC BY-SA. It is data the
+program reads, never part of the binary, and the pack's `README.txt` names
+every source and licence.
+The pack is made once per CI run on a Linux machine (job `pack`, the
+cheapest minutes) and handed to the Windows and macOS builds.
+The release of uBlock Origin is pinned because its scriptlets are code that
+runs inside every page: a new release is taken on purpose, after
+`tools/dev/shield-e2e.sh` has passed with it, not whenever a build happens
+to run. The lists are not pinned: they are data that must be fresh.
+
+## D-039 `!#if` sections of the lists are resolved by us (accepted)
+uBlock Origin's lists carry sections for one browser family or one
+capability (`!#if env_firefox`, `!#if !cap_html_filtering`). The filter
+engine does not know these lines and would apply every section, Firefox's
+included. `skanpro-shield/src/preprocess.rs` resolves them before the
+engine sees the text, by uBlock Origin's own rules (left to right, no
+precedence, a condition nobody understands keeps its section). On Windows
+the lists are read as Chromium would read them, on macOS and Linux as
+WebKit (`Target::current`).
+
+## D-040 The engine is built from the lists at every start, on a thread of its own (accepted)
+No compiled engine is kept on disk. Building from text takes 0.1 s in the
+container and 0.28 to 0.41 s on the CI's Windows machine for the nine
+default lists, on Shield's own thread, while the window comes up. A cache
+would save that thread a third of a second nobody waits for and would add a
+file that has to be thrown away whenever a list, a setting, the pack or the
+engine's version changes.
+What the main thread needs is an answer on the spot (WebView2 asks about
+every request there), so it holds the finished engine and never builds
+one. The very first page is the one case where a request can come before
+the engine: it waits for it, but never beyond two seconds after the start
+(`FIRST_WAIT`); after that the page loads unfiltered rather than late.
+The adblock crate's `single-thread` feature is off, which is what lets the
+engine be built on one thread and used on another.
+
+## D-041 Keeping the lists fresh (accepted)
+`skanpro-shield/src/update.rs`, driven by Shield's thread in the app. The
+first look is 30 s after the start, so that it does not compete with the
+pages being restored. Each list has its own rhythm: the quick fixes every
+6 hours, most lists daily, annoyances every two days, the hosts file every
+four. A server that says "unchanged" (the tag from last time is sent along)
+costs a few hundred bytes. What arrives is looked at before it replaces the
+stored copy: an error page from a hotel's network must not become the
+filter list. A new engine is built only when something changed.
+When an advertisement gets through on YouTube (the guard notes a "slip"),
+the quick fixes are fetched out of turn, at most once in ten minutes.
+`--no-updates` keeps the program from fetching anything: tests must not
+depend on the network, and measurements must not have a download in them.
+Still open: where SKANPro's own copy of the lists would be hosted if the
+public mirrors ever refuse us (PROGRESS.md, "Waiting on the owner").
+
+## D-042 Inside pages: one script per site, registered with the view (accepted)
+What Shield does inside a page (scriptlets, hiding elements, the YouTube
+guard) is one script per site: `assets/shield/content.js` with the site's
+host, its settings and its scriptlets filled in (`skanpro-shield/src/page.rs`).
+It is registered with the view to run before anything of the page's own.
+Registering is the only way to be first: a script sent after a page has
+begun arrives when the page's own scripts have already run, and the
+YouTube rules work by changing what those scripts are about to find.
+The web engine runs every registered script in every document of the view,
+whatever its site. So each script starts with a gate: it compares the
+document's host with its own and ends at once elsewhere (measured: about a
+thousandth of a second per document). And each view keeps at most eight,
+the site of its page and of the frames used last (`MAX_SCRIPTS`).
+A site's script is told from another by a stamp that weighs its scriptlets
+without their order. The filter engine hands a site's scriptlets over in a
+different order on every call; with the text itself as the mark, YouTube's
+97 KB script was registered again on every page of YouTube.
+
+## D-043 What is judged, and against what (accepted)
+- The tab's own document is never judged: where the tab goes is the
+  person's choice, whatever a list says about that address. (A typed
+  address that the lists would block as a frame still loads.)
+- Everything a page loads is judged against the tab's page, frames'
+  documents included (a blocked frame stays empty).
+- A worker belongs to a site, not to a tab. Its requests are judged by
+  where they say they come from (`Referer`); without one, as the site
+  talking to itself. They are added to no tab's count, and since the web
+  engine tells every view about them, the same address within a quarter
+  of a second counts once (`SAME_REQUEST`).
+- Blocked means an answer of 403 made on the spot, or, where the lists
+  name one, a harmless stand-in (an empty script, a transparent pixel):
+  some pages break or complain without it.
+
+## D-044 Pausing Shield on a site (accepted)
+The settings hold a list of paused sites (`shield.paused`; a site is its
+host in lower case, without `www.`). On a paused site nothing of Shield's
+runs inside its pages and nothing its pages load is judged, frames from
+elsewhere included: a paused site is a site as its makers meant it. A
+frame of a paused site inside another site's page is still that other
+site's business. The shield in the top bar shows whether Shield is at work
+on the page in front; on the browser's own pages, which have nothing to
+block, it shows whether Shield is on at all.
+The switch for it is on the settings page today (a site can be un-paused
+there). Pausing the site in front belongs in the shield's own menu, which
+does not exist yet.
+
+## D-045 Shield writes down what went wrong, on this computer only (accepted)
+`<profile>/shield/log.jsonl`, one line per event: an advertisement that
+got through on YouTube, a list that could not be fetched or was refused, a
+script of ours that failed inside a page. Of a page only the host is
+noted, never the address. Nothing is sent anywhere. The settings page shows
+the last forty entries and can clear them. Pages are strangers: what a
+page reports is cut short and limited to twenty notes a minute.
+The owner asked for a blocker that "collects its own errors"; this is that,
+kept where only they can read it.
+
+## D-046 A document waits for its script (Windows) (accepted)
+WebView2 takes a script asynchronously: a script handed over while a
+journey starts may miss that journey's document. The first run of Shield
+on real Windows showed it: the first page of every tab was not filtered,
+and neither were frames whose site the tab met for the first time
+(RESEARCH.md 9). Two ways in, one rule: no document starts while a script
+for it is unconfirmed.
+- Journeys the browser starts (a tab's first page, an address typed or
+  chosen): the script is handed over first, and the journey begins when
+  the engine has confirmed it (`web::View::load`). A view is therefore
+  made without an address and sent on its way afterwards, on every system.
+- Journeys pages start (links, redirects, frames): the document's request
+  is held back with a deferral until the confirmation is there
+  (`platform/windows`, `hold`).
+Nothing waits longer than 250 ms (`SCRIPT_WAIT`): a page that loads late
+is better than a page that does not load. The trace says how long the
+engine took (`shield-script-ready`), what waited (`held`) and why it was
+let go (`released ... ready` or `late`), and the Windows smoke test fails
+if anything was let go late.
+Not covered: a document that a service worker serves without any request
+(nothing to hold), and the first document after a site was paused (taking
+a script back is not confirmed by the engine either).
+
+## D-047 A window that a page opens: script first, requests watched after (Windows) (accepted, refines D-025)
+WebView2's own rule for `NewWindow`: what should run in the new window's
+first document must be in place, and confirmed, before the window is
+handed to the engine; what listens to its requests must be set up after,
+or it is never called. So `Maker::popup` hands the script for the address
+over and waits for the confirmation right there (a nested message loop,
+`platform::await_scripts`, bounded by the same 250 ms), and the request
+watching is attached when the window gets its tab (`TabHost::adopt`).
+Between the two the window's very first requests may pass unjudged.
+On Linux the engine shares one set of scripts between a page and the
+windows it opens, and starts the new window's journey before anything can
+be handed over, so the first page of such a window is not filtered there.
+Linux is a development system; the check for it is Windows only.
+
+## D-048 The icon: the dock with one tab hopping out of it (accepted)
+A dark graphite plate, the dock as a strip of glass with small tabs at
+rest, and one tab in a warm yellow (#FFC629), out of its place and in
+the air: the bottom dock is what sets the browser apart, and
+the hop is its character (UI.md, "bouncy"). No letter, no globe, no
+gradient orb.
+`tools/icon/make.py` draws it from a few rectangles, so there is no master
+file to lose. Every size from 16 to 256 px is drawn for itself on whole
+pixels (the smallest by hand-set numbers, with three tabs instead of four),
+because a taskbar shows the 16, 24 and 32 px ones and a scaled-down large
+picture is a blur there.
+
+## D-049 What the exe tells Windows about itself (accepted)
+`crates/skanpro/build.rs` compiles into the exe (Windows builds only, with
+the `winresource` crate): the icon (resource 1, which the window also
+uses), version details (name, description, version from Cargo; no company
+and no copyright line, which would put a person's name into every copy),
+and a manifest (`crates/skanpro/windows/skanpro.manifest`): per-monitor
+DPI v2, Windows 10 and 11, the current look of system controls, UTF-8 for
+the older text interfaces, long paths, the segment heap, and no elevated
+rights. Without a manifest a program gets Windows' defaults for old
+programs: the old look of system controls (menus, tooltips), the legacy
+code page, and DPI awareness only if it asks for it in code, as winit did
+for us until now.
+The segment heap is there to pack the program's small allocations tighter;
+it stays only if the memory numbers of the next Windows run say so.
+
+## D-050 One SKANPro per profile (Windows) (accepted)
+A link clicked in another program starts `skanpro.exe <address>`. That must
+become a tab in the browser that is already open, not a second browser on
+the same profile (two would overwrite each other's session and settings).
+- The profile's name (`instance::name`: FNV-1a of the folder's canonical
+  path, the same in every version of the program) is taken as a mutex.
+  Whoever creates it is the one SKANPro of that profile.
+- That one listens on a message-only window bearing the same name. A later
+  start finds it, hands over what it was asked to open (`WM_COPYDATA`,
+  marked and size-limited; the receiver trusts nothing about it and puts
+  every entry through the same door as text typed into the address bar),
+  and leaves. It never gets as far as starting the web engine.
+- The start that the person has just caused is the one Windows allows to
+  put a window in front, so it is the later start that restores and raises
+  the browser's window, whose handle it gets as the answer. (The other way
+  round, the running browser would have to fake a key press to be let
+  through, which is what winit does and what D-034 keeps us away from.)
+- With nothing to open, a second start only brings the window forward.
+- A browser that is closing stops listening first; a start that comes then
+  waits until the profile is free. If the running one does not answer
+  within five seconds the new start becomes a browser of its own: two
+  browsers are better than none.
+macOS keeps an app to one copy by itself and tells it what to open; that
+is not listened to yet. On Linux (development) every start is its own.
+Not done yet: registering SKANPro as a handler for links (that belongs to
+packaging), and with it a guard against options smuggled in through a
+link (`--` before the address, as Chromium's `--single-argument`).

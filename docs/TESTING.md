@@ -9,7 +9,15 @@ tools/dev/check-macos.sh clippy                           # macOS glue
 tools/dev/smoke-linux.sh                                  # the app itself, about a minute
 ```
 Pure logic (settings, i18n, omnibox, tab strip, dock layout, springs,
-history, session, shield bookkeeping) is unit-tested in its own crate.
+history, session, the filter engine's wrapper, Shield's bookkeeping in the
+app, what two starts of the program say to each other) is unit-tested in
+its own crate: 123 tests today (31 app, 44 core, 34 shield, 14 UI).
+After a change to anything Shield puts into pages, also run
+`tools/dev/shield-e2e.sh` (below).
+
+A test that has never failed proves little. When a test is written after
+the code, break the code on purpose, once for every claim the test makes,
+and see the test fail before trusting it.
 
 The Windows line needs the `x86_64-pc-windows-gnu` target and mingw-w64; it
 produces a working `skanpro.exe` with `cargo build`. The macOS line only
@@ -82,6 +90,27 @@ created the process, elsewhere at `main`.
         key     shell | page    text <n> | edit <key> | command <name>
         frame   size-move       on | off        <left top width height of the window>
         frame   syscommand      <code>  <argument>      (Windows: what the system asked of the window)
+        handed-over                     (this start found SKANPro running, gave it its addresses and left)
+        handed  <n>                     (the running one: another start handed over n things to open)
+```
+Shield's lines:
+```
+        shield-started
+        shield-ready    <ms to build>   <lists in it>   <lists missing>
+        shield-waited   <ms>            (the first page waited this long for the first engine)
+        shield-checked  <lists changed> <lists that failed>     (a look for newer lists is over)
+        shield-script   tab | frame     <site>  <bytes> <taken: true | false>
+        shield-seen     <classes>       <ids>   <bytes of script sent back>
+        shield-slip                     (the YouTube guard saw an advertisement play)
+        blocked <tab>   <count>         (the count beside the shield changed)
+Windows only, the engine's side of it:
+        nav-start       new | redirect  <address>       (the tab sets off)
+        frame-start     <address>                       (a frame inside the page sets off)
+        doc-request     tab | tab-... | frame | ...     <address>       (a document is sent for)
+        worker-request  <source kinds>  <context>       let through | kept out  <address>       <referer>
+        shield-script-ready     <ms>    (the engine confirmed a script, this long after it got it)
+        held    tab | window | <whose document>         (something waits for that confirmation)
+        released        <how many>      ready | late    <ms waited>
 ```
 `top` is written whenever the top bar's layout changes; the smoke tests
 take the buttons' places from it instead of guessing. Use the trace for
@@ -97,13 +126,51 @@ reached the browser through the window (`shell`) or was handed over by the
 page that has the keyboard (`page`), and what it was taken for. What was
 typed is never written, only how many characters.
 
-## Shield end-to-end
-Not in the repository yet (it moves in with M2). The research spike in the
-cloud container, `/home/claude/research/spike` (`gen-resources.mjs`, `e2e/`),
-starts a local page that imitates YouTube's player data flow, injects the
-scriptlets Shield would inject, and checks in headless Chrome that the ad
-fields are gone and nothing threw. RESEARCH.md sections 3 and 4 describe it
-well enough to rebuild if the container is gone.
+## Shield
+Three layers, from the cheapest up.
+
+1. Unit tests. `skanpro-shield` (34): the catalog, `!#if` sections, the
+   engine's three answers on a small list written for the tests, the
+   script a site gets and its stamp, updates against a pretend server,
+   the diagnostics log. `crates/skanpro/src/shield.rs` (13): the worker
+   thread, pausing, counting, which scripts a view keeps.
+2. `tools/dev/shield-e2e.sh`: what Shield puts into pages, run in a real
+   Chromium (Playwright), 36 checks. It makes the data pack if there is
+   none (`target/shield-pack`, needs the network: the real lists), asks
+   the example `page-script` what a site gets, injects that before the
+   page's own scripts and looks at two pages: `page.html` with a bit of
+   everything the filter syntax can ask for (`filters.txt` beside it), and
+   `youtube.html`, shaped like YouTube's player page, with the real lists.
+   The example alone is handy too:
+   `target/debug/examples/page-script --pack target/shield-pack --url <address>`
+   prints what that address gets, as JSON.
+3. The smoke tests, with the real app. The page `tools/ci/www/shield.html`
+   tries everything once and puts the outcome into its title, one field
+   per thing (`start=true site=hidden ... sw=blocked`): the scriptlet ran
+   before the page's own script, a rule for the site, a general rule, an
+   element that arrives late, an empty frame, a frame from another site,
+   and requests of every kind (frame, picture, fetch, a script with a
+   stand-in, a worker, the service worker). The filters it counts on are
+   `tools/ci/shield-user.txt`, copied into the profile as the person's
+   own filters. On Linux only the in-page half can be checked (WebKitGTK
+   shows the program nothing of what a page loads).
+
+The test sites. `tools/ci/serve.py` serves `tools/ci/www` on 127.0.0.1 and
+on 127.0.0.2 to 127.0.0.5, port 8017: five sites that never leave the
+machine. Shield's checks use .2 to .5, because EasyList itself switches its
+general rules off on `localhost` and 127.0.0.1 (a rule of its own, which
+once looked like a bug of ours for an afternoon). `/go?to=<address>`
+answers with a redirect, `/routed/data` with a line of text. Everything is
+sent with `Cache-Control: no-store`.
+
+| page | what it is for |
+|------|----------------|
+| `opener.html`, `popup.html` | windows that pages open, close and talk to |
+| `fullscreen.html` | a page that fills the screen |
+| `scripts.html` | a title in several scripts and an emoji |
+| `shield.html` (+ `shield-*`) | everything Shield does, said in the title |
+| `shield-opener.html` | the ways to `shield.html` that a page starts: a link, `window.open` |
+| `routed-start.html`, `routed/`, `routed-sw.js` | a site whose service worker serves its pages from a cache by a static route, as Gmail does; entered from another site after a restart. This is where WebView2 has left workers "starting" for ever (WebView2Feedback issue 5764); tried in a plain Chromium with `node` and Playwright, where it says `data arrived (page by cache)` |
 
 ## Real Windows and macOS: GitHub Actions
 `.github/workflows/build.yml` runs only when asked, because hosted Windows
@@ -123,14 +190,21 @@ Each job builds the release binary, runs `tools/ci/smoke-windows.ps1` or
 git fetch --depth 1 origin dist-windows
 mkdir -p /tmp/dist/windows && git archive FETCH_HEAD | tar -x -C /tmp/dist/windows
 ```
-What comes back from Windows: the binary; `run.log` with one PASS or FAIL
-line per check, `note:` lines for things that are looked at rather than
-judged, memory per process at three moments, the WebView2 version, the
-start-up lines of the trace and the times of five starts in a row with the
-middle one of each (the number to quote: one start on a shared machine
-says little); `trace1.txt` to `trace4.txt`, `start1.txt` to `start5.txt`;
-numbered
-screenshots (`01-newtab.png` ... `14-window-menu.png`); `BUILD_INFO.txt`.
+A run has three jobs: `pack` (Linux) makes Shield's data pack once and
+hands it on, `windows` and `macos` build and test. The Windows job first
+checks the test script itself (`tools/ci/check-smoke.ps1`).
+
+What comes back from Windows: the program as it ships (`skanpro.exe` with
+`shield\` beside it); `run.log` with one PASS or FAIL line per check,
+`note:` lines for things that are looked at rather than judged, memory per
+process at several moments, the WebView2 version, the start-up lines of
+the trace and the times of five starts in a row with the middle one of
+each (the number to quote: one start on a shared machine says little); a
+trace per start of the app (`trace1.txt` to `trace4.txt`, `again*.txt`,
+`routed1.txt` to `routed3.txt`, `start1.txt` to `start5.txt`,
+`shield1.txt` to `shield3.txt`, `live.txt`); numbered screenshots; the
+icons as Windows shows them (`icon-exe.png`, `icon-window-small.png`,
+`icon-window-large.png`); `BUILD_INFO.txt`.
 The script (`tools/ci/smoke-windows.ps1`, with `tools/ci/native.cs` for
 what it needs from Windows) does what the Linux smoke test does and then
 the Windows-only part: who has the keyboard after every step (the address
@@ -139,7 +213,24 @@ bar or the page, by Windows' account and by the app's), our own frame
 bottom edge, minimise, close, how it looks behind another window), a page
 filling the screen, Alt+F4, two restarts (same place; maximised), and a
 last start for keys that arrive all at once, Alt on its own, a title in
-other scripts and the window's own menu. It moves the real pointer and
+other scripts and the window's own menu. Then:
+- the program's face: the icon of the exe and the two icons of the window
+  (saved as pictures, and recognised by their colours: mostly dark with a
+  patch of the hopping tab's yellow), the version details, the manifest;
+- one SKANPro per profile: a second start with one address, with two,
+  with none while the browser is minimised, on another profile, and right
+  after the browser was closed;
+- the routed service worker (the table above), three starts on one
+  profile;
+- Shield on the test sites (section 6 of the script): the very first
+  page of a fresh profile, a second visit, the next site, a page reached
+  through a redirect, by a link, in a window that a page opened, an
+  address the lists would block as a frame, a paused site, Shield off,
+  the lists updated over the network, and the same after a restart;
+- the program as it ships on real sites (section 7): VnExpress, YouTube's
+  front page and a video, with pictures and notes for reading. Nothing
+  there is judged, because what real sites do changes by the day.
+It moves the real pointer and
 presses real keys, with the buttons' places taken from the trace. The
 smoke scripts never fail the job: read `run.log`, down to its last lines,
 where the script lists what went wrong in the script itself (`script
@@ -164,6 +255,15 @@ the build.
 - `"$name: ..."` inside a string does not parse; write `"${name}: ..."`.
 - An error in the script does not stop it and does not reach `run.log` by
   itself; that is why the script appends `$Error` at the end.
+- Whatever a function leaves lying around becomes part of what it returns.
+  Take the last thing: `@(Routed "routed1")[-1]`.
+- There is no PowerShell in the cloud container (and it must not be
+  installed from Microsoft's package source: that was refused). What can
+  be done there: read the script again, check that its brackets balance,
+  compile `native.cs` with `mcs -target:library`.
+- The app keeps its trace file open and writes at its own place in it: a
+  line appended by a script is overwritten. To find what a step added,
+  count the lines before and read from there after.
 
 Only REST works for `gh` here (`gh api`); `gh run`, `gh pr` and GraphQL are
 refused.
