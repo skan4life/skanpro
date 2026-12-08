@@ -1594,6 +1594,8 @@ impl App {
             // Shield's script in the page. Like everything a page says,
             // these are hints: Shield itself checks that they come from the
             // page the tab shows, and nothing in them is trusted.
+            // YouTube's notice of interruptions was kept out of sight (content.js).
+            "shield.quiet" => trace::note("shield-quiet"),
             "shield.seen" | "shield.slip" | "shield.error" => {
                 let Some(ui) = &self.ui else { return };
                 let Some(view) = ui.host.shield(id) else { return };

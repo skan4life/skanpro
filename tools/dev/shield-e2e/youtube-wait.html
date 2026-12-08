@@ -54,6 +54,11 @@
     // for signs of the order, each of them twice.
     at('sign', function () {
       for (var n = 0; n < 2; n++) { new Map().has('onSnackbarMessage'); [].push(new Uint8Array(105)); }
+      // ... and puts up its notice of interruptions.
+      var toast = document.createElement('tp-yt-paper-toast');
+      toast.id = 'toast';
+      toast.textContent = 'Experiencing interruptions?';
+      (document.body || document.documentElement).appendChild(toast);
     });
     at('waits', function () { waiting = true; });
     at('begun', begin);

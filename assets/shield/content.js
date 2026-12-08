@@ -315,8 +315,34 @@
       try { call(maps.has, none, [sign]); } catch (e) {}
       ours = false;
     };
+    // With the order YouTube also puts up its notice "Experiencing
+    // interruptions?" (in Vietnamese "Bạn đang gặp sự cố gây gián đoạn?"),
+    // at every new video. The wait it speaks of is undone above, so the
+    // notice is kept out of sight for the next fifteen seconds: its toasts
+    // are hidden by a style sheet, which shows nothing even for a moment.
+    // A click or a key in that time ends the quiet early, so a toast the
+    // person asked for (saved, copied) shows as always.
+    var quiet = null, quietEnd = 0;
+    var unquiet = function () {
+      if (quiet) { quiet.remove(); quiet = null; }
+      removeEventListener('pointerdown', unquiet, true);
+      removeEventListener('keydown', unquiet, true);
+    };
+    var hush = function () {
+      quietEnd = Date.now() + 15000;
+      if (!quiet) {
+        quiet = document.createElement('style');
+        quiet.textContent = 'tp-yt-paper-toast, yt-notification-action-renderer, yt-snackbar-container, snackbar-container, yt-snackbar-view-model { visibility: hidden !important; }';
+        (document.head || document.documentElement).appendChild(quiet);
+        addEventListener('pointerdown', unquiet, true);
+        addEventListener('keydown', unquiet, true);
+        post({ t: 'shield.quiet' });
+      }
+      setTimeout(function () { if (Date.now() >= quietEnd - 50) unquiet(); }, 15000);
+    };
     listener = new Proxy(maps.has, { apply: function (has, map, args) {
       if (args[0] === sign && !ours) {
+        if (cfg.hush !== false) hush();
         var now = video();
         // Whoever undoes the order needs a second or two for it. A video
         // that is still held back after five has not been helped: the app

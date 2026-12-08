@@ -232,6 +232,12 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
       rule: !/^function \w/.test(Function.prototype.toString.call(Promise.prototype.then)),
       errors: window.pageErrors,
     }));
+    seen.toast = await page.evaluate(() => { const t = document.getElementById('toast'); return t ? getComputedStyle(t).visibility : null; });
+    seen.quiet = messages.filter(m => m.t === 'shield.quiet').length;
+    if (times.click) {
+      await page.mouse.click(5, 5);
+      seen.toastAfterClick = await page.evaluate(() => getComputedStyle(document.getElementById('toast')).visibility);
+    }
     seen.errors = seen.errors.concat(errors);
     seen.held = messages.filter(m => m.t === 'shield.slip' && m.what === 'youtube-wait').length;
     await context.close();
@@ -262,7 +268,12 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
   check('a video that is still held back seconds after the order is reported, once', !stuck.rule && stuck.loads.length === 0 && stuck.held === 1, { rule: stuck.rule, loads: stuck.loads, held: stuck.held });
   const slow = await visit({ rule: 60000 }, 6000);
   check('a video that waits that long without an order is not', slow.held === 0, slow.held);
-  const all = [late, early, none, idle, begun, left, stuck, slow].flatMap(seen => seen.errors);
+  // With the order YouTube puts up "Experiencing interruptions?": kept out
+  // of sight, the app told once; a click ends the quiet.
+  check('YouTube\'s notice of interruptions is kept out of sight', late.toast === 'hidden' && early.toast === 'hidden' && late.quiet === 1, { late: [late.toast, late.quiet], early: early.toast });
+  const clicked = await visit({ sign: 100, rule: 300, click: 1 });
+  check('... until the person clicks', clicked.toast === 'hidden' && clicked.toastAfterClick === 'visible', clicked);
+  const all = [late, early, none, idle, begun, left, stuck, slow, clicked].flatMap(seen => seen.errors);
   check('no errors in these pages', all.length === 0, all);
 }
 
