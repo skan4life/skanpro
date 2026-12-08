@@ -72,13 +72,13 @@ size() { about | awk '/Width:/ { w = $NF } /Height:/ { h = $NF } END { print w, 
 # Click a point given in the window's own coordinates.
 click() { read -r ox oy < <(origin); xdotool mousemove $((ox + $1)) $((oy + $2)); sleep 0.25; xdotool click 1; sleep 0.25; }
 # The pages put their controls 20 px in, 360 x 50, the first 20 px down and
-# one every 70 px from there; the page itself starts under the 44 px top bar.
-page_button() { click 200 $((44 + 45 + 70 * $1)); }
+# one every 70 px from there; the page itself starts under the 38 px top bar.
+page_button() { click 200 $((38 + 45 + 70 * $1)); }
 # page_click CONTROL BUTTON [KEY...]: one of those controls, clicked with that
 # button of the mouse (1 the left, 2 the middle one) while the keys are held.
 page_click() {
     local control=$1 button=$2 key; shift 2
-    read -r ox oy < <(origin); xdotool mousemove $((ox + 200)) $((oy + 44 + 45 + 70 * control)); sleep 0.25
+    read -r ox oy < <(origin); xdotool mousemove $((ox + 200)) $((oy + 38 + 45 + 70 * control)); sleep 0.25
     for key in "$@"; do xdotool keydown "$key"; done; sleep 0.1
     xdotool click "$button"; sleep 0.1
     for key in "$@"; do xdotool keyup "$key"; done; sleep 0.25

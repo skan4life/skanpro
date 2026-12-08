@@ -1111,3 +1111,47 @@ everything and keeps playing while other tabs are used.
   Chromium (`tools/dev/mini-e2e.sh`), the menus and the settings in the
   unit tests and the smoke tests, and the whole on real Windows in the
   smoke test (TESTING.md).
+
+## D-064 The dock floats over the page in a window of its own; the address pill is small until typed in; three suggestions (accepted, owner's feedback on preview 2)
+The owner, 2026-12-08, on the second preview: the dark bands of the top
+bar and of the dock "block a lot"; only the pieces themselves should have
+a frame; the address bar should be smaller and grow when clicked; the
+address bar should suggest like other browsers, at most three rows;
+tabs should be dragged to reorder and should have their sites' icons.
+- The pages are child windows of the main window, and nothing the main
+  window paints shows above them. So on Windows the dock lives in one
+  more child window, stacked above the pages and layered
+  (`WS_EX_LAYERED` + `UpdateLayeredWindow` with per-pixel alpha,
+  `platform/windows/overlay.rs`): the page shows around the pill, its
+  edges are smooth, it casts a shadow, and a click on a see-through pixel
+  goes on to the page. The window comes from winit (`with_parent_window`),
+  so its pointer events arrive like the main window's, under its own id,
+  and the app moves them by the window's place before the shell hears of
+  them. The page now reaches the bottom of the window. Layered child
+  windows need the manifest's Windows 8+ entry, which the exe has.
+- The suggestions under the address bar need the same thing (they hang
+  over the page), so they get a second such window, and they exist only
+  where the dock floats. Linux (development only) keeps the strip under
+  the page and has no suggestion rows: it has no such window yet.
+- Top bar 38 px (was 44), buttons 30, pill 28 high. The pill is at most
+  400 px wide at rest and springs to 720 while typing; the buttons stay
+  where they are.
+- Suggestions (`skanpro_core::suggest`): at most three rows; up to two
+  pages from history first (address starts with the text, then title or
+  address contains it; most visited first), then the search engine's
+  suggestions (Google's `suggestqueries` endpoint; DuckDuckGo and Bing
+  have theirs; Cốc Cốc none), and until those arrive, the typed text as a
+  search. The engine is asked only for what looks like a search (not an
+  address, not a browser page, at most 120 characters), from one thread,
+  only for the latest text after a 90 ms pause, with a 3 s limit; an
+  answer for text that is no longer in the bar is dropped. Arrow keys walk
+  the rows, Enter or a click picks.
+- Dragging the active tab folds its chip into a plain tile while it is
+  carried; it unfolds where it lands. (Dragging to reorder existed; the
+  owner did not see it, the chip made it look like something else.)
+- Site icons: WebView2's `FaviconChanged` and `GetFavicon` (PNG), decoded
+  and kept at most 64 px; none on Linux yet (the letter stays).
+- Still to see on real Windows: that a layered child window shows above
+  WebView2's window (both are composed by the system; expected), that its
+  clicks reach the dock, and how the shadow looks over real pages. The
+  owner was asked whether the dock should also slide away while reading.

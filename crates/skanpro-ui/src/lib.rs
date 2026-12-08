@@ -8,12 +8,14 @@ pub mod canvas;
 pub mod dockbar;
 pub mod field;
 pub mod icons;
+pub mod suggestbox;
 pub mod text;
 pub mod theme;
 pub mod topbar;
 
 pub use canvas::RectF;
 pub use dockbar::TabView;
+pub use suggestbox::SuggestRow;
 pub use text::MoreFonts;
 pub use theme::{Rgba, Theme};
 pub use tiny_skia::Pixmap;
@@ -21,6 +23,7 @@ pub use tiny_skia::Pixmap;
 use canvas::Canvas;
 use dockbar::Dock;
 use field::FieldEvent;
+use suggestbox::SuggestBox;
 use skanpro_core::dock::DockMetrics;
 use skanpro_core::{omnibox, TabId};
 use std::rc::Rc;
@@ -54,6 +57,9 @@ pub enum EditKey {
     Delete,
     Enter,
     Escape,
+    /// Arrow keys: through the suggestions, or to the ends of the text.
+    Up,
+    Down,
     SelectAll,
     Copy,
     Cut,
@@ -112,6 +118,11 @@ pub enum UiAction {
     Navigate(String),
     /// The user typed in the address bar; the app may offer a completion.
     Typed(String),
+    /// What is in the address bar changed (typed, deleted, pasted): the
+    /// suggestions under it are for this text now.
+    Query(String),
+    /// A suggestion under the address bar was picked (by its number).
+    Pick(usize),
     Back,
     Forward,
     Reload,
@@ -183,12 +194,17 @@ pub struct ShellOptions {
     pub metrics: DockMetrics,
     pub reduce_motion: bool,
     pub placeholder: String,
+    /// The dock floats over the page (in a window of its own) instead of
+    /// standing in a strip under it. Suggestions under the address bar
+    /// need the same kind of window, so they come with it.
+    pub floating_dock: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Band {
     Top,
     Dock,
+    Suggest,
     Page,
 }
 
@@ -202,6 +218,11 @@ pub struct Shell {
     scale: f32,
     top_px: Pixmap,
     dock_px: Pixmap,
+    suggest: SuggestBox,
+    suggest_px: Pixmap,
+    /// The suggestions were painted again since the app last showed them.
+    suggest_fresh: bool,
+    suggest_dirty: bool,
     top_dirty: bool,
     dock_dirty: bool,
     pointer: (f32, f32),
@@ -222,6 +243,7 @@ impl Shell {
         top.placeholder = o.placeholder;
         let mut dock = Dock::new(o.metrics);
         dock.reduce_motion = o.reduce_motion;
+        dock.floating = o.floating_dock;
         let mut theme = if o.dark { Theme::dark() } else { Theme::light() };
         if let Some(accent) = o.accent {
             theme.set_accent(accent);
@@ -236,6 +258,10 @@ impl Shell {
             scale: 1.0,
             top_px: pixmap(1.0, 1.0, 1.0),
             dock_px: pixmap(1.0, 1.0, 1.0),
+            suggest: SuggestBox::default(),
+            suggest_px: pixmap(1.0, 1.0, 1.0),
+            suggest_fresh: false,
+            suggest_dirty: false,
             top_dirty: true,
             dock_dirty: true,
             pointer: (-1.0, -1.0),
@@ -254,12 +280,15 @@ impl Shell {
         self.dock.resize(width, &mut self.engine, scale);
         self.top_px = pixmap(width, topbar::HEIGHT, scale);
         self.dock_px = pixmap(width, self.dock.height(), scale);
+        let (w, h) = self.suggest.size(self.top.field_full().w);
+        self.suggest_px = pixmap(w, h, scale);
         self.dirty();
     }
 
     fn dirty(&mut self) {
         self.top_dirty = true;
         self.dock_dirty = true;
+        self.suggest_dirty = !self.suggest.rows.is_empty();
     }
 
     /// The fonts for emoji and for scripts the UI font lacks have been
@@ -279,6 +308,16 @@ impl Shell {
     /// Height of the dock strip in logical pixels (0 while hidden).
     pub fn dock_height(&self) -> f32 {
         if self.hidden { 0.0 } else { self.dock.height() }
+    }
+
+    /// How much of the window's bottom the page must leave free: the dock's
+    /// strip, unless the dock floats over the page.
+    pub fn page_bottom(&self) -> f32 {
+        if self.dock.floating { 0.0 } else { self.dock_height() }
+    }
+
+    pub fn dock_floats(&self) -> bool {
+        self.dock.floating
     }
 
     pub fn set_hidden(&mut self, hidden: bool) {
@@ -368,6 +407,53 @@ impl Shell {
             self.top.field.pointer_up();
             self.top_dirty = true;
         }
+        self.set_suggestions(Vec::new());
+    }
+
+    /// The rows to show under the address bar (none to hide them). Only
+    /// while the user is typing there, and only where the dock floats
+    /// (the rows need a window over the page just like it).
+    pub fn set_suggestions(&mut self, rows: Vec<SuggestRow>) {
+        let rows = if self.top.focused && self.dock.floating { rows } else { Vec::new() };
+        if rows == self.suggest.rows {
+            return;
+        }
+        self.suggest.rows = rows;
+        self.suggest.selected = None;
+        self.suggest.hover = None;
+        let (w, h) = self.suggest.size(self.top.field_full().w);
+        self.suggest_px = pixmap(w, h, self.scale);
+        self.suggest_dirty = true;
+    }
+
+    /// Where the suggestions' picture goes, in window coordinates (its
+    /// shadow included), while there are any.
+    pub fn suggest_rect(&self) -> Option<RectF> {
+        if self.suggest.rows.is_empty() || self.hidden {
+            return None;
+        }
+        let full = self.top.field_full();
+        let (w, h) = self.suggest.size(full.w);
+        Some(RectF::new(full.x - suggestbox::MARGIN, topbar::HEIGHT + 2.0 - suggestbox::MARGIN, w, h))
+    }
+
+    pub fn suggest_pixels(&self) -> &Pixmap {
+        &self.suggest_px
+    }
+
+    /// True once after the suggestions were painted again.
+    pub fn take_suggest_fresh(&mut self) -> bool {
+        std::mem::take(&mut self.suggest_fresh)
+    }
+
+    /// Which suggestion a point of the window is on.
+    fn suggest_row_at(&self, x: f32, y: f32) -> Option<usize> {
+        let r = self.suggest_rect()?;
+        self.suggest.row_at(self.top.field_full().w, x - r.x, y - r.y)
+    }
+
+    fn in_suggestions(&self, x: f32, y: f32) -> bool {
+        self.suggest_rect().is_some_and(|r| self.suggest.panel(self.top.field_full().w).offset(r.x, r.y).contains(x, y))
     }
 
     /// Offer an inline completion for what was typed (see `UiAction::Typed`).
@@ -381,6 +467,8 @@ impl Shell {
     fn band(&self, y: f32) -> Band {
         if self.hidden {
             Band::Page
+        } else if self.in_suggestions(self.pointer.0, y) {
+            Band::Suggest
         } else if y < topbar::HEIGHT {
             Band::Top
         } else if y >= self.height - self.dock.height() {
@@ -412,9 +500,18 @@ impl Shell {
                 }
                 let actions = self.dock.pointer_move(x, self.dock_y(y));
                 self.actions.extend(actions);
+                self.dock.relayout_if_wanted(&mut self.engine, self.scale);
                 self.dock_dirty = true;
+                let row = self.suggest_row_at(x, y);
+                if row != self.suggest.hover {
+                    self.suggest.hover = row;
+                    self.suggest_dirty = true;
+                }
             }
             Input::Leave => {
+                if self.suggest.hover.take().is_some() {
+                    self.suggest_dirty = true;
+                }
                 self.top.set_hover(None);
                 self.dock.pointer_leave();
                 self.dirty();
@@ -448,6 +545,12 @@ impl Shell {
                     self.actions.extend(actions);
                     self.dock_dirty = true;
                 }
+                Band::Suggest => {
+                    if let (Button::Left, Some(i)) = (button, self.suggest_row_at(x, y)) {
+                        self.blur_address();
+                        self.actions.push(UiAction::Pick(i));
+                    }
+                }
                 Band::Page => {}
             },
             Input::Up { button } => {
@@ -471,6 +574,7 @@ impl Shell {
                 }
                 let actions = self.dock.pointer_up(button, x, self.dock_y(y));
                 self.actions.extend(actions);
+                self.dock.relayout_if_wanted(&mut self.engine, self.scale);
                 self.dirty();
             }
             Input::Wheel { dx, dy } => {
@@ -481,6 +585,33 @@ impl Shell {
             }
             Input::Key { key, mods } => {
                 if self.top.focused {
+                    let rows = self.suggest.rows.len();
+                    let key = match key {
+                        EditKey::Up | EditKey::Down if rows > 0 => {
+                            self.suggest.selected = match (key, self.suggest.selected) {
+                                (EditKey::Down, None) => Some(0),
+                                (EditKey::Down, Some(i)) => Some((i + 1).min(rows - 1)),
+                                (_, Some(0)) | (_, None) => None,
+                                (_, Some(i)) => Some(i - 1),
+                            };
+                            self.suggest_dirty = true;
+                            return;
+                        }
+                        EditKey::Up => EditKey::Home,
+                        EditKey::Down => EditKey::End,
+                        EditKey::Enter if self.suggest.selected.is_some() => {
+                            let i = self.suggest.selected.unwrap_or(0);
+                            self.blur_address();
+                            self.actions.push(UiAction::Pick(i));
+                            return;
+                        }
+                        EditKey::Escape if self.suggest.selected.is_some() => {
+                            self.suggest.selected = None;
+                            self.suggest_dirty = true;
+                            return;
+                        }
+                        other => other,
+                    };
                     match self.top.field.key(key, mods, clipboard) {
                         FieldEvent::Submit => {
                             let text = self.top.field.text().to_string();
@@ -488,6 +619,7 @@ impl Shell {
                             self.actions.push(UiAction::Navigate(text));
                         }
                         FieldEvent::Cancel => self.release_address(),
+                        FieldEvent::Edited => self.actions.push(UiAction::Query(self.top.field.typed().to_string())),
                         _ => {}
                     }
                     self.top_dirty = true;
@@ -496,7 +628,9 @@ impl Shell {
             Input::Text(s) => {
                 if self.top.focused {
                     self.top.field.insert(&s);
-                    self.actions.push(UiAction::Typed(self.top.field.typed().to_string()));
+                    let typed = self.top.field.typed().to_string();
+                    self.actions.push(UiAction::Typed(typed.clone()));
+                    self.actions.push(UiAction::Query(typed));
                     self.top_dirty = true;
                 }
             }
@@ -544,7 +678,7 @@ impl Shell {
     }
 
     pub fn needs_paint(&self) -> bool {
-        self.top_dirty || self.dock_dirty
+        self.top_dirty || self.dock_dirty || self.suggest_dirty
     }
 
     /// Repaint whatever changed. Returns which bands were repainted
@@ -558,6 +692,12 @@ impl Shell {
         if self.dock_dirty {
             let mut canvas = Canvas::new(&mut self.dock_px, self.scale);
             self.dock.paint(&mut canvas, &mut self.engine, &self.theme);
+        }
+        if self.suggest_dirty {
+            let mut canvas = Canvas::new(&mut self.suggest_px, self.scale);
+            self.suggest.paint(&mut canvas, &mut self.engine, &self.theme, self.top.field_full().w);
+            self.suggest_dirty = false;
+            self.suggest_fresh = true;
         }
         self.top_dirty = false;
         self.dock_dirty = false;
@@ -642,3 +782,40 @@ impl Shell {
 
 #[cfg(test)]
 mod snapshot;
+
+/// A site's icon from its file (PNG, ICO, ...), at most 64 px on a side:
+/// the dock never shows one larger, and a small one is cheap to draw every
+/// frame.
+pub fn decode_icon(bytes: &[u8]) -> Option<Pixmap> {
+    const MAX: u32 = 64;
+    let img = image::load_from_memory(bytes).ok()?;
+    let img = if img.width() > MAX || img.height() > MAX { img.resize(MAX, MAX, image::imageops::FilterType::Triangle) } else { img };
+    let rgba = img.to_rgba8();
+    let mut out = Pixmap::new(rgba.width(), rgba.height())?;
+    for (d, s) in out.data_mut().chunks_exact_mut(4).zip(rgba.as_raw().chunks_exact(4)) {
+        // The pixmap holds premultiplied colour.
+        let a = u16::from(s[3]);
+        d[0] = ((u16::from(s[0]) * a + 127) / 255) as u8;
+        d[1] = ((u16::from(s[1]) * a + 127) / 255) as u8;
+        d[2] = ((u16::from(s[2]) * a + 127) / 255) as u8;
+        d[3] = s[3];
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod icon_tests {
+    #[test]
+    fn icons_are_decoded_and_kept_small() {
+        let mut png = Vec::new();
+        let big = image::RgbaImage::from_pixel(256, 128, image::Rgba([200, 100, 50, 128]));
+        big.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let icon = super::decode_icon(&png).unwrap();
+        assert_eq!((icon.width(), icon.height()), (64, 32));
+        let p = icon.pixel(10, 10).unwrap();
+        assert_eq!(p.alpha(), 128);
+        assert!((i32::from(p.red()) - 100).abs() <= 2, "premultiplied: {}", p.red());
+        assert!(super::decode_icon(b"not an image").is_none());
+        assert!(super::decode_icon(&[]).is_none());
+    }
+}

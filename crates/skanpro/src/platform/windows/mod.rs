@@ -2,10 +2,12 @@
 
 mod frame;
 mod menu;
+mod overlay;
 mod single;
 mod workers;
 
 pub use menu::popup_menu;
+pub use overlay::Overlay;
 pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};
@@ -24,7 +26,7 @@ use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2Profile4, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_13, ICoreWebView2_22,
+    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2Profile4, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2_22, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
     ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
@@ -35,7 +37,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
-    ContentLoadingEventHandler, ExecuteScriptCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    ContentLoadingEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, SetPermissionStateCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
@@ -959,8 +961,48 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                 &mut token,
             )?;
         }
+
+        if let Ok(core) = core.cast::<ICoreWebView2_15>() {
+            let on_icon = send.clone();
+            core.add_FaviconChanged(
+                &FaviconChangedEventHandler::create(Box::new(move |core, _| {
+                    let Some(core) = core else { return Ok(()) };
+                    let on_icon = on_icon.clone();
+                    core.cast::<ICoreWebView2_15>()?.GetFavicon(
+                        COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+                        &GetFaviconCompletedHandler::create(Box::new(move |result, stream| {
+                            let bytes = match (result.is_ok(), stream) {
+                                (true, Some(stream)) => read_all(&stream, 512 * 1024),
+                                _ => Vec::new(),
+                            };
+                            on_icon(WebEvent::Favicon(bytes));
+                            Ok(())
+                        })),
+                    )
+                })),
+                &mut token,
+            )?;
+        }
         Ok(())
     }
+}
+
+/// Everything a stream holds, up to `limit` bytes (more is no icon).
+unsafe fn read_all(stream: &windows::Win32::System::Com::IStream, limit: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut chunk = [0u8; 16 * 1024];
+    loop {
+        let mut read = 0u32;
+        let hr = unsafe { stream.Read(chunk.as_mut_ptr().cast(), chunk.len() as u32, Some(&mut read)) };
+        if hr.is_err() || read == 0 {
+            break;
+        }
+        out.extend_from_slice(&chunk[..read as usize]);
+        if out.len() > limit {
+            return Vec::new();
+        }
+    }
+    out
 }
 
 /// Hand a view made for `window.open` to the engine.

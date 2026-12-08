@@ -22,7 +22,8 @@ use skanpro_core::settings::{Settings, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
-use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, TabView, Theme, UiAction};
+use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, SuggestRow, TabView, Theme, UiAction};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -65,6 +66,10 @@ struct Ui {
     host: TabHost,
     presenter: Presenter,
     shell: Shell,
+    /// The dock's own window over the page, where the dock floats.
+    overlay: Option<platform::Overlay>,
+    /// The same for the suggestions under the address bar.
+    suggest_overlay: Option<platform::Overlay>,
     window: Rc<Window>,
 }
 
@@ -138,6 +143,13 @@ pub struct App {
     /// Where the fonts for emoji and other scripts turn up once a thread
     /// has found them; `None` when the shell has them.
     more_fonts: Option<Receiver<MoreFonts>>,
+    /// Each tab's site icon, as its page last told.
+    icons: HashMap<TabId, Rc<skanpro_ui::Pixmap>>,
+    /// Asks the search engine for suggestions, off the main thread.
+    asker: crate::suggest::Asker,
+    /// What is typed in the address bar now, and the rows shown for it.
+    typed_now: String,
+    suggestions: Vec<skanpro_core::suggest::Row>,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -251,8 +263,10 @@ fn edit_key(event: &KeyEvent, key: Option<keys::Key>, chord: Chord) -> Option<Ed
         NamedKey::ArrowRight if mac && chord.primary => EditKey::End,
         NamedKey::ArrowLeft => EditKey::Left,
         NamedKey::ArrowRight => EditKey::Right,
-        NamedKey::Home | NamedKey::ArrowUp => EditKey::Home,
-        NamedKey::End | NamedKey::ArrowDown => EditKey::End,
+        NamedKey::Home => EditKey::Home,
+        NamedKey::End => EditKey::End,
+        NamedKey::ArrowUp => EditKey::Up,
+        NamedKey::ArrowDown => EditKey::Down,
         NamedKey::Backspace => EditKey::Backspace,
         NamedKey::Delete => EditKey::Delete,
         NamedKey::Enter => EditKey::Enter,
@@ -286,7 +300,7 @@ impl App {
         let now = Instant::now();
         Self {
             args,
-            proxy,
+            proxy: proxy.clone(),
             dirs,
             settings,
             i18n,
@@ -312,6 +326,10 @@ impl App {
             fullscreen: None,
             traced: (String::new(), String::new(), String::new(), String::new()),
             more_fonts: Some(more_fonts),
+            icons: HashMap::new(),
+            asker: crate::suggest::Asker::new(proxy.clone()),
+            typed_now: String::new(),
+            suggestions: Vec::new(),
         }
     }
 
@@ -370,6 +388,8 @@ impl App {
         let dark = self.wants_dark(&window);
         let accent = platform::accent(dark);
         trace::note("colours-read");
+        let overlay = platform::Overlay::new(el, &window);
+        let suggest_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
@@ -378,15 +398,16 @@ impl App {
             metrics: DockMetrics::new(self.settings.dock_size, self.settings.dock_compact),
             reduce_motion: self.settings.reduce_motion,
             placeholder: self.placeholder(),
+            floating_dock: overlay.is_some(),
         });
         shell.resize(size.width, size.height, scale as f32);
         trace::note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone(), &self.args.sound_from);
-        host.set_insets(shell.top_height(), shell.dock_height());
+        host.set_insets(shell.top_height(), shell.page_bottom());
         self.scale = scale;
-        self.ui = Some(Ui { host, presenter, shell, window });
+        self.ui = Some(Ui { host, presenter, shell, overlay, suggest_overlay, window });
         trace::note("host-ready");
         self.add_more_fonts();
 
@@ -424,6 +445,51 @@ impl App {
         Ok(())
     }
 
+    // ----- suggestions -----
+
+    /// The address bar holds `typed` now: show what history knows at once,
+    /// and ask the search engine for the rest.
+    fn query(&mut self, typed: String) {
+        let floats = self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats());
+        if !floats {
+            return;
+        }
+        self.typed_now = typed;
+        self.show_suggestions(&[]);
+        if let Some(url) = skanpro_core::suggest::engine_url(&self.settings.search_engine, &self.typed_now) {
+            self.asker.ask(&self.typed_now, url);
+        }
+    }
+
+    fn show_suggestions(&mut self, searches: &[String]) {
+        let visits = skanpro_core::suggest::visits(&self.history, &self.typed_now, 2);
+        self.suggestions = skanpro_core::suggest::rows(&self.typed_now, visits, searches);
+        let engine = omnibox::engine(&self.settings.search_engine).name;
+        let search_with = self.i18n.tf("address.search_with", &[("engine", engine)]);
+        let rows = self
+            .suggestions
+            .iter()
+            .map(|row| match row {
+                skanpro_core::suggest::Row::Visit { title, url } => {
+                    let shown = omnibox::editable(url);
+                    let shown = shown.strip_prefix("www.").unwrap_or(&shown).trim_end_matches('/').to_string();
+                    if title.trim().is_empty() {
+                        SuggestRow { main: shown, detail: String::new(), page: true }
+                    } else {
+                        SuggestRow { main: title.clone(), detail: shown, page: true }
+                    }
+                }
+                skanpro_core::suggest::Row::Search(q) => SuggestRow { main: q.clone(), detail: search_with.clone(), page: false },
+            })
+            .collect();
+        if trace::on() {
+            trace::note(&format!("suggestions\t{}\t{}", self.typed_now.chars().count(), self.suggestions.len()));
+        }
+        if let Some(ui) = &mut self.ui {
+            ui.shell.set_suggestions(rows);
+        }
+    }
+
     // ----- drawing -----
 
     fn paint(&mut self, force: bool) {
@@ -446,6 +512,40 @@ impl App {
         let (r, g, b) = if self.fullscreen.is_some() { (0, 0, 0) } else { page_background(ui.shell.theme(), url) };
         let fill = u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
         ui.presenter.present(&ui.shell, repainted, fill, force);
+        if let Some(overlay) = &mut ui.overlay {
+            if repainted.1 || force {
+                overlay.present(ui.shell.dock_pixels());
+            }
+        }
+        if let Some(overlay) = &mut ui.suggest_overlay {
+            let fresh = ui.shell.take_suggest_fresh();
+            match ui.shell.suggest_rect() {
+                Some(r) => {
+                    if fresh || force {
+                        let scale = ui.window.scale_factor() as f32;
+                        let px = ui.shell.suggest_pixels();
+                        overlay.place((r.x * scale).round() as i32, (r.y * scale).round() as i32, px.width(), px.height());
+                        overlay.present(px);
+                    }
+                    overlay.set_visible(true);
+                }
+                None => overlay.set_visible(false),
+            }
+        }
+    }
+
+    /// Put the dock's window where the dock is: along the bottom of the
+    /// window, over the page, and only while the bars are shown.
+    fn place_overlay(&mut self) {
+        let Some(ui) = &mut self.ui else { return };
+        let Some(overlay) = &mut ui.overlay else { return };
+        let size = ui.window.inner_size();
+        let dock = ui.shell.dock_pixels();
+        let shown = ui.shell.dock_height() > 0.0;
+        if shown {
+            overlay.place(0, size.height as i32 - dock.height() as i32, dock.width(), dock.height());
+        }
+        overlay.set_visible(shown);
     }
 
     /// Bring the shell up to date with the tabs.
@@ -465,6 +565,10 @@ impl App {
             })
             .collect();
         ui.shell.set_tabs(&views, self.tabs.active());
+        // A tile that is new in the dock gets the icon its tab already had.
+        for (id, icon) in &self.icons {
+            ui.shell.set_icon(*id, Some(icon.clone()));
+        }
         let active = self.tabs.active_tab();
         ui.shell.set_page(active.map_or_else(PageState::default, |t| PageState {
             url: t.url.clone(),
@@ -558,6 +662,10 @@ impl App {
         self.ensure_view(id);
         if let Some(ui) = &mut self.ui {
             ui.host.show(id);
+            // A page's window that was just made stands above the dock's.
+            if let Some(overlay) = &ui.overlay {
+                overlay.raise();
+            }
             // Whatever was being typed belonged to the tab left behind.
             ui.shell.blur_address();
         }
@@ -614,7 +722,8 @@ impl App {
         let on = tab.is_some();
         ui.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
         ui.shell.set_hidden(on);
-        ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+        ui.host.set_insets(ui.shell.top_height(), ui.shell.page_bottom());
+        self.place_overlay();
         self.paint(true);
     }
 
@@ -649,6 +758,7 @@ impl App {
             return;
         }
         let Some(outcome) = self.tabs.close(id) else { return };
+        self.icons.remove(&id);
         if let Some(ui) = &mut self.ui {
             ui.host.destroy(id);
         }
@@ -867,6 +977,16 @@ impl App {
                 if let (Some(target), Some(id)) = (omnibox::resolve(&text, &self.settings.search_engine), self.tabs.active()) {
                     self.load(id, &target.into_url());
                 }
+                self.give_keyboard();
+            }
+            UiAction::Query(text) => self.query(text),
+            UiAction::Pick(i) => {
+                let target = self.suggestions.get(i).map(|row| row.target(&self.settings.search_engine));
+                if let (Some(url), Some(id)) = (target, self.tabs.active()) {
+                    trace::note(&format!("suggestion-picked\t{i}"));
+                    self.load(id, &url);
+                }
+                self.suggestions.clear();
                 self.give_keyboard();
             }
             UiAction::Typed(text) => {
@@ -1166,6 +1286,20 @@ impl App {
             WebEvent::Fullscreen(false) => {
                 if self.fullscreen == Some(id) {
                     self.set_fullscreen(None);
+                }
+            }
+            WebEvent::Favicon(bytes) => {
+                let icon = skanpro_ui::decode_icon(&bytes).map(Rc::new);
+                if trace::on() {
+                    let size = icon.as_ref().map_or("none".to_string(), |i| format!("{}x{}", i.width(), i.height()));
+                    trace::note(&format!("favicon\t{}\t{size}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+                }
+                match &icon {
+                    Some(icon) => self.icons.insert(id, icon.clone()),
+                    None => self.icons.remove(&id),
+                };
+                if let Some(ui) = &mut self.ui {
+                    ui.shell.set_icon(id, icon);
                 }
             }
             WebEvent::Audible(on) => {
@@ -1480,7 +1614,8 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         if (before.dock_size, before.dock_compact) != (self.settings.dock_size, self.settings.dock_compact) {
             ui.shell.set_dock_metrics(DockMetrics::new(self.settings.dock_size, self.settings.dock_compact));
-            ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+            ui.host.set_insets(ui.shell.top_height(), ui.shell.page_bottom());
+            self.place_overlay();
         }
         self.sync();
         self.paint(true);
@@ -1508,8 +1643,9 @@ impl App {
         self.scale = scale;
         ui.shell.resize(size.width, size.height, scale as f32);
         ui.shell.set_maximized(ui.window.is_maximized());
-        ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+        ui.host.set_insets(ui.shell.top_height(), ui.shell.page_bottom());
         self.remember_geometry();
+        self.place_overlay();
         // Painted here, not on the next turn of the loop: while the user
         // drags a window edge the loop does not turn.
         self.paint(true);
@@ -1588,12 +1724,34 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::MoreFonts => self.add_more_fonts(),
             UserEvent::Shield(news) => self.on_shield(news),
             UserEvent::Open(open) => self.open_from_outside(open),
+            UserEvent::Suggestions(typed, list) => {
+                if typed == self.typed_now && self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
+                    self.show_suggestions(&list);
+                }
+            }
         }
         self.trace_address();
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(ui) = &mut self.ui else { return };
+        // The dock's own window: only the pointer matters there, and its
+        // places are the dock's places in the main window.
+        // The same for the suggestions' window, which hangs from the
+        // address bar.
+        let from_dock = ui.overlay.as_ref().is_some_and(|o| o.id() == id);
+        let from_suggestions = ui.suggest_overlay.as_ref().is_some_and(|o| o.id() == id);
+        let origin = if from_dock {
+            let scale = ui.window.scale_factor();
+            Some((0.0, ui.window.inner_size().to_logical::<f32>(scale).height - ui.shell.dock_height()))
+        } else if from_suggestions {
+            ui.shell.suggest_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
+        } else {
+            None
+        };
+        if origin.is_some() && !matches!(event, WindowEvent::CursorMoved { .. } | WindowEvent::CursorLeft { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. }) {
+            return;
+        }
         match event {
             WindowEvent::CloseRequested => self.quit(el),
             WindowEvent::RedrawRequested => self.paint(true),
@@ -1637,7 +1795,10 @@ impl ApplicationHandler<UserEvent> for App {
                 self.input(Input::Text(text));
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let p = position.to_logical::<f32>(ui.window.scale_factor());
+                let mut p = position.to_logical::<f32>(ui.window.scale_factor());
+                let (ox, oy) = origin.unwrap_or((0.0, 0.0));
+                p.x += ox;
+                p.y += oy;
                 self.pointer = (p.x, p.y);
                 self.frame_pointer = false;
                 ui.shell.input(Input::Move { x: p.x, y: p.y }, &mut self.clipboard);
@@ -1652,7 +1813,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::CursorLeft { .. } => {
                 // Not when it only went on to a part of our own frame.
-                if !platform::pointer_on_frame() {
+                if origin.is_some() || !platform::pointer_on_frame() {
                     self.input(Input::Leave);
                 }
             }

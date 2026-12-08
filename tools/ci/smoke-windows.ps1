@@ -130,14 +130,14 @@ function Drag([double]$x, [double]$y, [double]$dx, [double]$dy) {
     Start-Sleep -Milliseconds 200; [Native]::Up(); Start-Sleep -Milliseconds 500
 }
 # The test pages put their controls 20 px in, 360 x 50, the first 20 px down
-# and one every 70 px from there; the page itself starts under the 44 px top
+# and one every 70 px from there; the page itself starts under the 38 px top
 # bar.
-function PageButton($n) { Click 200 (44 + 45 + 70 * $n) }
+function PageButton($n) { Click 200 (38 + 45 + 70 * $n) }
 # One of those controls clicked another way: with the middle button
 # ("middle"), or with the left one ("left") while keys are held down (their
 # key codes; the last one held comes up first).
 function PageClick($n, $button, [byte[]]$keysDown = @()) {
-    Hover 200 (44 + 45 + 70 * $n)
+    Hover 200 (38 + 45 + 70 * $n)
     foreach ($k in $keysDown) { [Native]::Hold($k) }
     if ($button -eq "middle") { [Native]::MiddleDown(); Start-Sleep -Milliseconds 70; [Native]::MiddleUp() }
     else { [Native]::Down(); Start-Sleep -Milliseconds 70; [Native]::Up() }

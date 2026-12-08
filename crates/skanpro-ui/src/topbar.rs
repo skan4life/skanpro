@@ -10,9 +10,12 @@ use crate::PageState;
 use skanpro_core::omnibox;
 use skanpro_core::spring::Spring;
 
-pub const HEIGHT: f32 = 44.0;
-const BUTTON: f32 = 32.0;
-const FIELD_H: f32 = 32.0;
+pub const HEIGHT: f32 = 38.0;
+const BUTTON: f32 = 30.0;
+const FIELD_H: f32 = 28.0;
+/// The pill at rest: as wide as an address needs to be read.
+const FIELD_REST: f32 = 400.0;
+/// The pill while typing: room for long addresses and the suggestions.
 const FIELD_MAX: f32 = 720.0;
 const FIELD_PAD: f32 = 14.0;
 const CAPTION_W: f32 = 46.0;
@@ -54,7 +57,9 @@ pub struct TopBar {
     pub maximized: bool,
     width: f32,
     rects: [RectF; 8],
-    field_rect: RectF,
+    /// The pill at rest and while typing; it springs between the two.
+    field_rest: RectF,
+    field_full: RectF,
     /// Hover glow per button, 0 to 1.
     glow: [Spring; 8],
     pub hover: Option<TopButton>,
@@ -76,7 +81,8 @@ impl TopBar {
             maximized: false,
             width: 0.0,
             rects: [RectF::default(); 8],
-            field_rect: RectF::default(),
+            field_rest: RectF::default(),
+            field_full: RectF::default(),
             glow: [Spring::snappy(0.0); 8],
             hover: None,
             pressed: None,
@@ -115,18 +121,38 @@ impl TopBar {
         // It never takes the whole bar: the empty space beside it is what the
         // user grabs to move the window.
         let (min_x, max_x) = (left_end + 24.0, shield_x - 12.0);
-        let w = (width * 0.55).min(FIELD_MAX).min(max_x - min_x).max(40.0);
-        let x = ((width - w) / 2.0).clamp(min_x, (max_x - w).max(min_x));
-        self.field_rect = RectF::new(x.round(), (HEIGHT - FIELD_H) / 2.0, w.round(), FIELD_H);
+        let place = |want: f32| {
+            let w = want.min(max_x - min_x).max(40.0);
+            let x = ((width - w) / 2.0).clamp(min_x, (max_x - w).max(min_x));
+            RectF::new(x.round(), (HEIGHT - FIELD_H) / 2.0, w.round(), FIELD_H)
+        };
+        self.field_full = place((width * 0.6).min(FIELD_MAX));
+        self.field_rest = place((width * 0.36).min(FIELD_REST));
     }
 
+    /// Where the pill is now: small at rest, wide while the user types.
     pub fn field_rect(&self) -> RectF {
-        self.field_rect
+        let f = self.focus.value.clamp(0.0, 1.0);
+        if f <= 0.0 {
+            return self.field_rest;
+        }
+        let (a, b) = (self.field_rest, self.field_full);
+        let lerp = |p: f32, q: f32| p + (q - p) * f;
+        RectF::new(lerp(a.x, b.x), a.y, lerp(a.w, b.w), a.h)
+    }
+
+    /// Where the pill ends up when typing, which is where the suggestions
+    /// hang from.
+    pub fn field_full(&self) -> RectF {
+        self.field_full
     }
 
     /// The part of the pill that holds editable text.
     pub fn text_area(&self) -> RectF {
-        RectF::new(self.field_rect.x + FIELD_PAD, self.field_rect.y, self.field_rect.w - 2.0 * FIELD_PAD, self.field_rect.h)
+        {
+        let r = self.field_rect();
+        RectF::new(r.x + FIELD_PAD, r.y, r.w - 2.0 * FIELD_PAD, r.h)
+        }
     }
 
     pub fn rect_of(&self, b: TopButton) -> RectF {
@@ -268,7 +294,7 @@ impl TopBar {
     }
 
     fn paint_field(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
-        let r = self.field_rect;
+        let r = self.field_rect();
         let f = self.focus.value.clamp(0.0, 1.0);
         let radius = r.h / 2.0;
         canvas.rrect(r, radius, theme.surface.mix(theme.surface_focus, f));

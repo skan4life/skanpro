@@ -56,7 +56,8 @@ impl Presenter {
         }
         let (w, h) = (size.width as usize, size.height as usize);
         let top_h = if shell.top_height() > 0.0 { (shell.top_pixels().height() as usize).min(h) } else { 0 };
-        let dock_h = if shell.dock_height() > 0.0 { (shell.dock_pixels().height() as usize).min(h - top_h) } else { 0 };
+        // A dock that floats has a window of its own.
+        let dock_h = if shell.dock_height() > 0.0 && !shell.dock_floats() { (shell.dock_pixels().height() as usize).min(h - top_h) } else { 0 };
         if full {
             buf[top_h * w..(h - dock_h) * w].fill(fill);
         }

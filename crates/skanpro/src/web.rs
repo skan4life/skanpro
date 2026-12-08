@@ -62,6 +62,9 @@ pub enum WebEvent {
     /// the view (`TabHost::blocked`).
     #[cfg_attr(not(windows), allow(dead_code))]
     Blocked,
+    /// The page's icon, as PNG bytes; empty when it has none.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Favicon(Vec<u8>),
 }
 
 /// Sends an event to the tab a view belongs to.

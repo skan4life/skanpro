@@ -274,3 +274,28 @@ pub fn stop(webview: &WebView) {
 pub fn focus_went_to_page(_window: &Window) -> bool {
     false
 }
+
+/// The dock floats over the page only on Windows so far; here it keeps its
+/// strip under the page, and there is never an overlay window.
+pub enum Overlay {}
+
+impl Overlay {
+    pub fn new(_el: &winit::event_loop::ActiveEventLoop, _parent: &Window) -> Option<Self> {
+        None
+    }
+    pub fn id(&self) -> winit::window::WindowId {
+        match *self {}
+    }
+    pub fn place(&mut self, _x: i32, _y: i32, _width: u32, _height: u32) {
+        match *self {}
+    }
+    pub fn set_visible(&mut self, _on: bool) {
+        match *self {}
+    }
+    pub fn raise(&self) {
+        match *self {}
+    }
+    pub fn present(&mut self, _pixels: &skanpro_ui::Pixmap) {
+        match *self {}
+    }
+}

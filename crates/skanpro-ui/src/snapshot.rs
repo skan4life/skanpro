@@ -22,6 +22,7 @@ fn scene(width: f32, height: f32, scale: f32, dark: bool, size: DockSize, compac
         metrics: DockMetrics::new(size, compact),
         reduce_motion: false,
         placeholder: "Tìm với Google hoặc nhập địa chỉ".into(),
+        floating_dock: false,
     });
     shell.resize(width, height, scale);
     Scene { shell, width, height, scale }
@@ -125,7 +126,7 @@ fn snapshot_typing_in_the_address_bar() {
     s.save("newtab-resting");
     s.shell.focus_address();
     s.shell.input(Input::Text("yo".into()), &mut clip);
-    assert_eq!(s.shell.take_actions(), vec![UiAction::Typed("yo".into())]);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::Typed("yo".into()), UiAction::Query("yo".into())]);
     s.shell.offer_completion("youtube.com");
     s.settle();
     s.shell.tick(0.0);
@@ -246,4 +247,161 @@ fn the_dock_says_when_its_tabs_have_come_to_rest() {
     s.shell.tick(1.0 / 60.0);
     s.shell.tick(1.0 / 60.0);
     assert!(s.shell.tabs_at_rest());
+}
+
+/// The dock floating over a page: only the pill is painted, everything
+/// around it stays transparent so the page shows through.
+#[test]
+fn snapshot_floating_dock() {
+    for (name, dark) in [("floating-light", false), ("floating-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            dark,
+            accent: None,
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 300.0, 1.0);
+        shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        shell.set_page(youtube_page());
+        for _ in 0..120 {
+            shell.tick(1.0 / 60.0);
+        }
+        assert_eq!(shell.page_bottom(), 0.0);
+        shell.paint();
+        let dock = shell.dock_pixels();
+        // The corners of the strip are see-through, the pill's middle is not.
+        assert_eq!(dock.pixel(0, 0).unwrap().alpha(), 0);
+        assert_eq!(dock.pixel(dock.width() - 1, dock.height() - 1).unwrap().alpha(), 0);
+        let mid = shell.tab_rect(TabId(2)).unwrap();
+        assert!(dock.pixel(mid.cx() as u32, dock.height() / 2).unwrap().alpha() > 200);
+        // Over a busy page, to look at.
+        let (w, h) = (1100u32, 300u32);
+        let mut out = Pixmap::new(w, h).unwrap();
+        let stripes = |y: u32| if (y / 24).is_multiple_of(2) { Rgba::hex(0xD9E6F2) } else { Rgba::hex(0x3B4A5A) };
+        for y in 0..h {
+            out.fill_rect(tiny_skia::Rect::from_xywh(0.0, y as f32, w as f32, 1.0).unwrap(), &{
+                let mut p = tiny_skia::Paint::default();
+                p.set_color(stripes(y).skia());
+                p
+            }, Transform::identity(), None);
+        }
+        let paint = PixmapPaint::default();
+        out.draw_pixmap(0, 0, shell.top_pixels().as_ref(), &paint, Transform::identity(), None);
+        out.draw_pixmap(0, (h - dock.height()) as i32, dock.as_ref(), &paint, Transform::identity(), None);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        out.save_png(dir.join(format!("{name}.png"))).unwrap();
+    }
+}
+
+/// The address pill is small at rest and grows while the user types in it.
+#[test]
+fn the_address_pill_grows_while_typing() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_page(youtube_page());
+    s.settle();
+    let rest = s.shell.top.field_rect();
+    s.shell.focus_address();
+    s.settle();
+    let full = s.shell.top.field_rect();
+    assert!(full.w > rest.w + 200.0, "{rest:?} -> {full:?}");
+    assert!((full.cx() - rest.cx()).abs() < 40.0);
+    s.save("address-focused");
+    s.shell.blur_address();
+    s.settle();
+    assert_eq!(s.shell.top.field_rect(), rest);
+}
+
+/// Dragging the active tab folds its chip into a plain tile, and it opens
+/// again when let go.
+#[test]
+fn a_dragged_chip_folds_into_a_tile() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    let mut clip = MemoryClipboard::default();
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.settle();
+    let chip = s.shell.tab_rect(TabId(2)).unwrap();
+    let tile = s.shell.tab_rect(TabId(4)).unwrap();
+    assert!(chip.w > tile.w + 40.0);
+    s.shell.input(Input::Move { x: chip.x + 10.0, y: chip.cy() }, &mut clip);
+    s.shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Move { x: chip.x + 30.0, y: chip.cy() }, &mut clip);
+    s.settle();
+    let folded = s.shell.tab_rect(TabId(2)).unwrap();
+    assert!((folded.w - tile.w).abs() < 1.0, "{folded:?} vs {tile:?}");
+    // Carried to the right end, it becomes the last tab.
+    s.shell.input(Input::Move { x: 1000.0, y: chip.cy() }, &mut clip);
+    let actions = s.shell.take_actions();
+    assert!(actions.iter().any(|a| matches!(a, UiAction::MoveTab(TabId(2), _))), "{actions:?}");
+    s.shell.input(Input::Up { button: Button::Left }, &mut clip);
+    s.settle();
+    assert!(s.shell.tab_rect(TabId(2)).unwrap().w > tile.w + 40.0);
+}
+
+/// Up to three rows hang under the address bar while the user types; the
+/// arrow keys walk them, Enter or a click picks one, and they go when the
+/// address bar lets go. Only where the dock floats: the rows need a window
+/// over the page like it.
+#[test]
+fn suggestions_under_the_address_bar() {
+    let mut shell = Shell::new(ShellOptions {
+        caption_buttons: true,
+        left_inset: 8.0,
+        dark: false,
+        accent: None,
+        metrics: DockMetrics::new(DockSize::Medium, false),
+        reduce_motion: false,
+        placeholder: String::new(),
+        floating_dock: true,
+    });
+    shell.resize(1100.0, 400.0, 1.0);
+    let mut clip = MemoryClipboard::default();
+    let rows = vec![
+        SuggestRow { main: "YouTube".into(), detail: "youtube.com".into(), page: true },
+        SuggestRow { main: "youtube lofi".into(), detail: "Tìm với Google".into(), page: false },
+        SuggestRow { main: "youtube music".into(), detail: "Tìm với Google".into(), page: false },
+    ];
+    // Not while the address bar is not being typed in.
+    shell.set_suggestions(rows.clone());
+    assert!(shell.suggest_rect().is_none());
+    shell.focus_address();
+    shell.input(Input::Text("you".into()), &mut clip);
+    assert_eq!(shell.take_actions(), vec![UiAction::Typed("you".into()), UiAction::Query("you".into())]);
+    shell.set_suggestions(rows.clone());
+    let r = shell.suggest_rect().unwrap();
+    assert!(r.y < topbar::HEIGHT && r.bottom() > topbar::HEIGHT + 3.0 * suggestbox::ROW_H);
+    // Backspace asks again, without a completion.
+    shell.input(Input::Key { key: EditKey::Backspace, mods: Mods::default() }, &mut clip);
+    assert_eq!(shell.take_actions(), vec![UiAction::Query("yo".into())]);
+    shell.set_suggestions(rows.clone());
+    // Down, down, up, Enter: the second row.
+    for key in [EditKey::Down, EditKey::Down, EditKey::Down, EditKey::Up] {
+        shell.input(Input::Key { key, mods: Mods::default() }, &mut clip);
+    }
+    shell.input(Input::Key { key: EditKey::Enter, mods: Mods::default() }, &mut clip);
+    assert_eq!(shell.take_actions(), vec![UiAction::Pick(1)]);
+    assert!(!shell.address_focused());
+    assert!(shell.suggest_rect().is_none());
+    // A click on the third row.
+    shell.focus_address();
+    shell.set_suggestions(rows.clone());
+    for _ in 0..60 {
+        shell.tick(1.0 / 60.0);
+    }
+    let r = shell.suggest_rect().unwrap();
+    let (x, y) = (r.cx(), r.y + suggestbox::MARGIN + 4.0 + 2.5 * suggestbox::ROW_H);
+    shell.input(Input::Move { x, y }, &mut clip);
+    shell.paint();
+    assert!(shell.take_suggest_fresh());
+    shell.suggest_pixels().save_png(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots/suggestions.png")).unwrap();
+    shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+    assert_eq!(shell.take_actions(), vec![UiAction::Pick(2)]);
+    // Without rows the arrows still go to the ends of the text.
+    shell.focus_address();
+    shell.input(Input::Key { key: EditKey::Up, mods: Mods::default() }, &mut clip);
+    assert_eq!(shell.take_actions(), vec![]);
 }

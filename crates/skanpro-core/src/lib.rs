@@ -14,6 +14,7 @@ pub mod paths;
 pub mod session;
 pub mod settings;
 pub mod spring;
+pub mod suggest;
 pub mod tabs;
 
 pub use tabs::TabId;

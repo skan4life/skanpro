@@ -2874,6 +2874,7 @@ dependencies = [
  "skanpro-shield",
  "skanpro-ui",
  "softbuffer",
+ "ureq",
  "url",
  "webkit2gtk",
  "webview2-com",

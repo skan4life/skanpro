@@ -2,6 +2,7 @@
   "app.name": "SKANPro",
   "tab.new": "Thẻ mới",
   "address.placeholder": "Tìm với {engine} hoặc nhập địa chỉ",
+  "address.search_with": "Tìm với {engine}",
   "nav.back": "Quay lại",
   "nav.forward": "Tiến tới",
   "nav.reload": "Tải lại",

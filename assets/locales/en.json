@@ -2,6 +2,7 @@
   "app.name": "SKANPro",
   "tab.new": "New tab",
   "address.placeholder": "Search {engine} or type an address",
+  "address.search_with": "Search with {engine}",
   "nav.back": "Back",
   "nav.forward": "Forward",
   "nav.reload": "Reload",

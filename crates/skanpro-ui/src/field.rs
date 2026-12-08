@@ -185,6 +185,9 @@ impl TextField {
             }
             EditKey::Enter => return FieldEvent::Submit,
             EditKey::Escape => return FieldEvent::Cancel,
+            // For the rows under the field; the shell turns them into Home
+            // and End when there are none.
+            EditKey::Up | EditKey::Down => {}
         }
         FieldEvent::None
     }

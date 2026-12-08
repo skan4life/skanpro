@@ -11,6 +11,7 @@ mod pages;
 mod platform;
 mod present;
 mod shield;
+mod suggest;
 mod trace;
 // (Only WebView2 makes anything wait for a script; the tests run everywhere.)
 #[cfg(any(windows, test))]
@@ -43,6 +44,8 @@ pub enum UserEvent {
     /// open (`instance.rs`).
     #[cfg_attr(not(windows), allow(dead_code))]
     Open(Vec<String>),
+    /// The search engine's suggestions for what was typed (`suggest.rs`).
+    Suggestions(String, Vec<String>),
 }
 
 /// What the pointer does over our maximise button on Windows. The system

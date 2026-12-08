@@ -65,6 +65,9 @@ struct Press {
 pub struct Dock {
     pub metrics: DockMetrics,
     pub reduce_motion: bool,
+    /// The dock floats over the page in a window of its own: no strip, only
+    /// the pill, on a transparent background.
+    pub floating: bool,
     width: f32,
     tiles: Vec<Tile>,
     active: Option<TabId>,
@@ -78,6 +81,8 @@ pub struct Dock {
     press: Option<Press>,
     spin: f32,
     fresh: bool,
+    /// The layout must be made again (a chip folded or unfolded).
+    relayout_wanted: bool,
 }
 
 fn smooth(t: f32) -> f32 {
@@ -90,6 +95,7 @@ impl Dock {
         Self {
             metrics,
             reduce_motion: false,
+            floating: false,
             width: 0.0,
             tiles: Vec::new(),
             active: None,
@@ -103,6 +109,7 @@ impl Dock {
             press: None,
             spin: 0.0,
             fresh: true,
+            relayout_wanted: false,
         }
     }
 
@@ -119,6 +126,15 @@ impl Dock {
         self.width = width;
         // Follow a window resize exactly; springing here would look like lag.
         self.relayout(engine, scale, false);
+    }
+
+    /// Lay out again if a drag asked for it. Returns true if it did.
+    pub fn relayout_if_wanted(&mut self, engine: &mut TextEngine, scale: f32) -> bool {
+        if !std::mem::take(&mut self.relayout_wanted) {
+            return false;
+        }
+        self.relayout(engine, scale, true);
+        true
     }
 
     pub fn set_icon(&mut self, id: TabId, icon: Option<Rc<Pixmap>>) {
@@ -203,17 +219,21 @@ impl Dock {
         let animate = animate && !self.reduce_motion;
         let count = self.live().count();
         let active_index = self.live().position(|t| Some(t.view.id) == self.active);
+        // A tab being dragged is a plain tile, even the active one: what
+        // moves under the finger is the tab itself, not its title.
+        let dragged_id = self.press.as_ref().filter(|p| p.dragging).and_then(|p| match p.target {
+            Target::Tile(id) => Some(id),
+            _ => None,
+        });
+        let titled = self.metrics.titles && dragged_id.is_none_or(|id| Some(id) != self.active);
         let chip_want = match active_index.and_then(|i| self.live().nth(i)) {
-            Some(t) if self.metrics.titles => {
+            Some(t) if titled => {
                 self.metrics.tile + engine.width(&t.view.label, TITLE_SIZE, REGULAR, scale).ceil() + 4.0 + CLOSE + 8.0
             }
             _ => self.metrics.tile,
         };
         self.layout = dock::layout(&self.metrics, self.width, count, active_index, chip_want);
-        let dragged = self.press.as_ref().filter(|p| p.dragging).and_then(|p| match p.target {
-            Target::Tile(id) => Some(id),
-            _ => None,
-        });
+        let dragged = dragged_id;
         let (tile, chip_min) = (self.layout.tile, self.metrics.chip_min);
         let mut slot = 0;
         for t in self.tiles.iter_mut() {
@@ -221,7 +241,7 @@ impl Dock {
                 continue;
             }
             let s = self.layout.slots[slot];
-            let is_chip = Some(slot) == active_index && self.metrics.titles && s.w >= chip_min.min(tile + 40.0);
+            let is_chip = Some(slot) == active_index && titled && s.w >= chip_min.min(tile + 40.0);
             slot += 1;
             let born = t.x.value.is_nan();
             if born || !animate {
@@ -339,6 +359,12 @@ impl Dock {
         }
         if !press.dragging && (x - press.x0).abs() > DRAG_THRESHOLD {
             press.dragging = true;
+            if self.active == Some(id) {
+                // The chip folds into a tile; the shell lays out again.
+                self.relayout_wanted = true;
+                // Keep the grab inside the tile it becomes.
+                press.grab = press.grab.min(self.layout.tile / 2.0);
+            }
         }
         if press.dragging {
             let grab = press.grab;
@@ -399,6 +425,9 @@ impl Dock {
                 }
             }
             (Button::Left, Target::Tile(id)) if press.dragging => {
+                if self.active == Some(id) {
+                    self.relayout_wanted = true;
+                }
                 // Let the dragged tile settle into its slot.
                 let slot = self.live().position(|t| t.view.id == id).and_then(|i| self.layout.slots.get(i).copied());
                 if let (Some(s), Some(t)) = (slot, self.tiles.iter_mut().find(|t| t.view.id == id)) {
@@ -467,14 +496,20 @@ impl Dock {
     }
 
     pub fn paint(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
-        canvas.clear_gradient(theme.bg_top, theme.bg_bottom);
-        canvas.rect(RectF::new(0.0, 0.0, self.width, 1.0), theme.hairline);
-
-        // The glass pill: soft shadow, translucent body, a bright upper lip
-        // and a hairline rim.
         let pill = self.pill_rect();
         let radius = (pill.h * 0.36).min(pill.h / 2.0);
-        canvas.shadow(pill, radius, 10.0, 3.0, theme.shadow);
+        if self.floating {
+            // Nothing but the pill: the page shows all around it.
+            canvas.clear(Rgba(0, 0, 0, 0));
+            canvas.shadow(pill, radius, 12.0, 4.0, Rgba(0, 0, 0, if theme.dark { 130 } else { 70 }));
+            canvas.rrect(pill, radius, theme.bg_top.alpha(0.94));
+        } else {
+            canvas.clear_gradient(theme.bg_top, theme.bg_bottom);
+            canvas.rect(RectF::new(0.0, 0.0, self.width, 1.0), theme.hairline);
+            canvas.shadow(pill, radius, 10.0, 3.0, theme.shadow);
+        }
+        // The glass pill: soft shadow, translucent body, a bright upper lip
+        // and a hairline rim.
         canvas.rrect(pill, radius, theme.pill);
         canvas.rrect_gradient(pill, radius, theme.pill_shine.alpha(0.55), theme.pill_shine.alpha(0.0));
         canvas.rrect_stroke(pill, radius, 1.0, theme.pill_edge);
