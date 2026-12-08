@@ -833,3 +833,37 @@ Two faults of the shield's menu, found by run 14 on Windows.
   the `https`. It now says no to them (there, and only for `https`: that
   is the one spelling the engine uses). The history stopped remembering
   them by the same test.
+
+## D-060 D-058 stands: the engine's permission does let YouTube start; the check that said otherwise was wrong
+Run 15's one failing check said that a page on a site named to the engine
+was refused sound all the same. That was read as "the permission does
+nothing", and three other ways were got ready to be measured: telling the
+video's document at its start that its user touched it; writing YouTube
+into the profile as a site where sound is often played; writing YouTube's
+sound into the profile as allowed by name.
+- Measured before anything was changed (RESEARCH.md 10.5): the permission
+  works. A named site may start sound from a few thousandths of a second
+  after its document began. On real YouTube, with the engine's own list of
+  well-known sites out of the game, the video started by itself in 9 of 9
+  starts on the hosted machine. On the owner's computer playback began by
+  itself in all 25 followed starts of round 5, where rounds 3 and 4,
+  before the permission, had the video standing at 0:00.
+- The failing check asked with the document's very first script, in a tab
+  that had just come from another site: the one moment the permission
+  does not cover. The check now asks twice, with the first script and a
+  quarter of a second later, judges the second (a video site's player
+  asks later still) and writes down what the first got.
+- So nothing of the product changes; D-058 is as it was built.
+- Not built, and why not. A touch told to the document through the
+  debugging protocol: it opens more than sound (D-058). Media engagement
+  or an exception for sound written into the profile's `Preferences`: the
+  engine's own file in the engine's own format, written behind its back
+  while it is not running, for something its permission already does. A
+  module for the second was begun test-first and thrown away unmerged
+  when the measurement made it needless.
+- Debt: a site whose player asks for sound with the first script of its
+  document is refused once when its tab came from another site. YouTube's
+  does not ask that early. If one of the named sites ever does, loading
+  the page again gets past it, and so would any click.
+- Kept from this: a failing check is measured against the thing itself
+  before the thing is rebuilt (TESTING.md, "Traps").

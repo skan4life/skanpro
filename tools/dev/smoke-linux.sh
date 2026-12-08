@@ -194,7 +194,7 @@ check "... which closes" 5 tabs_are "1 0"
 # video. On Windows the browser lets YouTube do that (web.rs, SOUND_SITES);
 # this engine has one answer for every site, and it stays no.
 go "$SITE/sound.html"
-check "a page nobody clicked on may not start sound" 10 title_is "Sound on 127.0.0.1: refused - SKANPro"
+check "a page nobody clicked on may not start sound" 10 title_is "Sound on 127.0.0.1: refused, later refused - SKANPro"
 
 go "$SITE/opener.html?nogesture"
 check "a window nobody clicked for is refused" 10 title_is "Opener: timer returned null - SKANPro"

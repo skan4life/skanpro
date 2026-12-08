@@ -411,12 +411,21 @@ Check "... which closes" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 # read yet when it has just started: YouTube's video then stood still on a
 # person's computer. So the browser names YouTube to the engine (web.rs,
 # SOUND_SITES), and this start named one of the test sites the same way.
+# The page asks twice: with its first script, and a quarter of a second
+# later.
 Go "$site/sound.html"
 [void](WaitFor 12 { (Title) -like "Sound on 127.0.0.1: *" })
-Check "a page nobody clicked on may not start sound" ((Title) -eq "Sound on 127.0.0.1: refused - SKANPro") "title '$(Title)' $(State)"
+Check "a page nobody clicked on may not start sound" ((Title) -eq "Sound on 127.0.0.1: refused, later refused - SKANPro") "title '$(Title)' $(State)"
 Go "$site5/sound.html"
 [void](WaitFor 12 { (Title) -like "Sound on 127.0.0.5: *" })
-Check "... but on a site the browser has named to the engine, it plays" ((Title) -eq "Sound on 127.0.0.5: plays - SKANPro") "title '$(Title)' $(State)"
+# (The first of the two askings is not judged. In a tab that came from
+# another site the engine's word for the named site takes hold a few
+# thousandths of a second after the document began, so a sound started
+# with the document's very first script is still refused there: measured,
+# RESEARCH.md 10.5. A video site's player asks later than that. What the
+# first asking got is written down.)
+Check "... but on a site the browser has named to the engine it plays, a moment after the page began" ((Title) -like "Sound on 127.0.0.5: *, later plays - SKANPro") "title '$(Title)' $(State)"
+Say "note: sound on the named site, with the page's first script and a quarter of a second later: '$(Title)'"
 $named = @(Lines "sound-from")
 Check "... and the engine took every site it was told: YouTube's three and the test's" ($named.Count -eq 4 -and @($named | Where-Object { $_ -notlike "* yes" }).Count -eq 0 -and ($named -contains "sound-from https://www.youtube.com yes") -and ($named -contains "sound-from $site5 yes")) "sound-from: $($named -join '; ')"
 

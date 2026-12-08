@@ -178,7 +178,8 @@ https://iter.ca/post/yt-adblock/ (2025-06-20).
   request went out at 13.55 s: 12.2 s in which the player asked for
   nothing, then the video began within 0.13 s. So the wait is an order
   in that first answer, as the source above says, and nothing on our side
-  was slow. The owner's computer (Germany) has not shown it so far.
+  was slow. The owner's computer (Germany) shows it too, once cookies
+  are accepted there (10.4).
 - What a browser could do and an extension in Chromium cannot: change the
   page's HTML answer before the page sees it (uBO does that on Firefox
   only, where extensions may filter response bodies). Not built.
@@ -603,7 +604,8 @@ i5-10300H, 32 GB, a GTX 1650 beside the Intel graphics, 1920 x 1080 at
 100 percent, an ordinary account (not an administrator), WebView2
 158.0.4370.61. The network there counts as Germany for YouTube. Each
 round's report, pictures and traces are in the project files under
-`pc/round1` to `pc/round4`. A number in brackets is the round.
+`pc/round1` to `pc/round5`. A number in brackets is the round. (Round 5
+ran build d2df65d: 26 starts, 25 of them followed from inside the page.)
 
 ### 10.1 Starting
 - The window is on the screen 68 to 82 ms after Windows made the process;
@@ -649,6 +651,17 @@ round's report, pictures and traces are in the project files under
   the page did not load again [4]. Not understood. The trace now names
   every request Shield keeps out (`kept-out`), and the next round records
   what the page sends.
+- 19 automatic answers followed from inside the page [5] (12 on new
+  profiles as the browser ships, 3 with nothing of Shield but the
+  pressing, 3 with one of the two rules taken back, 1 on a profile
+  started again): the page came back in every one, none hung. The
+  question came into the page 3.4 to 17.5 s after the program's start and
+  was pressed 0.10 to 0.17 s later, twice within 3 ms where both rules
+  apply (two `POST consent.youtube.com/save` follow) and once where one
+  was taken back. The page's new document began 1.0 to 2.8 s after the
+  press. Behind the question the video had usually begun to play already;
+  it halts when the question is up. What made one answer hang in round 4
+  did not show again and stays unknown.
 
 ### 10.4 Shield and the advertisements YouTube plans
 - What YouTube's player is told to show (`ytInitialPlayerResponse`): with
@@ -657,7 +670,30 @@ round's report, pictures and traces are in the project files under
   advertisement showed in any of 83 answers of the player with Shield on.
   The video began 7.5 to 9.7 s after the program's start with Shield on,
   7.9 to 10.2 s with it paused, 6.8 s in Edge [2, 3]: Shield does not
-  slow it.
+  slow it. (Those profiles had refused YouTube's cookies.)
+- With the cookies accepted, as the browser ships since D-057 [5]: no
+  advertisement in any of 22 followed starts with Shield on; with nothing
+  of Shield but the rule that presses "Accept all", an advertisement in
+  each of 3 starts (the player's plan held 1 placement, 3 slots, 1 player
+  advertisement). Pictures of both are in `pc/round5`.
+- **But the video waits** [5]. In 13 of those 22 starts the video stood
+  at 0:00 for 9.1 to 17.4 s before it began (four times 9.1 to 9.9 s,
+  nine times 16.0 to 17.4 s); in the other 9 it began 0.9 to 2.9 s after
+  it was started: the wait of section 4, now on a person's computer. On
+  a profile that had its answer already, which is every start but a
+  person's first, 6 of 7 waited. Request by request it is section 4's
+  picture: the first `POST .../videoplayback` 2.36 s after the program's
+  start, answered in 37 ms; `play` at 2.43 s; the next request for video
+  data at 18.58 s; playing at 18.66 s.
+- **The 9 quick starts are the ones uBlock's rule rescued** [5]. In each
+  of them, and in none of the 13, the page asked YouTube for the player's
+  answer anew (`POST /youtubei/v1/player`, twice, 0.11 to 0.21 s apart):
+  the rule against the wait (section 4) had seen it and had the video
+  loaded again. The rule is in the page in all 22 (it is part of the
+  script Shield puts there); it acted in 9 and missed 13. (A plan that
+  names nothing but `adBreakHeartbeatParams` is an answer that came from
+  such a second asking; it is not a start for which YouTube had planned
+  nothing, as an earlier reading here had it.)
 
 ### 10.5 Sound that nobody clicked for
 Why YouTube's video sometimes stood at 0:00 with the big Play button
@@ -708,3 +744,63 @@ SetPermissionState` with `COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY` (the
 SDK's text: it "affects the autoplay attribute and play method of the
 audio and video HTML elements", and what is set "persists across
 sessions"). Microsoft's documentation says no more about it than that.
+The engine keeps it in the profile's `Preferences` as the content setting
+`autoplay` for the site, `"setting": 1`.
+
+What that permission does, measured (hosted machine, WebView2
+158.0.4370.45, the trial script's part `named`, pc-script run
+48030299371): a quiet tone started with `new Audio(blob).play()` on
+example.com, nobody clicking, the site named with `--sound-from` or not.
+- Not named: refused 3 s after the page came; in the document after a
+  reload refused at 0, 11, 26, 59, 107, 206, 407, 807 and 1607 ms, and
+  4 s later.
+- Named, the tab started on that site: plays at 3 s; in the document
+  after a reload plays at 0, 11, 27, 56, 107, 207, 407, 806 and 1606 ms,
+  and 4 s later. The page counted as not touched by its user throughout.
+- Named, the tab started on example.org and sent on to example.com:
+  refused on example.org; on example.com refused at 0 ms, plays at 10,
+  25, 53, 113, 204, 404, 804 and 1604 ms, and 4 s later.
+So the permission does what its name says. In a tab that comes from
+another site it takes hold a moment after the document began (under 10
+ms); a sound started with the document's very first script is still
+refused there. YouTube's player asks about 0.46 s after its document
+began. Run 15's failing check asked with the first script of a page
+reached from another site: the check was wrong, not the mechanism
+(D-060).
+- Not explained: in the third case the page counted as touched by its
+  user, although nothing was asked of it as a click would
+  (`PageHandler::Navigate` sets no such mark). The refusal at 0 ms and
+  the second case, which plays untouched, speak for the permission. A
+  start that is not named and reached the same way would settle it; it
+  has not been run.
+- On real YouTube, hosted machine (part `ways`, run 48028497953): with
+  YouTube written into the profile as visited 25 times and never heard,
+  so that the engine's own list no longer counts for it (below), the
+  video started by itself in all 9 starts.
+- On the owner's computer [5], build d2df65d: playback began by itself in
+  all 25 followed starts, 19 of them after an automatic answer and the
+  page's reload, 6 on a profile started again 1 to 2 s into the video's
+  page; "touched by its user: false" in each. Rounds 3 and 4, before the
+  permission, had the video standing in exactly those two situations.
+
+More of Chromium's own exceptions, read in the same source, for the day
+the permission is not enough:
+- The list of well-known sites stops counting for a site once the profile
+  has seen that site 20 times (`MediaEngagementService::HasHighEngagement`
+  answers no when `score.visits() >= GetScoreMinVisits()` and the
+  profile's own score is not high). From then on only the profile's own
+  score counts: playbacks / max(visits, 20), high from 0.3, and it stays
+  high down to 0.2 (`media_engagement_score.cc`).
+- A playback is counted only for a tab that was "recently audible" and is
+  not muted (`media_engagement_contents_observer.cc`), and that mark
+  hangs on a browser tab (`RecentlyAudibleHelper`, found through
+  `tabs::TabInterface`). In every trial here the count of playbacks
+  stayed 0 (the owner's computer: 6 visits [5]; hosted: 6 visits), but
+  every trial was muted or had nothing to play sound with, so whether
+  WebView2 ever counts one is not known.
+- The mark "the user's exception" comes from an explicit setting for
+  SOUND for the site, and the code that hands it on is also built on a
+  browser tab in 158 (`sound_content_setting_observer.cc`). Written into
+  a trial profile by hand, the engine kept the setting; whether it acts
+  on it could not be told apart, because the permission already let the
+  video play (part `ways`).

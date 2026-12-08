@@ -1,8 +1,11 @@
 <!doctype html>
 <!-- Test page for the smoke tests: a page that starts sound by itself, the
      way a video site starts its video when its page opens. Nobody clicks
-     here. What came of it is in the title, where a script can read it,
-     with the name of the site: the same page is asked for on two of them. -->
+     here. It asks twice: with its very first script, and a quarter of a
+     second later, which is still sooner than a video site's player is
+     ready (YouTube's asks about half a second after its document began).
+     What came of both is in the title, where a script can read it, with
+     the name of the site: the same page is asked for on two of them. -->
 <meta charset="utf-8">
 <title>Sound</title>
 <script>
@@ -18,11 +21,18 @@ function tone() {
   for (var i = 0; i < n; i++) bytes[44 + i] = 128 + Math.round(6 * Math.sin(i * 2 * Math.PI * 440 / rate));
   return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
 }
-var said = false;
-function say(s) { if (!said) { said = true; document.title = 'Sound on ' + location.hostname + ': ' + s; } }
-var sound = new Audio(tone());
-// The engine's own "no": NotAllowedError. Anything else is about the
-// machine (a test machine may have nothing to play sound with).
-sound.play().then(function () { say('plays'); }, function (e) { say(e.name === 'NotAllowedError' ? 'refused' : 'allowed, but ' + e.name); });
-setTimeout(function () { say('allowed, and waiting'); }, 4000);
+// Start the tone and tell what came of it, once.
+function ask(done) {
+  var said = false;
+  function say(s) { if (!said) { said = true; done(s); } }
+  var sound = new Audio(tone());
+  // The engine's own "no": NotAllowedError. Anything else is about the
+  // machine (a test machine may have nothing to play sound with).
+  sound.play().then(function () { say('plays'); }, function (e) { say(e.name === 'NotAllowedError' ? 'refused' : 'allowed, but ' + e.name); });
+  setTimeout(function () { say('allowed, and waiting'); }, 4000);
+}
+var first = '', later = '';
+function show() { if (first && later) document.title = 'Sound on ' + location.hostname + ': ' + first + ', later ' + later; }
+ask(function (s) { first = s; show(); });
+setTimeout(function () { ask(function (s) { later = s; show(); }); }, 250);
 </script>
