@@ -1429,6 +1429,57 @@ Check "... and it goes down again a moment after the pointer has left" (WaitFor 
 StopApp
 $script:folder = $data
 
+# ----- tabs out of sight are frozen (D-075) -----
+# A person's tabs are frozen after five minutes out of sight; this start
+# says 20 seconds. Two real sites in tabs behind a test page: what freezing
+# saves (memory, the processor), whether the page comes back without
+# loading again, and how long coming back takes, frozen or not.
+# The engine's processes: the private working set (what Task Manager
+# shows) in MB, and processor time used so far in ms.
+function EngineUse {
+    $ids = @(Get-Process -ErrorAction Ignore | Where-Object { $_.ProcessName -match "^(skanpro|msedgewebview2)$" } | ForEach-Object { $_.Id })
+    $set = 0.0
+    foreach ($row in @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -ErrorAction Ignore)) {
+        if ($ids -contains [int]$row.IDProcess) { $set += [double]$row.WorkingSetPrivate }
+    }
+    $cpu = 0.0
+    foreach ($id in $ids) { $one = Get-Process -Id $id -ErrorAction Ignore; if ($one) { $cpu += $one.TotalProcessorTime.TotalMilliseconds } }
+    @([math]::Round($set / 1MB, 1), $cpu)
+}
+# Memory now, and processor time over the next ten seconds.
+function UseOverTen {
+    $a = EngineUse; Start-Sleep -Seconds 10; $b = EngineUse
+    "$($b[0]) MB, $([math]::Round($b[1] - $a[1])) ms of processor time in 10 s"
+}
+$script:folder = Join-Path $PWD "ci-data-freeze"
+New-Item -ItemType Directory -Force $script:folder | Out-Null
+StartApp "freeze" @("--window-size", "900x620", "--freeze-after", "20", "$site/long.html")
+Check "(a test page in the first tab)" (WaitFor 15 { (Title) -like "Long*" }) (State)
+Ctrl "T"; Go "https://vnexpress.net"
+[void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*vnexpress*" }).Count -ge 1 })
+Ctrl "T"; Go "https://en.wikipedia.org/wiki/Web_browser"
+[void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*wikipedia*" }).Count -ge 1 })
+Start-Sleep -Seconds 3
+Ctrl "1"
+[void](WaitFor 5 { (Tabs) -eq "3 0" })
+Say "note: three tabs, the two sites out of sight and not frozen yet: $(UseOverTen)"
+Check "tabs out of sight for a while are frozen by the engine" (WaitFor 60 { @(Lines "tab-frozen" | Where-Object { $_ -like "* yes" }).Count -ge 2 }) "the app said: $((Lines 'tab-frozen') -join '; ')"
+Start-Sleep -Seconds 3
+Say "note: ... the same two frozen: $(UseOverTen)"
+$news = @(Lines "load-started" | Where-Object { $_ -like "*vnexpress*" }).Count
+Ctrl "2"
+Check "a frozen tab comes back without loading its page again" ((WaitFor 8 { (Last "tab-back") -like "1 * frozen" }) -and (@(Lines "load-started" | Where-Object { $_ -like "*vnexpress*" }).Count -eq $news)) "back: $((Lines 'tab-back') -join '; '); loads of the site since: $(@(Lines 'load-started' | Where-Object { $_ -like '*vnexpress*' }).Count - $news)"
+Shot "26h-frozen-tab-back"
+Ctrl "1"
+[void](WaitFor 5 { (Last "tab-back") -like "0 *" })
+Ctrl "3"
+[void](WaitFor 8 { (Last "tab-back") -like "2 *" })
+Ctrl "1"
+[void](WaitFor 5 { @(Lines "tab-back" | Where-Object { $_ -like "tab-back 0 *" }).Count -ge 2 })
+Say "note: coming back to a tab (index, ms from the key to its page drawn, frozen or not): $((Lines 'tab-back') -join '; ')"
+StopApp
+$script:folder = $data
+
 # ===== 7. As it ships, on real sites =====
 # A fresh profile and no test filters; the app may look for newer lists as
 # it does on a person's computer, half a minute after it started. What real

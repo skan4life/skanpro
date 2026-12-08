@@ -30,7 +30,7 @@ use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2Profile4, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2_19, ICoreWebView2_22, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2Profile4, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2_19, ICoreWebView2_22, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
     ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
@@ -42,7 +42,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
     ContentLoadingEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler, SetPermissionStateCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
+    NewWindowRequestedEventHandler, SetPermissionStateCompletedHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::{FILETIME, HWND, POINT, RECT};
@@ -1053,6 +1053,28 @@ pub fn set_in_front(webview: &WebView, front: bool) {
     unsafe {
         if let Ok(core) = webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_19>()) {
             let _ = core.SetMemoryUsageTargetLevel(level);
+        }
+    }
+}
+
+/// Freeze the page of a view that is not shown (D-075, RESEARCH 11): the
+/// engine pauses its timers and animations, keeps its CPU down and lets the
+/// system reuse its memory. The page is not reloaded: it wakes by itself
+/// when shown. Best effort: the engine refuses a page that plays sound,
+/// shares the screen or holds a Web Lock. `done` says whether it froze.
+pub fn freeze(webview: &WebView, done: Box<dyn FnOnce(bool)>) {
+    let done = Rc::new(RefCell::new(Some(done)));
+    let answer_to = done.clone();
+    let handler = TrySuspendCompletedHandler::create(Box::new(move |result, frozen| {
+        if let Some(done) = answer_to.borrow_mut().take() {
+            done(result.is_ok() && frozen);
+        }
+        Ok(())
+    }));
+    let asked = unsafe { webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_3>()).and_then(|core| core.TrySuspend(&handler)) };
+    if asked.is_err() {
+        if let Some(done) = done.borrow_mut().take() {
+            done(false);
         }
     }
 }

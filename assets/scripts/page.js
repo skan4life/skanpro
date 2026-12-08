@@ -20,6 +20,12 @@
   };
   addEventListener('DOMContentLoaded', icon);
   addEventListener('load', icon);
+  // Back in sight (a tab brought to the front): said once a frame has been
+  // drawn, so the browser knows how long coming back took (D-075).
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    requestAnimationFrame(function () { setTimeout(function () { post({ t: 'shown' }); }, 0); });
+  });
   // The dock steps aside (D-070): it goes down while the person reads on
   // (scrolls down) or types, or a field near the bottom takes the keyboard,
   // and comes back when they scroll up or bring the pointer to the bottom

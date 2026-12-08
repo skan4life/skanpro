@@ -43,6 +43,11 @@ const MIN_SIZE: (u32, u32) = (480, 320);
 const SAVE_DELAY: Duration = Duration::from_secs(2);
 /// How often hidden tabs are looked at for sleep.
 const SLEEP_CHECK: Duration = Duration::from_secs(30);
+/// A tab out of sight this long is frozen (D-075): its page stops using the
+/// processor and the system may reuse its memory, and nothing is reloaded
+/// when it is shown again. The tabs a person goes back and forth between
+/// are never out of sight this long.
+const FREEZE_AFTER: Duration = Duration::from_secs(5 * 60);
 /// Shield's count of what it blocked moves all the time; it is written at
 /// most this often.
 const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
@@ -185,6 +190,15 @@ pub struct App {
     dislikes: crate::dislikes::Dislikes,
     /// Since when each tab with a page has been out of sight (tab sleep).
     hidden_since: HashMap<TabId, Instant>,
+    /// Hidden tabs the engine was asked to freeze since they were last
+    /// shown: true once it has, false while it is asked or when it would
+    /// not (asked once per time out of sight).
+    frozen: HashMap<TabId, bool>,
+    /// See `FREEZE_AFTER` (tests shorten it).
+    freeze_after: Duration,
+    /// The tab just brought to the front, when, and whether it was frozen:
+    /// for the time until its page shows again (`tab-back` in the trace).
+    coming_back: Option<(TabId, Instant, bool)>,
     /// When to look for tabs to put to sleep next.
     sleep_check_at: Instant,
     /// Processor time between two looks of the task manager page.
@@ -338,6 +352,7 @@ impl App {
             let _ = wake.send_event(UserEvent::MoreFonts);
         });
         let incognito = args.incognito;
+        let freeze_after = args.freeze_after.map_or(FREEZE_AFTER, Duration::from_secs);
         // An incognito window borrows the person's settings, in a dark coat,
         // and keeps no history.
         let settings = match incognito {
@@ -400,6 +415,9 @@ impl App {
             asker: crate::suggest::Asker::new(proxy.clone()),
             dislikes: crate::dislikes::Dislikes::new(proxy.clone()),
             hidden_since: HashMap::new(),
+            frozen: HashMap::new(),
+            freeze_after,
+            coming_back: None,
             sleep_check_at: Instant::now() + SLEEP_CHECK,
             sampler: crate::tasks::Sampler::new(),
             mini: Default::default(),
@@ -528,11 +546,13 @@ impl App {
 
     // ----- sleeping tabs -----
 
-    /// A tab out of sight for longer than the setting says gives its page
-    /// back: the engine's process for it ends and its memory with it. The
-    /// tab stays in the dock and loads again when it is shown. Not a tab
-    /// that plays sound (music in the background) and not one whose video
-    /// is in the mini player.
+    /// A tab out of sight for a few minutes is frozen (D-075), once: its
+    /// page keeps everything and wakes when shown. A tab out of sight for
+    /// longer than the setting says gives its page back: the engine's
+    /// process for it ends and its memory with it. The tab stays in the
+    /// dock and loads again when it is shown. Neither happens to a tab that
+    /// plays sound (music in the background) or one whose video is in the
+    /// mini player.
     fn put_tabs_to_sleep(&mut self, now: Instant) {
         let Some(ui) = &mut self.ui else { return };
         let active = self.tabs.active();
@@ -542,6 +562,25 @@ impl App {
             if Some(*id) != active {
                 self.hidden_since.entry(*id).or_insert(now);
             }
+        }
+        self.frozen.retain(|id, _| self.hidden_since.contains_key(id));
+        let to_freeze: Vec<TabId> = self
+            .hidden_since
+            .iter()
+            .filter(|(id, since)| {
+                now.duration_since(**since) >= self.freeze_after
+                    && !self.frozen.contains_key(*id)
+                    && self.tabs.get(**id).is_some_and(|t| !t.audible && !t.loading)
+                    && !self.mini.holds(**id)
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in to_freeze {
+            self.frozen.insert(id, false);
+            let proxy = self.proxy.clone();
+            ui.host.freeze(id, Box::new(move |frozen| {
+                let _ = proxy.send_event(UserEvent::Frozen(id, frozen));
+            }));
         }
         if !self.settings.sleep_tabs {
             return;
@@ -861,6 +900,13 @@ impl App {
         }
         self.ensure_view(id);
         let from = self.shown.replace(id);
+        if from != Some(id) {
+            // In sight again: its time out of sight starts anew next time,
+            // and the engine wakes a frozen page by itself.
+            let was_frozen = self.frozen.remove(&id) == Some(true);
+            self.hidden_since.remove(&id);
+            self.coming_back = Some((id, Instant::now(), was_frozen));
+        }
         if let Some(ui) = &mut self.ui {
             ui.host.show(id);
             // A page's window that was just made stands above the dock's.
@@ -1785,6 +1831,14 @@ impl App {
                 }
             }
             "url" => self.refresh(id),
+            // The page in front has drawn itself after coming back into
+            // sight (page.js): how long that took, frozen or not (D-075).
+            "shown" if self.tabs.active() == Some(id) => {
+                if let Some((_, at, was_frozen)) = self.coming_back.take_if(|(tab, ..)| *tab == id) {
+                    let index = self.tabs.index_of(id).map_or(-1, |i| i as i64);
+                    trace::note(&format!("tab-back\t{index}\t{:.0}\t{}", at.elapsed().as_secs_f64() * 1000.0, if was_frozen { "frozen" } else { "awake" }));
+                }
+            }
             // The page in front says the person reads on, types, scrolls
             // back or brought the pointer to the bottom edge (page.js): the
             // dock steps aside or comes back (D-070). A page that says so
@@ -2350,6 +2404,13 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::FolderPicked(path) => self.folder_picked(path),
             UserEvent::Cleared(ok) => self.cleared(ok),
             UserEvent::Missing(ids) => self.found_missing(ids),
+            UserEvent::Frozen(id, frozen) => {
+                // (A tab shown again meanwhile is no longer in the list.)
+                if let Some(state) = self.frozen.get_mut(&id) {
+                    *state = frozen;
+                }
+                trace::note(&format!("tab-frozen\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), if frozen { "yes" } else { "no" }));
+            }
         }
         self.trace_address();
     }
@@ -2567,7 +2628,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
         }
         if now >= self.sleep_check_at {
-            self.sleep_check_at = now + SLEEP_CHECK;
+            self.sleep_check_at = now + SLEEP_CHECK.min(self.freeze_after);
             self.put_tabs_to_sleep(now);
         }
         deadline = Some(deadline.map_or(self.sleep_check_at, |d| d.min(self.sleep_check_at)));

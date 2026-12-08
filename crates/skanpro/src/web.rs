@@ -621,6 +621,15 @@ impl TabHost {
         }
     }
 
+    /// Freeze the page of a tab that is not shown (D-075); `done` says
+    /// whether the engine did. It wakes by itself when shown.
+    pub fn freeze(&self, id: TabId, done: Box<dyn FnOnce(bool)>) {
+        match self.views.get(&id) {
+            Some(view) if self.visible != Some(id) => platform::freeze(&view.webview, done),
+            _ => done(false),
+        }
+    }
+
     pub fn load(&self, id: TabId, url: &str) {
         if let Some(view) = self.views.get(&id) {
             view.load(&self.maker.shield, url);

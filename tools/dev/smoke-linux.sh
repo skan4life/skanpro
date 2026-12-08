@@ -373,5 +373,19 @@ restart "$SITE2/shield.html"
 check "with Shield turned off nothing is touched" 20 shield_is "$UNTOUCHED"
 check "... and no engine is built" 1 bash -c "! grep -qs shield-ready '$TRACE'"
 
+# A tab out of sight is frozen after a while (D-075; here after 2 seconds
+# instead of 5 minutes). This engine cannot freeze a page: the app asks
+# once and hears no. Coming back to the tab is timed.
+restart --freeze-after 2 "$SITE/long.html"
+check "(a page in a tab)" 15 title_is "Long - SKANPro"
+read -r count front < <(tabs)
+over_bar; xdotool key ctrl+t
+check "(another tab in front of it)" 5 tabs_are "$((count + 1)) $count"
+check "a tab out of sight for a while is asked to freeze, once" 40 bash -c "[ \$(grep -cP '\ttab-frozen\t$front\t' '$TRACE') = 1 ]"
+sleep 3
+check "... and not asked again while it stays out of sight" 1 bash -c "[ \$(grep -cP '\ttab-frozen\t$front\t' '$TRACE') = 1 ]"
+xdotool key "ctrl+$((front + 1))"
+check "coming back to it is timed, from the press to its page drawn" 5 grep -qP "\ttab-back\t$front\t[0-9]+\tawake\$" "$TRACE"
+
 echo "$fails failed. Trace and log are in $DATA"
 exit "$fails"

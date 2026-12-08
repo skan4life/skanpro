@@ -290,6 +290,11 @@ pub fn has_file_dialogs() -> bool {
     false
 }
 
+/// Freezing a hidden page (D-075): WKWebView has no such call; the page goes on as it is.
+pub fn freeze(_webview: &WebView, done: Box<dyn FnOnce(bool)>) {
+    done(false);
+}
+
 /// The system's Downloads folder (`~/Downloads` on every Mac).
 pub fn downloads_folder() -> PathBuf {
     skanpro_core::paths::downloads_dir()

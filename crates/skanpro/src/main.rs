@@ -67,6 +67,8 @@ pub enum UserEvent {
     /// Finished downloads whose files are no longer where they were saved
     /// (looked for away from the main thread: a disk may be asleep).
     Missing(Vec<u64>),
+    /// The engine froze a hidden tab's page (true), or would not (D-075).
+    Frozen(TabId, bool),
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -108,6 +110,9 @@ pub struct Args {
     /// InPrivate mode, no history, no session. `data_dir` then names the
     /// person's profile, whose settings it borrows without writing them.
     pub incognito: bool,
+    /// Freeze a hidden tab after so many seconds instead of minutes
+    /// (D-075). For tests, which cannot wait that long.
+    pub freeze_after: Option<u64>,
 }
 
 impl Args {
@@ -130,6 +135,10 @@ impl Args {
                 "--incognito" => out.incognito = true,
                 "--sound-from" => {
                     out.sound_from.push(args.next().ok_or("--sound-from needs a site, for example https://example.com")?);
+                }
+                "--freeze-after" => {
+                    let seconds = args.next().and_then(|s| s.parse().ok()).ok_or("--freeze-after needs a number of seconds")?;
+                    out.freeze_after = Some(seconds);
                 }
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
                 _ => out.open.push(arg),
@@ -212,6 +221,13 @@ mod tests {
         assert!(parse(&["--no-updates", "a.vn"]).unwrap().no_updates);
         assert!(!args.incognito);
         assert!(parse(&["--incognito"]).unwrap().incognito);
+    }
+
+    #[test]
+    fn tests_can_freeze_hidden_tabs_sooner() {
+        assert_eq!(parse(&["--freeze-after", "15", "a.vn"]).unwrap().freeze_after, Some(15));
+        assert_eq!(parse(&["a.vn"]).unwrap().freeze_after, None);
+        assert!(parse(&["--freeze-after", "soon"]).is_err());
     }
 
     #[test]
