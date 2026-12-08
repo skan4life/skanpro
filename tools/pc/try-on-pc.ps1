@@ -37,6 +37,29 @@
 # - The part "edge" opens the same video in Microsoft Edge, in a guest
 #   window on a profile of this script's own, to weigh the two side by side.
 #   It ends only the Edge it started.
+# - The parts "answer", "causes" and "again" follow a start more closely:
+#   a line to the page stays open (the same port), and a small script of
+#   this trial's own takes notes inside the page: when YouTube's question
+#   comes, what is pressed in it and whether a person or a script pressed,
+#   when the page leaves and comes back, when the video starts. It listens
+#   and presses nothing. The engine tells which addresses the page asks
+#   for and what became of each. In these parts it is the browser that
+#   answers YouTube's question, as it ships (it presses "Accept all");
+#   "causes" changes one thing at a time about Shield, in settings of the
+#   trial's own profiles.
+# - "again" starts the browser again on a profile that has its answer,
+#   straight into the video: does the video start by itself? Three times
+#   as it ships; twice with the page told that its user touched it (no
+#   button is pressed for that); twice after this script wrote into that
+#   profile's file of preferences, while the program was not running, that
+#   YouTube is a site where sound was often played (what Chromium calls
+#   media engagement, and goes by when it lets a site start sound).
+# - Addresses are written down without the values of their query, and the
+#   names of video servers are left out: both can tell where on the
+#   network this computer is. The browser's own traces are cut the same
+#   way before they are kept. What the engine itself could write down
+#   about the network (the part "first") stays on this computer: do not
+#   pass first-netlog.json and first-trace.json on.
 # Everything is written to <Out>\report.txt. The file is plain ASCII and
 # uses nothing newer than Windows PowerShell 5.1, which every Windows has.
 param(
@@ -47,10 +70,15 @@ param(
     [string]$Video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     [int]$Port = 9347,
     # The parts to run, of: start, first, youtube, mini, refused, consent,
-    # autoplay, edge. (What the computer is, is always written down.)
-    [string]$Parts = "start,first,youtube,mini,refused,edge"
+    # autoplay, answer, causes, again, edge. (What the computer is, is
+    # always written down.)
+    [string]$Parts = "start,first,youtube,mini,refused,edge",
+    # How often the part "answer" starts the browser on each disk.
+    [int]$Times = 5
 )
 $ErrorActionPreference = "Continue"
+# Numbers are written with a point, whatever this computer's language is.
+[System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
 if (-not $Out) { $Out = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "out" }
 $wanted = @($Parts -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 function Part($name) { $wanted -contains $name }
@@ -128,15 +156,62 @@ function Launch($name, $folder, $arguments) {
     $all = @("--data-dir", "`"$folder`"", "--trace", "`"$($script:trace)`"") + $arguments
     $script:clock = [System.Diagnostics.Stopwatch]::StartNew()
     $script:p = Start-Process -FilePath $Program -ArgumentList $all -PassThru
+    # When Windows made the process, in milliseconds since 1970: the trace
+    # counts from there, and the page and the engine have clocks of their own.
+    $script:born = NowMs
+    $mark = $Error.Count
+    try { $script:born = ($script:p.StartTime.ToUniversalTime() - $script:epoch).TotalMilliseconds } catch { }
+    while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
 }
 # Close it as a person does, by its window; by force only if that fails.
 function Close {
+    Unwire
     if ($script:p -and -not $script:p.HasExited) {
         [void]$script:p.CloseMainWindow()
         if (-not $script:p.WaitForExit(8000)) { Stop-Process -Id $script:p.Id -Force -ErrorAction Ignore; [void]$script:p.WaitForExit(5000) }
     }
     # The engine's own processes take a moment to notice and leave.
     Start-Sleep -Seconds 2
+    Tidy $script:trace
+}
+# A line of text as it may be kept: an address in it loses the values of
+# its query (they can hold what is nobody's business) and the name of a
+# video server (it tells where on the network this computer is).
+function Scrubbed($text) {
+    $cut = [regex]::Replace("$text", '([?&][^=&#\s"]+)=[^&#\s"]*', '$1')
+    $cut = [regex]::Replace($cut, '//[A-Za-z0-9.-]*\.googlevideo\.com', '//(a video server).googlevideo.com')
+    # (An address of this computer on the network can also stand in the
+    # path of an address, or anywhere as four numbers.)
+    $cut = [regex]::Replace($cut, '/ip/[^/\s"]+', '/ip/(left out)')
+    [regex]::Replace($cut, '(?<![\d.])(?!127\.|0\.)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?![\d.])', '(numbers left out)')
+}
+# One address, cut the same way and not too long.
+function Shown($address) {
+    $text = "$address"
+    if ($text.StartsWith("data:")) { return "data:(not kept)" }
+    $text = Scrubbed ([regex]::Replace($text, '#.*$', ''))
+    if ($text.Length -gt 170) { $text = $text.Substring(0, 170) + "..." }
+    $text
+}
+# The browser's trace of a start, cut that way once the browser has left.
+function Tidy($file) {
+    if (-not $file -or -not (Test-Path $file)) { return }
+    $lines = @(Get-Content $file -Encoding UTF8 | ForEach-Object { Scrubbed $_ })
+    [System.IO.File]::WriteAllLines($file, [string[]]$lines)
+}
+$script:epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+function NowMs { ([DateTime]::UtcNow - $script:epoch).TotalMilliseconds }
+$script:born = 0.0
+$script:wire = $null
+$script:pending = $null
+function Unwire {
+    if ($script:wire) {
+        $mark = $Error.Count
+        try { $script:wire.Abort(); $script:wire.Dispose() } catch { }
+        while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+    }
+    $script:wire = $null
+    $script:pending = $null
 }
 function Traced($pattern) { (Test-Path $script:trace) -and [bool](Select-String -Path $script:trace -Pattern $pattern -Quiet -ErrorAction Ignore) }
 # The trace lines of a kind, each without its time.
@@ -652,6 +727,605 @@ function Learnt($folder) {
     return $said
 }
 
+# ----- a line to the page that stays open (the parts "answer", "causes", "again") -----
+# The notes a page takes of itself. The script is put into every document
+# of the tab before the page's own scripts run; it listens and changes
+# nothing. A note leaves the page through a function the engine puts
+# there for this trial (skanproTrialNote); until that function is there,
+# the note waits.
+$Notes = @'
+(function () {
+  if (window.top !== window || window.__skanproTrial) return;
+  // What was noted and has not left yet. (The way out, a function the
+  // script that listens puts into the page, is not there in the first
+  // moments of a document.)
+  var kept = [];
+  Object.defineProperty(window, '__skanproTrial', { value: kept });
+  // No kind of note may crowd out the others (a page can fail to load a
+  // hundred pictures): so many of a kind from one document, and no more.
+  var most = { 'not-loaded': 40, error: 40, rejection: 40, video: 60 };
+  var noted = {};
+  var send = function () {
+    while (kept.length) {
+      try { window.skanproTrialNote(kept[0]); } catch (e) { return; }
+      kept.shift();
+    }
+  };
+  var tell = function (kind, text) {
+    var n = noted[kind] = (noted[kind] || 0) + 1;
+    var limit = most[kind] || 150;
+    if (n > limit) return;
+    kept.push(JSON.stringify({
+      t: performance.timeOrigin + performance.now(),
+      k: kind,
+      s: (n === limit ? '(the last note of this kind that is taken from this document) ' : '') + String(text === undefined ? '' : text).slice(0, 320)
+    }));
+    send();
+  };
+  var where = function (u) {
+    try { var x = new URL(u, location.href); return x.host + x.pathname.slice(0, 80); } catch (e) { return 'somewhere'; }
+  };
+  var short = function (s, n) { return String(s || '').replace(/\s+/g, ' ').trim().slice(0, n); };
+  var nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+  tell('document', location.host + location.pathname + ', arrived by ' + (nav.type || 'unknown') + ', ' + document.readyState);
+  var BOX = 'ytd-consent-bump-v2-lightbox';
+  var ONE = 'ytd-button-renderer.ytd-consent-bump-v2-lightbox + ytd-button-renderer.ytd-consent-bump-v2-lightbox button[aria-label]';
+  var TWO = '.ytd-consent-bump-v2-lightbox > yt-button-shape > button[aria-label="Accept the use of cookies and other data for the purposes described"]';
+  window.addEventListener('click', function (e) {
+    var path = e.composedPath ? e.composedPath() : [];
+    var t = (path.length && path[0].tagName) ? path[0] : e.target;
+    var b = (t && t.closest) ? (t.closest('button, a, [role="button"]') || t) : null;
+    var inside = !!(t && t.closest && t.closest(BOX));
+    tell('click', (e.isTrusted ? 'by a person (trusted)' : 'by a script (not trusted)') + ', ' + (inside ? 'inside' : 'outside') +
+      ' the question, on ' + (b ? b.tagName.toLowerCase() + ' "' + short(b.getAttribute('aria-label') || b.textContent, 70) + '"' : 'nothing with a name'));
+  }, true);
+  window.addEventListener('pagehide', function (e) { tell('leaving', 'pagehide' + (e.persisted ? ', kept for going back' : '')); }, true);
+  window.addEventListener('beforeunload', function () { tell('leaving', 'beforeunload'); }, true);
+  window.addEventListener('error', function (e) {
+    if (e && e.message !== undefined && e.message !== null) {
+      tell('error', short(e.message, 160) + ' at ' + where(e.filename) + ':' + e.lineno);
+    } else if (e && e.target && e.target.tagName) {
+      tell('not-loaded', e.target.tagName.toLowerCase() + ' ' + where(e.target.src || e.target.href || ''));
+    }
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    tell('rejection', short((r && (r.message || r.name)) || r, 160));
+  }, true);
+  ['play', 'playing', 'pause', 'ended'].forEach(function (name) {
+    document.addEventListener(name, function (e) {
+      var v = e.target;
+      if (!v || v.tagName !== 'VIDEO') return;
+      tell('video', name + ' at ' + (Math.round(v.currentTime * 10) / 10) + ' s' + (v.muted ? ', muted' : ''));
+    }, true);
+  });
+  var seen = function (el) {
+    if (!el) return false;
+    if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
+  var count = function (root, rule) { try { return root.querySelectorAll(rule).length; } catch (e) { return -1; } };
+  var lastBox = '', lastTouch = 'x', lastCookie = 'x', ticks = 0;
+  var look = function () {
+    var box = document.querySelector(BOX);
+    var dialog = box && (box.querySelector('tp-yt-paper-dialog') || box);
+    var size = box ? (box.textContent || '').length : 0;
+    var sig = !box ? 'none' : [seen(dialog), count(box, 'button'), count(document, ONE), count(document, TWO), size].join(' ');
+    if (sig !== lastBox) {
+      lastBox = sig;
+      if (!box) {
+        tell('question', 'not in the page');
+      } else {
+        var words = short(dialog.innerText, 4000);
+        tell('question', (seen(dialog) ? 'on the screen' : 'in the page, not on the screen') + '; buttons ' + count(box, 'button') +
+          '; the two rules find ' + count(document, ONE) + ' and ' + count(document, TWO) + '; ' + size + ' characters in it; what can be read begins "' +
+          words.slice(0, 70) + '" and ends "' + words.slice(-50) + '"');
+      }
+    }
+    var a = navigator.userActivation;
+    var touch = a ? String(a.hasBeenActive) : 'unknown';
+    if (touch !== lastTouch) { lastTouch = touch; tell('touched', 'the page counts as touched by its user: ' + touch); }
+    // (Twice a second is often enough to ask for the cookies.)
+    ticks++;
+    if (ticks % 5 === 1) {
+      var cookie = 'cannot be read';
+      try {
+        var m = /(?:^|; )SOCS=([^;]{0,3})/.exec(document.cookie || '');
+        cookie = m ? 'begins ' + m[1] : 'not there';
+      } catch (e) {}
+      if (cookie !== lastCookie) { lastCookie = cookie; tell('answer', 'the cookie that holds the answer, as the page can read it: ' + cookie); }
+    }
+    send();
+  };
+  look();
+  setInterval(look, 100);
+  // The moment the question and its first button come into the page: a
+  // rule that is to press one of them acts in that same moment.
+  var stage = 0;
+  var arrival = new MutationObserver(function () {
+    var box = document.querySelector(BOX);
+    if (!box) return;
+    if (stage === 0) { stage = 1; tell('arrival', 'the question came into the page'); }
+    if (box.querySelector('button')) {
+      tell('arrival', 'its first button came into the page; buttons now ' + count(box, 'button') + '; the two rules find ' + count(document, ONE) + ' and ' + count(document, TWO));
+      arrival.disconnect();
+    }
+  });
+  arrival.observe(document, { childList: true, subtree: true });
+  // (A question that has not come after a minute is not looked for at
+  // every change of the page any more; the look ten times a second goes on.)
+  setTimeout(function () { arrival.disconnect(); }, 60000);
+})()
+'@
+# The question as it stands, for a start in which it never went away.
+$Outline = @'
+(function () {
+  var box = document.querySelector('ytd-consent-bump-v2-lightbox');
+  if (!box) return 'no question in the page';
+  var dialog = box.querySelector('tp-yt-paper-dialog') || box;
+  var words = String(dialog.innerText || '').replace(/\s+/g, ' ').trim();
+  var buttons = Array.prototype.slice.call(box.querySelectorAll('button')).map(function (b) {
+    return '[' + String(b.getAttribute('aria-label') || b.textContent || '').trim().slice(0, 40) + (b.disabled ? ', switched off' : '') + ']';
+  }).join(' ');
+  var turning = box.querySelectorAll('tp-yt-paper-spinner, tp-yt-paper-spinner-lite, yt-spinner, .spinner, [aria-busy="true"]').length;
+  return 'what can be read of it (' + words.length + ' characters) begins "' + words.slice(0, 160) + '" and ends "' + words.slice(-120) +
+    '"; its buttons: ' + buttons + '; things in it that turn while one waits: ' + turning + '; the document is ' + document.readyState +
+    ' and ' + document.visibilityState + '; the network, as the page sees it, is ' + (navigator.onLine ? 'there' : 'gone');
+})()
+'@
+# The kinds of line in the browser's own trace that belong into the story
+# of a start.
+$Kinds = @("nav-start", "load-started", "load-finished", "doc-request", "held", "released", "kept-out", "blocked",
+    "shield-script", "shield-script-ready", "shield-script-late", "shield-slip", "shield-seen", "worker-request",
+    "worker-stopped", "worker-stop", "workers", "audible", "sound-from", "title")
+Add-Type -AssemblyName System.Web.Extensions
+# (What the engine says is read with this and not with ConvertFrom-Json,
+# which gives up on names that differ only in capitals.)
+$script:reader = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+$script:reader.MaxJsonLength = [int]::MaxValue
+$script:part = [byte[]]::new(262144)
+$script:gathered = [System.IO.MemoryStream]::new()
+$script:sent = 0            # questions sent on this line
+$script:replies = @{}       # the number of a question -> the engine's answer
+$script:broken = ""         # why the line is of no use any more, if it is
+$script:deaf = 0            # what the engine said and this script could not read
+$script:skew = $null        # seconds to add to the engine's clock for seconds since 1970
+$script:calls = @{}         # what the page asked the network for, by the engine's number for it
+$script:heard = New-Object System.Collections.ArrayList   # the same, in the order it was asked
+$script:notes = New-Object System.Collections.ArrayList   # what the page noted, and what the engine told of the tab
+$script:touching = $false   # tell every new video page that its user touched it?
+$script:word = ""           # how the last start that was followed went
+# Send the engine a question; the number it goes by, or 0 if it did not leave.
+function Send($method, $with) {
+    if (-not $script:wire -or $script:broken) { return 0 }
+    $script:sent++
+    $mine = $script:sent
+    $mark = $Error.Count
+    try {
+        $ask = @{ id = $mine; method = $method; params = $with } | ConvertTo-Json -Depth 6 -Compress
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($ask)
+        $limit = [System.Threading.CancellationTokenSource]::new(5000)
+        [void]$script:wire.SendAsync([System.ArraySegment[byte]]::new($bytes, 0, $bytes.Length), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $limit.Token).GetAwaiter().GetResult()
+        return $mine
+    } catch {
+        $script:broken = "nothing could be sent: $($_.Exception.Message)"
+        while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+        return 0
+    }
+}
+# One thing the engine said. Most of it is of no use here and is not even
+# read: only its first words are looked at. (What the engine says of
+# headers and of what a page sends is never read, and nothing is kept as
+# it came: only what is made of it below.)
+function Heard($text) {
+    $mark = $Error.Count
+    try {
+        if ($text.StartsWith('{"id":')) {
+            $m = $script:reader.DeserializeObject($text)
+            $script:replies[[int]$m.id] = $m
+            return
+        }
+        if (-not $text.StartsWith('{"method":"')) { return }
+        $end = $text.IndexOf('"', 11)
+        if ($end -lt 0) { return }
+        $kind = $text.Substring(11, $end - 11)
+        if ($kind -eq "Runtime.bindingCalled") {
+            $m = $script:reader.DeserializeObject($text)
+            if ("$($m.params.name)" -ne "skanproTrialNote") { return }
+            $n = $script:reader.DeserializeObject("$($m.params.payload)")
+            [void]$script:notes.Add([pscustomobject]@{ at = [double]$n.t; what = "page    $($n.k): $(Scrubbed $n.s)" })
+        } elseif ($kind -eq "Network.requestWillBeSent") {
+            $p = $script:reader.DeserializeObject($text).params
+            $stamp = [double]$p.timestamp
+            if ($null -eq $script:skew -and $p.wallTime) { $script:skew = [double]$p.wallTime - $stamp }
+            $at = ($stamp + [double]$script:skew) * 1000
+            $id = "$($p.requestId)"
+            $old = $script:calls[$id]
+            if ($old -and $p.redirectResponse) {
+                $old.ended = $at
+                $old.how = "sent on to another address ($($p.redirectResponse.status))"
+            }
+            $one = [pscustomobject]@{ at = $at; verb = "$($p.request.method)"; place = (Shown $p.request.url); kind = "$($p.type)"; answered = $null; ended = $null; how = "" }
+            $script:calls[$id] = $one
+            [void]$script:heard.Add($one)
+        } elseif ($kind -eq "Network.responseReceived") {
+            $p = $script:reader.DeserializeObject($text).params
+            $one = $script:calls["$($p.requestId)"]
+            if (-not $one) { return }
+            $one.answered = ([double]$p.timestamp + [double]$script:skew) * 1000
+            $how = "$($p.response.status)"
+            if ("$($p.response.statusText)" -eq "Blocked") { $how += " (kept out by Shield)" }
+            if ($p.response.fromServiceWorker) { $how += ", answered by the service worker of the site" }
+            if ($p.response.fromDiskCache) { $how += ", out of the engine's store" }
+            $one.how = $how
+        } elseif ($kind -eq "Network.loadingFinished" -or $kind -eq "Network.loadingFailed") {
+            $p = $script:reader.DeserializeObject($text).params
+            $one = $script:calls["$($p.requestId)"]
+            if (-not $one) { return }
+            $one.ended = ([double]$p.timestamp + [double]$script:skew) * 1000
+            if ($kind -eq "Network.loadingFailed") {
+                $how = "failed: $($p.errorText)"
+                if ($p.canceled) { $how += ", given up by the page" }
+                if ($p.blockedReason) { $how += ", stopped by the engine ($($p.blockedReason))" }
+                if ($one.how) { $how = "$($one.how), then $how" }
+                $one.how = $how
+            }
+        } elseif ($kind -eq "Page.frameNavigated") {
+            $f = $script:reader.DeserializeObject($text).params.frame
+            if ($f.parentId) { return }
+            # (The engine gives no time with this: the time it was heard.)
+            [void]$script:notes.Add([pscustomobject]@{ at = (NowMs); what = "engine  the tab now shows $(Shown $f.url)" })
+            if ($script:touching -and "$($f.url)" -like $Watch) {
+                [void](Send "Runtime.evaluate" @{ expression = $Touch; returnByValue = $true; userGesture = $true })
+                [void]$script:notes.Add([pscustomobject]@{ at = (NowMs); what = "trial   the page was told that its user touched it (no button pressed)" })
+            }
+        }
+    } catch {
+        $script:deaf++
+        while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+    }
+}
+# Listen on the line for so many milliseconds. (One receive is under way
+# at any time and is waited for in pieces: a receive that is given up
+# takes the whole line with it.)
+function Listen($ms) {
+    if (-not $script:wire -or $script:broken) {
+        if ($ms -gt 0) { Start-Sleep -Milliseconds $ms }
+        return
+    }
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $mark = $Error.Count
+    try {
+        while ($true) {
+            if (-not $script:pending) {
+                $script:pending = $script:wire.ReceiveAsync([System.ArraySegment[byte]]::new($script:part, 0, $script:part.Length), [System.Threading.CancellationToken]::None)
+            }
+            $left = [int]($ms - $timer.ElapsedMilliseconds)
+            if ($left -lt 0) { $left = 0 }
+            if (-not $script:pending.Wait($left)) { break }
+            $got = $script:pending.Result
+            $script:pending = $null
+            if ("$($got.MessageType)" -eq "Close") { $script:broken = "the engine closed the line"; break }
+            $script:gathered.Write($script:part, 0, $got.Count)
+            if ($got.EndOfMessage) {
+                $text = [System.Text.Encoding]::UTF8.GetString($script:gathered.ToArray())
+                $script:gathered.SetLength(0)
+                Heard $text
+            }
+            # (Never longer than asked for by much, however much is said.)
+            if ($timer.ElapsedMilliseconds -gt ($ms + 1500)) { break }
+        }
+    } catch {
+        $script:broken = "the line broke: $($_.Exception.Message)"
+        $script:pending = $null
+        while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+    }
+}
+# A question to the engine on that line and its answer: what the engine
+# gave, or a line of words that says what went wrong.
+function Tell($method, $with, $wait = 5000) {
+    $mine = Send $method $with
+    if (-not $mine) { return "there is no line to the page ($($script:broken))" }
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    while (-not $script:replies.ContainsKey($mine)) {
+        if ($script:broken) { return "the line to the page is gone ($($script:broken))" }
+        if ($timer.ElapsedMilliseconds -gt $wait) { return "no answer within $wait ms" }
+        Listen 40
+    }
+    $answer = $script:replies[$mine]
+    $script:replies.Remove($mine)
+    if ($answer.error) { return "the engine refused: $($answer.error.message)" }
+    return $answer.result
+}
+# Run a line of script in the page, over that line.
+function Asks($expression, $gesture = $false) {
+    $got = Tell "Runtime.evaluate" @{ expression = $expression; returnByValue = $true; awaitPromise = $true; userGesture = [bool]$gesture }
+    if ($got -is [string]) { return $got }
+    if ($got.exceptionDetails) {
+        $threw = "$($got.exceptionDetails.exception.description)"
+        return "the page threw: $(($threw -split "`n")[0])"
+    }
+    return "$($got.result.value)"
+}
+# How YouTube's cookie that holds the answer begins, over that line.
+function Cookie {
+    $got = Tell "Network.getCookies" @{}
+    if ($got -is [string]) { return $got }
+    $one = @($got.cookies | Where-Object { "$($_.name)" -eq "SOCS" }) | Select-Object -First 1
+    if (-not $one) { return "no such cookie" }
+    $value = "$($one.value)"
+    return "begins $($value.Substring(0, [math]::Min(3, $value.Length)))"
+}
+# Open the line: to the tab of the program that was just started.
+# -> nothing if it stands, or why it does not.
+function Wire($like, $seconds) {
+    Unwire
+    $script:sent = 0; $script:replies = @{}; $script:broken = ""; $script:deaf = 0; $script:skew = $null
+    $script:calls = @{}
+    $script:heard = New-Object System.Collections.ArrayList
+    $script:notes = New-Object System.Collections.ArrayList
+    $script:gathered.SetLength(0)
+    $until = (Get-Date).AddSeconds($seconds)
+    $why = "the engine showed no page within $seconds s"
+    $mark = $Error.Count
+    while ((Get-Date) -lt $until -and -not $script:wire) {
+        # (The engine's port is open once the engine has made a view.)
+        if (Traced "view-created") {
+            try {
+                $web = New-Object System.Net.WebClient
+                $web.Proxy = $null
+                $pages = @(($web.DownloadString("http://127.0.0.1:$($script:door)/json/list") | ConvertFrom-Json) | ForEach-Object { $_ } | Where-Object { $_.type -eq "page" })
+                $page = $pages | Where-Object { $_.url -like $like } | Select-Object -First 1
+                if (-not $page -and $pages.Count -eq 1) { $page = $pages[0] }
+                if ($page) {
+                    $socket = [System.Net.WebSockets.ClientWebSocket]::new()
+                    $limit = [System.Threading.CancellationTokenSource]::new(8000)
+                    [void]$socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $limit.Token).GetAwaiter().GetResult()
+                    $script:wire = $socket
+                }
+            } catch {
+                $why = "the engine could not be reached: $($_.Exception.Message)"
+            }
+        }
+        if (-not $script:wire) { Start-Sleep -Milliseconds 50 }
+    }
+    while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+    if (-not $script:wire) { return $why }
+    $first = Tell "Page.enable" @{}
+    if ($first -is [string]) { return "the engine did not answer on the line: $first" }
+    # (Nothing of what a page sends is asked for.)
+    [void](Tell "Network.enable" @{ maxPostDataSize = 0 })
+    [void](Tell "Runtime.addBinding" @{ name = "skanproTrialNote" })
+    [void](Tell "Page.addScriptToEvaluateOnNewDocument" @{ source = $Notes })
+    [void](Tell "Runtime.evaluate" @{ expression = $Notes; returnByValue = $true })
+    return ""
+}
+# The first note that reads like this, or nothing.
+function Noted($like) {
+    foreach ($n in $script:notes) { if ($n.what -like $like) { return $n } }
+    return $null
+}
+# Everything known of this start in the order it happened: the notes of
+# the page, what it asked the network for with what became of it, and the
+# browser's own trace. Each with its time in milliseconds since 1970.
+function Gathered {
+    $all = New-Object System.Collections.ArrayList
+    foreach ($n in $script:notes) { [void]$all.Add($n) }
+    foreach ($c in $script:heard) {
+        $took = "no answer by the end"
+        if ($c.ended) { $took = "{0:0} ms" -f ($c.ended - $c.at) } elseif ($c.answered) { $took = "answered after {0:0} ms, not finished by the end" -f ($c.answered - $c.at) }
+        $how = "$($c.how)"
+        if (-not $how) { $how = "-" }
+        # (Pictures, pieces of video and the like that simply arrived are
+        # left out of the report; the file of the start has them.)
+        $dull = [bool]$c.ended -and ($how -match '^(200|204|206|304)') -and ((@("Image", "Media", "Font", "Stylesheet") -contains $c.kind) -or ($c.place -like "*googlevideo.com/*"))
+        [void]$all.Add([pscustomobject]@{ at = $c.at; what = "asked   $($c.verb) $($c.place) [$($c.kind)]: $how; $took"; dull = $dull })
+    }
+    foreach ($line in (Get-Content $script:trace -Encoding UTF8 -ErrorAction Ignore)) {
+        $f = $line -split "`t"
+        if ($f.Count -lt 2 -or ($Kinds -notcontains $f[1]) -or ($f[0] -notmatch '^[0-9.]+$')) { continue }
+        [void]$all.Add([pscustomobject]@{ at = $script:born + [double]$f[0]; what = "browser $(Scrubbed (($f | Select-Object -Skip 1) -join ' '))"; dull = $false })
+    }
+    @($all | Sort-Object at)
+}
+# Write the part of that story between two moments into the report.
+function Story($rows, $from, $to, $most) {
+    $shown = 0; $more = 0
+    foreach ($x in $rows) {
+        if ($x.at -lt $from -or $x.at -gt $to -or $x.dull) { continue }
+        if ($shown -ge $most) { $more++; continue }
+        Say ("    {0,8:0.000}  {1}" -f (($x.at - $script:born) / 1000), $x.what)
+        $shown++
+    }
+    if ($more) { Say "    ... and $more more lines in that time: the file of this start has all of them" }
+}
+# What the engine has open (tabs, frames of other sites, service workers).
+function Targets {
+    $mark = $Error.Count
+    try {
+        $web = New-Object System.Net.WebClient
+        $web.Proxy = $null
+        @(($web.DownloadString("http://127.0.0.1:$($script:door)/json/list") | ConvertFrom-Json) | ForEach-Object { $_ } | ForEach-Object { "$($_.type) $(Shown $_.url)" })
+    } catch {
+        while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+        "could not be asked"
+    }
+}
+# One start of the program on the video, followed over the line that stays
+# open. This script presses nothing: what answers YouTube's question is
+# the browser, as its settings in $folder say. `$longest`: the seconds to
+# watch at most (longer only after an answer that came late). `$touch`:
+# tell the video's page, as soon as the tab shows it, that its user
+# touched it. How it went is left in $script:word; the program runs on.
+function Followed($name, $folder, $what, $longest = 40, $touch = $false) {
+    $script:word = "no line to the page"
+    $script:touching = [bool]$touch
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port --mute-audio"
+    Launch $name $folder @("--window-size", "1100x720", $Video)
+    Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
+    $wired = Wire $Watch 40
+    Say ""
+    Say "${what}:"
+    if ($wired) {
+        Say "RESULT ${name}: no line to the page ($wired)"
+        return
+    }
+    $rows = @(); $trouble = @(); $good = 0
+    while ($true) {
+        $now = $script:clock.Elapsed.TotalSeconds
+        $press = Noted "page*click:*inside the question*"
+        $back = $null
+        if ($press) { $back = $script:notes | Where-Object { $_.at -gt $press.at -and ($_.what -like "page*document: *youtube.com/watch*" -or $_.what -like "page*question: not in the page*" -or $_.what -like "page*question: in the page, not on the screen*") } | Select-Object -First 1 }
+        # Long enough to see what follows an answer that came late.
+        $limit = $longest
+        if ($press -and -not $back) { $limit = [math]::Max($longest, (($press.at - $script:born) / 1000) + 30) }
+        # (A video that was started and waits for its data is given time:
+        # YouTube makes some videos wait at their start, docs\RESEARCH.md 4.)
+        $last = $rows | Select-Object -Last 1
+        $waits = [bool]($last -and -not $last.paused -and $last.time -le 0)
+        if ($waits) { $limit = [math]::Max($limit, 45) }
+        if ($now -gt [math]::Min($limit, 90)) { break }
+        # A video that stands halted twelve seconds after the page came
+        # back will not start by itself any more.
+        if ($back -and -not $waits -and ((NowMs) - $back.at) -gt 12000) { break }
+        # (The way out for the page's notes is gone with every new document.)
+        [void](Send "Runtime.addBinding" @{ name = "skanproTrialNote" })
+        $said = "$(Asks $VideoState)"
+        if ($said.StartsWith("{")) {
+            $row = $said | ConvertFrom-Json
+            $row | Add-Member -NotePropertyName at -NotePropertyValue ([math]::Round($now, 1))
+            $rows += $row
+            if ($row.time -gt 0 -and -not $row.paused -and -not $row.ask -and -not $row.ad) { $good++ } else { $good = 0 }
+        } else {
+            $trouble += $said
+            $good = 0
+        }
+        if ($script:broken) { break }
+        # Five answers in a row with the video running and no question: it
+        # plays. (Where nothing was pressed yet, the question may still
+        # come: it has come as late as thirteen seconds after the start.)
+        if ($good -ge 5 -and ($press -or $now -gt 20)) { break }
+        Listen 800
+    }
+    Listen 300
+    Picture "$name-at-the-end"
+    $since = { param($n) if ($n) { "{0:0.00} s after the start" -f (($n.at - $script:born) / 1000) } else { "never" } }
+    $came = Noted "page*arrival: the question came*"
+    $stood = Noted "page*question: on the screen*"
+    $clicks = @($script:notes | Where-Object { $_.what -like "page*click:*inside the question*" })
+    $byHand = @($clicks | Where-Object { $_.what -like "*by a person*" }).Count
+    $again = $null
+    # (Back: a new document of the video's page, or the question gone from the one that is there.)
+    if ($clicks.Count) { $again = $script:notes | Where-Object { $_.at -gt $clicks[0].at -and ($_.what -like "page*document: *youtube.com/watch*" -or $_.what -like "page*question: not in the page*" -or $_.what -like "page*question: in the page, not on the screen*") } | Select-Object -First 1 }
+    $anew = $null
+    if ($clicks.Count) { $anew = $script:notes | Where-Object { $_.at -gt $clicks[0].at -and $_.what -like "page*document: *youtube.com/watch*" } | Select-Object -First 1 }
+    $end = $rows | Select-Object -Last 1
+    # (Halted: nothing started it. Started and not begun: it waits for data.)
+    $video = "the video stood still"
+    if ($end -and $end.time -gt 0 -and -not $end.paused) { $video = "the video played" } elseif ($end -and -not $end.paused) { $video = "the video was started and had not begun" }
+    if (-not $rows.Count) { $script:word = "the page never answered this script" } elseif ($clicks.Count -and -not $again) { $script:word = "HUNG: answered, and the page did not come back" } elseif ($end.ask) { $script:word = "the question was left standing" } elseif ($clicks.Count) { $script:word = "answered, came back, $video" } else { $script:word = "nothing was asked, $video" }
+    Say "RESULT ${name}: $($script:word)"
+    $when = @($clicks | ForEach-Object { "{0:0.000}" -f (($_.at - $script:born) / 1000) }) -join ", "
+    Say "... YouTube's question came into the page $(& $since $came) and was on the screen $(& $since $stood); pressed inside it: $($clicks.Count) times ($byHand of them by a person)$(if ($when) { ' at ' + $when + ' s' }); the question was gone or the page loaded again $(& $since $again); a new document of the video's page began $(& $since $anew)"
+    $docs = @($script:notes | Where-Object { $_.what -like "page*document:*" } | ForEach-Object { "{0:0.00} s {1}" -f (($_.at - $script:born) / 1000), ($_.what -replace '^page\s+document: ', '') })
+    $elsewhere = @($script:notes | Where-Object { $_.what -like "page*click:*outside the question*" }).Count
+    Say "... the documents the tab went through: $($docs -join ' | '); pressed elsewhere in a page: $elsewhere times"
+    if ($rows.Count) {
+        $moving = @($rows | Where-Object { $_.time -gt 0 -and -not $_.ad }) | Select-Object -First 1
+        $began = "not within the time watched"
+        if ($moving) { $began = "about {0:0.0} s after the start" -f ($moving.at - $moving.time) }
+        $state = "playing"
+        if ($end.paused) { $state = "halted" }
+        Say "... the video itself began to play $began; at the end ($($end.at) s after the start) it was $state at $($end.time) s; $(Asks $Touched)"
+        $series = @($rows | ForEach-Object { "{0:0.0}:{1}{2}{3}{4}{5}" -f $_.at, $_.time, $(if ($_.ad) { "A" } else { "" }), $(if ($_.waiting) { "w" } else { "" }), $(if ($_.paused) { "p" } else { "" }), $(if ($_.ask) { "c" } else { "" }) }) -join " "
+        Say "... answer by answer (seconds since the start:seconds into the video; A an advertisement, w waiting for data, p halted, c the question about cookies stands): $series"
+    }
+    if ($trouble.Count) { Say "... the page could not be asked $($trouble.Count) times; the first time: $($trouble[0])" }
+    Say "... the answer YouTube holds about cookies: $(Cookie); advertisements YouTube planned for this video, as the player holds them: $(Asks $Planned)"
+    Say "... title '$(Title)'; kept out of the page (tab, count): '$(Last 'blocked')'; the sites the engine took as free to start sound: $(@(Lines 'sound-from') -join '; '); the engine's word on sound (tab, heard): '$(Last 'audible')'"
+    $all = @(Gathered)
+    [System.IO.File]::WriteAllLines((Join-Path $Out "$name.story.txt"), [string[]]@($all | ForEach-Object { "{0,9:0.000}  {1}" -f (($_.at - $script:born) / 1000), $_.what }))
+    Say "... $($script:notes.Count) notes from the page and the engine, $($script:heard.Count) things asked of the network; could not be read: $($script:deaf)$(if ($script:broken) { '; the line to the page broke: ' + $script:broken }); all of it in $name.story.txt"
+    if ($clicks.Count) {
+        $from = $clicks[0].at - 1500
+        if ($came -and ($came.at - 300) -lt $from) { $from = $came.at - 300 }
+        $to = $clicks[0].at + 30000
+        $most = 250
+        if ($again) { $to = $again.at + 2500; $most = 80 }
+        Say "... around the answer (seconds since the start; page: a note of the page, asked: asked of the network, browser: the browser's own trace):"
+        Story $all $from $to $most
+    }
+    if ($script:word -like "HUNG*") {
+        Say "... the question as it stands at the end: $(Asks $Outline)"
+        $open = @($script:heard | Where-Object { -not $_.ended })
+        Say "... asked of the network and not finished by the end: $($open.Count)"
+        foreach ($c in ($open | Select-Object -First 40)) { Say ("        {0,8:0.000}  {1} {2} [{3}] {4}" -f (($c.at - $script:born) / 1000), $c.verb, $c.place, $c.kind, $c.how) }
+        Say "... what the engine has open: $((Targets) -join '; ')"
+    }
+}
+# Wait until the engine's processes of a profile have left: only then is
+# that profile's file of preferences as they leave it, and only then does
+# what is written into it stay. -> how that went, in words.
+function Departed($folder) {
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $still = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction Ignore | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($folder) })
+        if (-not $still.Count) { return ("the engine's processes of that profile had all left (waited {0:0.0} s more for that)" -f $timer.Elapsed.TotalSeconds) }
+        if ($timer.Elapsed.TotalSeconds -gt 20) { return "$($still.Count) processes of the engine were still at that profile after 20 s more" }
+        Start-Sleep -Milliseconds 250
+    }
+}
+# What a profile of this script's own holds about YouTube among its
+# settings for single sites, kind by kind (read once the program has left).
+function Held($folder) {
+    $file = Join-Path $folder "webview\EBWebView\Default\Preferences"
+    if (-not (Test-Path $file)) { return "no file of preferences ($file)" }
+    $mark = $Error.Count
+    try {
+        $kinds = $script:reader.DeserializeObject([System.IO.File]::ReadAllText($file))
+        foreach ($step in @("profile", "content_settings", "exceptions")) {
+            if (($kinds -is [System.Collections.IDictionary]) -and $kinds.ContainsKey($step)) { $kinds = $kinds[$step] } else { $kinds = $null }
+        }
+        if (-not ($kinds -is [System.Collections.IDictionary])) { return "no settings for single sites in its preferences" }
+        $found = @()
+        foreach ($kind in @($kinds.Keys)) {
+            $sites = $kinds[$kind]
+            if (-not ($sites -is [System.Collections.IDictionary])) { continue }
+            foreach ($site in @($sites.Keys)) {
+                if ("$site" -like "*youtube.com*") {
+                    $said = $script:reader.Serialize($sites[$site])
+                    if ($said.Length -gt 320) { $said = $said.Substring(0, 320) + "..." }
+                    $found += "[$kind] $site = $said"
+                }
+            }
+        }
+        if (-not $found.Count) { return "nothing about YouTube (kinds of setting there: $(@($kinds.Keys) -join ', '))" }
+        return ($found -join " || ")
+    } catch {
+        $why = "its preferences could not be read: $($_.Exception.Message)"
+        while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+        return $why
+    }
+}
+# Chromium lets a site start sound by itself where sound was often played
+# before (media engagement, counted site by site in the profile's file of
+# preferences). Write into a profile of this script's own, while the
+# program is not running, that YouTube is such a site. -> what was done.
+function Seeded($folder) {
+    $file = Join-Path $folder "webview\EBWebView\Default\Preferences"
+    if (-not (Test-Path $file)) { return "no file of preferences ($file)" }
+    $text = [System.IO.File]::ReadAllText($file)
+    $rule = [regex]'("https://www\.youtube\.com:443,\*":\{[^{}]*"setting":)\{[^{}]*"mediaPlaybacks"[^{}]*\}'
+    if (-not $rule.IsMatch($text)) { return "nothing about YouTube under media engagement in its preferences: nothing changed" }
+    # (Time as Chromium writes it: millionths of a second since 1601.)
+    $now = [long](([DateTime]::UtcNow - [DateTime]::new(1601, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalMilliseconds) * 1000
+    $new = '{"hasHighScore":true,"lastMediaPlaybackTime":' + "$now" + '.0,"mediaPlaybacks":40,"visits":40}'
+    $text = $rule.Replace($text, ('${1}' + $new), 1)
+    [System.IO.File]::WriteAllText($file, $text)
+    return "written into its preferences: YouTube visited 40 times, sound played there 40 times"
+}
+
 if (Part "youtube") {
     # ===== real YouTube, Shield as it ships =====
     # The question about cookies is left to Shield, as a person would see
@@ -793,6 +1467,186 @@ if (Part "autoplay") {
         Asked
         Close
     }
+}
+
+# ----- a check of this script's own tools -----
+# The starts that are followed take minutes and each is a visit to
+# YouTube. Before them: do the tools work on this computer? Without the
+# network: the program on its own new tab page, in a profile of this
+# script's own. The outcome is left in $script:checked.
+$script:checked = $false
+function Checked {
+    $probe = $script:reader.DeserializeObject('{"a":{"b":[{"name":"x","value":"yz"}],"t":1.5,"id":7}}')
+    $one = ("$($probe.a.b[0].value)" -eq "yz") -and ([double]$probe.a.t -eq 1.5) -and ([int]$probe.a.id -eq 7)
+    Say "check: what the engine says can be read: $one"
+    $cut = Scrubbed "https://rr1---sn-x.googlevideo.com/videoplayback?ip=203.0.113.9&id=1 /ip/203.0.113.9/x"
+    $two = $cut -eq "https://(a video server).googlevideo.com/videoplayback?ip&id /ip/(left out)/x"
+    Say "check: addresses are cut before they are written down: $two ('$cut')"
+    $sample = '{"profile":{"content_settings":{"exceptions":{"media_engagement":{"https://www.youtube.com:443,*":{"expiration":"1","last_modified":"2","lifetime":"3","setting":{"hasHighScore":false,"lastMediaPlaybackTime":0.0,"mediaPlaybacks":0,"visits":2}}}}}}}'
+    $file = Join-Path $kept "check-preferences\webview\EBWebView\Default\Preferences"
+    New-Item -ItemType Directory -Force (Split-Path -Parent $file) | Out-Null
+    [System.IO.File]::WriteAllText($file, $sample)
+    $did = Seeded (Join-Path $kept "check-preferences")
+    $after = Held (Join-Path $kept "check-preferences")
+    $three = $after -like '*media_engagement*"hasHighScore":true*"visits":40*'
+    Say "check: a profile's file of preferences can be read and written: $three ($did; then: $after)"
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port --mute-audio"
+    Launch "00-check" (Join-Path $kept "check") @("--no-updates", "--window-size", "900x600")
+    Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
+    $script:touching = $false
+    $wired = Wire "*skanpro.localhost*" 40
+    $sum = ""; $doc = $null; $cookie = ""
+    if (-not $wired) {
+        $sum = Asks "String(6 * 7)"
+        [void](Send "Runtime.addBinding" @{ name = "skanproTrialNote" })
+        Listen 1500
+        $doc = Noted "page*document:*"
+        $cookie = Cookie
+    }
+    $four = (-not $wired) -and ($sum -eq "42") -and [bool]$doc
+    Say "check: a line to a page of the program stays open, the page answers and its notes arrive: $four (the line: '$wired'; six times seven: '$sum'; notes: $($script:notes.Count); the first: '$(if ($script:notes.Count) { $script:notes[0].what })'; heard of the network: $($script:heard.Count); could not be read: $($script:deaf); cookies asked for: '$cookie')"
+    $all = @(Gathered)
+    Say "check: the story of that start has $($all.Count) lines; its first three:"
+    Story $all 0 ([double]::MaxValue) 3
+    Close
+    $script:checked = $one -and $two -and $three -and $four
+}
+if ((Part "answer") -or (Part "causes") -or (Part "again")) {
+    Say ""
+    Say "--- a check of this script's own tools, before the starts that are followed ---"
+    Checked
+    if (-not $script:checked) {
+        Say "the tools of this script do not work on this computer as they should: the parts answer, causes and again are left out"
+        $wanted = @($wanted | Where-Object { @("answer", "causes", "again") -notcontains $_ })
+    }
+}
+
+# How often each ending came up, the most frequent first.
+function Counted($words) {
+    (@($words | Group-Object | Sort-Object Count -Descending | ForEach-Object { "$($_.Count) times '$($_.Name)'" })) -join "; "
+}
+
+if (Part "answer") {
+    # ===== YouTube's question, left to the browser as it ships =====
+    # A new profile each time and nothing changed about it: the browser
+    # answers the question by itself. How often does the page come back
+    # and the video play, and what happens around the answer?
+    Say ""
+    Say "--- YouTube's question about cookies, left to the browser as it ships: $Video ---"
+    $words = @()
+    foreach ($n in 1..$Times) {
+        Followed ("20-answer-{0:00}" -f $n) (Join-Path $kept "answer-$n") "as it ships, a new profile on this disk (${here}:), start $n of $Times"
+        $words += $script:word
+        Close
+    }
+    Say ""
+    Say "as it ships, on this disk, $Times starts: $(Counted $words)"
+    if ($system -ne $here) {
+        # The same with the profiles on the system's disk, where a new
+        # profile is quick to make. (Outside this trial's folder, as in
+        # the part "first"; taken away at once.)
+        $apart = Join-Path $env:TEMP ("skanpro-trial-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+        $words = @()
+        foreach ($n in 1..$Times) {
+            $folder = Join-Path $apart "answer-$n"
+            New-Item -ItemType Directory -Force $folder | Out-Null
+            Followed ("21-answer-system-disk-{0:00}" -f $n) $folder "as it ships, a new profile on the system's disk (${system}:), start $n of $Times"
+            $words += $script:word
+            Close
+        }
+        Say ""
+        Say "as it ships, on the system's disk, $Times starts: $(Counted $words)"
+        Say "... those profiles were taken away again: $(Removed $apart)"
+    }
+}
+
+if (Part "causes") {
+    # ===== what a page that does not come back depends on =====
+    # One thing about Shield changed at a time, in settings of profiles
+    # of this script's own.
+    Say ""
+    Say "--- YouTube's question, one thing about Shield changed at a time: $Video ---"
+    # 1: nothing of Shield but the rules that press the button. No list
+    # keeps anything out of the page, and the guard for YouTube is off.
+    $words = @()
+    foreach ($n in 1..3) {
+        $folder = Join-Path $kept "causes-press-only-$n"
+        New-Item -ItemType Directory -Force $folder | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $folder "settings.json"), '{"shield":{"youtube_guard":false,"lists":{"ads":false,"privacy":false,"malware":false,"vietnamese":false,"annoyances":false}}}')
+        Followed ("22-press-only-{0:00}" -f $n) $folder "nothing of Shield but the pressing of the button, start $n of 3"
+        $words += $script:word
+        Close
+    }
+    Say ""
+    Say "nothing of Shield but the pressing, 3 starts: $(Counted $words)"
+    # 2: Shield as it ships, but one rule of uBlock's list presses in
+    # place of two: the other is taken back by a rule among the person's
+    # own filters.
+    $list = Join-Path (Split-Path -Parent $Program) "shield\lists\ublock-cookies.txt"
+    $both = @(Get-Content $list -Encoding UTF8 -ErrorAction Ignore | Where-Object { $_.StartsWith("www.youtube.com##+js(trusted-click-element") })
+    Say ""
+    Say "the rules of uBlock's list that press a button on www.youtube.com: $($both.Count)"
+    foreach ($rule in $both) { Say "    $rule" }
+    if ($both.Count -ge 2) {
+        $back = $both[-1].Replace("##+js(", "#@#+js(")
+        Say "the last of them is taken back in the next starts, by this rule among the person's own filters:"
+        Say "    $back"
+        $words = @()
+        foreach ($n in 1..3) {
+            $folder = Join-Path $kept "causes-one-rule-$n"
+            New-Item -ItemType Directory -Force (Join-Path $folder "shield") | Out-Null
+            [System.IO.File]::WriteAllLines((Join-Path $folder "shield\user.txt"), [string[]]@($back))
+            Followed ("23-one-rule-{0:00}" -f $n) $folder "Shield as it ships, one rule pressing in place of two, start $n of 3"
+            $words += $script:word
+            Close
+        }
+        Say ""
+        Say "one rule pressing, 3 starts: $(Counted $words)"
+    }
+}
+
+if (Part "again") {
+    # ===== started again on a profile that has its answer =====
+    # Nobody clicks and nothing is asked: does the video start by itself?
+    # As it ships; with the page told that its user touched it; and with
+    # YouTube written into the profile as a site where sound is often played.
+    Say ""
+    Say "--- started again on a profile that has its answer: does the video start by itself? $Video ---"
+    $folder = Join-Path $kept "again"
+    Followed "30-again-first" $folder "a new profile, the question left to the browser, to have an answer in it"
+    EngineKnows $folder
+    Close
+    Say "... $(Departed $folder); what that profile holds about YouTube, kind of setting by kind: $(Held $folder)"
+    $words = @()
+    foreach ($n in 1..3) {
+        Followed "31-again-as-it-ships-$n" $folder "the same profile started again as it ships, nobody clicks ($n of 3)" 22
+        $words += $script:word
+        Asked
+        Close
+    }
+    Say ""
+    Say "started again as it ships, 3 starts: $(Counted $words)"
+    $words = @()
+    foreach ($n in 1..2) {
+        Followed "32-again-touched-$n" $folder "the same profile started again, the page told at once that its user touched it ($n of 2)" 22 $true
+        $words += $script:word
+        Close
+    }
+    Say ""
+    Say "started again with the page told that its user touched it, 2 starts: $(Counted $words)"
+    Say "... $(Departed $folder); what that profile holds about YouTube by now: $(Held $folder)"
+    Say "... for the next starts, $(Seeded $folder)"
+    Say "... what it holds after that: $(Held $folder)"
+    $words = @()
+    foreach ($n in 1..2) {
+        Followed "33-again-often-played-$n" $folder "the same profile started again, YouTube written into it as a site where sound is often played ($n of 2)" 22
+        $words += $script:word
+        Asked
+        Close
+    }
+    Say ""
+    Say "started again with YouTube written into the profile as a site where sound is often played, 2 starts: $(Counted $words)"
+    Say "... $(Departed $folder); what that profile holds about YouTube in the end: $(Held $folder)"
 }
 
 # ===== the same video in Microsoft Edge =====

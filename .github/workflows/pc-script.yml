@@ -1,0 +1,59 @@
+# Tries the trial script for a person's own computer on a hosted Windows
+# machine before it is handed to anyone: tools/pc/try-on-pc.ps1, with the
+# Windows PowerShell such a computer has (5.1). A slip in that script
+# should show here and not on somebody's computer.
+#
+# Nothing is built: the program is the one the last build left on the
+# branch dist-windows. Started by hand:
+#   gh api -X POST repos/<owner>/<repo>/actions/workflows/pc-script.yml/dispatches \
+#     -f ref=main -f 'inputs[parts]=again'
+# What it leaves (the script's report, the story of each start, pictures)
+# is force-pushed to the branch dist-pc-script.
+name: pc-script
+
+on:
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: "The parts of the trial to run (-Parts of try-on-pc.ps1)"
+        type: string
+        default: again
+      times:
+        description: "How often the part answer starts the browser on each disk (-Times)"
+        type: string
+        default: "1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pc-script-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the program the last build left
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin dist-windows
+          mkdir -p program out
+          git archive FETCH_HEAD skanpro.exe shield BUILD_INFO.txt | tar -x -C program
+          cp program/BUILD_INFO.txt out/PROGRAM.txt
+      # (What was typed into the form reaches the script through the
+      # environment, never as a piece of the command itself.)
+      - name: Try the script
+        shell: powershell
+        env:
+          TRIAL_PARTS: ${{ inputs.parts }}
+          TRIAL_TIMES: ${{ inputs.times }}
+        run: ./tools/ci/try-pc-script.ps1 -Program program\skanpro.exe -Parts $env:TRIAL_PARTS -Times $env:TRIAL_TIMES
+      - name: Publish to dist-pc-script
+        if: always()
+        shell: bash
+        run: ./tools/ci/publish.sh dist-pc-script out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
