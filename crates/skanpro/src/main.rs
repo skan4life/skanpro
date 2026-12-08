@@ -13,6 +13,7 @@ mod platform;
 mod present;
 mod shield;
 mod suggest;
+mod tasks;
 mod trace;
 // (Only WebView2 makes anything wait for a script; the tests run everywhere.)
 #[cfg(any(windows, test))]
@@ -47,6 +48,8 @@ pub enum UserEvent {
     Open(Vec<String>),
     /// The search engine's suggestions for what was typed (`suggest.rs`).
     Suggestions(String, Vec<String>),
+    /// The engine's processes, measured, for the task manager page in that tab.
+    Tasks(TabId, Vec<tasks::ProcessUse>),
     /// A YouTube video's dislike count for a tab's page (`dislikes.rs`).
     Dislikes(TabId, String, u64),
 }

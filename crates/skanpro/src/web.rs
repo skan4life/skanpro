@@ -494,6 +494,16 @@ impl TabHost {
         }
     }
 
+    /// The engine's processes, measured, for the task manager page.
+    pub fn processes(&self, done: Box<dyn FnOnce(Vec<crate::tasks::ProcessUse>)>) {
+        self.maker.engine.processes(done);
+    }
+
+    /// The id the engine's process list gives the tab's page.
+    pub fn frame_id(&self, id: TabId) -> Option<u32> {
+        self.views.get(&id).and_then(|view| platform::main_frame_id(&view.webview))
+    }
+
     pub fn has(&self, id: TabId) -> bool {
         self.views.contains_key(&id)
     }

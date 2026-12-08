@@ -21,6 +21,7 @@ pub enum Command {
     Settings,
     DevTools,
     MiniPlayer,
+    TaskManager,
     Quit,
 }
 
@@ -156,6 +157,8 @@ pub fn command_for(key: Key, m: Chord) -> Option<Command> {
         Key::F12 if plain => DevTools,
         // Option+P types a character on a Mac.
         Key::Letter('P') if m.alt && !m.primary && !mac => MiniPlayer,
+        // As in Chrome and Edge.
+        Key::Escape if m.shift && plain => TaskManager,
         _ => return None,
     })
 }

@@ -18,6 +18,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     Some(match path {
         "/newtab" | "/" => (HTML, include_bytes!("../../../assets/pages/newtab.html")),
         "/settings" => (HTML, include_bytes!("../../../assets/pages/settings.html")),
+        "/tasks" => (HTML, include_bytes!("../../../assets/pages/tasks.html")),
         "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),
         "/pages.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/pages.js")),
         _ => return None,

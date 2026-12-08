@@ -3,11 +3,13 @@
 mod frame;
 mod menu;
 mod overlay;
+mod procs;
 mod single;
 mod workers;
 
 pub use menu::popup_menu;
 pub use overlay::Overlay;
+pub use procs::main_frame_id;
 pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};
@@ -71,6 +73,11 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// The engine's processes and SKANPro's own, measured (`tasks`).
+    pub fn processes(&self, done: Box<dyn FnOnce(Vec<crate::tasks::ProcessUse>)>) {
+        procs::processes(self.environment.get(), done);
+    }
+
     pub fn new(worker_stopped: WorkerHook, sound: Vec<String>) -> Self {
         Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped), views: Cell::new(0), sound }
     }

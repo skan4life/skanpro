@@ -28,6 +28,17 @@ impl Engine {
     pub fn new(_worker_stopped: WorkerHook, _sound: Vec<String>) -> Self {
         Self {}
     }
+
+    /// This engine does not say which of its processes serves which page:
+    /// SKANPro's own process alone, where the system says what it costs.
+    pub fn processes(&self, done: Box<dyn FnOnce(Vec<crate::tasks::ProcessUse>)>) {
+        done(crate::tasks::own_process().into_iter().collect());
+    }
+}
+
+/// (Only WebView2 names the processes of a page.)
+pub fn main_frame_id(_webview: &WebView) -> Option<u32> {
+    None
 }
 
 #[derive(Default)]

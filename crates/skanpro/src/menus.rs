@@ -65,6 +65,7 @@ pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine) -> Vec<Entry> {
         only_if(line(mini_label, "Alt+P", Pick::Run(Command::MiniPlayer)), mini != MiniLine::Unavailable),
         Entry::Rule,
         line(t.t("menu.shield"), "", Pick::OpenShield),
+        line(t.t("menu.tasks"), "Shift+Esc", Pick::Run(Command::TaskManager)),
         line(t.t("menu.settings"), "Ctrl+,", Pick::Run(Command::Settings)),
         Entry::Rule,
         line(t.t("menu.quit"), "Alt+F4", Pick::Run(Command::Quit)),
@@ -130,7 +131,7 @@ mod tests {
     fn the_main_menu_offers_what_works_and_names_the_shortcuts() {
         let t = I18n::new("en");
         let menu = main(&t, false, MiniLine::Open);
-        assert_eq!(labels(&menu), ["New tab", "Reopen closed tab", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Settings", "-", "Quit SKANPro"]);
+        assert_eq!(labels(&menu), ["New tab", "Reopen closed tab", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Task manager", "Settings", "-", "Quit SKANPro"]);
         assert_eq!(menu[0], Entry::Line { label: "New tab".into(), keys: "Ctrl+T", pick: Pick::Run(Command::NewTab), enabled: true });
         // Nothing to reopen: the line is there, and cannot be picked.
         assert!(matches!(&menu[1], Entry::Line { enabled: false, .. }));

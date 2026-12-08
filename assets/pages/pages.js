@@ -239,6 +239,54 @@
     if (!shown) { shown = true; showPart(); }
   };
 
+  // The task manager: the app measures, the page asks again every two
+  // seconds while it is in sight.
+  if (page === 'tasks') {
+    var mb = function (bytes) {
+      return new Intl.NumberFormat(state ? state.lang : 'vi', { maximumFractionDigits: bytes < 100 * 1048576 ? 1 : 0 }).format(bytes / 1048576) + ' MB';
+    };
+    window.__skanproTasks = function (data) {
+      if (!state) return;
+      document.getElementById('tasks-memory').textContent = data.measured ? t('tasks.total_memory', { n: mb(data.memory) }) : '';
+      document.getElementById('tasks-cpu').textContent = data.measured ? t('tasks.total_cpu', { n: data.cpu.toFixed(1) }) : '';
+      document.getElementById('tasks-none').hidden = data.measured;
+      var body = document.querySelector('#tasks tbody');
+      body.textContent = '';
+      data.rows.forEach(function (row) {
+        var tr = document.createElement('tr');
+        if (row.cpu != null && row.cpu >= 10) tr.className = 'busy';
+        var what = document.createElement('td');
+        var cell = document.createElement('span');
+        cell.className = 'what';
+        var name = document.createElement('span');
+        var detail = document.createElement('span');
+        detail.className = 'hint';
+        if (row.tabs.length) {
+          name.textContent = row.tabs.join(', ');
+          detail.textContent = t('tasks.kind.' + row.kind);
+        } else {
+          name.textContent = t('tasks.kind.' + row.kind);
+          detail.textContent = t('tasks.about.' + row.kind);
+        }
+        cell.append(name, detail);
+        what.append(cell);
+        var memory = document.createElement('td');
+        memory.className = 'num';
+        memory.textContent = mb(row.memory);
+        var cpu = document.createElement('td');
+        cpu.className = 'num';
+        cpu.textContent = row.cpu == null ? '…' : row.cpu.toFixed(1) + ' %';
+        tr.append(what, memory, cpu);
+        body.append(tr);
+      });
+      document.getElementById('tasks-asleep').textContent = data.asleep.length ? t('tasks.asleep', { n: data.asleep.length }) : '';
+    };
+    var ask = function () { if (!document.hidden) post({ t: 'tasks.ask' }); };
+    setInterval(ask, 2000);
+    document.addEventListener('visibilitychange', ask);
+    setTimeout(ask, 50);
+  }
+
   if (page === 'settings') bindSettings();
   if (page === 'newtab') bindNewTab();
   addEventListener('contextmenu', function (e) { e.preventDefault(); });

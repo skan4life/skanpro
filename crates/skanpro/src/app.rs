@@ -60,7 +60,7 @@ const STARTER_SITES: [(&str, &str); 4] = [
     ("wikipedia.org", "https://{lang}.wikipedia.org/"),
 ];
 /// Pages that exist. Shortcuts to the others do nothing until they do.
-const INTERNAL_PAGES: [&str; 2] = ["newtab", "settings"];
+const INTERNAL_PAGES: [&str; 3] = ["newtab", "settings", "tasks"];
 
 /// The window and everything attached to it. Fields drop in this order:
 /// the pages go first, the window last.
@@ -159,6 +159,8 @@ pub struct App {
     hidden_since: HashMap<TabId, Instant>,
     /// When to look for tabs to put to sleep next.
     sleep_check_at: Instant,
+    /// Processor time between two looks of the task manager page.
+    sampler: crate::tasks::Sampler,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -185,6 +187,7 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
     match omnibox::internal_page(&tab.url) {
         Some("newtab") | Some("") => i18n.t("tab.new").to_string(),
         Some("settings") => i18n.t("settings.title").to_string(),
+        Some("tasks") => i18n.t("tasks.title").to_string(),
         Some(page) => page.to_string(),
         None => tab.label(),
     }
@@ -340,6 +343,7 @@ impl App {
             dislikes: crate::dislikes::Dislikes::new(proxy.clone()),
             hidden_since: HashMap::new(),
             sleep_check_at: Instant::now() + SLEEP_CHECK,
+            sampler: crate::tasks::Sampler::new(),
             typed_now: String::new(),
             suggestions: Vec::new(),
         }
@@ -1024,6 +1028,7 @@ impl App {
                 }
             }
             Command::Settings => self.open_internal("settings"),
+            Command::TaskManager => self.open_internal("tasks"),
             Command::History => self.open_internal("history"),
             Command::Downloads => self.open_internal("downloads"),
             // The mini player arrives with its milestone.
@@ -1656,6 +1661,14 @@ impl App {
                         self.boot_pages();
                     }
                     "shield.update" => self.shield.refresh(),
+                    // The task manager page asks every two seconds while it is shown.
+                    "tasks.ask" => {
+                        let Some(ui) = &self.ui else { return };
+                        let proxy = self.proxy.clone();
+                        ui.host.processes(Box::new(move |procs| {
+                            let _ = proxy.send_event(UserEvent::Tasks(id, procs));
+                        }));
+                    }
                     "shield.resume" => {
                         if let Some(host) = text("host") {
                             self.set_paused(host, false);
@@ -1684,6 +1697,26 @@ impl App {
     }
 
     // ----- the browser's own pages -----
+
+    /// Hand the task manager page what was measured.
+    fn show_tasks(&mut self, id: TabId, procs: &[crate::tasks::ProcessUse]) {
+        let Some(ui) = &self.ui else { return };
+        if !ui.host.url(id).is_some_and(|u| omnibox::internal_page(&u) == Some("tasks")) {
+            return;
+        }
+        let lines: Vec<crate::tasks::TabLine> = self
+            .tabs
+            .tabs()
+            .iter()
+            .map(|tab| {
+                let title = if tab.title.is_empty() { tab.url.clone() } else { tab.title.clone() };
+                crate::tasks::TabLine { frame: ui.host.frame_id(tab.id), title, asleep: !ui.host.has(tab.id) }
+            })
+            .collect();
+        let data = crate::tasks::rows(procs, &lines, &mut self.sampler, Instant::now());
+        trace::note(&format!("tasks\t{}\t{}", procs.len(), data["rows"].as_array().map_or(0, |r| r.iter().filter(|r| r["tabs"].as_array().is_some_and(|t| !t.is_empty())).count())));
+        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproTasks && window.__skanproTasks({data});"));
+    }
 
     fn sites(&self, theme: &Theme) -> Vec<Value> {
         let mut sites: Vec<(String, String, String)> =
@@ -1730,7 +1763,7 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": false },
+            "features": { "shield": true, "sleep": true },
             "sites": self.sites(theme),
             "blocked": self.shield.total(),
             // Read from disk in part, so only for the page that shows it.
@@ -1911,7 +1944,9 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::MoreFonts => self.add_more_fonts(),
             UserEvent::Shield(news) => self.on_shield(news),
             UserEvent::Open(open) => self.open_from_outside(open),
+            UserEvent::Tasks(tab, procs) => self.show_tasks(tab, &procs),
             UserEvent::Dislikes(tab, video, n) => {
+                trace::note(&format!("dislikes-answer\t{n}"));
                 self.dislikes.keep(&video, n);
                 if let Some(ui) = &self.ui {
                     // The page checks that it still shows that video.

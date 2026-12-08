@@ -1073,7 +1073,7 @@ function MainLines($reopen) {
     # The mini player's line stays greyed until the app asks the engine for
     # its window (D-063, docs/PROGRESS.md); then it can be picked here.
     $mini = "(" + (Word "menu.mini_player") + ")"
-    @((Word "menu.new_tab"), $again, "-", $mini, "-", (Word "menu.shield"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    @((Word "menu.new_tab"), $again, "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 function TabLines($others) {
     $rest = Word "tabmenu.close_others"
@@ -1155,7 +1155,7 @@ function NoMenuLeft($when) {
 }
 $ArrowDown = 0x28
 
-# A profile of its own, with the test filters: the shield's menu is about
+# A profile of its own, with the test filters: SKANFkinAD's panel is about
 # what Shield does on the page in front.
 $script:folder = Join-Path $PWD "ci-data-menus"
 New-Item -ItemType Directory -Force (Join-Path $script:folder "shield") | Out-Null
@@ -1170,7 +1170,7 @@ $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
 Check "... and Windows has those lines on the screen, the one that cannot be picked greyed" ((MenuUp) -eq (MainLines $false)) "on the screen: '$(MenuUp)'"
-Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+T | - | Alt+P | - |  | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
+Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+T | - | Alt+P | - |  | Shift+Esc | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
 Check "... and holds the keyboard, as menus do" ((Keyboard) -match "a menu is open") (State)
 $b = Part "menu"; $want = ToScreen ($b[0] + $b[2]) ($b[1] + $b[3]); $m = [Native]::MenuRect($script:p.Id)
 Check "... under its button, their right edges in line" (($m.Count -eq 4) -and ([math]::Abs($m[0] + $m[2] - $want[0]) -le 8) -and ($m[1] -ge $want[1]) -and (($m[1] - $want[1]) -le 12)) "the menu (left, top, width, height): $($m -join ' '); the button's lower right corner: $($want -join ' ')"
@@ -1237,55 +1237,79 @@ $gap = Gap; Click $gap[0] $gap[1]
 Ctrl "W"
 Check "(closed again)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 
-# ----- the shield's menu -----
+# ----- SKANFkinAD's panel -----
+# Where the dock floats over the page (D-064), the shield button opens a
+# panel of its own over the page, not a menu. The app says what it holds
+# and where its parts are ("panel open {json}"), in the window's logical
+# pixels.
+function PanelSaid {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "panel" } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    $f = $line -split "`t", 4
+    if ($f[2] -ne "open") { return $null }
+    $f[3] | ConvertFrom-Json
+}
+function PanelsOpened { @(Lines "panel" | Where-Object { $_ -like "panel open*" }).Count }
+function OpenPanel {
+    $opened = PanelsOpened
+    $c = Center (Part "shield"); Click $c[0] $c[1]
+    [void](WaitFor 3 { (PanelsOpened) -gt $opened })
+    Start-Sleep -Milliseconds 400
+}
+function PanelClick($name) {
+    $said = PanelSaid
+    if (-not $said -or -not $said.parts.$name) { Say "note: the panel has no part '$name' (the app last said: $(Last 'panel'))"; return }
+    $c = Center $said.parts.$name; Click $c[0] $c[1]
+}
+function PanelClosed { (Last "panel") -eq "closed" }
+
 [void](WaitFor 20 $ShieldSaid)
 ClickPage
 [void](WaitFor 3 $InPage)
 # (What the tab that just closed had asked for has arrived by now.)
 Start-Sleep -Seconds 2
-$held = Keyboard
 $count = Kept 0
-$said = (Word "shield.blocked_here").Replace("{n}", "$count")
-$wanted = @("($said)", (Word "shield.pause_site"), "-", (Word "shield.open")) -join " | "
-OpenMenu "shield"
-Check "the shield's menu says how much was kept out of the page, the number beside the shield, and offers to pause the site" (((MenuUp) -eq $wanted) -and ($count -ge 1)) "on the screen: '$(MenuUp)'; looked for: '$wanted'"
-Check "... as the app says too" ((MenuSaid) -eq "shield: $wanted") "the app says: '$(MenuSaid)'"
-Shot "30-shield-menu"
-# The page has the keyboard, and a page is the engine's window, not ours:
-# the keys must find the menu all the same.
-$gone = MenusGone
-Press $Esc
-Check "Escape closes a menu that was opened while a page had the keyboard" (WaitFor 3 { (MenusGone) -gt $gone }) "on the screen: '$(MenuUp)' $(State)"
-NoMenuLeft "after Escape, the keyboard in a page"
-Check "... and the page has the keyboard again" (WaitFor 2 { (Keyboard) -eq $held }) "before: $held; now: $(Keyboard)"
-OpenMenu "shield"
+OpenPanel
+$said = PanelSaid
+Check "the shield button opens SKANFkinAD's panel over the page" ($null -ne $said) "the app last said: '$(Last 'panel')'"
+Check "... which says how much was kept out of the page, the number beside the shield" ($said -and $count -ge 1 -and $said.blocked -eq (Word "panel.blocked").Replace("{n}", "$count")) "the panel says: '$($said.blocked)'; kept out: $count"
+Check "... that it is on for this site, with a switch to pause it" ($said -and $said.on -eq $true -and $said.site -eq "127.0.0.2" -and $said.parts.toggle) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+$sp = Part "shield"; $tg = if ($said) { $said.parts.toggle } else { $null }
+Check "... and hangs under the shield button, inside the window" ($sp -and $tg -and $tg[1] -gt ($sp[1] + $sp[3]) -and ($tg[0] + $tg[2]) -le ($sp[0] + $sp[2] + 4)) "the shield button: $($sp -join ' '); the switch: $($tg -join ' ')"
+Start-Sleep -Milliseconds 600
+Shot "30-shield-panel"
 $loads = Loads
-PickLine 1
+PanelClick "toggle"
 ShieldAgain $loads
-Check "its second line pauses Shield on the site: the page loads again and is left alone, at once" (ShieldIs $Untouched) (State)
+Check "its switch pauses SKANFkinAD on the site: the page loads again and is left alone, at once" (ShieldIs $Untouched) (State)
+$said = PanelSaid
+Check "... the panel stays open and says so" ($said -and $said.on -eq $false -and $said.state -eq (Word "panel.off")) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
 $badge = Part "shield"
 Check "... with no count beside the shield" ($badge -and $badge[2] -le 32) "the shield's part of the top bar: $($badge -join ' ')"
 $remembered = Join-Path $script:folder "settings.json"
 Check "... and the browser remembers the pause" (WaitFor 10 { "$(Get-Content $remembered -Raw -ErrorAction Ignore)" -match '"allowlist"\s*:\s*\[\s*"127\.0\.0\.2"\s*\]' }) "settings.json: $(Get-Content $remembered -Raw -ErrorAction Ignore)"
-OpenMenu "shield"
-$wanted = @((Word "shield.resume_site"), "-", (Word "shield.open")) -join " | "
-Check "on a paused site the menu offers the way back, and no count" ((MenuUp) -eq $wanted) "on the screen: '$(MenuUp)'; looked for: '$wanted'"
+Shot "30b-shield-panel-off"
 $loads = Loads
-PickLine 0
+PanelClick "toggle"
 ShieldAgain $loads
-Check "... which filters the page again, from its start" (ShieldIs $Filtered) (State)
-OpenMenu "shield"
-PickLine 3
-Check "Open Shield opens the settings in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'settings.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+Check "the switch again filters the page again, from its start" (ShieldIs $Filtered) (State)
+$gap = Gap; Click $gap[0] $gap[1]
+Check "a click beside the panel closes it" (WaitFor 3 { PanelClosed }) "the app last said: '$(Last 'panel')'"
+OpenPanel
+$c = Center (Part "shield"); Click $c[0] $c[1]
+Start-Sleep -Milliseconds 500
+Check "a click on the shield button while the panel is open closes it, and does not open it again" ((PanelClosed)) "the app last said: '$(Last 'panel')'"
+OpenPanel
+PanelClick "settings"
+Check "its settings line opens the settings in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'settings.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+Check "... and the panel has gone" (PanelClosed) "the app last said: '$(Last 'panel')'"
 Start-Sleep -Seconds 1
 Shot "31-shield-settings"
-OpenMenu "shield"
-Check "on one of the browser's own pages the shield's menu has only the way in" ((MenuUp) -eq (Word "shield.open")) "on the screen: '$(MenuUp)'"
-$gone = MenusGone
-Press $Esc
-[void](WaitFor 3 { (MenusGone) -gt $gone })
-NoMenuLeft "after the shield's menus"
+OpenPanel
+$said = PanelSaid
+Check "on one of the browser's own pages the panel has no switch" ($said -and -not $said.parts.toggle -and $null -eq $said.site) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
 $gap = Gap; Click $gap[0] $gap[1]
+[void](WaitFor 3 { PanelClosed })
 Ctrl "W"
 Check "(the settings closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 
@@ -1522,6 +1546,8 @@ $before = Loads
 Go "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 Sampled 6
 Shot "19-youtube-watch"
+Check "a YouTube video page asks for its dislike count" (WaitFor 10 { @(Lines "dislikes-asked").Count -ge 1 }) "asked: $(@(Lines 'dislikes-asked').Count)"
+Say "note: the dislike count's answer (Return YouTube Dislike): '$(Last 'dislikes-answer')'; the dislike button now says: '$(AskPage $Video "(document.querySelector('dislike-button-view-model, #segmented-dislike-button') || {}).innerText || ''" $false)'"
 Say "note: https://www.youtube.com/watch?v=dQw4w9WgXcQ: loaded $((Loads) -gt $before), title '$(Title)', blocked '$(Last 'blocked')', scripts given $(@(Lines 'shield-script').Count), reports of classes $(@(Lines 'shield-seen').Count), advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count)"
 Sampled 16
 Shot "20-youtube-later"
@@ -1532,6 +1558,20 @@ Start-Sleep -Seconds 4
 Shot "21-youtube-after-click"
 Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
 Memory "memory, a YouTube video page:"
+
+# ----- the task manager -----
+# Shift+Esc, as in Chrome and Edge, opens a page that says what each of the
+# engine's processes costs, and which tabs it serves.
+$asked = @(Lines "tasks").Count
+[Native]::Press([byte[]]@($Shift), $Esc); Start-Sleep -Milliseconds 300
+Check "Shift+Esc opens the task manager in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'tasks.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+Check "... which the app answers with the engine's processes, measured" (WaitFor 8 { @(Lines "tasks").Count -gt $asked }) "the app said: '$(Last 'tasks')'"
+Start-Sleep -Seconds 3
+$said = (Last "tasks") -split " "
+Check "... SKANPro's own and at least three of the engine's, and the tabs' pages named" (($said.Count -eq 2) -and ([int]$said[0] -ge 4) -and ([int]$said[1] -ge 1)) "processes, rows naming tabs: '$(Last 'tasks')'"
+Shot "21b-task-manager"
+CloseExtraTab
+Check "(the task manager closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 
 # ----- the mini video -----
 # Does the engine's own picture-in-picture come up, and does the video go
