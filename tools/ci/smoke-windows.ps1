@@ -198,10 +198,11 @@ $Untouched = @{ start = "false"; site = "shown"; generic = "shown"; late = "show
 $FilteredLate = @{}
 foreach ($field in $Filtered.Keys) { if ($field -ne "start" -and $field -ne "blank") { $FilteredLate[$field] = $Filtered[$field] } }
 # What Shield does to the page itself, without what the site's service
-# worker asks for. A worker belongs to its site, not to a tab, and the
-# engine tells a view of a worker's requests only in some cases (the part
-# "workers and views" further down looks at which; docs\RESEARCH.md, 9). A
-# window that a page opened is never told.
+# worker asks for. A worker belongs to its site, not to a tab: the engine
+# tells its requests to the view whose page set it to work, but never to a
+# view made for a window that a page opened (WebView2 158; the part "workers
+# and views" further down, docs\RESEARCH.md 9.2). In such a window this is
+# what is expected.
 $FilteredPage = @{}
 foreach ($field in $Filtered.Keys) { if ($field -notlike "sw*") { $FilteredPage[$field] = $Filtered[$field] } }
 # What the page in front says it found, field by field.
@@ -781,7 +782,7 @@ Ctrl "T"
 [void](WaitFor 10 { (TabCount) -eq ($had + 1) })
 Start-Sleep -Seconds 1
 ShieldVisit "$site3/go?to=$site4/shield.html"
-Check "a new tab that a redirect sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $FilteredPage)) (State)
+Check "a new tab that a redirect sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
 if ((TabCount) -gt $had) { Ctrl "W" }
 [void](WaitFor 5 { (TabCount) -eq $had })
 Say "note: journeys through a redirect: $((Lines 'nav-start') -join '; ')"
@@ -814,7 +815,7 @@ Ctrl "T"
 [void](WaitFor 10 { (TabCount) -eq ($had + 1) })
 Start-Sleep -Seconds 1
 ShieldVisit "$siteA/go?to=$siteB/shield.html"
-Check "a new tab that a redirect inside one site sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $FilteredPage)) (State)
+Check "a new tab that a redirect inside one site sends on is filtered from the page's start" (((TabCount) -eq ($had + 1)) -and (ShieldIs $Filtered)) (State)
 if ((TabCount) -gt $had) { Ctrl "W" }
 [void](WaitFor 5 { (TabCount) -eq $had })
 Say "note: journeys inside one site: $((Lines 'nav-start') -join '; ')"
@@ -850,16 +851,18 @@ StartApp "shield3" @("--window-size", "900x620", "$site2/shield.html")
 Check "with Shield turned off nothing is touched" (ShieldIs $Untouched) (State)
 Check "... and no engine is built" (-not (Traced "shield-ready"))
 StopApp
-Say "note: pages whose scriptlets came after their start in this run, and by how much: $($script:lateStarts -join ', ')"
-Say "note: a worker that the engine had just started again had its first request pass unseen $($script:unseen) times (a limit of the engine)"
 
-# For reading only, nothing of it is judged yet: which view the engine tells
-# what a site's service worker asks for. Every view asks to be told, and the
-# engine's makers say no more than that any of them "may" be. Each note below
-# is one visit: what the page found, and which views were told of what the
-# worker asked for (views are numbered in the order they were made; a name
-# alone was kept out, "let through" says the other). A profile of its own,
-# so that no site has a worker before its first visit here.
+# Workers and views: which view the engine tells what a site's service
+# worker asks for. Every view asks to be told, and the engine's makers say no
+# more than that any of them "may" be. WebView2 158 tells one view of each
+# request, the one whose page set the worker to work: also when another view
+# started that worker, and when another view shows the same site. A view
+# made for a window that a page opened is told nothing, not even after the
+# person has sent it somewhere else (docs\RESEARCH.md, 9.2). Each visit
+# below is judged by what the page found, and a note says which views were
+# told of what (views are numbered in the order they were made; a name alone
+# was kept out, "let through" says the other). A profile of its own, so
+# that no site has a worker before its first visit here.
 $script:folder = Join-Path $PWD "ci-data-views"
 New-Item -ItemType Directory -Force (Join-Path $script:folder "shield") | Out-Null
 Copy-Item (Join-Path $PSScriptRoot "shield-user.txt") (Join-Path $script:folder "shield\user.txt")
@@ -887,33 +890,40 @@ function ViewsNote($when) {
     $twice = @($new | Group-Object Address | Where-Object { $_.Count -gt 1 }).Count
     Say "note: workers and views: ${when}: the page says sw=$($found['sw']) sw2=$($found['sw2']) sw3=$($found['sw3']) early=$($found['early']), its worker had been running for $($found['swage']) ms (there before this visit: $($found['swold'])); the engine told $told; requests told more than once: $twice; tabs: $(Tabs)"
 }
+# One visit: the note, then the check.
+function ViewsCheck($name, $expected, $when) {
+    ViewsNote $when
+    Check $name (ShieldIs $expected) (State)
+}
 StartApp "shield-views" @("--window-size", "900x620", "$site2/shield.html")
 [void](WaitFor 40 $ShieldSaid)
-ViewsNote "view 1, the first tab, on a site new to the browser"
+ViewsCheck "what a site's service worker asks for is kept out in the first tab" $Filtered "view 1, the first tab, on a site new to the browser"
 ShieldVisit "$site4/shield.html"
-ViewsNote "view 1 on a second new site, where it stays"
+ViewsCheck "... and on the next site there" $Filtered "view 1 on a second new site, where it stays"
 Ctrl "T"
 [void](WaitFor 10 { (TabCount) -eq 2 })
 Start-Sleep -Seconds 1
 ShieldVisit "$site3/shield.html"
-ViewsNote "view 2, a second tab, on a site new to the browser"
+ViewsCheck "... and in a second tab" $Filtered "view 2, a second tab, on a site new to the browser"
 ShieldVisit "$site2/shield.html"
-ViewsNote "view 2 on the site that view 1 has left, whose worker view 1 started"
+ViewsCheck "... also there for a worker that the first tab started" $Filtered "view 2 on the site that view 1 has left, whose worker view 1 started"
 ShieldVisit "$site4/shield.html"
-ViewsNote "view 2 on the site that view 1 is showing"
+ViewsCheck "... and with two tabs on one site" $Filtered "view 2 on the site that view 1 is showing"
 # A window that a page opens (view 3), on a site new to the browser; then
 # that view sent on by its address bar: to another new site, and to one whose
-# worker view 2 started.
+# worker view 2 started. Of the workers' requests such a view is told
+# nothing, so they are not judged here: the notes say what became of them,
+# and will show it when an engine tells this view too.
 Go "$site2/shield-opener.html?to=127.0.0.6"
 [void](WaitFor 15 { (Title) -eq "Shield opener - SKANPro" })
 PageButton 0
 [void](WaitFor 15 { (TabCount) -eq 3 })
 [void](WaitFor 20 $ShieldSaid)
-ViewsNote "view 3, a window that a page opened, on a site new to the browser"
+ViewsCheck "a window that a page opened is filtered, all but what its site's service worker asks for" $FilteredPage "view 3, a window that a page opened, on a site new to the browser"
 ShieldVisit "$site7/shield.html"
-ViewsNote "view 3 sent on to another new site"
+ViewsCheck "... and so is the next site the person sends it to" $FilteredPage "view 3 sent on to another new site"
 ShieldVisit "$site3/shield.html"
-ViewsNote "view 3 on the site whose worker view 2 started"
+ViewsCheck "... and a site whose worker another tab started" $FilteredPage "view 3 on the site whose worker view 2 started"
 if ((TabCount) -eq 3) { Ctrl "W" }
 [void](WaitFor 5 { (TabCount) -eq 2 })
 # The first tab goes: view 2 is the oldest view there is.
@@ -922,12 +932,14 @@ Ctrl "1"
 Ctrl "W"
 [void](WaitFor 5 { (Tabs) -eq "1 0" })
 ShieldVisit "$site5/shield.html"
-ViewsNote "view 2 alone, the first tab closed, on a site new to the browser"
+ViewsCheck "with the first tab closed, service workers are kept out in the tab that is left" $Filtered "view 2 alone, the first tab closed, on a site new to the browser"
 ShieldVisit "$site2/shield.html"
-ViewsNote "view 2 alone on a site whose worker dates from before"
+ViewsCheck "... also one that dates from before" $Filtered "view 2 alone on a site whose worker dates from before"
 Say "note: workers and views: the views made, in order: $((Lines 'view') -join ', '); the journeys (new or redirect, address, view): $((Lines 'nav-start') -join '; ')"
 Say "note: ... all that workers asked for, as the engine told it (kinds, context, what became of it, address, from, view): $((Lines 'worker-request') -join '; ')"
 StopApp
+Say "note: pages whose scriptlets came after their start in this run, and by how much: $($script:lateStarts -join ', ')"
+Say "note: a worker that the engine had just started again had its first request pass unseen $($script:unseen) times (a limit of the engine)"
 
 # ===== 7. As it ships, on real sites =====
 # A fresh profile and no test filters; the app may look for newer lists as

@@ -280,15 +280,18 @@ other scripts and the window's own menu. Then:
   and `blank`, for the pages that can only get their script after they
   have started (D-053); and `$FilteredPage`, the same as the first without
   what the site's service worker asks for, for windows that pages opened
-  and for second tabs (which views the engine tells of a worker's
-  requests: RESEARCH.md 9). `run.log` notes for each page when its
-  scriptlets ran. A service worker kept from an earlier visit and started again
+  (the engine never tells their view of a worker's requests: RESEARCH.md
+  9.2, D-054). `run.log` notes for each page when its scriptlets ran. A service worker kept from an earlier visit and started again
   less than a second ago has its first request left unjudged (a limit of
   WebView2, RESEARCH.md 9); what it asks for 0.3 s later is judged, and
   the log counts how often the first one passed unseen. A last start,
-  `shield-views`, is for reading only: twelve visits in two tabs and a
-  window that a page opened, each with a note of what the page found and
-  of the views that the engine told about the worker's requests;
+  `shield-views`, is about workers and views: ten visits in two tabs and
+  a window that a page opened. In a tab the worker's requests must be
+  kept out, also for a worker that another tab started, with two tabs on
+  one site, and after the first tab was closed; in the window that a page
+  opened everything else must be. Each visit has a note of the views that
+  the engine told about the worker's requests, and of requests told more
+  than once (none so far);
 - the program as it ships on real sites (section 7): VnExpress, YouTube's
   front page and a video, with pictures and notes for reading. Nothing
   there is judged, because what real sites do changes by the day.

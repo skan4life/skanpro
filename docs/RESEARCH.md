@@ -273,3 +273,203 @@ machine, then a later start, the faster of the two that were measured):
 - Memory: `skanpro.exe` 7 to 8 MB private (31 MB working set). WebView2
   with one small page: six processes, 87 to 95 MB private together, the
   largest of them 32 to 37 MB.
+
+## 9. WebView2: how a script gets into a page, what is told of workers
+What sections 3 and 4 need from the engine on Windows. Checked in three
+places: the SDK's own text (`WebView2.idl` of Microsoft.Web.WebView2
+1.0.4370.26), Chromium's source at the version the runtime is built from
+(the runner's WebView2 158.0.4370.45 is Chromium 158; read at tag
+158.0.8127.135), and the Windows runner itself. A number in brackets is
+the GitHub Actions run of `build.yml` that measured it. 9.5 says how to get
+at the first two again.
+
+### 9.1 A script "for every document"
+- `AddScriptToExecuteOnDocumentCreated` is the DevTools command
+  `Page.addScriptToEvaluateOnNewDocument`. The browser's own process
+  stores the script at once, with the state of the view's DevTools session
+  (`content/browser/devtools/protocol/page_handler.cc`). The process that
+  runs the page learns of it through that session.
+- While the tab itself is on its way to another document, that session is
+  suspended: `RenderFrameDevToolsAgentHost::DidStartNavigation` suspends
+  it, `DidFinishNavigation` resumes it
+  (`content/browser/devtools/render_frame_devtools_agent_host.cc`,
+  `devtools_session.cc`). What is sent meanwhile is kept and delivered
+  afterwards: a script, the answer that confirms it, and `ExecuteScript`
+  too. A handful of commands pass regardless (`ShouldSendOnIO`: some of
+  `Debugger.*`, `Emulation.setScriptExecutionDisabled`, `Page.crash`,
+  `Performance.getMetrics`, `Runtime.terminateExecution`). None of them
+  is of use here.
+- What the new document gets depends on where the engine starts it.
+  Chromium calls a document's home in a process a frame host. A new frame
+  host is given the session's whole state when it is made, scripts
+  included, so a script handed over during the journey still runs first.
+  In a frame host that is kept, the script arrives when the journey is
+  over, which is after the document began.
+- The frame host is kept for the first journey of a view that the browser
+  made itself (its first, empty document belongs to no site), and for a
+  journey inside one site. (Chromium's own default from 157 to 161 is a
+  new frame host for every document, `RenderDocument` in
+  `content/common/content_navigation_policy.cc`, and an embedder can say
+  no to it: `RenderFrameHostImpl::ShouldChangeRenderFrameHostOnSameSiteNavigation`.
+  WebView2 158 keeps it, as the runner shows.) A new one is made for a
+  journey to another site from a page that has a site.
+- A frame on its way does not suspend the tab's session. A frame's
+  document can therefore be held back until its script is confirmed
+  (D-046); the tab's own cannot (D-051).
+- A window that a page opens: "Once the NewWindow is set the underlying
+  web contents of this CoreWebView2 will be replaced" (the SDK on
+  `put_NewWindow`). A handler or a filter set up before that is never
+  called; a script registered before it is kept, and must be confirmed
+  before the window is handed over (D-047). Chromium starts a window
+  that has no tie to its opener (`noopener`) for the site of the address
+  it is given, and afresh when a redirect leads to another site.
+- `ExecuteScript` during a journey is one of the things kept back: it
+  runs in the new document, as soon as the journey is over (D-053).
+
+Where the scriptlets were when the page's first script ran
+[47980775634; "late" is how long after that script they ran]:
+
+| journey | scriptlets |
+|---------|------------|
+| a view of ours, its first page, the address named from the start | there |
+| the same, sent on by a redirect to another host | 45 ms late (another site), 38 ms (the same site) |
+| a view that has shown a page, to another site (typed, a link, a redirect) | there |
+| a view that has shown a page, by a link to another host of the same site, first visit | 28 ms late |
+| a new tab (it shows a page of ours), an address typed, redirect or not | there |
+| a window that a page opens for another site, also through a redirect to a third | there |
+| the same with no tie to its opener, through a redirect to another site | there |
+
+The engine's answer for a script came after 7 to 15 ms in a view that had
+shown a page, after 33 to 50 ms for the first page after a start, and
+after about 1 ms for a window that a page opens [47980775634]. A script
+sent after the tab ran 40 to 157 ms after it was sent. The run after it
+gave the same picture [47985837391]: 8 to 9 ms, 35 to 54 ms, 1 to 2 ms;
+the late pages 45, 50 and 29 ms; and the answer for a script handed over
+while its tab was on the way came when the journey was over, after 81 to
+178 ms.
+
+### 9.2 What service workers ask for
+A service worker is a script that a site keeps running behind its pages.
+It belongs to the site, not to a tab, and it can fetch on its own or answer
+what its pages ask for by fetching it itself.
+- A view can ask to be told of workers' requests too:
+  `ICoreWebView2_22::AddWebResourceRequestedFilterWithRequestSourceKinds`
+  with the kinds DOCUMENT (1), SHARED_WORKER (2), SERVICE_WORKER (4) or
+  ALL; `ICoreWebView2WebResourceRequestedEventArgs2::RequestedSourceKind`
+  says which it was. The plain filter, which is all that an engine without
+  that interface has, shows documents' requests only.
+- What the SDK says of it: "Because service workers and shared workers
+  run separately from any one HTML document their WebResourceRequested
+  may be raised for any CoreWebView2 that has appropriate filters added in
+  the same CoreWebView2Profile. [...] You should only add a
+  WebResourceRequested filter for [...]SERVICE_WORKER or
+  [...]SHARED_WORKER on one CoreWebView2 per CoreWebView2Profile to avoid
+  handling the same WebResourceRequested event multiple times."
+- That advice does not hold on WebView2 158. With the worker kinds asked
+  for by one view only (the oldest one alive), a worker's requests were
+  kept out for pages in that view and passed untouched for pages in a
+  second tab and in a window that a page opened [47980775634].
+- With every view asking, each request of a worker is told to exactly
+  one view: the view that holds the page which set the worker to work
+  [47985837391, the part "workers and views", ten visits]:
+
+  | the page is in | the site's worker | told to | the page saw |
+  |----------------|-------------------|---------|--------------|
+  | view 1, the first tab | new | view 1 | kept out |
+  | view 1, the next site | new | view 1 | kept out |
+  | view 2, a second tab | new | view 2 | kept out |
+  | view 2 | started under view 1, which has left the site (running 15 s) | view 2 | kept out |
+  | view 2 | of the site that view 1 is showing (running 16 s) | view 2 only | kept out |
+  | view 3, a window that a page opened | new | no view | loaded |
+  | view 3, sent on by its address bar | new | no view | loaded |
+  | view 3 | started under view 2 (running 25 s) | no view | loaded |
+  | view 2, the first tab closed | new | view 2 | kept out |
+  | view 2 alone | from before (running 47 s) | view 2 | kept out |
+
+  So it goes by the page that is the worker's client, not by the view
+  that asked first and not by the view under which the worker started.
+- No request was ever told twice, in that run or in the one where every
+  view asked before [47973912632]: on the test sites every request of a
+  worker has an address of its own, and none is in a trace twice. (On
+  YouTube the same address does come again, seconds apart: the worker
+  asking again, in the one view there was.) The app still counts a
+  request once if it should be told twice (D-054).
+- A view made for a window that a page opened (`put_NewWindow`) is told
+  nothing of workers, whatever it asks for and wherever it goes later:
+  not what the worker fetches, and not the fetch of the worker's script
+  itself. Everything else of such a page is told as usual (its own
+  requests, its frames', its dedicated workers').
+- How a worker's request arrives: source kind 4. The fetch of the
+  worker's script itself has context OTHER (16) and the registering page
+  as `Referer`. What that script imports has context SCRIPT (6), and a
+  `fetch()` of the worker has XML_HTTP_REQUEST (7), not FETCH; both carry
+  the worker's script as `Referer` (cut down to the origin when the
+  request goes to another origin, as the web's default policy has it). A
+  page's request that the worker fetches for it keeps the page as
+  `Referer` (seen on YouTube, below). That header is all that says which
+  site asked.
+- A worker kept from an earlier visit, which the engine starts again for
+  this one, has its first request pass unseen now and then (two or three
+  times in a run of some thirty visits); what it asks for 25 ms later is
+  seen [47985837391].
+- What a page asks for and its worker answers by fetching it reaches the
+  app as the worker's request only.
+- On the real sites of that run 44 requests of workers were told, all
+  let through: VnExpress's worker loading its parts (Workbox, from
+  storage.googleapis.com), YouTube's (`/sw.js`) loading its own
+  (`app_shell`, `sw.js_data`, the player's scripts and styles), and eight
+  requests for scripts and styles of the site that carry YouTube's video
+  page as `Referer`: what the page asked for and the worker fetched.
+- Nothing else in the SDK sees requests of workers.
+  `ICoreWebView2Profile9::ServiceWorkerManager` lists registrations
+  (origin, scope, the active worker's script) and passes messages. Not
+  tried: the DevTools domain `Fetch` on the workers' own targets
+  (`Target.setAutoAttach`), which would be a second way of filtering
+  beside the first.
+
+### 9.3 Service workers that never finish starting
+WebView2Feedback issue 5764. An application that listens to what pages
+load (`WebResourceRequested`) can leave a service worker "starting" for
+ever after a restart of the browser, when the worker serves its pages
+from its cache by fixed routes (`InstallEvent.addRoutes`), as Gmail's
+does. The page then waits for ever for what it asked.
+- Reproduced on the runner every time with the pages `routed-*`
+  (TESTING.md): after each restart the page stayed at "data stuck"
+  [47964053109]. The engine reports such a worker as `starting` four
+  times within 4 ms and then says nothing more; stopped after three
+  seconds, it was `starting` again at once and `running` 4 ms later
+  [47973912632].
+- The engine tells one view about the workers of every site, once that
+  view has asked (`ServiceWorker.enable`, then the event
+  `ServiceWorker.workerVersionUpdated`, through
+  `CallDevToolsProtocolMethod` and `GetDevToolsProtocolEventReceiver`).
+  A healthy start from the disk takes 4 to 36 ms by those reports.
+- `ServiceWorker.stopWorker` ends the stuck start. The engine starts the
+  worker afresh within milliseconds for what was waiting, and the page
+  gets its data: after 2974 and 2985 ms with a limit of three seconds
+  [47973912632], after 1467 and 1472 ms with a second and a half
+  [47980775634]. D-052 is the watch built on this.
+
+### 9.4 The test machine
+- The pages of the tests tell "blocked" from "failed" since a run in
+  which three requests of a worker failed with Shield turned off
+  [47980775634]: the app had let them through (its trace says so), the
+  worker's timers had fired in a bunch, and nothing says whether the
+  requests ever reached the test server, which then kept no record and
+  queued only five connections. It keeps a record now (TESTING.md).
+- The record of the next run [47985837391] agrees with the pages request
+  by request: 63 requests for the blocked address reached the server, and
+  each of them is one that a page called "loaded" (the paused site, Shield
+  off, the windows that pages opened, three first requests of workers
+  just started again). Nothing that a page called "blocked" is in it.
+  The failure did not come back.
+
+### 9.5 Getting at the sources again
+- The SDK: `https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/<version>/microsoft.web.webview2.<version>.nupkg`
+  is a zip with `WebView2.idl` in it, where every method's rules are
+  written out (the pages on learn.microsoft.com are made from it, and the
+  cloud container cannot reach those).
+- Chromium at a version:
+  `https://raw.githubusercontent.com/chromium/chromium/<tag>/<path>`. The
+  tag is the Chromium version, which shares its first number with the
+  WebView2 runtime's (`run.log` names the runtime).

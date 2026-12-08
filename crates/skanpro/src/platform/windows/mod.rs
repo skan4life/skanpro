@@ -664,9 +664,11 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
         // workers included, and what the workers ask for that a site keeps
         // behind its pages. (Older engines only show what the page itself
         // asks for.) Every view asks for the workers' requests, not one
-        // view for them all as the engine's makers advise: a view is only
-        // shown those of workers that have a page in that very view
-        // (RESEARCH.md 9).
+        // view for them all as the engine's makers advise: the engine tells
+        // one view of each request, the view whose page set the worker to
+        // work, whichever view first met that worker (measured on WebView2
+        // 158, RESEARCH.md 9.2). A view made for a window that a page
+        // opened is told of none, whatever it asks for.
         let everything = HSTRING::from("*");
         match core.cast::<ICoreWebView2_22>() {
             Ok(core) => core.AddWebResourceRequestedFilterWithRequestSourceKinds(
@@ -702,9 +704,10 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                 // A document on its way: whose, when it is let through.
                 let mut document = None;
                 let verdict = if source != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT {
-                    // A worker belongs to a site, not to a tab: the engine
-                    // may tell more than one view about a request. Judged
-                    // by where the request says it comes from.
+                    // A worker belongs to a site, not to a tab. The engine
+                    // tells the view whose page set it to work (its makers
+                    // say that more than one view may be told). Judged by
+                    // where the request says it comes from.
                     let mut referrer = PWSTR::null();
                     let from = match request.Headers().and_then(|headers| headers.GetHeader(&HSTRING::from("Referer"), &mut referrer)) {
                         Ok(()) => take_pwstr(referrer),

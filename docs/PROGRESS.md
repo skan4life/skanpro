@@ -7,29 +7,34 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, where a smoke test of some 60 checks uses it like a person (TESTING.md); macOS glue compiles but has never run |
-| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | not started (core proven in a spike) |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows; the three menus (main, tab, shield) are still missing; macOS glue compiles but has never run |
+| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows: 122 checks of the smoke test pass there, none fails (run 47985837391), VnExpress and YouTube included. Its limits are listed below. On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
 | M4 Mini player, downloads, history, favicons, settings polish | not started |
-| M5 Packaging and the two deliverables | not started |
+| M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
 
 ## Waiting on the owner
 Nothing blocks the work right now.
-- Later: where Shield data updates are hosted, and code signing (unsigned
-  builds trigger SmartScreen and Gatekeeper warnings).
-- Real YouTube, Google sign-in and Vietnamese typing (Telex, Unikey) can only
-  be checked on the owner's PC, once there is a Windows build worth trying.
+- Real YouTube with the owner's own account, Google sign-in and Vietnamese
+  typing (Telex, Unikey) can only be checked on the owner's PC. The
+  Windows build of the last CI run is good enough to try: `skanpro.exe`
+  with the folder `shield\` beside it, from the branch `dist-windows`.
+- Later: where Shield data updates are hosted if the public mirrors ever
+  refuse us, and code signing (unsigned builds trigger SmartScreen and
+  Gatekeeper warnings).
 
 ## Where the code lives
 - GitHub: `skan4life/skanpro` (private), branch `main`. Build results are on
-  the orphan branches `dist-windows` and `dist-macos` (TESTING.md).
+  the orphan branches `dist-windows` and `dist-macos` (TESTING.md); each
+  run overwrites the one before.
 - Working copy: cloud container, `/home/claude/skanpro` (lost after 30 days
   of inactivity; clone from GitHub again).
 - Mirror for other sessions: `/mnt/project-files/skanpro/` (source tarball,
   docs and deliverables; `tools/sync.sh`).
 - Owner's PC: `E:\Tạo Web SKANPro` (source and builds are copied there).
 
-## What the app does today (M1)
+## What the app does today
+The shell (M1):
 - Window with three bands: top bar (back, forward, reload/stop, address
   pill, shield and menu buttons, and on Windows our own minimise, maximise
   and close), the page, the bottom dock with the tabs.
@@ -49,7 +54,7 @@ Nothing blocks the work right now.
 - New tab page (starter tiles, most visited sites once there is history)
   and settings page, served from the binary. Settings apply at once: dock
   size, compact dock, theme, reduced motion, language, search engine,
-  restore session.
+  restore session, and Shield's (below).
 - Links with `target=_blank` and `window.open` become tabs, with their
   opener (D-025); a window nobody clicked for is refused. `window.close()`
   closes the tab. Web pages can neither navigate to nor open `skanpro://`
@@ -62,31 +67,102 @@ Nothing blocks the work right now.
   downloads and mini player are in the table but have nothing behind them
   yet.
 - The accent colour is the system's (D-032).
+- Windows: the exe has our icon, a manifest and version information
+  (D-048, D-049). One SKANPro per profile: a second start hands its
+  addresses to the browser that runs, or brings that browser to the
+  front, and leaves at once (D-050).
 - `--trace FILE` (D-031) for start-up numbers and for the smoke tests.
-- 72 unit and snapshot tests (14 app, 44 core, 14 UI), a Linux smoke test
-  (23 checks) and the Windows one on CI.
+
+Shield (M2), on by default:
+- Thirteen filter lists in six groups; nine are on from the start: ads,
+  trackers, harmful sites, Vietnamese sites (D-037). They ship beside the
+  program as a data pack with uBlock Origin's scriptlets (D-038), so a
+  fresh install blocks from its first page, and they are kept fresh over
+  the network, each list at its own rhythm (D-041).
+- The engine (Brave's adblock-rust) is built on a thread of its own at
+  every start, in 0.15 to 0.3 s on the CI's Windows machine, while the
+  window comes up (D-040).
+- Windows: everything a page loads is judged, its frames and its workers
+  included, and what a site's service worker fetches (D-043, D-054).
+  Blocked is a 403 made on the spot or the stand-in a list names.
+- Inside pages one script per site hides what the lists name, runs the
+  scriptlets before the page's own scripts, and on YouTube watches for an
+  advertisement that got through and skips it (D-042, RESEARCH.md 4).
+- The count of what was kept out stands beside the shield in the top bar,
+  per tab, and the settings page has the total since a date.
+- Settings page: Shield on or off, the YouTube guard, the six groups, the
+  paused sites, "update now" with the time of the last check, and the
+  problem log (D-044, D-045). Pausing the site in front still needs the
+  shield's own menu, which does not exist.
+- Shield writes down what went wrong, on this computer only: an
+  advertisement that got through, a list that could not be fetched, a
+  script that failed, a site's service worker that hung (D-045, D-052).
+- Linux (development only): the same inside pages, but nothing a page
+  loads is judged, because WebKitGTK does not show it to the application.
+  macOS: not done, see "Known limits".
+
+Tests: 145 unit and snapshot tests (53 app, 44 core, 34 Shield, 14 UI), a
+Linux smoke test of 36 checks, 35 checks of Shield's page script in a real
+Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
+(TESTING.md): 122 checks in its last run, ten more written since and not
+run yet.
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
-WebView2 158. Times are milliseconds since Windows created the process,
-one start each (the runner is a shared machine and single starts differ by
-a factor of two; the smoke test now times five starts in a row, quote the
-middle one from the next run on). See RESEARCH.md 8 for the breakdown.
+WebView2 158.0.4370.45. Run 47985837391 (commit ca58e26), times in
+milliseconds since Windows created the process. See RESEARCH.md 8 and 9.
 
-| | first start of a fresh machine | later starts |
+| | first start of a fresh machine | five later starts, the middle one |
 |---|---|---|
-| window on screen, chrome painted | 140 (438 before D-035) | 82 to 164 |
-| first page view made (the engine starts here) | 2003 | 557 to 1129 |
-| first page loaded | 2142 (new tab page) | 687 (example.com) |
+| window on screen, chrome painted | 124 | 71 |
+| first page view made (the engine starts here) | 2014 | 544 |
+| first page loaded | 2113 (new tab page) | 689 (a local test page) |
 
-Memory with one small page: `skanpro.exe` 8 MB private (32 MB working
-set); the six WebView2 processes 91 to 95 MB private together. Edge on the
-same machine has not been measured yet (M3).
+A second start that hands over an address is gone after 16 to 17 ms, one
+that brings the minimised browser back after 54 ms.
 
-## Known issues and debts
+Memory, private bytes of all processes together:
+
+| | all | `skanpro.exe` alone (working set) |
+|---|---|---|
+| new tab page only | 108 MB in 7 processes | 17 MB (42 MB) |
+| one small page | 112 MB | 18 MB (44 MB) |
+| a YouTube video playing | 493 MB in 8 processes, 373 MB of it the page's own process | 23 MB (51 MB) |
+
+`skanpro.exe` was 8 MB private before Shield; the difference is most
+likely the filter engine with its nine lists (not measured apart). Edge on
+the same machine has not been measured yet (M3).
+
+Shield there: a script for a site is confirmed by the engine 8 to 9 ms
+after it is handed over in a tab that has shown a page, 35 to 54 ms for
+the first page after a start. On the real sites of that run: VnExpress 20
+requests kept out, YouTube's front page 4, a video page 11 at first and 17
+after 25 seconds, the video playing, no advertisement seen by the guard,
+Shield's log empty. (The runner is a signed-out machine in a data centre:
+what YouTube serves the owner at home may differ.)
+
+## Known limits and debts
+Shield, Windows:
+- In a tab that a page opened (a link that asks for a new tab, a pop-up)
+  what the site's service worker fetches is not judged: WebView2 does not
+  tell such a view about workers. Everything else there is filtered
+  (D-054, RESEARCH.md 9.2).
+- A page reached through a redirect to another host, as the first page of
+  a tab made by us (an address from another program, a restored tab), and
+  the first visit to another host of the site a tab is on, get their
+  scriptlets 30 to 50 ms after the page's start instead of before it
+  (D-053). The cure is designed, not built: every view of ours shows a
+  page of the browser's own first ("priming", D-053's last paragraph).
+- The first request of a service worker that the engine has just started
+  again from the disk passes unseen now and then (RESEARCH.md 9.2).
+- What is blocked leaves its empty box in the page where no cosmetic rule
+  hides it (collapsing blocked elements is not done).
+- The user's own filters are a file (`<profile>/shield/user.txt`), with no
+  editor on the settings page.
+- macOS: nothing is judged or hidden yet. WebKit wants the network rules
+  compiled (`WKContentRuleList`) and the page script as a `WKUserScript`.
+
 Windows:
-- No exe icon, no manifest (DPI awareness comes from winit), no single
-  instance check: two instances would share one profile folder.
 - The menu button opens Settings; the tab menu and the shield button do
   nothing yet.
 - The caption buttons do not dim while another window is in front.
@@ -125,14 +201,59 @@ Everywhere:
   `cargo fmt` without a `rustfmt.toml` and a commit of its own.
 
 ## Next steps
-1. Windows leftovers: exe icon and manifest, single instance, the three
-   menus (main, tab, shield).
-2. M2 Shield.
-3. macOS pass, then one macOS CI run (ten times the price of Linux
-   minutes, so batch the fixes).
-4. M3: tab sleep ladder, Edge on the same runner for comparison, Mica.
+1. The three menus (main, tab, shield with "pause on this site"), as
+   native menus (`muda`, as the design document says).
+2. "Open in a new tab" (middle click, Ctrl+click, the tab menu) together
+   with priming (D-053), which is what that feature needs.
+3. M4's headline: the mini player that keeps playing across tabs; then
+   downloads, the history page, favicons.
+4. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
+   list above), then one macOS CI run. Nobody on the project has a Mac.
+5. M3: tab sleep ladder, Edge on the same runner for comparison, Mica,
+   the engine's memory.
+6. M5: packaging, and the two builds.
+Worth doing when there is a reason: telling Microsoft about the views
+that are not told of workers (WebView2Feedback); only with the owner's
+word, since it is a message to the outside.
+
+CI budget: 11 Windows runs used so far (the last ones about 9.5 minutes
+each, billed double) and 2 macOS runs (the first window spike, a minute
+each, billed tenfold). The next Windows run should carry a whole batch.
 
 ## Log
+### 2026-12-08 (seventh session)
+- Run 11 on real Windows (47985837391): 122 checks pass, none fails, no
+  script error. It settled which view the engine tells what a site's
+  service worker fetches: the view that holds the page, exactly one, and
+  never a view made for a window that a page opened (RESEARCH.md 9.2,
+  D-054). The run before had tried what the engine's makers advise (one
+  view asks for all) and lost second tabs by it.
+- The test pages now tell "blocked" from "failed", and the test server
+  keeps a record of what reached it: it agrees with the pages request by
+  request (RESEARCH.md 9.4).
+- The ten visits of that experiment are checks now, and the two checks of
+  new tabs judge the worker's requests again. Not run on Windows yet:
+  they go with the next batch.
+- RESEARCH.md has a section 9 on how WebView2 gets a script into a page
+  and what it tells of workers, with the run that measured each fact.
+
+### 2026-12-08 (sixth session)
+- M2 Shield, from nothing to working on real Windows in seven runs (5 to
+  11): the lists and the data pack (D-037 to D-039), the engine on its own
+  thread (D-040), updates (D-041), the page script (D-042), what is judged
+  (D-043), pausing a site (D-044), the problem log (D-045), the settings
+  section, the count beside the shield.
+- What real Windows taught, each with a run that showed it: a frame's
+  document has to wait for its script (D-046) and the tab's own must not
+  (D-051); a window that a page opens gets its script first and its
+  requests watched after (D-047); a script handed over during a journey
+  arrives late unless the page starts afresh, so it is sent after the tab
+  as well (D-053); a service worker with fixed routes can hang for ever
+  while starting, and is stopped after a second and a half (D-052, the
+  engine's issue 5764).
+- The icon (D-048), the exe's manifest and version information (D-049),
+  one SKANPro per profile with hand-over of addresses (D-050).
+
 ### 2026-12-07 (fifth session)
 - Four runs on real Windows so far. The last three showed 16, 1 and 1
   failures, and all 18 were the test script's own: a function hidden by

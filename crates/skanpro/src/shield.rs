@@ -46,8 +46,9 @@ const MAX_SCRIPTS: usize = 8;
 const PAGE_NOTES_PER_MINUTE: u32 = 20;
 /// Entries of the diagnostics log shown on the settings page.
 const LOG_SHOWN: usize = 40;
-/// A worker's request is shown to every view at once; within this time the
-/// same address is the same request and counts once.
+/// A worker's request may be shown to more than one view, the web engine's
+/// makers say (WebView2 158 has only been seen to show it to one): within
+/// this time the same address is the same request and counts once.
 const SAME_REQUEST: Duration = Duration::from_millis(250);
 
 fn now_secs() -> u64 {
@@ -532,8 +533,9 @@ impl Runtime {
 
     /// May a worker (a script a site keeps running behind its pages) ask
     /// for `url`? `site` is the address the request says it comes from. A
-    /// worker belongs to no tab, so nothing is added to any page's count,
-    /// and the web engine may ask this once per view for one request.
+    /// worker belongs to no tab, so nothing is added to any page's count.
+    /// Should the web engine ask this more than once for one request (once
+    /// per view that it tells), the request still counts once.
     pub fn worker_request(&self, url: &str, site: &str, kind: Kind) -> Verdict {
         let Some(engine) = self.engine() else { return Verdict::Allow };
         // Without a sender the request is taken as the site talking to

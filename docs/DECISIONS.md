@@ -384,7 +384,7 @@ different order on every call; with the text itself as the mark, YouTube's
   some pages break or complain without it.
 
 ## D-044 Pausing Shield on a site (accepted)
-The settings hold a list of paused sites (`shield.paused`; a site is its
+The settings hold a list of paused sites (`shield.allowlist`; a site is its
 host in lower case, without `www.`). On a paused site nothing of Shield's
 runs inside its pages and nothing its pages load is judged, frames from
 elsewhere included: a paused site is a site as its makers meant it. A
@@ -610,3 +610,50 @@ has arrived and the page taken out of the tab's history afterwards
 (DevTools `Page.resetNavigationHistory`, which refuses by itself when it
 would not be safe). It belongs with "open in a new tab", which is what
 makes fresh views with redirects common.
+
+## D-054 Every view asks for what workers fetch; a window that a page opened is not told (Windows) (accepted, refines D-043)
+A site's service worker fetches behind its pages, and on some sites it
+fetches what the pages themselves ask for (YouTube's does, for scripts and
+styles of the site). Shield judges those requests too. The engine's makers
+advise asking for them on one view per profile, because "any" view that
+asks "may" be told (RESEARCH.md 9.2). D-043 took that to mean that every
+view is told; it is not so.
+- Tried as advised, one view asking for all (run 47980775634): what a
+  worker fetched was kept out for pages in that view only. In a second tab
+  and in a window that a page opened it passed untouched. Taken back.
+- Every view asks (`guard` in `platform/windows/mod.rs`). Measured (run
+  47985837391, ten visits): the engine tells exactly one view of each
+  request, the view that holds the page which set the worker to work,
+  also for a worker that another view started, with two tabs on one site,
+  and after the first tab was closed. No request was told twice.
+- The guard against counting a request twice stays (`SAME_REQUEST` in
+  `shield.rs`), though nothing has needed it so far: the engine's makers
+  say that several views may be told, and the engine on a person's
+  computer renews itself without asking us. It costs one hash for each
+  request that is kept out, and it touches the count only, never what is
+  kept out.
+Known limit: a view made for a window that a page opened is told nothing
+of workers, whatever it asks for, also after the person has sent it to
+another site. In such a tab (a link that asks for a new tab, a pop-up) what
+the site's service worker fetches is not judged. Everything else is: the
+page's own requests, its frames', its own workers', what is hidden and the
+scriptlets, which is what carries YouTube. The first request of a worker
+that the engine has just started again from the disk also passes unseen
+now and then, in any view.
+Considered and not done:
+- Keeping such a window out of the engine's hands and opening its address
+  in a view of ours: the window would lose its tie to the page that opened
+  it (a sign-in window reports back to its page that way), and what a form
+  sends into a new window would be lost. At the moment of asking nothing
+  says whether the tie is wanted.
+- A second way of filtering for workers alone (DevTools `Fetch` on the
+  workers' own targets): a good deal of code beside the first way, for
+  what is left over.
+- Adding what is kept out for a worker to the count of the tab that was
+  told: possible now that the view told is known to be the page's. Not
+  done; the total has it.
+The smoke test judges ten visits (the part "workers and views"): in a tab
+the worker's requests must be kept out, in a window that a page opened
+everything else must be (`$FilteredPage`), and each visit's note says
+which view was told, so a later engine that tells those windows too will
+show there.
