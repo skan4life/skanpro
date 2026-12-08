@@ -293,6 +293,36 @@ in front of one of the page's own scripts: the first whose text matches
   measured here were not that timer: they ended when the player's next
   request for video data was answered.
 
+The notice "Experiencing interruptions?" (looked up 2026-12-08, after the
+owner still saw it in preview 3; screenshot: the English words in a dark
+toast at the bottom left of a watch page).
+- It comes with the order to wait, also where the wait is undone. Since
+  2025 YouTube draws its toasts in a box made once for the page:
+  `snackbar-container.ytSnackbarContainerHost`, opened with the class
+  `ytSnackbarContainerOpened`, each toast a `.ytSnackbarContainerSnackbarContainer`
+  with its words in `span[role="text"]`. Older pages use the paper toast
+  `tp-yt-paper-toast#toast` (`#text-container > yt-formatted-string#text`).
+- uBlock's quick-fixes list hides the older kind for every toast of that
+  shape: `www.youtube.com###toast:has(> #text-container > yt-formatted-string#text.yt-notification-action-renderer)`.
+  adblock-rust gives it to the page as a plain CSS rule (Chromium knows
+  `:has`), so Shield already applies it. A rule for the newer box is in the
+  list but switched off (`!www.youtube.com##.ytSnackbarContainerOpened:has(...)`).
+- Others' fixes: the userscript "YouTube Interruptions Popup Remover"
+  (greasyfork 552318, MIT, v1.6.1) removes a `.ytSnackbarContainerSnackbarContainer`
+  whose words contain "Experiencing interruptions?", English only. The
+  Firefox add-on "Experiencing Interruptions Fix for YouTube" (NimblePanda,
+  MIT, v1.10.2, 2026-11-23) hides the popup with rules it fetches from
+  GitHub; its source is not linked from its page and AMO cannot be reached
+  from the container. Brave's forum (July 2026): no fix of Brave's own;
+  people turned off personalised ads in Google's ad centre.
+- Why D-067 let it through: it hid every toast for 15 s from the order and
+  showed them again at the first click or key. A notice that stood longer,
+  or a click on the video while it stood, brought it back (the e2e page
+  shows both: tools/dev/shield-e2e, "also after a click", "16 s").
+- The same list now also takes `Array.prototype.push` of a 104 or 105 byte
+  `Uint8Array` as a sign of the order, and drops `Promise.then` callbacks
+  whose code mentions `onAbnormalityDetected`.
+
 Why AdGuard "sometimes stops blocking" (owner's complaint), as far as the
 research shows: YouTube ships A/B variants of the player several times a
 week; a blocker that updates its YouTube rules daily or by extension release

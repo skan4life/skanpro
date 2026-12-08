@@ -1222,3 +1222,23 @@ tabs should be dragged to reorder and should have their sites' icons.
   for pages of youtube.com and only for a valid 11-character id; written
   into the dislike button by page.js. Switch "YouTube dislikes" in the
   settings, on by default as the owner asked.
+
+## D-069 The interruptions notice is judged toast by toast (accepted, replaces D-067's 15 s quiet)
+
+- The owner still saw "Experiencing interruptions?" in preview 3. D-067 hid
+  every toast for 15 s from the order and gave them back at the first
+  click or key, so a notice that stood longer, or a click while it stood,
+  showed it (RESEARCH.md 4, "The notice").
+- Now each of YouTube's toast boxes (`snackbar-container`,
+  `tp-yt-paper-toast`) is watched once found, and a toast is judged when it
+  opens or changes its words, before it is drawn. It is the notice, and
+  stays out of sight until YouTube takes it down or puts other words in
+  the box, when (a) its words say so in English or Vietnamese, at any time,
+  or (b) it is the first toast within 60 s of the order with no click or
+  key in the 1.5 s before it, in any language. A toast that follows a click
+  or a key shows. While the notice is awaited, toasts are hidden until
+  judged, so none shows for a moment.
+- Words are matched only where they were seen (his screenshots and his own
+  words); other languages rely on (b), so a toast of YouTube's own that no
+  one asked for, in the minute after an order, could be hidden in their
+  place. Trace: `shield-quiet`, once per notice.

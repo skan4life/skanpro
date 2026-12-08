@@ -50,16 +50,58 @@
       waiting = true; stored = 0;
       setTimeout(begin, 300);
     };
+    // YouTube's toasts. Since 2025 they come up in a box made once for the
+    // page (snackbar-container); before, in a paper toast (legacy=1). Either
+    // is made a little after the page starts and kept.
+    //   toast   when the notice of interruptions comes, after the sign
+    //   text    its words (left out: in English)
+    //   notice  the notice at this time without any sign
+    //   stays   how long a toast stands (left out: 30 s)
+    var legacy = asked.has('legacy'), box = null;
+    var stays = asked.has('stays') ? Number(asked.get('stays')) : 30000;
+    var make = function () {
+      if (box) return;
+      box = document.createElement(legacy ? 'tp-yt-paper-toast' : 'snackbar-container');
+      if (legacy) box.id = 'toast'; else box.className = 'ytSnackbarContainerHost';
+      (document.body || document.documentElement).appendChild(box);
+    };
+    setTimeout(make, 200);
+    var shown = 0;
+    window.toast = function (words) {
+      make();
+      var mine = ++shown;
+      if (legacy) {
+        box.textContent = words;
+        box.classList.add('paper-toast-open');
+      } else {
+        box.textContent = '';
+        var inner = document.createElement('div');
+        inner.className = 'ytSnackbarContainerSnackbarContainer';
+        var span = document.createElement('span');
+        span.setAttribute('role', 'text');
+        span.textContent = words;
+        inner.appendChild(span);
+        box.appendChild(inner);
+        box.classList.add('ytSnackbarContainerOpened');
+      }
+      setTimeout(function () {
+        if (mine !== shown) return;
+        if (legacy) box.classList.remove('paper-toast-open');
+        else { box.classList.remove('ytSnackbarContainerOpened'); box.textContent = ''; }
+      }, stays);
+    };
+    window.toastSeen = function () {
+      return box && box.textContent ? getComputedStyle(box).visibility + ' ' + box.textContent : 'none';
+    };
+    var words = asked.has('text') ? asked.get('text') : 'Experiencing interruptions?';
     // Handling that answer, the real player does two things the rule takes
-    // for signs of the order, each of them twice.
+    // for signs of the order, each of them twice ...
     at('sign', function () {
       for (var n = 0; n < 2; n++) { new Map().has('onSnackbarMessage'); [].push(new Uint8Array(105)); }
       // ... and puts up its notice of interruptions.
-      var toast = document.createElement('tp-yt-paper-toast');
-      toast.id = 'toast';
-      toast.textContent = 'Experiencing interruptions?';
-      (document.body || document.documentElement).appendChild(toast);
+      setTimeout(function () { window.toast(words); }, asked.has('toast') ? Number(asked.get('toast')) : 0);
     });
+    at('notice', function () { window.toast(words); });
     at('waits', function () { waiting = true; });
     at('begun', begin);
     at('leave', function () { history.pushState(null, '', '/watch?v=another'); });

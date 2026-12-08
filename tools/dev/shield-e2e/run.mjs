@@ -232,11 +232,16 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
       rule: !/^function \w/.test(Function.prototype.toString.call(Promise.prototype.then)),
       errors: window.pageErrors,
     }));
-    seen.toast = await page.evaluate(() => { const t = document.getElementById('toast'); return t ? getComputedStyle(t).visibility : null; });
+    seen.toast = await page.evaluate(() => window.toastSeen());
     seen.quiet = messages.filter(m => m.t === 'shield.quiet').length;
     if (times.click) {
+      // A click somewhere on the page, then a toast the person asked for.
       await page.mouse.click(5, 5);
-      seen.toastAfterClick = await page.evaluate(() => getComputedStyle(document.getElementById('toast')).visibility);
+      await page.waitForTimeout(300);
+      seen.afterClick = await page.evaluate(() => window.toastSeen());
+      await page.evaluate(() => window.toast('Saved to Watch later'));
+      await page.waitForTimeout(100);
+      seen.asked = await page.evaluate(() => window.toastSeen());
     }
     seen.errors = seen.errors.concat(errors);
     seen.held = messages.filter(m => m.t === 'shield.slip' && m.what === 'youtube-wait').length;
@@ -268,12 +273,25 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
   check('a video that is still held back seconds after the order is reported, once', !stuck.rule && stuck.loads.length === 0 && stuck.held === 1, { rule: stuck.rule, loads: stuck.loads, held: stuck.held });
   const slow = await visit({ rule: 60000 }, 6000);
   check('a video that waits that long without an order is not', slow.held === 0, slow.held);
-  // With the order YouTube puts up "Experiencing interruptions?": kept out
-  // of sight, the app told once; a click ends the quiet.
-  check('YouTube\'s notice of interruptions is kept out of sight', late.toast === 'hidden' && early.toast === 'hidden' && late.quiet === 1, { late: [late.toast, late.quiet], early: early.toast });
+  // With the order YouTube puts up "Experiencing interruptions?". It is
+  // kept out of sight for as long as it stands, and the app told once; a
+  // toast the person asks for shows as always.
+  const notice = 'hidden Experiencing interruptions?';
+  check('YouTube\'s notice of interruptions is kept out of sight', late.toast === notice && early.toast === notice && late.quiet === 1, { late: [late.toast, late.quiet], early: early.toast });
   const clicked = await visit({ sign: 100, rule: 300, click: 1 });
-  check('... until the person clicks', clicked.toast === 'hidden' && clicked.toastAfterClick === 'visible', clicked);
-  const all = [late, early, none, idle, begun, left, stuck, slow, clicked].flatMap(seen => seen.errors);
+  check('... also after a click on the page', clicked.toast === notice && clicked.afterClick === notice, clicked);
+  check('... while a toast the person asks for shows', clicked.asked === 'visible Saved to Watch later', clicked.asked);
+  const legacy = await visit({ sign: 100, rule: 300, legacy: 1 });
+  check('... also in the older kind of toast', legacy.toast === notice, legacy.toast);
+  const later = await visit({ sign: 100, toast: 16000, rule: 300 }, 17000);
+  check('... also when it comes long after the order (16 s)', later.toast === notice && later.quiet === 1, later.toast);
+  const german = await visit({ sign: 100, toast: 2500, rule: 300, text: 'Unterbrechungen?' }, 3500);
+  check('... in a language we do not know, by when it comes', german.toast === 'hidden Unterbrechungen?', german.toast);
+  const vietnamese = await visit({ notice: 800, rule: 300, text: 'Bạn đang gặp sự cố gây gián đoạn?' });
+  check('... and in Vietnamese by its words, even with no order seen', vietnamese.toast === 'hidden Bạn đang gặp sự cố gây gián đoạn?', vietnamese.toast);
+  const other = await visit({ notice: 800, rule: 300, text: 'Saved to Watch later' });
+  check('another toast with no order is left alone', other.toast === 'visible Saved to Watch later' && other.quiet === 0, other.toast);
+  const all = [late, early, none, idle, begun, left, stuck, slow, clicked, legacy, later, german, vietnamese, other].flatMap(seen => seen.errors);
   check('no errors in these pages', all.length === 0, all);
 }
 
