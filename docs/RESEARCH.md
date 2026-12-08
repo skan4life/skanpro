@@ -164,6 +164,21 @@ https://iter.ca/post/yt-adblock/ (2025-06-20).
   was entered, with Shield on (19 requests kept out by then) and with
   Shield paused on YouTube alike, and no advertisement is to be seen in
   either. No twelve seconds of waiting that day.
+- Followed request by request on the hosted machine (the trial script's
+  part `again`, pc-script run 48024362808, eight cold starts of one
+  video on a network in the USA, nobody signed in): six starts waited,
+  the video beginning 13.7 to 14.3 s after the program's start; two did
+  not, beginning after 1.9 and 2.2 s. The six are exactly the starts in
+  which the player's answer named `playerAds`, `adPlacements` and
+  `adSlots` (all three empty once Shield had been at them); of the two
+  quick ones, one named none of the three and the other only an empty
+  `adPlacements` (the first visit of a new profile). In a waiting start the
+  player's first request for video data (`POST .../videoplayback`, 1.37 s)
+  was answered in 26 ms, `play` was called at 1.42 s, and the next such
+  request went out at 13.55 s: 12.2 s in which the player asked for
+  nothing, then the video began within 0.13 s. So the wait is an order
+  in that first answer, as the source above says, and nothing on our side
+  was slow. The owner's computer (Germany) has not shown it so far.
 - What a browser could do and an extension in Chromium cannot: change the
   page's HTML answer before the page sees it (uBO does that on Firefox
   only, where extensions may filter response bodies). Not built.

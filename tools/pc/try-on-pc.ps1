@@ -63,6 +63,11 @@
 #   Then: as it ships; with the page told that its user touched it; with
 #   YouTube written into the profile as a site whose sound is allowed by
 #   name; and with YouTube written in as a site where sound is often played.
+# - "named" asks what the browser's own way is worth: it names sites to
+#   the engine as free to start sound (YouTube always; a test site with
+#   --sound-from). On example.com, once not named and once named, a short
+#   quiet tone is started with no click behind it: with the document, and
+#   some seconds after the page has come.
 # - Addresses are written down without the values of their query, and the
 #   names of video servers are left out: both can tell where on the
 #   network this computer is. The browser's own traces are cut the same
@@ -79,8 +84,8 @@ param(
     [string]$Video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     [int]$Port = 9347,
     # The parts to run, of: start, first, youtube, mini, refused, consent,
-    # autoplay, answer, causes, again, ways, edge. (What the computer is,
-    # is always written down.)
+    # autoplay, answer, causes, again, ways, named, edge. (What the
+    # computer is, is always written down.)
     [string]$Parts = "start,first,youtube,mini,refused,edge",
     # How often the part "answer" starts the browser on each disk.
     [int]$Times = 5
@@ -736,7 +741,7 @@ function Learnt($folder) {
     return $said
 }
 
-# ----- a line to the page that stays open (the parts "answer", "causes", "again", "ways") -----
+# ----- a line to the page that stays open (the parts "answer", "causes", "again", "ways", "named") -----
 # The notes a page takes of itself. The script is put into every document
 # of the tab before the page's own scripts run; it listens and changes
 # nothing. A note leaves the page through a function the engine puts
@@ -1612,13 +1617,13 @@ function Checked {
     Close
     $script:checked = $one -and $two -and $three -and $four
 }
-if ((Part "answer") -or (Part "causes") -or (Part "again") -or (Part "ways")) {
+if ((Part "answer") -or (Part "causes") -or (Part "again") -or (Part "ways") -or (Part "named")) {
     Say ""
     Say "--- a check of this script's own tools, before the starts that are followed ---"
     Checked
     if (-not $script:checked) {
-        Say "the tools of this script do not work on this computer as they should: the parts answer, causes, again and ways are left out"
-        $wanted = @($wanted | Where-Object { @("answer", "causes", "again", "ways") -notcontains $_ })
+        Say "the tools of this script do not work on this computer as they should: the parts answer, causes, again, ways and named are left out"
+        $wanted = @($wanted | Where-Object { @("answer", "causes", "again", "ways", "named") -notcontains $_ })
     }
 }
 
@@ -1812,6 +1817,85 @@ if (Part "ways") {
     Say ""
     Say "the list not counting, YouTube written into the profile as a site where sound is often played, 2 starts: $(Counted $words)"
     Say "... $(Departed $folder); what that profile holds about YouTube in the end: $(Held $folder)"
+}
+
+# Half a second of a quiet tone, made in the page, and started with no
+# click behind it. -> what came of that, in words.
+$Tone = @'
+(function () {
+  var rate = 8000, n = rate / 2, bytes = new Uint8Array(44 + n), view = new DataView(bytes.buffer);
+  function text(at, s) { for (var i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); }
+  text(0, 'RIFF'); view.setUint32(4, 36 + n, true); text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+  text(36, 'data'); view.setUint32(40, n, true);
+  for (var i = 0; i < n; i++) bytes[44 + i] = 128 + Math.round(6 * Math.sin(i * 2 * Math.PI * 440 / rate));
+  var sound = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+  var played = sound.play().then(function () { return 'it plays'; }, function (e) { return e.name === 'NotAllowedError' ? 'refused (NotAllowedError)' : 'allowed, but ' + e.name; });
+  var late = new Promise(function (done) { setTimeout(function () { done('allowed, and still waiting after 4 s'); }, 4000); });
+  return Promise.race([played, late]);
+})()
+'@
+# The same tone, started by every new document of the tab before the
+# page's own scripts run; what came of it waits in the page to be read.
+$ToneAtStart = @'
+(function () {
+  if (window !== window.top) return;
+  window.__skanproTone = 'asked, no answer yet';
+  var rate = 8000, n = rate / 2, bytes = new Uint8Array(44 + n), view = new DataView(bytes.buffer);
+  function text(at, s) { for (var i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); }
+  text(0, 'RIFF'); view.setUint32(4, 36 + n, true); text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+  text(36, 'data'); view.setUint32(40, n, true);
+  for (var i = 0; i < n; i++) bytes[44 + i] = 128 + Math.round(6 * Math.sin(i * 2 * Math.PI * 440 / rate));
+  var began = performance.now();
+  var sound = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+  sound.play().then(function () { window.__skanproTone = 'it plays'; }, function (e) {
+    window.__skanproTone = (e.name === 'NotAllowedError' ? 'refused (NotAllowedError)' : 'allowed, but ' + e.name) + ', ' + Math.round(performance.now() - began) + ' ms after it was asked';
+  });
+})()
+'@
+
+if (Part "named") {
+    # ===== a site named to the engine as free to start sound =====
+    # The browser names sites to the engine with the engine's own switch
+    # for one site (DECISIONS.md, D-058). What does a page of such a site
+    # get, and when: with its document, or only a while after?
+    Say ""
+    Say "--- a site named to the engine as free to start sound: may its page start a tone that nobody clicked for? ---"
+    $site = "https://example.com"
+    $cases = @(
+        @("50-named-not", "example.com, not named to the engine", @()),
+        @("51-named", "example.com, named to the engine (--sound-from)", @("--sound-from", $site))
+    )
+    foreach ($case in $cases) {
+        $folder = Join-Path $kept $case[0]
+        $script:touching = $false
+        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port --mute-audio"
+        Launch $case[0] $folder (@("--window-size", "1100x720") + $case[2] + @("$site/"))
+        Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
+        $wired = Wire "*example.com*" 40
+        Say ""
+        Say "$($case[1]):"
+        if ($wired) {
+            Say "RESULT $($case[0]): no line to the page ($wired)"
+            Close
+            continue
+        }
+        [void](Tell "Page.addScriptToEvaluateOnNewDocument" @{ source = $ToneAtStart })
+        Listen 3000
+        $first = Asks $Tone
+        [void](Tell "Page.reload" @{})
+        Listen 4000
+        $early = Asks "String(window.__skanproTone || 'the tone was not asked for')"
+        $later = Asks $Tone
+        Say "RESULT $($case[0]): a tone started 3 s after the page came: $first; the page loaded again, a tone started with its document: $early; a tone started 4 s after that: $later"
+        Say "... the page is $(Asks 'location.origin + location.pathname'); $(Asks $Touched)"
+        Say "... the sites the engine took as free to start sound: $(@(Lines 'sound-from') -join '; ')"
+        Close
+        Say "... $(Departed $folder)"
+    }
 }
 
 # ===== the same video in Microsoft Edge =====
