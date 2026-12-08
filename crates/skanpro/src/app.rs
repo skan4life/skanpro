@@ -1789,8 +1789,7 @@ impl App {
             .tabs()
             .iter()
             .map(|tab| {
-                let title = if tab.title.is_empty() { tab.url.clone() } else { tab.title.clone() };
-                crate::tasks::TabLine { frame: ui.host.frame_id(tab.id), title, asleep: !ui.host.has(tab.id) }
+                crate::tasks::TabLine { frame: ui.host.frame_id(tab.id), title: label(&self.i18n, tab), asleep: !ui.host.has(tab.id) }
             })
             .collect();
         let data = crate::tasks::rows(procs, &lines, &mut self.sampler, Instant::now());

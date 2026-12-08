@@ -9,8 +9,8 @@ change as the work it describes. Newest log entry first.
 | M0 Research and project documents | done |
 | M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
-| M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
-| M4 Mini player, downloads, history, favicons, settings polish | mini player in progress (D-063): its rules (`skanpro_core::mini`, 15 unit tests), the script that picks a page's video (`assets/scripts/mini.js`, 25 checks in a real Chromium) and the switch in the settings file are done; the app does not ask the engine yet, so the menu line "Video thu nhỏ" stays greyed everywhere. Downloads, history, favicons: not started |
+| M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), and the task manager page shows what each part costs by tab (works on real Windows, run 19: YouTube's renderer: 391 MB private while in front, 30 MB of it in RAM once its tab was hidden). The ladder, the comparison with Edge and Mica are not started |
+| M4 Mini player, downloads, history, favicons, settings polish | mini player wired (D-063): a video playing with sound floats when its tab is left and comes back with it; Alt+P and the main menu toggle it; a switch in the settings. The Windows smoke test drives it on YouTube from run 20 on. Favicons in the dock (D-064). YouTube dislikes back (D-068). Downloads and the history page: not started |
 | M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
 
 ## Waiting on the owner
@@ -330,44 +330,14 @@ Everywhere:
    since run 17), each on its own: a tab made from the address alone for
    a plain link, with priming (D-053), which Shield then watches whole;
    a line for it in a link's menu. Neither is in the way of M4.
-3. M4's headline, the mini player (D-063), test first. Done: the rules,
-   the script, the decision, the facts (RESEARCH.md 9.9). Left, in order:
-   - `web.rs`: `WebEvent::Mini { ask, answer }` and `TabHost::mini(id,
-     ask)`, which runs `mini_expression(ask)` in the view as a click
-     would and sends the answer (`Answer::from_word`) to the event loop.
-     Take the `#[allow(dead_code)]` off `MINI_SCRIPT`, `mini_expression`,
-     `devtools_answer` and `MiniLine::Open` then.
-   - `platform`: `has_mini_player()` (Windows yes; Linux and macOS no)
-     and `run_as_clicked(webview, expression, done)`. Windows:
-     `ICoreWebView2::CallDevToolsProtocolMethod("Runtime.evaluate",
-     {expression, userGesture: true, awaitPromise: true, returnByValue:
-     true})`, its report read by `devtools_answer`. Linux: wry's
-     `evaluate_script_with_callback` (the answer comes back as JSON
-     text; WebKitGTK says "unsupported"). macOS: answer "unsupported".
-   - `app.rs`: fields `mini: MiniPlayer` and `shown: Option<TabId>`;
-     `show_active` calls `mini.switched(from, to, auto, sounds)` with
-     `sounds` = the tab's `audible`; Alt+P (`Command::MiniPlayer`, which
-     does nothing today) asks `mini.toggle(front)`; `on_web` takes the
-     answer (`mini.answered`, which may ask once more) and traces
-     `mini-ask`, `mini`; the page's hint `{t:'mini', on}` goes to
-     `mini.told` (trace `mini-told`) before the catch-all for internal
-     pages; `close_tab` and `LoadStarted` call `mini.gone`; the menu
-     takes `mini_line()`; `page_data` features gain `"mini"`.
-   - Settings page: a switch in General with `data-needs="mini"` and
-     `data-setting="auto_mini_player"`; keys `settings.auto_mini_player`
-     and its `.hint` in en.json and vi.json.
-   - Tests: `tools/ci/serve.py` serves `.webm` (`video/webm`); a test page
-     `tools/ci/www/mini.html` with `clip.webm` (already there); the Linux
-     smoke test checks that Alt+P is answered "unsupported"; the Windows
-     smoke test takes the line out of brackets in `MainLines` and gets a
-     part of its own (Ctrl+T floats the playing video, Ctrl+1 brings it
-     back, Alt+P by hand stays across a switch, Alt+P closes; the trace
-     and the engine's "Picture in picture" window; a picture). Measure
-     there: does the window open for a view that has just been hidden,
-     and does the engine's window have a button back to the tab.
-   - Then one Windows run (run 18) and a third preview
-     (`SKANPro-ban-thu-3`, the exe's imports listed first, D-055).
-   Then downloads, the history page, favicons.
+3. Owner's feedback on preview 2 (D-064 to D-068), done except: extensions
+   from the Chrome Web Store and Edge Add-ons (WebView2 takes unpacked
+   extensions only, `AddBrowserExtension`; a store download is a CRX that
+   SKANPro would have to unpack: after preview 3), and seeing on the
+   owner's PC that YouTube's notice of interruptions stays hidden (D-067)
+   and whether stitched ads reach him. Then preview 3
+   (`SKANPro-ban-thu-3`, the exe's imports listed first, D-055).
+   Then downloads, the history page.
 4. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
    list above), then one macOS CI run. Nobody on the project has a Mac.
 5. M3: tab sleep ladder, Edge on the same runner for comparison, Mica,
@@ -377,7 +347,7 @@ Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback); only with the owner's
 word, since it is a message to the outside.
 
-CI budget: 17 Windows runs used so far (10 to 17 minutes each, billed
+CI budget: 20 Windows runs used so far (10 to 17 minutes each, billed
 double) and 2 macOS runs (the first window spike, a minute each, billed
 tenfold). The next Windows run should carry a whole batch. Trying the
 trial script on a hosted machine (workflow `pc-script`) builds nothing
@@ -385,6 +355,26 @@ and takes a few minutes; those runs are not counted here (the eleventh
 session used eight of them).
 
 ## Log
+### 2026-12-08 (fourteenth session, a new chat; owner's feedback on preview 2)
+- The owner's Word file (15:02 Berlin) and his card: the dock floats over
+  the page, always shown. Built: D-064 (floating dock in a layered child
+  window, small address pill that grows while typing, three suggestions,
+  site icons, the active tab folds into a tile while dragged), D-065
+  (SKANFkinAD and its panel), D-066 (task manager page, low memory target
+  for hidden views, tab sleep on), D-067 (YouTube's notice of
+  interruptions hidden), D-068 (dislikes), and the mini player's second
+  half (D-063).
+- Windows runs 18 (407d37a), 19 (e2041db) and 20 (4402817). Run 18: the
+  floating dock, its shadow and the site icons work over WebView2. Runs 18
+  and 19 lost the first click on the top bar after a tab's menu: winit
+  drops a move to a place a window last heard of, so the main window never
+  said the pointer was back; a press from another window than the last
+  move now asks the system where the pointer is. Run 19: the task manager
+  names the processes and tabs (8 processes, 2 rows with tabs); Return
+  YouTube Dislike gave no answer there (failures are traced from run 20).
+- Tests: `cargo test --workspace` 211 passed (69 app, 82 core, 38 Shield,
+  22 UI); clippy clean on Linux, Windows and macOS; Linux smoke test 76 of
+  76; Shield e2e two more checks (the notice); mini e2e 25 of 25.
 ### 2026-12-08 (thirteenth session)
 - A hand-over file for a new chat (`/mnt/project-files/skanpro/
   handoff-skanpro.md`); the owner asked for it, and later the same day
