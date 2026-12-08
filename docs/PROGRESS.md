@@ -7,7 +7,7 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) included: 184 of 184 checks passed in run 16; macOS glue compiles but has never run, and has no menus |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
 | M4 Mini player, downloads, history, favicons, settings polish | not started |
@@ -84,9 +84,9 @@ The shell (M1):
   pages.
 - A link clicked with the middle button or with Ctrl opens its tab
   behind the page, in the order the links were clicked; Shift with either
-  brings the tab to the front (D-062). Works on Linux for links that ask
-  for a tab of their own; built for Windows, plain links included, and
-  not yet seen there (run 17).
+  brings the tab to the front (D-062). On real Windows for every link, a
+  plain one included (run 17); on Linux for links that ask for a tab of
+  their own.
 - A page can fill the screen (video fullscreen); Esc gives the window back.
 - Session and window geometry saved (2 s debounce) and restored.
 - Shortcuts (`crates/skanpro/src/keys.rs`), also while a page has the
@@ -133,7 +133,8 @@ Shield (M2), on by default:
   not shown. The lists' rule against that often comes into the page a
   tenth of a second too late to hear the order; Shield listens from the
   start and says the order once more when the rule is there (D-061).
-  Committed and tested in the container; no Windows build has it yet.
+  The build of run 16 carries it; tried on the owner's computer (round
+  7).
 - The count of what was kept out stands beside the shield in the top bar,
   per tab, and the settings page has the total since a date.
 - Settings page: Shield on or off, the YouTube guard, the six groups and
@@ -148,11 +149,11 @@ Shield (M2), on by default:
   loads is judged, because WebKitGTK does not show it to the application.
   macOS: not done, see "Known limits".
 
-Tests: 163 unit and snapshot tests (61 app, 48 core, 38 Shield, 16 UI), a
-Linux smoke test of 63 checks, 46 checks of Shield's page script in a real
+Tests: 175 unit and snapshot tests (61 app, 60 core, 38 Shield, 16 UI), a
+Linux smoke test of 75 checks, 46 checks of Shield's page script in a real
 Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
-(TESTING.md): 184 checks in its last run (run 16, 48047390788, commit
-ef328fd), and for the first time all of them passed.
+(TESTING.md): 202 checks in its last run (run 17, 48064389256, commit
+c40bbc2), all of them passed, as in run 16 before it.
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
@@ -308,7 +309,9 @@ Everywhere:
   engines there ask for no window); on Linux Ctrl+Enter on a link opens
   in front; on the Mac every tab a page asks for opens in front. A link's
   menu has no line for it (WebView2's own says "Open link in new
-  window"; not tried).
+  window"; not tried). On Windows such a tab is a window that a page
+  opened: what its site's service worker fetches is not judged there
+  (D-054).
 - The Linux smoke test once lost the first click of a run: an `xwininfo`
   left waiting by a run that had been stopped by hand took it
   (TESTING.md, "Two traps"). The script cannot leave one behind any more.
@@ -323,12 +326,10 @@ Everywhere:
 1. The owner's word on the second preview: Google sign-in inside the
    browser and typing Vietnamese with UniKey are his to try. Nothing
    waits for it.
-2. Run 17 on real Windows for the tabs that open behind (D-062): does
-   Windows tell our window of a button that goes down over a page, and
-   does the engine ask for a window when a plain link is clicked with
-   the middle button or with Ctrl. Then, each on its own: a tab made
-   from the address alone for a plain link, with priming (D-053), which
-   Shield then watches whole; a line for it in a link's menu.
+2. What is left of "open in a new tab" (D-062 works on real Windows
+   since run 17), each on its own: a tab made from the address alone for
+   a plain link, with priming (D-053), which Shield then watches whole;
+   a line for it in a link's menu. Neither is in the way of M4.
 3. M4's headline: the mini player that keeps playing across tabs; then
    downloads, the history page, favicons.
 4. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
@@ -340,7 +341,7 @@ Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback); only with the owner's
 word, since it is a message to the outside.
 
-CI budget: 16 Windows runs used so far (10 to 17 minutes each, billed
+CI budget: 17 Windows runs used so far (10 to 17 minutes each, billed
 double) and 2 macOS runs (the first window spike, a minute each, billed
 tenfold). The next Windows run should carry a whole batch. Trying the
 trial script on a hosted machine (workflow `pc-script`) builds nothing
@@ -365,11 +366,16 @@ session used eight of them).
   that did nothing in one run was the test's own doing: `xwininfo` asked
   about no window waits for a click, and one left behind by a stopped
   run took it (TESTING.md).
-- Windows: written and compiled (clippy for the Windows target is clean),
-  with its checks in the smoke test (eighteen, a plain link among
-  them), not yet run there.
-- The trace has `press` (Windows and Linux), `window-asked` (Windows)
-  and, for one run, `raw-button`.
+- Windows: eighteen checks in the smoke test, a plain link among them.
+  Run 17 (48064389256, commit c40bbc2): 202 of 202 checks pass, no
+  script error. Windows tells our window of every button that goes down
+  over a page, with the right button and keys, and the engine asks for
+  a window when a plain link is clicked with the middle button or with
+  Ctrl. The raw input, written down beside it for that one run, has no
+  line for any of the 25 clicks over pages and is out of the trace again
+  (RESEARCH.md 9.8).
+- The trace has `press` (Windows and Linux) and `window-asked`
+  (Windows).
 
 ### 2026-12-08 (eleventh session)
 - Round 5 on the owner's computer (build d2df65d, 26 starts): YouTube's

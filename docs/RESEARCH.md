@@ -375,9 +375,10 @@ on Windows.
   `DeviceEvents::WhenFocused`: no `RIDEV_INPUTSINK`, so only while the
   program is in front) and turns each `WM_INPUT` into a `DeviceEvent`.
   The app never asked for that and never read them. They tell of a
-  button or a movement with no word on where the pointer is. A point for
-  M3: `listen_device_events(DeviceEvents::Never)` would spare the program
-  a wake-up for every movement of the mouse.
+  button or a movement with no word on where the pointer is, and of a
+  button over a page they do not tell at all (9.8). A point for M3:
+  `listen_device_events(DeviceEvents::Never)` would spare the program a
+  wake-up for every movement of the mouse over its own bar.
 
 ## 8. Real Windows: what the CI runner showed
 GitHub's `windows-latest`: Windows Server 2025 Datacenter (build 26100),
@@ -731,8 +732,10 @@ For D-062 (a tab that opens behind its page).
   javascript that listens for link clicks on the page" (WebView2Feedback,
   discussion 3870, read 2026-12-08). A question on Microsoft's Q&A site
   takes the same for granted of the middle button and of Shift
-  (learn.microsoft.com/answers/questions/647608). Neither is a
-  measurement: run 17 clicks a plain link both ways.
+  (learn.microsoft.com/answers/questions/647608). Measured in run 17
+  [48064389256]: a plain link clicked with the middle button, and one
+  clicked with Ctrl, each raised `NewWindowRequested` (with
+  `IsUserInitiated`), and the page stayed where it was.
 - Windows itself tells the windows around a window that is clicked:
   `WM_PARENTNOTIFY`, "sent to a window when a significant action occurs
   on a descendant window", and "also sent to all ancestor windows of the
@@ -743,13 +746,26 @@ For D-062 (a tab that opens behind its page).
   for a child that is made or closed; `lParam` is where the pointer is. A
   window made with `WS_EX_NOPARENTNOTIFY` does not send it
   (learn.microsoft.com/windows/win32/inputmsg/wm-parentnotify, read
-  2026-12-08). The engine's windows belong to another process; whether
-  the word reaches ours from there is for run 17 to show (`press` in the
-  trace).
-- The keys held at that moment are read with `GetKeyState`. Inside the
-  engine's handler for shortcuts it is right while a page has the
-  keyboard (section 8, D-026); that it is right at this moment as well is
-  for the same run to show (the `press` line names the keys it saw).
+  2026-12-08). The engine's windows belong to another process, and the
+  word reaches ours all the same. Measured in run 17: every click made
+  over a page in the first start, thirteen of them, is a `press` line in
+  the trace, with the button that was used; none is missing and none is
+  there twice.
+- The keys held at that moment are read with `GetKeyState`, as inside
+  the engine's handler for shortcuts (section 8, D-026). It is right at
+  this moment as well: the same run's `press` lines say Ctrl for the
+  clicks made with Ctrl held, Ctrl and Shift for the one with both, and
+  neither for the rest.
+- From the button going down to the engine asking for the window: 73 to
+  90 ms in the ten requests of that start (`window-asked`), on the hosted
+  machine. The browser remembers a press for three seconds.
+- The raw input does not tell of a button that goes down over a page.
+  winit's `DeviceEvent`s were written into the trace for this one run
+  (`raw-button`). Its traces hold 25 presses over pages and 57 buttons
+  going down by the raw input, and no press has a raw line within 150 ms
+  of it: the raw lines come where the script clicks the browser's own
+  bar, frame and dock. In the first start all thirteen clicks over pages
+  lie between two raw lines that are 45 s apart.
 - Where Chromium puts such tabs
   (`TabStripModelOrderController::DetermineInsertionIndex`): one that
   opens in front, right beside the tab that opened it; one that opens

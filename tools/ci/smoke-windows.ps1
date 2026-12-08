@@ -478,7 +478,6 @@ $pressed = @(@(Lines "press") | Select-Object -Skip $pressedBefore)
 $expected = "press Middle false false", "press Left true false", "press Left true true", "press Left true false", "press Middle false false", "press Left true false"
 Check "the browser's window was told of every button that went down over a page, and of the keys held with it" (($pressed -join "; ") -eq ($expected -join "; ")) "told: $($pressed -join '; ')"
 Say "note: what the browser made of each window that was asked for (who asked, where the tab goes, ms since the button went down): $(@(Lines 'window-asked') -join '; ')"
-Say "note: buttons by the raw input, which the browser does not go by: $(@(Lines 'raw-button').Count) lines; the first: $(@(Lines 'raw-button') | Select-Object -First 4)"
 # ----- sound that nobody clicked for -----
 # A page that starts sound when it opens, the way a video site starts its
 # video. The engine lets a site do that once it has seen people play things

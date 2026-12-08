@@ -139,7 +139,6 @@ created the process, elsewhere at `main`.
         menu    main | shield | tab <n> <its lines>     (a menu was put up; n is the tab's place in the dock, from 0)
         menu-closed     <line> | -1     (the menu is gone: the line picked, from 0 with the rules counted, or nothing)
         press   Left | Middle | Other   <Ctrl: true | false>    <Shift: true | false>   (a mouse button went down over a page, by the system's word; Windows and Linux)
-        raw-button      <n>     down | up       (a button by the raw input, which the browser does not go by; in the trace for one run on Windows, to compare)
 ```
 Shield's lines:
 ```
@@ -466,8 +465,8 @@ other scripts and the window's own menu. Tabs that open behind the page
 `Hold` in `native.cs`), and a plain link as well, with the middle button
 and with Ctrl; one check compares the `press` lines of the trace with
 the six clicks that were made, button and keys, and `run.log` notes what
-the browser made of every window that was asked for (`window-asked`) and
-how many lines the raw input wrote. Then:
+the browser made of every window that was asked for (`window-asked`).
+Then:
 - the program's face: the icon of the exe and the two icons of the window
   (saved as pictures, and recognised by their colours: mostly dark with a
   patch of the hopping tab's yellow), the version details, the manifest,

@@ -1010,3 +1010,15 @@ the row.
   behind, Shift, a script's window with Ctrl and the two pages talking
   all the same, and that nothing lies over the page in front: TESTING.md);
   the Windows smoke test has the same and the plain link.
+- Tried since, on real Windows (run 17, 48064389256, commit c40bbc2):
+  202 of 202 checks pass, the eighteen for these tabs among them.
+  Windows does tell our window: every one of the thirteen clicks made
+  over a page in that start is a `press` line, and the six of this part
+  have the right button and keys (the middle button; the left with Ctrl;
+  with Ctrl and Shift). The engine asked for the window 73 to 90 ms
+  after the button went down. A plain link clicked with the middle
+  button or with Ctrl is asked for as a window too, and opens behind
+  with the page staying where it was. The raw input is no other way:
+  of the 25 clicks over pages in the run's traces not one has a line of
+  it; its lines come where the browser's own bar, frame and dock are
+  clicked (RESEARCH.md 9.8). It is out of the trace again.

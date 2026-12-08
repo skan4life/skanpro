@@ -28,7 +28,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
-use winit::event::{DeviceEvent, DeviceId, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
@@ -1590,18 +1590,6 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Open(open) => self.open_from_outside(open),
         }
         self.trace_address();
-    }
-
-    /// For the trace alone, and for one question that only a real machine
-    /// answers: is this program told of a mouse button that goes down over
-    /// a page? What the browser goes by is the word the window around the
-    /// view gets (`press` in the trace, platform/windows); this is the
-    /// other way of hearing it, written down beside it until it is known
-    /// whether a computer ever needs it.
-    fn device_event(&mut self, _el: &ActiveEventLoop, _device: DeviceId, event: DeviceEvent) {
-        if let (DeviceEvent::Button { button, state }, true) = (event, trace::on()) {
-            trace::note(&format!("raw-button\t{button}\t{}", if state == ElementState::Pressed { "down" } else { "up" }));
-        }
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
