@@ -7,8 +7,8 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) included: 183 of 184 checks passed in run 15, and the one that failed is about sound, see "Known limits"; macOS glue compiles but has never run, and has no menus |
-| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057); one in five of those answers hung on the owner's computer, see "Known limits". On macOS nothing is judged yet |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) included: 183 of 184 checks passed in run 15, and the one that failed was the check's own fault (D-060, mended, not yet run again); macOS glue compiles but has never run, and has no menus |
+| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has its cause and its answer (D-061); the build that carries the answer is yet to be made and tried there. On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
 | M4 Mini player, downloads, history, favicons, settings polish | not started |
 | M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
@@ -21,17 +21,21 @@ Nothing blocks the work right now.
   of them, because no test machine can: real YouTube with their own
   account, Google sign-in, Vietnamese typing (Telex, Unikey), and how the
   browser looks on their screen.
-- The same day the owner offered their Windows PC for testing. Four
+- The same day the owner offered their Windows PC for testing. Six
   rounds were run there (RESEARCH.md 10; how, in TESTING.md). What only
   he can try is still open: Google sign-in inside the browser, and typing
   Vietnamese with UniKey in the address bar.
 - He decided one thing himself: YouTube's question about cookies is
   answered with "Accept all", without a click (D-057). He has been told
-  that this is being built; he has not been told yet that it is built, nor
-  about the video that stood still (D-058). A second preview, with the
-  menus and both of these, goes to him when the video starts by itself
-  (run 15 showed that D-058's way does not do it) and a fifth round on
-  his computer is good.
+  what round 5 showed (the video starts by itself, Shield answered the
+  question 19 times without a hang, no advertisement with Shield on) and
+  that a video waits 9 to 17 s at its start, which was being mended. He
+  has not been told yet of the switch for the answer in Shield's settings.
+  A second preview, with the menus, goes to him when run 16's build has
+  shown on his computer that the wait is gone (round 7).
+- His to decide, when asked: whether uBlock's people are told that their
+  rule against the wait comes into the page too late on a fast connection
+  (D-061). It is a message to the outside.
 - Later: where Shield data updates are hosted if the public mirrors ever
   refuse us, and code signing (unsigned builds trigger SmartScreen and
   Gatekeeper warnings).
@@ -85,8 +89,9 @@ The shell (M1):
   macOS has none.
 - Sound: a page has to wait for a click before it plays aloud, the
   engine's own rule. On Windows the browser names YouTube to the engine
-  as a site that may start by itself (D-058); the engine takes the
-  naming and refuses the page all the same (run 15, "Known limits").
+  as a site that may start by itself (D-058), and it does: the video
+  began by itself in all 25 followed starts on the owner's computer
+  (D-060).
 - A tab whose journey ends on no new page (an address that is a file to
   keep) stays on its page, under its name and with its count.
 - The accent colour is the system's (D-032).
@@ -113,6 +118,11 @@ Shield (M2), on by default:
 - Inside pages one script per site hides what the lists name, runs the
   scriptlets before the page's own scripts, and on YouTube watches for an
   advertisement that got through and skips it (D-042, RESEARCH.md 4).
+- YouTube holds a video back at its start where its advertisements are
+  not shown. The lists' rule against that often comes into the page a
+  tenth of a second too late to hear the order; Shield listens from the
+  start and says the order once more when the rule is there (D-061).
+  Committed and tested in the container; no Windows build has it yet.
 - The count of what was kept out stands beside the shield in the top bar,
   per tab, and the settings page has the total since a date.
 - Settings page: Shield on or off, the YouTube guard, the six groups and
@@ -120,18 +130,20 @@ Shield (M2), on by default:
   problem log (D-044, D-045). The site in front is paused from the
   shield's menu.
 - Shield writes down what went wrong, on this computer only: an
-  advertisement that got through, a list that could not be fetched, a
-  script that failed, a site's service worker that hung (D-045, D-052).
+  advertisement that got through, a video that stayed held back at its
+  start (D-061), a list that could not be fetched, a script that failed,
+  a site's service worker that hung (D-045, D-052).
 - Linux (development only): the same inside pages, but nothing a page
   loads is judged, because WebKitGTK does not show it to the application.
   macOS: not done, see "Known limits".
 
-Tests: 162 unit and snapshot tests (60 app, 48 core, 38 Shield, 16 UI), a
-Linux smoke test of 63 checks, 35 checks of Shield's page script in a real
+Tests: 163 unit and snapshot tests (61 app, 48 core, 38 Shield, 16 UI), a
+Linux smoke test of 63 checks, 46 checks of Shield's page script in a real
 Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
 (TESTING.md): 184 checks in its last run (48015537325, commit d2df65d),
-183 passed. The one that did not: a page on a site the browser had named
-to the engine was still refused sound ("Known limits").
+183 passed. The one that did not asked for sound a few thousandths of a
+second too early; it asks twice now (D-060) and has not run on Windows
+since.
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
@@ -174,38 +186,47 @@ s. A new profile on a hard disk makes its first page wait 1 to 4 s (the
 engine sets the profile up); on an SSD 14 ms. One YouTube video: 576 MB
 in 9 processes, the same video in Edge 685 MB in 10. With Shield on,
 YouTube's player is told of no advertisement at all, and none showed.
+With the cookies accepted, the video itself waited 12.5 to 17.1 s at its
+start in 6 of 6 starts of build d2df65d; with YouTube's order said once
+more to uBlock's rule, as Shield does from D-061 on, it had data after
+0.9 to 2.1 s in 11 of 11 (round 6, RESEARCH.md 10.6).
 
 ## Known limits and debts
-A video that nobody clicked on (D-058):
-- Started straight into a YouTube video (a link from another program, a
-  restored tab, the page YouTube loads again after its question was
-  answered for the person), the video can stand still at 0:00 until it is
-  clicked. The engine lets a few well-known video sites start sound by
-  themselves, but only once a list it reads some time after its start is
-  there (RESEARCH.md 10.5).
-- D-058 names YouTube to the engine as a site that may start sound
-  (`SetPermissionState`, kind autoplay). Run 15 measured it on a test
-  page: the engine takes the naming (the trace says `sound-from ... yes`)
-  and the page is refused all the same (`NotAllowedError`). Microsoft's
-  text for that kind of permission is one sentence and does not say when
-  it counts. So the mechanism as built does nothing that could be shown,
-  and the check for it fails.
-- Three ways out are measured before one is built (the trial script's
-  part `again`, on the hosted machine and on the owner's computer): what
-  the engine's permission does on real YouTube; telling the video's
-  document at its start that its user touched it; writing YouTube into
-  the profile as a site where sound is often played (what Chromium calls
-  media engagement, and what its own list of well-known sites does).
+A video that nobody clicked on (D-058, D-060):
+- The browser names YouTube to the engine as a site that may start sound
+  by itself, and that works (RESEARCH.md 10.5). One moment is not
+  covered: a page that asks for sound with the very first script of its
+  document, in a tab that has just come from another site, is refused
+  once. YouTube's player asks later than that. Loading the page again,
+  or any click, gets past it.
+- macOS: no site may start sound by itself there.
+
+The video that waits at its start (D-061):
+- The answer is built and tested in the container, against a page that
+  arrives the way YouTube's does, and its way of working was tried on
+  real YouTube by the trial script (the owner's computer: 11 of 11). The
+  browser's own build with it has not run on Windows yet: run 16, then
+  round 7 with the trial script's part `held`.
+- It hangs on two names of uBlock's rule (`Map.prototype.has`,
+  `onSnackbarMessage`). If the rule changes them, the video waits as
+  before, Shield's log says "A video was held back at its start on
+  YouTube", and the quick fixes are fetched out of turn.
+- A video that waits although the order was said again (the rule's own
+  ways of asking YouTube anew may stop working) is noted the same way;
+  nothing more is done about it.
+- Pages of YouTube inside other sites (an embedded player) get nothing of
+  Shield's script for YouTube: a site's script goes to that site's own
+  pages only.
 
 YouTube's question about cookies (D-057):
-- One of five automatic answers on the owner's computer left the page on
-  "Saving your choice": the answer was saved, the page did not load
-  again, the video stood. Loading the page again by hand gets past it.
-  The cause is not known. Two guesses, neither tested: both of uBlock's
-  rules press the same button within the same moment, or something the
-  page waits for after the press is kept out by Shield. The trace now
-  names each request that is kept out, and the trial script's next
-  version writes down what the page sends and what comes back.
+- One of five automatic answers in round 4 on the owner's computer left
+  the page on "Saving your choice": the answer was saved, the page did
+  not load again, the video stood. Loading the page again by hand gets
+  past it. It did not come back in 19 answers of round 5 nor in the 2 of
+  round 6, each followed from inside the page, so the cause is still not
+  known. Two guesses, neither tested: both of uBlock's rules press the
+  same button within the same moment, or something the page waits for
+  after the press is kept out by Shield.
 - uBlock's rule gives up 12 s after the page's start. A question that
   comes later stays on the screen.
 - YouTube speaks English to the browser: the engine is not told the
@@ -275,14 +296,12 @@ Everywhere:
   `cargo fmt` without a `rustfmt.toml` and a commit of its own.
 
 ## Next steps
-1. A fifth round on the owner's computer with run 15's build, with the
-   trial script's new parts (TESTING.md): YouTube as the browser ships,
-   start after start, each followed from inside the page (to find out why
-   one answer in five hung); one thing about Shield changed at a time;
-   and the browser started again straight into a video, three ways. From
-   what that shows: replace D-058's mechanism by one that works, test
-   first, and decide it in DECISIONS.md; find the cause of the answer
-   that hangs. Then run 16, and the second preview for the owner, with
+1. Run 16 on real Windows with what is on `main` (D-061, the report of a
+   video that stays held back, the sound check that asks twice): 184 of
+   184 expected. Then round 7 on the owner's computer with that build,
+   the trial script's part `held` (first on the hosted machine): the
+   video should have data a second or two after it begins to wait, and
+   no `shield-wait` note. Then the second preview for the owner, with
    the menus.
 2. "Open in a new tab" (middle click, Ctrl+click, the tab menu) together
    with priming (D-053), which is what that feature needs.
@@ -301,9 +320,42 @@ CI budget: 15 Windows runs used so far (10 to 17 minutes each, billed
 double) and 2 macOS runs (the first window spike, a minute each, billed
 tenfold). The next Windows run should carry a whole batch. Trying the
 trial script on a hosted machine (workflow `pc-script`) builds nothing
-and takes a few minutes; those runs are not counted here.
+and takes a few minutes; those runs are not counted here (the eleventh
+session used five of them).
 
 ## Log
+### 2026-12-08 (eleventh session)
+- Round 5 on the owner's computer (build d2df65d, 26 starts): YouTube's
+  video began by itself in all 25 followed starts, Shield answered the
+  question about cookies 19 times without a hang, and no advertisement
+  showed with Shield on. So D-058 works, and run 15's failing check was
+  wrong, not the browser (D-060; the check asks twice now). But in 13 of
+  22 starts the video stood at 0:00 for 9 to 17 s first.
+- That wait, followed to its cause (RESEARCH.md 4, "The rule against the
+  wait"). YouTube orders it where its advertisements are not shown.
+  uBlock's rule against it is in the page in every start, but its code
+  rides on script 29 of the page's 42, and the player's first answer is
+  often handled before the page is read that far: the rule then never
+  hears the order. A first guess (the sign comes before the player
+  waits) was measured and was wrong; the rule's own flag, read from
+  outside over the debugging line, and the moment its code came into the
+  page showed what it was.
+- Round 6 on the owner's computer (20 starts, the trial script's part
+  `waits`): the rule lost that race in 17 of 18 starts, by about a tenth
+  of a second. As the browser ships the video waited 12.5 to 17.1 s (6
+  of 6); with the sign said once more it had data after 0.9 to 2.1 s (11
+  of 11).
+- Built, test first (D-061): Shield's watch on YouTube listens for the
+  sign from the start of the page and says it once more when the rule
+  has come, and tells the app when a video stays held back all the same
+  (Shield's log, kind `wait`; the quick fixes are fetched out of turn).
+  `tools/dev/shield-e2e.sh` has a third part for it, a page that arrives
+  the way YouTube's does: 46 checks.
+- The trial script has the parts `named`, `waits` and `held`
+  (TESTING.md); `held` is for builds that carry D-061 and puts nothing
+  into the page that Shield could take for the rule.
+- Not run yet: any Windows build with all of this (run 16).
+
 ### 2026-12-08 (tenth session)
 - Run 15 on real Windows (48015537325, commit d2df65d): 183 of 184 checks
   pass, no script error. The two faults of the shield's menu are gone

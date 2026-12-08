@@ -124,6 +124,7 @@ Shield's lines:
         shield-script   tab | frame     <site>  <bytes> <taken: true | false>
         shield-seen     <classes>       <ids>   <bytes of script sent back>
         shield-slip                     (the YouTube guard saw an advertisement play)
+        shield-wait                     (the YouTube guard saw a video still held back five seconds after YouTube's order, D-061)
         blocked <tab>   <count>         (the count beside the shield changed)
         kept-out        blocked | replaced      <address>       (one request of a page that Shield did not let through; Windows only)
         audible <tab>   on | off        (the tab's page began or stopped making sound; Windows only so far)
@@ -184,17 +185,25 @@ Three layers, from the cheapest up.
 1. Unit tests. `skanpro-shield` (34): the catalog, `!#if` sections, the
    engine's three answers on a small list written for the tests, the
    script a site gets and its stamp, updates against a pretend server,
-   the diagnostics log. `crates/skanpro/src/shield.rs` (14): the worker
+   the diagnostics log. `crates/skanpro/src/shield.rs` (15): the worker
    thread, pausing, counting, which scripts a view keeps, the note for a
    service worker that had to be stopped. `waits.rs` (10) and `workers.rs`
    (11): the two sets of books the Windows code keeps (D-051, D-052).
 2. `tools/dev/shield-e2e.sh`: what Shield puts into pages, run in a real
-   Chromium (Playwright), 35 checks. It makes the data pack if there is
+   Chromium (Playwright), 46 checks. It makes the data pack if there is
    none (`target/shield-pack`, needs the network: the real lists), asks
    the example `page-script` what a site gets, injects that before the
-   page's own scripts and looks at two pages: `page.html` with a bit of
-   everything the filter syntax can ask for (`filters.txt` beside it), and
-   `youtube.html`, shaped like YouTube's player page, with the real lists.
+   page's own scripts and looks at three pages: `page.html` with a bit of
+   everything the filter syntax can ask for (`filters.txt` beside it);
+   `youtube.html`, shaped like YouTube's player page, with the real
+   lists; and `youtube-wait.html`, which arrives the way YouTube's page
+   does (D-061). Its player starts from the head, and the script that
+   uBlock's rule against the ordered wait rides on comes behind a script
+   that takes its time, so the page's address can say what happens when:
+   the order before the rule or after it, no order, a sign that found the
+   video not held back, a video that had begun, a video the page has
+   left, an order nobody undoes. The rule in that page is the lists' own:
+   the first check of the part says whether it still gets in.
    The example alone is handy too:
    `target/debug/examples/page-script --pack target/shield-pack --url <address>`
    prints what that address gets, as JSON.
@@ -293,9 +302,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File try-on-pc.ps1 -Program <skan
   counted, RESEARCH.md 10.5): as it ships, with the page told that its
   user touched it, with YouTube's sound allowed by name in the profile,
   and with YouTube written in as a site where sound is often played.
-  Before any of the four the script checks its own tools without the
-  network (the lines `check:` of the report) and leaves the four parts
-  out if a tool fails.
+  Before any of these the script checks its own tools without the
+  network (the lines `check:` of the report) and leaves the parts out if
+  a tool fails.
+- Three more parts are followed the same way. `named`: what naming a
+  site to the engine as free to start sound is worth (D-058): a quiet
+  tone on example.com that nobody clicked for, the site named or not
+  (RESEARCH.md 10.5). `waits`: the video that stands at 0:00 (RESEARCH.md
+  4 and 10.6). A counter of the script's own stands between
+  `Map.prototype.has`, `Array.prototype.push` and their callers from the
+  start of the document and writes down when the two signs of YouTube's
+  order come, what the player held at each, when the code of uBlock's
+  rule came into the page, how long the player waited with nothing in
+  store (read every 20 ms inside the page: the script's own question once
+  a second is too coarse on a slow machine) and how often the page calls
+  the two functions; the rule's own flag is read from outside at every
+  answer. `-Times` starts as the browser ships, then twice as many in
+  which the script says a sign once more that came before the rule.
+  `held`: the same wait for a build that says the sign itself (D-061).
+  Shield knows that the rule has come by somebody else standing at
+  `Map.prototype.has`, so here the script puts nothing there and counts
+  no signs; it reads the player every 20 ms, and the browser's own notes
+  (`shield-wait`) say whether a video stayed held back. Use `waits` on a
+  build without D-061 and `held` on one with it: the counter of `waits`
+  would be taken for the rule.
 - Everything is written to `<Out>\report.txt`, with pictures and traces
   beside it. A start that was followed has a line `RESULT <name>: ...`
   there, and all that is known of it, in the order it happened, in
@@ -331,7 +361,17 @@ cannot be run in the cloud container. Two things stand in for that:
   ```
   `check.txt` there says how it went, `pc/` holds what the script left.
   The first such run stopped after 14 seconds on the script's own check
-  and saved a round on the owner's computer.
+  and saved a round on the owner's computer. `inputs[times]` is handed
+  on as `-Times`. The run can go on showing "in progress" for minutes
+  after its steps are done: the results are on the branch as soon as the
+  step "Publish to dist-pc-script" is.
+  What that machine cannot show: YouTube asks no question about cookies
+  there (a network in the USA), nothing plays sound, everything runs as
+  an administrator, and its two threads are slow enough that a page may
+  not answer the script for seconds while it loads. Its video server is
+  also slower than a home's (a first answer in 30 to 290 ms, against 20
+  to 60 ms on the owner's computer), which is why uBlock's rule against
+  the wait is in time there more often than not.
 
 A round, from the cloud container: the script and the build go to the
 folder `_pctest` inside the project's folder on the computer; a session
@@ -339,7 +379,11 @@ on the computer runs the commands, part by part (a command there may run
 ten minutes at most), and reports; the reports, stories, pictures and
 traces are fetched back and read here, picture by picture. They are
 kept in the project files under `pc/round<n>/`, each with the script as
-it ran. What the rounds found is in RESEARCH.md 10.
+it ran. What the rounds found is in RESEARCH.md 10. Before anything from
+the computer is kept, it is looked through for addresses and for the
+names of video servers (`rrN---sn-<place>...`: the letters after `sn-`
+name the place a server stands in); the script cuts both itself since
+commit 3f86ebf, and round 6 came back clean.
 
 ## Real Windows and macOS: GitHub Actions
 `.github/workflows/build.yml` runs only when asked, because hosted Windows
@@ -523,6 +567,16 @@ the build.
 - The app keeps its trace file open and writes at its own place in it: a
   line appended by a script is overwritten. To find what a step added,
   count the lines before and read from there after.
+
+- A check that fails says something about the check as well. Run 15's one
+  failure ("a named site is refused sound") read like a fault of the
+  browser, and three other ways to let YouTube start were got ready
+  before anyone measured the permission itself. It works; the check had
+  asked a few thousandths of a second too early (D-060). Measure the
+  thing itself before rebuilding it. The same goes for a line that says
+  all went well: "the video played" was true of 22 starts of which 13
+  had waited up to 17 s first. Read the story of a start, not its
+  result line.
 
 More of the kind, seen before they cost anything except the last, which
 cost run 13 its measurements on real sites:

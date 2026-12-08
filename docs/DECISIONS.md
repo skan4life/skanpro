@@ -867,3 +867,68 @@ sound into the profile as allowed by name.
   the page again gets past it, and so would any click.
 - Kept from this: a failing check is measured against the thing itself
   before the thing is rebuilt (TESTING.md, "Traps").
+
+## D-061 Shield says YouTube's order to wait once more when the rule against it comes late
+On the owner's computer a video stood at 0:00 for 9 to 17 s in 13 of 22
+starts (RESEARCH.md 10.4). The cause, measured on the real site
+(RESEARCH.md 4, "The rule against the wait"): where its advertisements
+are not shown, YouTube tells the player to hold the video back. uBlock
+Origin's rule against that takes two things the player does while it
+handles the order for its signs, and at a sign has the video loaded again
+in a way that is not held back. But the rule's code is written into a
+script near the end of YouTube's page (number 29 of 42) and the player
+starts from the head: where the video server answers faster than the page
+is read to that script, the signs have come before the rule listens.
+Nothing hears them, and the video stands for the whole time. On the
+owner's computer the rule lost that race in 17 of 18 starts, by about a
+tenth of a second (RESEARCH.md 10.6).
+- Shield's watch on YouTube (`assets/shield/content.js`, part 5) now
+  listens from the start of the page for one of the two signs: the player
+  asking a map whether it holds `onSnackbarMessage`
+  (`Map.prototype.has`). A sign that comes while nobody else listens is
+  kept for as long as the video is held back, by what the rule itself
+  goes by (the player waits for data, has none in store, no picture yet),
+  looked at every 50 ms, for 20 s at most and for the same video only. As
+  soon as somebody else listens it is said once more: `has` is asked for
+  that name on a map of Shield's own. What follows is the rule's own
+  doing, as if it had heard the player.
+- Why this way. The rule is uBlock's and changes with the lists: Shield
+  repeats nothing of it, no mark and no reload of its own, and where the
+  rule is in time Shield does nothing at all. The sign is said once for a
+  sign that came, and only of a video that has been held back at every
+  look since: said at any other moment, the rule would have a video
+  loaded again that was about to play. A sign that found the video not
+  held back is dropped, as the rule would have dropped it.
+- Tried before it was built: the trial script did the same in pages of
+  its own profiles. Hosted machine: 2 of 2 starts where the signs had come
+  first were rescued. The owner's computer (round 6): as the browser
+  ships, 6 of 6 starts waited 12.5 to 17.1 s; with the sign said once
+  more, 11 of 11 starts where the signs had come first had video in store
+  after 0.9 to 2.1 s. The build that carries it is yet to be tried there.
+- What it costs: one more function between `Map.prototype.has` and its
+  callers on YouTube's pages. The watch page calls `has` about 20,000
+  times in its first 12 s and such a step costs about 30 ns: well under a
+  millisecond. The other sign (`Array.prototype.push`, up to 590,000 calls
+  in that time) is left alone; both signs came together in every start
+  counted.
+- Told when it does not help: every sign starts one look five seconds
+  later. A video still held back then is reported to the app
+  (`shield.slip` with `youtube-wait`), which notes it in Shield's log
+  (kind `wait`, "A video was held back at its start on YouTube") and
+  fetches the quick fixes out of turn, as for an advertisement that got
+  through (D-041): the rule may have changed.
+- Not built, and why not. Loading the video again ourselves: that is the
+  rule's work, with marks that are the lists' to change. Going by the
+  player's state alone, without a sign: every video waits for data with
+  nothing in store for a moment, and each would be loaded twice. Holding
+  back the player's first request until the page is read: slows every
+  start to cure some. Writing the rule's code into an earlier script, or
+  changing the page's HTML: a copy of uBlock's rule to keep in step by
+  hand.
+- Debt. It hangs on two names of uBlock's rule (`Map.prototype.has`,
+  `onSnackbarMessage`). If the rule comes to listen elsewhere, Shield
+  says its sign to nobody, the video waits as before and the log says so.
+  The race itself is uBlock's to mend (its rule could listen from an
+  earlier script); telling them is the owner's to decide.
+- Tested: `tools/dev/shield-e2e.sh`, part 3, a page that arrives the way
+  YouTube's does, with the real lists (TESTING.md, "Shield").

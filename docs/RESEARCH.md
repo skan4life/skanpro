@@ -120,9 +120,12 @@ What uBlock Origin does today, and therefore what Shield does through the
 same rules:
 - `json-prune` on `playerResponse.adPlacements`, `playerAds`, `adSlots` and
   their top-level twins, for inline data, `fetch` and XHR responses.
-- A `replace-node-text` rule patches YouTube's `serverContract` bootstrap so
-  player requests carry tokens that select an ad-free response shape.
-- `trusted-edit-inbound-object` on `JSON.stringify` rewrites player requests.
+- A `replace-node-text` rule writes code into one of the page's own
+  scripts. It watches for YouTube's order to wait and has the video loaded
+  again ("The rule against the wait" below).
+- `trusted-edit-inbound-object` on `JSON.stringify` rewrites the player
+  requests that carry that code's mark, so that YouTube answers them
+  without the order.
 - Detection of server-side ad segments ("SSAP") with `seekTo(duration)`.
 - `onAbnormalityDetected` is suppressed.
 Server-stitched ads cannot be pruned on the client. For those, and for any
@@ -153,7 +156,9 @@ typed, a link from elsewhere) has its player answer inside the page's HTML
 (`ytInitialPlayerResponse`), made before any script ran, and can still
 wait; taking that answer out to force a second request breaks live
 streams and is called a bad idea by the people who tried it. Source:
-https://iter.ca/post/yt-adblock/ (2025-06-20).
+https://iter.ca/post/yt-adblock/ (2025-06-20). (That is the rule of 2025.
+The rule the lists carry in 2026-12 does rescue a video opened cold, when
+it is in time: "The rule against the wait" below.)
 - Seen here: in run 47985837391 the test video stood at 0:02 fourteen
   seconds after its page had loaded, about twelve seconds of waiting; in
   run 47989550914 the same address was playing four seconds after the
@@ -183,6 +188,84 @@ https://iter.ca/post/yt-adblock/ (2025-06-20).
 - What a browser could do and an extension in Chromium cannot: change the
   page's HTML answer before the page sees it (uBO does that on Firefox
   only, where extensions may filter response bodies). Not built.
+
+The rule against the wait, as the lists carry it in 2026-12, and why it
+misses (measured 2026-12-08; D-061 is what came of it). uBlock's quick
+fixes hold one long rule for `www.youtube.com` (`rpnt` on `script`, the
+line that names `serverContract`). It writes some 3,300 characters of code
+in front of one of the page's own scripts: the first whose text matches
+`(function serverContract()`, `if (window.ytcsi` or `writeEmbed`.
+- What the code does. It reads the page's settings
+  (`ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent`) and keeps a flag and
+  a list of three ways to ask YouTube anew (`channel`, `oaeb`, `eafg`; two
+  of them for an embedded player). It puts a function of its own between
+  `Map.prototype.has` and its callers and one between
+  `Array.prototype.push` and its callers, and takes two things for signs
+  of the order: the player asking a map for `onSnackbarMessage`, and a
+  `Uint8Array` of 104 or 105 bytes put on a list. At a sign it looks at
+  the player: if it waits for data (`getPlayerStateObject().isBuffering`),
+  has nothing in store (`getStatsForNerds().buffer_health_seconds` reads
+  "0.00 s") and no picture yet (`resolution` reads "0x0"), the flag goes
+  up. From `DOMContentLoaded` on it looks again at every change of the
+  page: flag up and the player still so, and it writes a mark into the
+  settings' user agent and calls `loadVideoById`. The rules after it in
+  the list (`trusted-edit-inbound-object` on `JSON.stringify`) see the
+  mark in the player's new request and add what makes YouTube answer
+  without the order. The same code seeks past advertisements stitched
+  into the video ("SSAP") and keeps `onAbnormalityDetected` from being
+  heard (through `Promise.prototype.then`; no other rule touches that, so
+  a `then` that reads as a proxy means the rule's code is in the page).
+- Where the code lands. On YouTube's watch page it is script number 29
+  of the 42 written into the page, the one that goes on
+  `if (window.ytcsi) {window.ytcsi.tick('js_ld', null, '');}` (number 40
+  would have matched too). That script runs when the page has been read
+  almost to its end, a few thousandths to 0.4 s before
+  `DOMContentLoaded`.
+- The player does not wait for that. It starts from the head of the page,
+  asks for video data 0.7 to 1.6 s into the document and has its answer
+  20 to 290 ms later. Handling that answer it gives both signs, twice
+  each within 2 ms, and at that moment it holds what the rule asks for
+  (in every sign counted). So it is a race between "the first answer is
+  handled" and "the page has been read to script 29". Where the answer
+  is handled first, nobody listens yet: the rule's flag stays down for
+  the whole wait (read from outside, below), and the video stands until
+  the time YouTube ordered is over. Where the rule's code is there first,
+  it acts at once: two new requests for the player's answer, a mark,
+  video in store one to two seconds after the sign.
+- Counted. Hosted machine (pc-script runs 48039715130 and 48041908969, 15
+  starts with the signs counted): the signs came before the rule's code
+  in 5 and after it in 10; the rule acted in all 10. Left alone, the
+  video then waited 12.9 s in the first run and 4.3 s in the second (how
+  long YouTube orders differs). The owner's computer, where the video
+  server answers in 20 to 60 ms: before the rule in 17 of 18 starts
+  (10.6).
+- A sign said once more. Asking `Map.prototype.has` for
+  `onSnackbarMessage` on a map of one's own, once the rule's code is
+  there and while the player still waits, makes the rule act as if it had
+  heard the player: the same mark, the same two requests. Shown with the
+  rule's real code on a local page that arrives in two pieces, on the
+  hosted machine (2 of 2) and on the owner's computer (11 of 11, 10.6).
+  Shield does it since D-061.
+- Reading the rule's flag from outside, with nothing put into the page.
+  Over the engine's debugging line `Runtime.evaluate` names
+  `Map.prototype.has`; `Runtime.getProperties` on that gives the internal
+  property `[[Handler]]`, on that the function `apply`, on that the
+  internal `[[Scopes]]`, and the scope called `Closure` holds the rule's
+  variables: `r` the flag, `o` the ways left, `t` all three (`RuleHolds`
+  in `tools/pc/try-on-pc.ps1`).
+- What standing between a function and its callers costs (headless
+  Chromium, calls in a loop): `Map.prototype.has` itself about 3.6 ns a
+  call, behind one proxy about 31 ns, behind two 41 to 48 ns. YouTube's
+  watch page calls `has` 250 to 5,300 times until it is read to its end
+  and about 20,000 times in its first 12 s; `Array.prototype.push` 15,000
+  to 25,000 times and 320,000 to 590,000 times (the owner's computer and
+  the hosted machine alike). One more listener on `has` costs well under
+  a millisecond in those 12 s; on `push` it would cost several.
+- Another rule of the list aims at the same wait from another side:
+  `nano-stb, [native code], 17000, 0.001` makes a timer of 17 s whose
+  function is the engine's own run out a thousand times faster. The waits
+  measured here were not that timer: they ended when the player's next
+  request for video data was answered.
 
 Why AdGuard "sometimes stops blocking" (owner's complaint), as far as the
 research shows: YouTube ships A/B variants of the player several times a
@@ -604,8 +687,9 @@ i5-10300H, 32 GB, a GTX 1650 beside the Intel graphics, 1920 x 1080 at
 100 percent, an ordinary account (not an administrator), WebView2
 158.0.4370.61. The network there counts as Germany for YouTube. Each
 round's report, pictures and traces are in the project files under
-`pc/round1` to `pc/round5`. A number in brackets is the round. (Round 5
-ran build d2df65d: 26 starts, 25 of them followed from inside the page.)
+`pc/round1` to `pc/round6`. A number in brackets is the round. (Round 5
+ran build d2df65d: 26 starts, 25 of them followed from inside the page.
+Round 6 ran the same build: 20 starts, all followed.)
 
 ### 10.1 Starting
 - The window is on the screen 68 to 82 ms after Windows made the process;
@@ -693,7 +777,7 @@ ran build d2df65d: 26 starts, 25 of them followed from inside the page.)
   script Shield puts there); it acted in 9 and missed 13. (A plan that
   names nothing but `adBreakHeartbeatParams` is an answer that came from
   such a second asking; it is not a start for which YouTube had planned
-  nothing, as an earlier reading here had it.)
+  nothing, as an earlier reading here had it.) Why it misses: 10.6.
 
 ### 10.5 Sound that nobody clicked for
 Why YouTube's video sometimes stood at 0:00 with the big Play button
@@ -804,3 +888,32 @@ the permission is not enough:
   a trial profile by hand, the engine kept the setting; whether it acts
   on it could not be told apart, because the permission already let the
   video play (part `ways`).
+
+### 10.6 The wait at the start: found, and answered
+Round 6 [6], the trial script's part `waits`, twice (20 starts): what
+section 4 says of uBlock's rule against the wait, counted on this
+computer, and whether saying a sign once more helps here.
+- As the browser ships, 6 starts. In all 6 both signs of YouTube's order
+  came before the rule's code was in the page. The video server had
+  answered the player's first request in 36 to 43 ms; the signs came 0.89
+  to 1.17 s into the document and the rule's code within 0.04 to 0.13 s
+  after them. The rule's flag stayed down, and the video waited 16.4,
+  16.5, 16.7, 12.5, 16.6 and 17.1 s with nothing in store.
+- With the sign said once more by the script, as soon as the rule's code
+  was there (0.09 to 0.16 s after the sign), 12 starts. The signs came
+  before the rule in 11. The rule then acted in all 11 (a mark, two new
+  requests for the player's answer), and the video had data in store 0.9
+  to 2.1 s after it had begun to wait: six times 0.9 to 1.0 s, five
+  times 2.0 to 2.1 s (in those five the player let a second pass between
+  the new answer and its request for data). In the twelfth start the
+  first request took 138 ms, the rule's code was there first and acted
+  by itself (1.0 s).
+- So here the rule loses the race almost every time (17 of 18 in this
+  round, 13 of 22 in round 5), by about a tenth of a second, and the
+  sign said again makes up for it every time.
+- Seen beside it and not followed up: in the second run some requests for
+  video data were answered 403, and some went to a name that could not
+  be found, in starts of both kinds. Every video played all the same.
+- Yet to be tried here: the build that says the sign itself (D-061), with
+  the trial script's part `held`, which puts nothing into the page that
+  could be taken for a listener.
