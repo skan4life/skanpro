@@ -387,7 +387,7 @@ it ran. What the rounds found is in RESEARCH.md 10. Before anything from
 the computer is kept, it is looked through for addresses and for the
 names of video servers (`rrN---sn-<place>...`: the letters after `sn-`
 name the place a server stands in); the script cuts both itself since
-commit 3f86ebf, and round 6 came back clean.
+commit 3f86ebf, and rounds 6 and 7 came back clean.
 
 ## Real Windows and macOS: GitHub Actions
 `.github/workflows/build.yml` runs only when asked, because hosted Windows

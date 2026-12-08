@@ -687,9 +687,11 @@ i5-10300H, 32 GB, a GTX 1650 beside the Intel graphics, 1920 x 1080 at
 100 percent, an ordinary account (not an administrator), WebView2
 158.0.4370.61. The network there counts as Germany for YouTube. Each
 round's report, pictures and traces are in the project files under
-`pc/round1` to `pc/round6`. A number in brackets is the round. (Round 5
+`pc/round1` to `pc/round7`. A number in brackets is the round. (Round 5
 ran build d2df65d: 26 starts, 25 of them followed from inside the page.
-Round 6 ran the same build: 20 starts, all followed.)
+Round 6 ran the same build: 20 starts, all followed. Round 7 ran build
+ef328fd, the first with D-061, and d2df65d beside it: 18 starts, all
+followed.)
 
 ### 10.1 Starting
 - The window is on the screen 68 to 82 ms after Windows made the process;
@@ -914,6 +916,45 @@ computer, and whether saying a sign once more helps here.
 - Seen beside it and not followed up: in the second run some requests for
   video data were answered 403, and some went to a name that could not
   be found, in starts of both kinds. Every video played all the same.
-- Yet to be tried here: the build that says the sign itself (D-061), with
-  the trial script's part `held`, which puts nothing into the page that
-  could be taken for a listener.
+
+The build that says the sign itself (D-061; run 16, commit ef328fd),
+tried with the part `held`, which puts nothing into the page that could
+be taken for a listener. Whether the order came before the rule is read
+from outside in that part: Shield keeps the time of a sign that came
+while nobody else listened (`since`), and the rule's list of ways left
+(`o`) and the player's mark tell whether the rule asked YouTube anew.
+- Hosted first, 9 starts in two runs: the video had data in store after
+  0.8 to 3.0 s in all 9. Where `since` was read (3 starts) the order had
+  come before the rule in 1; the rule acted in all 9. The build before
+  it, started the same way there minutes earlier: 4.9 s where the order
+  came first, 2.3 s where the rule heard it.
+- Round 7 [7], two runs of 6 starts with the new build and one of 3 with
+  the old build between them, within ten minutes.
+  - New build, 12 starts: data in store after 2.0, 1.3, 0.9, 1.0, 2.1,
+    1.2 s and 2.6, 2.4, 2.3, 2.5, 2.7, 2.3 s. In 9 of the 12 the order
+    came before the rule's code was in the page; Shield said it once
+    more, and the rule asked anew in every one. In the other 3 the rule
+    heard the order itself. The browser noted no video that stayed held
+    back, and no advertisement showed.
+  - Old build, 3 starts: 2.4 s where the rule heard the order itself;
+    16.8 s and 4.4 s where the order came first and nobody acted. (The
+    wait YouTube orders is not always the same length: 12.5 to 17.1 s in
+    round 6, 4.4 s once here, 4.3 and 12.9 s on the hosted machine.)
+  - The three first visits, on new profiles: the browser pressed the
+    answer to YouTube's question (2 presses, none by a person), the page
+    came back and the video played.
+- What remains is the rule's own way of undoing the order: the video is
+  asked for a second time. A start where the rule heard the order by
+  itself took as long (2.0, 1.2, 2.3 s; the old build's 2.4 s) as one
+  where Shield had to say it again. In the second run of the new build
+  the page did nothing on a timer for 0.6 to 0.7 s around the moment the
+  rule's code came (the script's reading every 20 ms stood still: the
+  rule "after 1.1, by 1.7 s"). Shield's own look every 50 ms waits as
+  long, and those six waits are the longer ones.
+- The rule was in time more often than in round 6: 4 of 15 starts
+  against 1 of 18. Why is not known. The counters of the part `waits`
+  were not in the page this time, and it was another hour.
+- The requests for video data answered 403, or sent to a name that could
+  not be found, came only in the first document of a first visit this
+  round (both builds), and on the hosted machine in most starts. The
+  video played every time. Still not followed up.

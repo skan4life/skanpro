@@ -932,3 +932,9 @@ tenth of a second (RESEARCH.md 10.6).
   earlier script); telling them is the owner's to decide.
 - Tested: `tools/dev/shield-e2e.sh`, part 3, a page that arrives the way
   YouTube's does, with the real lists (TESTING.md, "Shield").
+- Tried since, in the build itself (run 16, commit ef328fd; RESEARCH.md
+  10.6). The owner's computer, round 7: 12 of 12 starts had video in
+  store after 0.9 to 2.7 s; in 9 of them the order had come before the
+  rule and Shield said it once more. The build before it, started between
+  them, waited 16.8 and 4.4 s in 2 of 3 starts. Hosted: 9 of 9 after 0.8
+  to 3.0 s.

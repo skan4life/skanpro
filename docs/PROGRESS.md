@@ -7,8 +7,8 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) included: 183 of 184 checks passed in run 15, and the one that failed was the check's own fault (D-060, mended, not yet run again); macOS glue compiles but has never run, and has no menus |
-| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has its cause and its answer (D-061); the build that carries the answer is yet to be made and tried there. On macOS nothing is judged yet |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) included: 184 of 184 checks passed in run 16; macOS glue compiles but has never run, and has no menus |
+| M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | not started |
 | M4 Mini player, downloads, history, favicons, settings polish | not started |
 | M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
@@ -21,18 +21,24 @@ Nothing blocks the work right now.
   of them, because no test machine can: real YouTube with their own
   account, Google sign-in, Vietnamese typing (Telex, Unikey), and how the
   browser looks on their screen.
-- The same day the owner offered their Windows PC for testing. Six
+- A second preview went to them the same day, after round 7: run 16's
+  build (commit ef328fd) packed the same way, with the three menus, the
+  video that starts by itself, the answer to YouTube's question and
+  D-061. Its guide names the switch for that answer in Shield's settings
+  and asks them to keep the folder on drive C:
+  (`preview/SKANPro-ban-thu-2-windows.zip` in the project files; a copy
+  lies in `_pctest` on their computer).
+- The same day the owner offered their Windows PC for testing. Seven
   rounds were run there (RESEARCH.md 10; how, in TESTING.md). What only
   he can try is still open: Google sign-in inside the browser, and typing
   Vietnamese with UniKey in the address bar.
 - He decided one thing himself: YouTube's question about cookies is
   answered with "Accept all", without a click (D-057). He has been told
   what round 5 showed (the video starts by itself, Shield answered the
-  question 19 times without a hang, no advertisement with Shield on) and
-  that a video waits 9 to 17 s at its start, which was being mended. He
-  has not been told yet of the switch for the answer in Shield's settings.
-  A second preview, with the menus, goes to him when run 16's build has
-  shown on his computer that the wait is gone (round 7).
+  question 19 times without a hang, no advertisement with Shield on),
+  that a video waited 9 to 17 s at its start, and with the second
+  preview that it has data after 1 to 3 s now (round 7). The switch for
+  the answer in Shield's settings is named in the second preview's guide.
 - His to decide, when asked: whether uBlock's people are told that their
   rule against the wait comes into the page too late on a fast connection
   (D-061). It is a message to the outside.
@@ -140,10 +146,8 @@ Shield (M2), on by default:
 Tests: 163 unit and snapshot tests (61 app, 48 core, 38 Shield, 16 UI), a
 Linux smoke test of 63 checks, 46 checks of Shield's page script in a real
 Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
-(TESTING.md): 184 checks in its last run (48015537325, commit d2df65d),
-183 passed. The one that did not asked for sound a few thousandths of a
-second too early; it asks twice now (D-060) and has not run on Windows
-since.
+(TESTING.md): 184 checks in its last run (run 16, 48047390788, commit
+ef328fd), and for the first time all of them passed.
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
@@ -188,8 +192,11 @@ in 9 processes, the same video in Edge 685 MB in 10. With Shield on,
 YouTube's player is told of no advertisement at all, and none showed.
 With the cookies accepted, the video itself waited 12.5 to 17.1 s at its
 start in 6 of 6 starts of build d2df65d; with YouTube's order said once
-more to uBlock's rule, as Shield does from D-061 on, it had data after
-0.9 to 2.1 s in 11 of 11 (round 6, RESEARCH.md 10.6).
+more to uBlock's rule by the trial script it had data after 0.9 to 2.1 s
+in 11 of 11 (round 6, RESEARCH.md 10.6). The build of run 16 says it
+itself (D-061): 12 of 12 starts had data after 0.9 to 2.7 s, 9 of them
+because Shield said the order again, while the build before it, started
+between them, waited 16.8 and 4.4 s in 2 of 3 starts (round 7).
 
 ## Known limits and debts
 A video that nobody clicked on (D-058, D-060):
@@ -202,11 +209,15 @@ A video that nobody clicked on (D-058, D-060):
 - macOS: no site may start sound by itself there.
 
 The video that waits at its start (D-061):
-- The answer is built and tested in the container, against a page that
-  arrives the way YouTube's does, and its way of working was tried on
-  real YouTube by the trial script (the owner's computer: 11 of 11). The
-  browser's own build with it has not run on Windows yet: run 16, then
-  round 7 with the trial script's part `held`.
+- Tried in the build itself on real YouTube (run 16's build): 12 of 12
+  starts on the owner's computer (round 7), 9 of 9 on the hosted machine.
+  A wait of 1 to 3 s remains. That is the rule's own way of undoing the
+  order: it has the video asked for a second time. Getting under it
+  would mean undoing the order ourselves, which D-061 leaves to the
+  lists.
+- Shield can say the order again only when the page lets a timer run:
+  while the page's scripts keep it busy (0.6 to 0.7 s in six starts of
+  round 7) the wait is that much longer.
 - It hangs on two names of uBlock's rule (`Map.prototype.has`,
   `onSnackbarMessage`). If the rule changes them, the video waits as
   before, Shield's log says "A video was held back at its start on
@@ -222,11 +233,11 @@ YouTube's question about cookies (D-057):
 - One of five automatic answers in round 4 on the owner's computer left
   the page on "Saving your choice": the answer was saved, the page did
   not load again, the video stood. Loading the page again by hand gets
-  past it. It did not come back in 19 answers of round 5 nor in the 2 of
-  round 6, each followed from inside the page, so the cause is still not
-  known. Two guesses, neither tested: both of uBlock's rules press the
-  same button within the same moment, or something the page waits for
-  after the press is kept out by Shield.
+  past it. It did not come back in 19 answers of round 5, the 2 of round
+  6 nor the 3 of round 7, each followed from inside the page, so the
+  cause is still not known. Two guesses, neither tested: both of uBlock's
+  rules press the same button within the same moment, or something the
+  page waits for after the press is kept out by Shield.
 - uBlock's rule gives up 12 s after the page's start. A question that
   comes later stays on the screen.
 - YouTube speaks English to the browser: the engine is not told the
@@ -296,13 +307,9 @@ Everywhere:
   `cargo fmt` without a `rustfmt.toml` and a commit of its own.
 
 ## Next steps
-1. Run 16 on real Windows with what is on `main` (D-061, the report of a
-   video that stays held back, the sound check that asks twice): 184 of
-   184 expected. Then round 7 on the owner's computer with that build,
-   the trial script's part `held` (first on the hosted machine): the
-   video should have data a second or two after it begins to wait, and
-   no `shield-wait` note. Then the second preview for the owner, with
-   the menus.
+1. The owner's word on the second preview: Google sign-in inside the
+   browser and typing Vietnamese with UniKey are his to try. Nothing
+   waits for it.
 2. "Open in a new tab" (middle click, Ctrl+click, the tab menu) together
    with priming (D-053), which is what that feature needs.
 3. M4's headline: the mini player that keeps playing across tabs; then
@@ -316,12 +323,12 @@ Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback); only with the owner's
 word, since it is a message to the outside.
 
-CI budget: 15 Windows runs used so far (10 to 17 minutes each, billed
+CI budget: 16 Windows runs used so far (10 to 17 minutes each, billed
 double) and 2 macOS runs (the first window spike, a minute each, billed
 tenfold). The next Windows run should carry a whole batch. Trying the
 trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here (the eleventh
-session used five of them).
+session used eight of them).
 
 ## Log
 ### 2026-12-08 (eleventh session)
@@ -354,7 +361,19 @@ session used five of them).
 - The trial script has the parts `named`, `waits` and `held`
   (TESTING.md); `held` is for builds that carry D-061 and puts nothing
   into the page that Shield could take for the rule.
-- Not run yet: any Windows build with all of this (run 16).
+- Run 16 on real Windows (48047390788, commit ef328fd): 184 of 184
+  checks pass, no script error, for the first time. The sound check that
+  failed in run 15 passes now that it asks twice (D-060). The exe asks
+  Windows for none of Microsoft's C runtime libraries.
+- That build on real YouTube, part `held`. Hosted, 9 starts: data in
+  store after 0.8 to 3.0 s in all. Round 7 on the owner's computer: 12
+  of 12 starts after 0.9 to 2.7 s; in 9 of them the order had come
+  before uBlock's rule and Shield said it once more; no video was noted
+  as held back and no advertisement showed. The build before it, started
+  between the two runs, waited 16.8 and 4.4 s in 2 of 3 starts.
+- The part `held` reads what stands behind the rule as well, so a start
+  says by itself whether the order came first (Shield's `since`).
+- The second preview went to the owner: run 16's build, with the menus.
 
 ### 2026-12-08 (tenth session)
 - Run 15 on real Windows (48015537325, commit d2df65d): 183 of 184 checks
