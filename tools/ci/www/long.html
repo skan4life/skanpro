@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Test page for the dock that steps aside (D-070): a long page to read
+     on, with a chat's field fixed at its bottom middle, where the dock
+     floats. The title counts what was typed into the field. -->
+<meta charset="utf-8">
+<title>Long</title>
+<style>
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 24px 160px; }
+  p { margin: 0 0 18px; }
+  #chat { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(560px, calc(100% - 40px)); box-sizing: border-box; height: 48px; padding: 0 16px; border: 1px solid #bbb; border-radius: 24px; font: inherit; }
+</style>
+<main id="text"></main>
+<input id="chat" placeholder="Message">
+<script>
+var text = document.getElementById('text');
+for (var i = 1; i <= 80; i++) {
+  var p = document.createElement('p');
+  p.textContent = 'Paragraph ' + i + ': a line of text to read on, long enough to fill the page and make it scroll a good way down.';
+  text.appendChild(p);
+}
+var chat = document.getElementById('chat');
+chat.addEventListener('input', function () { document.title = 'Long: typed ' + chat.value.length; });
+</script>

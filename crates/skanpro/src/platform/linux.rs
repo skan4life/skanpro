@@ -362,6 +362,11 @@ pub fn has_file_dialogs() -> bool {
     false
 }
 
+/// The system's Downloads folder.
+pub fn downloads_folder() -> PathBuf {
+    skanpro_core::paths::downloads_dir()
+}
+
 pub fn pick_folder(_window: &Window, _start: &Path, done: Box<dyn FnOnce(Option<PathBuf>) + std::marker::Send>) {
     done(None);
 }

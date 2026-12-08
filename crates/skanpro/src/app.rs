@@ -224,6 +224,8 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
         Some("newtab") | Some("") => i18n.t("tab.new").to_string(),
         Some("settings") => i18n.t("settings.title").to_string(),
         Some("tasks") => i18n.t("tasks.title").to_string(),
+        Some("history") => i18n.t("history.title").to_string(),
+        Some("downloads") => i18n.t("downloads.title").to_string(),
         Some(page) => page.to_string(),
         None => tab.label(),
     }
@@ -822,7 +824,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         if ui.shell.dock_floats() && !ui.shell.dock_tucked() {
             ui.shell.set_dock_tucked(true);
-            trace::note(&format!("dock\ttucked\t{why}"));
+            trace::note(&format!("dock-tuck\ttucked\t{why}"));
         }
     }
 
@@ -833,7 +835,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         if ui.shell.dock_tucked() {
             ui.shell.set_dock_tucked(false);
-            trace::note(&format!("dock\tshown\t{why}"));
+            trace::note(&format!("dock-tuck\tshown\t{why}"));
         }
     }
 
@@ -848,7 +850,7 @@ impl App {
         ui.shell.set_dock_tucked(false);
         self.dock_peek = true;
         self.retuck_at = Some(Instant::now() + PEEK_STAYS);
-        trace::note(&format!("dock\tpeek\t{why}"));
+        trace::note(&format!("dock-tuck\tpeek\t{why}"));
     }
 
     /// Put the active tab on screen and the keyboard where it belongs.
@@ -2556,7 +2558,7 @@ impl ApplicationHandler<UserEvent> for App {
                 if std::mem::take(&mut self.dock_peek) {
                     if let Some(ui) = &mut self.ui {
                         ui.shell.set_dock_tucked(true);
-                        trace::note("dock\ttucked\tpeek over");
+                        trace::note("dock-tuck\ttucked\tpeek over");
                     }
                     deadline = Some(self.next_frame);
                 }
@@ -2591,6 +2593,22 @@ impl ApplicationHandler<UserEvent> for App {
 #[cfg(test)]
 mod tests {
     use winit::keyboard::KeyCode;
+
+    /// A tab of one of our own pages is called by the page's name in the
+    /// person's language, never by the word in its address.
+    #[test]
+    fn every_page_of_ours_has_a_name_in_the_persons_language() {
+        use skanpro_core::tabs::{Placement, TabStrip};
+        for lang in ["vi", "en"] {
+            let i18n = super::I18n::new(lang);
+            let mut tabs = TabStrip::new();
+            for page in super::INTERNAL_PAGES {
+                let id = tabs.open(&super::omnibox::internal_url(page), "", Placement::End, true);
+                let name = super::label(&i18n, tabs.get(id).unwrap());
+                assert!(!name.trim().is_empty() && name != page, "{lang}: the page {page} is called '{name}'");
+            }
+        }
+    }
 
     /// `key_of` relies on winit printing key codes as the W3C names.
     #[test]

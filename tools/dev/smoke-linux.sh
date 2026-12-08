@@ -23,9 +23,8 @@ SITE3="http://127.0.0.3:$PORT"
 DATA=$(mktemp -d /tmp/skanpro-smoke.XXXXXX)
 TRACE="$DATA/trace.txt"
 APP="$PWD/target/debug/skanpro"
-# Where the app is started: a machine like this one has no Downloads folder,
-# and the engine then keeps a file a page hands over in the folder the app was
-# started in.
+# Where the app is started, and where downloads go (the settings name it as
+# the folder for downloads, below).
 KEPT="$DATA/kept"
 mkdir -p "$KEPT"
 fails=0
@@ -168,6 +167,9 @@ check() { # check NAME SECONDS COMMAND...
     if wait_for "$seconds" "$@"; then echo "PASS  $name"; else echo "FAIL  $name   (title: $(title) | tabs: $(tabs))"; fails=$((fails + 1)); fi
 }
 
+# Downloads go to a folder of the test's own, chosen as a person chooses
+# one in the settings (this machine has no Downloads folder of its own).
+setting downloads.folder "\"$KEPT\""
 start --window-size 1000x680
 check "the window comes up" 15 grep -qs "window-shown" "$TRACE"
 check "the new tab page loads" 15 grep -qs "load-finished.*newtab" "$TRACE"
@@ -191,7 +193,8 @@ check "an address typed into the bar loads" 10 title_is "Opener - SKANPro"
 finished=$(grep -c "load-finished" "$TRACE")
 go "$SITE/download"
 check "an address that is a file to keep ends without a new page" 8 bash -c "[ \$(grep -c load-finished '$TRACE') -gt $finished ]"
-check "... the file is kept" 5 test -s "$KEPT/skanpro-download-test.txt"
+check "... the file is kept, in the folder chosen for downloads" 5 test -s "$KEPT/skanpro-download-test.txt"
+check "... and the browser follows it from start to end" 5 bash -c "grep -qP '\tdownload-started\t' '$TRACE' && grep -qP '\tdownload-done\t' '$TRACE'"
 check "... and the tab still shows the page it was on, under its name" 3 title_is "Opener - SKANPro"
 
 # The mini player (D-063): this engine has no window for it, and says so.
@@ -319,7 +322,7 @@ check "... while other sites are filtered" 20 shield_is "${FILTERED% frame=*}"
 # is the last of them.
 read -r count page < <(tabs)
 open_menu 1 $(part menu)
-check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | (Mở lại thẻ vừa đóng) | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
 pick Down Return
 check "... and its first line opens a tab" 5 tabs_are "$((count + 1)) $count"
 open_menu 3 $(tab_at "$page")
@@ -338,8 +341,8 @@ check "(the second tab's menu)" 3 menu_like '^tab 1: '
 pick Down Down Down Return
 check "Close tab closes the tab that was clicked" 5 tabs_are "1 0"
 open_menu 1 $(part menu)
-check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Mở lại thẻ vừa đóng | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
-pick Down Down Return
+check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+pick Down Down Down Return
 check "... and does" 5 tabs_are "2 1"
 over_bar; xdotool key ctrl+w
 check "(closed again)" 5 tabs_are "1 0"

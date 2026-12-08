@@ -96,6 +96,15 @@ public static class Native {
     // The one in the middle (the wheel, pressed).
     public static void MiddleDown() { mouse_event(0x20, 0, 0, 0, UIntPtr.Zero); }
     public static void MiddleUp() { mouse_event(0x40, 0, 0, 0, UIntPtr.Zero); }
+    // The wheel turned by so many notches: down (towards the person) when
+    // negative, as Windows counts them. One notch a moment, as a finger does.
+    public static void Wheel(int notches) {
+        int step = notches < 0 ? -120 : 120;
+        for (int i = 0; i < Math.Abs(notches); i++) {
+            mouse_event(0x0800, 0, 0, unchecked((uint)step), UIntPtr.Zero);
+            System.Threading.Thread.Sleep(60);
+        }
+    }
 
     // ----- a menu on the screen -----
     // Windows keeps a window of its own for every menu that pops up (its

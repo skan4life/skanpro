@@ -1121,3 +1121,61 @@ while nobody else listened (`since`), and the rule's list of ways left
   not be found, came only in the first document of a first visit this
   round (both builds), and on the hosted machine in most starts. The
   video played every time. Still not followed up.
+
+## 11. Memory beside Edge, Chrome and Servo; what WebView2 offers to use less
+
+Measured on 2026-12-08 on GitHub's hosted Windows machine (run
+48172337969, `build.yml` with `target=measure`, script
+`tools/ci/measure-memory.ps1`; results on the branch `dist-measure`:
+`memory.log`, `memory.csv`, a picture per window). SKANPro is the preview
+3 build (a58727b). Private working set, which is what Task Manager shows,
+summed over each browser's processes; the median of three samples once
+the numbers settled; one round, the same pages for all.
+
+| Scenario | SKANPro | Edge | Chrome | Servo (nightly) |
+|---|---|---|---|---|
+| just opened | 70.3 MB (7 processes) | 313.7 (7) | 141.0 (9) | 73.8 (1) |
+| five tabs, as opened | 92.9 (7) | 531.8 (17) | 511.6 (16) | |
+| five tabs, each shown once | 309.7 (13) | 963.7 (42) | 892.4 (37) | |
+| a YouTube page | 368.8 (9) | 305.7 (8) | 345.1 (11) | 450.7 (1) |
+| an article | | | | 210.5 (1) |
+
+- SKANPro with Shield off, five tabs each shown: 808.1 MB in 39
+  processes. Most of what SKANPro saves with several tabs is what Shield
+  keeps out (frames and scripts of advertisers, each a process of the
+  engine), and tabs that load only when shown; not the engine.
+- YouTube showed every browser on that machine its check for robots
+  instead of a video, so the YouTube row is that page, not playback.
+  Servo also drew the page wrongly. SKANPro's 63 MB more than Edge there
+  is to be looked into (our own process with Shield's engine, our
+  scripts).
+- The owner's numbers on his PC (Task Manager, one YouTube video playing,
+  2026-12-08): the WebView2 group 603 to 685 MB (renderer 399 to 422,
+  GPU 111 to 149), his Edge with its own tabs 2008 MB at the same time.
+
+What WebView2 offers ([ICoreWebView2_3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_3),
+[ICoreWebView2_19](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_19)):
+
+- `MemoryUsageTargetLevel` LOW for a view that is not shown: SKANPro has
+  set it since D-066 (`platform::set_in_front`).
+- `TrySuspend` (D-075, not built yet): "similar to putting a tab to sleep
+  in the Edge browser". It pauses the page's timers and animations,
+  minimises the renderer's CPU, and "allows the operating system to reuse
+  the memory that was used by the renderer process". The controller's
+  `IsVisible` must be false; the view "will be automatically resumed when
+  it becomes visible". Best effort: a running script finishes first, and
+  the conditions of Edge's sleeping tabs (sound, a call, ...) can refuse
+  it (the handler then says `isSuccessful` false). All APIs still work on
+  a suspended view, but "some APIs like Navigate will auto resume the
+  WebView": check `IsSuspended` before such calls (SKANPro runs scripts in
+  hidden tabs: Shield, the dislike count, the downloads page). Nothing is
+  reloaded: unlike the 30-minute sleep (`discard_after_minutes`), which
+  destroys the view.
+
+Downloads ([ICoreWebView2Profile](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile)):
+the engine's default folder is "the system default download folder path
+for the user"; a folder that is not there "is created at the time of the
+next download". SKANPro sets `ResultFilePath` itself (D-073), so it finds
+the folder as Windows names it (`SHGetKnownFolderPath(FOLDERID_Downloads)`,
+which follows a Downloads folder moved to another drive) and makes it when
+missing (D-076).

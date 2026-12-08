@@ -1073,7 +1073,7 @@ function MainLines($reopen) {
     # The page in front is a web page: its video can go into the mini
     # player (D-063), whether it has one or not.
     $mini = Word "menu.mini_player"
-    @((Word "menu.new_tab"), $again, "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 function TabLines($others) {
     $rest = Word "tabmenu.close_others"
@@ -1170,7 +1170,7 @@ $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
 Check "... and Windows has those lines on the screen, the one that cannot be picked greyed" ((MenuUp) -eq (MainLines $false)) "on the screen: '$(MenuUp)'"
-Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+T | - | Alt+P | - |  | Shift+Esc | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
+Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+N | Ctrl+Shift+T | - | Ctrl+H | Ctrl+J | - | Alt+P | - |  | Shift+Esc | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
 Check "... and holds the keyboard, as menus do" ((Keyboard) -match "a menu is open") (State)
 $b = Part "menu"; $want = ToScreen ($b[0] + $b[2]) ($b[1] + $b[3]); $m = [Native]::MenuRect($script:p.Id)
 Check "... under its button, their right edges in line" (($m.Count -eq 4) -and ([math]::Abs($m[0] + $m[2] - $want[0]) -le 8) -and ($m[1] -ge $want[1]) -and (($m[1] - $want[1]) -le 12)) "the menu (left, top, width, height): $($m -join ' '); the button's lower right corner: $($want -join ' ')"
@@ -1230,7 +1230,7 @@ PickLine 3
 Check "Close tab closes the tab that was clicked" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 OpenMenu "menu"
 Check "now the main menu can reopen a tab" ((MenuUp) -eq (MainLines $true)) "on the screen: '$(MenuUp)'"
-PickLine 1
+PickLine 2
 Check "... and does, where the tab was" (WaitFor 5 { (Tabs) -eq "2 1" }) (State)
 NoMenuLeft "after the tabs' menus"
 $gap = Gap; Click $gap[0] $gap[1]
@@ -1329,7 +1329,103 @@ Start-Sleep -Milliseconds 500
 Check "... and the tab still shows the page it was on, under its name" (((Title) -eq $titled) -and ((Tabs) -eq "1 0")) "before: '$titled'; $(State)"
 $after = Part "shield"
 Check "... with what was kept out of that page still beside the shield" ($after -and $badge -and ($after[2] -eq $badge[2]) -and ($after[2] -gt 32)) "the shield's part of the top bar before: $($badge -join ' '); now: $($after -join ' ')"
+
+# ----- the downloads (D-073) -----
+# The browser follows the file itself: it says when one starts and when it
+# is done, a button for them comes into the top bar, and its panel and the
+# downloads page list them.
+function DownloadsSaid {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "downloads-panel" } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    ($line -split "`t", 4)[3] | ConvertFrom-Json
+}
+Check "... and the browser follows it: it started, and it is done" (WaitFor 5 { (Traced "`tdownload-started`t") -and (Traced "`tdownload-done`t") }) "the app said: $((Lines 'download-started') -join '; ') | $((Lines 'download-done') -join '; ') | $((Lines 'download-failed') -join '; ')"
+$button = $null
+[void](WaitFor 5 { $script:button = Part "downloads"; $script:button -and ($script:button[2] -gt 0) })
+Check "... and a button for the downloads has come into the top bar" ($script:button -and ($script:button[2] -gt 0)) "the top bar's part 'downloads': $($script:button -join ' ')"
+if ($script:button -and ($script:button[2] -gt 0)) {
+    $opened = @(Lines "downloads-panel").Count
+    $c = Center $script:button; Click $c[0] $c[1]
+    Check "a click on it opens the downloads panel, with the file in it" ((WaitFor 5 { @(Lines "downloads-panel").Count -gt $opened }) -and ((DownloadsSaid).rows -ge 1)) "the app said: '$(Last 'downloads-panel')'"
+    Start-Sleep -Milliseconds 600
+    Shot "26b-downloads-panel"
+    $said = DownloadsSaid
+    if ($said -and $said.parts.showall) {
+        $c = Center $said.parts.showall; Click $c[0] $c[1]
+        Check "... and its last line opens the downloads page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'downloads.title') - SKANPro") -and ((Tabs) -eq "2 1") }) "$(State); picked: $((Lines 'downloads-picked') -join '; ')"
+        Start-Sleep -Seconds 1
+        Shot "26c-downloads-page"
+        CloseExtraTab
+        [void](WaitFor 5 { (Tabs) -eq "1 0" })
+    } else {
+        Check "... and its last line opens the downloads page in a tab, in front" $false "the panel has no such line: '$(Last 'downloads-panel')'"
+    }
+}
 Remove-Item $saved -ErrorAction Ignore
+
+# ----- Chrome's and Edge's keys for the browser's own pages -----
+Ctrl "J"
+Check "Ctrl+J opens the downloads page in a tab, in front, as in Chrome and Edge" (WaitFor 8 { ((Title) -eq "$(Word 'downloads.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+CloseExtraTab
+[void](WaitFor 5 { (Tabs) -eq "1 0" })
+Ctrl "H"
+Check "Ctrl+H opens the history page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'history.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+Start-Sleep -Seconds 1
+Shot "26d-history"
+CloseExtraTab
+[void](WaitFor 5 { (Tabs) -eq "1 0" })
+
+# ----- an incognito window (D-074) -----
+# SKANPro once more, as a program of its own, with a profile in a folder
+# among the temporary files that goes when its window does.
+function Incognito { @(Get-CimInstance Win32_Process -Filter "Name='skanpro.exe'" -ErrorAction Ignore | Where-Object { $_.CommandLine -like "*--incognito*" }) }
+[Native]::Press([byte[]]@($Control, $Shift), [byte][char]'N'); Start-Sleep -Milliseconds 300
+Check "Ctrl+Shift+N opens an incognito window" ((WaitFor 8 { Traced "`tincognito`tstarted" }) -and (WaitFor 10 { (Incognito).Count -eq 1 })) "the app said: '$(Last 'incognito')'; such programs running: $((Incognito).Count)"
+$secret = $null
+if ((Incognito).Count -eq 1) { $secret = Get-Process -Id (Incognito)[0].ProcessId -ErrorAction Ignore }
+if ($secret) {
+    [void](WaitFor 15 { $secret.Refresh(); ($secret.MainWindowHandle -ne [IntPtr]::Zero) -and $secret.MainWindowTitle })
+    Check "... whose window says it is one" ($secret.MainWindowTitle -eq "SKANPro ($(Word 'window.incognito'))") "its window: '$($secret.MainWindowTitle)'"
+    Start-Sleep -Seconds 2
+    Shot "26e-incognito"
+    $kept = @(Get-ChildItem ([System.IO.Path]::GetTempPath()) -Directory -Filter "SKANPro-incognito-$($secret.Id)-*" -ErrorAction Ignore)
+    Check "... and keeps what it sees in a folder of its own among the temporary files" ($kept.Count -eq 1) "found: $(@($kept | ForEach-Object { $_.Name }) -join ', ')"
+    [void]$secret.CloseMainWindow()
+    $gone = WaitFor 20 { $secret.HasExited }
+    Check "... which goes with its window" ($gone -and ($kept.Count -eq 1) -and -not (Test-Path $kept[0].FullName)) "the program ended: $gone; the folder still there: $(if ($kept.Count -eq 1) { Test-Path $kept[0].FullName } else { 'none was found' })"
+    if (-not $gone) { Stop-Process -Id $secret.Id -Force -ErrorAction Ignore }
+}
+Check "... and the window it came from has kept its one tab" ((Tabs) -eq "1 0") (State)
+$gap = Gap; Click $gap[0] $gap[1]
+
+# ----- the dock steps aside (D-070) -----
+# A long page with a chat's field fixed at its bottom middle, under the
+# floating dock: reading on (the wheel turned down) or the field taking the
+# keyboard tucks the dock away; scrolling back up or the pointer at the
+# bottom edge brings it back.
+Go "$site/long.html"
+Check "(the long page, with a field at its bottom middle)" (WaitFor 10 { (Title) -like "Long*" }) (State)
+Start-Sleep -Milliseconds 500
+function DockSaid { "the app said: $((Lines 'dock-tuck') -join '; ')" }
+Hover 450 300
+[Native]::Wheel(-3); Start-Sleep -Milliseconds 300
+Check "reading on (the wheel turned down) tucks the dock away" (WaitFor 3 { (Last "dock-tuck") -eq "tucked scroll" }) (DockSaid)
+Start-Sleep -Milliseconds 600
+Shot "26f-dock-tucked"
+[Native]::Wheel(2); Start-Sleep -Milliseconds 300
+Check "... and turning it back up brings the dock back" (WaitFor 3 { (Last "dock-tuck") -eq "shown scroll" }) (DockSaid)
+ClickPage
+Press 0x09
+Check "the field at the bottom taking the keyboard tucks the dock away, so that the dock covers nothing of it" (WaitFor 3 { (Last "dock-tuck") -eq "tucked field" }) (DockSaid)
+TypeText "hello"
+Check "... and what is typed goes into the field" (WaitFor 3 { (Title) -eq "Long: typed 5 - SKANPro" }) (State)
+Start-Sleep -Milliseconds 400
+Shot "26g-dock-typing"
+$c = [Native]::ClientRect($script:h); $s = [Native]::GetDpiForWindow($script:h) / 96.0
+Hover 120 ([math]::Floor($c[3] / $s) - 2)
+Check "the pointer at the bottom edge brings the dock up for a look" (WaitFor 3 { (Last "dock-tuck") -like "peek *" }) (DockSaid)
+Hover 450 300
+Check "... and it goes down again a moment after the pointer has left" (WaitFor 5 { (Last "dock-tuck") -eq "tucked peek over" }) (DockSaid)
 StopApp
 $script:folder = $data
 
@@ -1613,7 +1709,7 @@ CloseExtraTab
 Start-Sleep -Seconds 1
 Say "note: ... and asked to close: $(AskPage $Video $MiniOff $true) (tabs: $(Tabs)); the engine's windows after: $(EngineWindows)"
 
-# ----- the mini player, asked by the browser (D-063) -----
+# ----- the mini player (D-063), and its button on the video (D-071) -----
 # A page of the test's own (YouTube may show this machine a robot check):
 # a short clip that loops, with sound, on a site the engine lets start
 # sound by itself.
@@ -1621,16 +1717,43 @@ CloseExtraTabs
 Go "$site5/mini.html"
 Check "(the clip plays, with sound)" (WaitFor 15 { ((Title) -like "Mini: playing*") -and ((Last "audible") -eq "0 on") }) "title '$(Title)', audible: $((Lines 'audible') -join '; ')"
 function MiniSaid { "the app: $((Lines 'mini') -join '; ') | asked: $((Lines 'mini-ask') -join '; ') | told: $((Lines 'mini-told') -join '; ') | audible: $(Last 'audible') | windows: $(EngineWindows) | tabs: $(Tabs)" }
+# How tall the top bar is, as last drawn: where the page starts.
+function TopHeight {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "top" } | Select-Object -Last 1
+    if (-not $line) { return 38 }
+    [double]((($line -split "`t", 3)[2] | ConvertFrom-Json).height)
+}
 Ctrl "T"
-Check "leaving a tab whose video plays with sound puts the video into the mini player by itself" (WaitFor 6 { (Last "mini") -eq "0 auto opened" }) (MiniSaid)
-Start-Sleep -Seconds 1
-Check "... the engine's window for it is on the screen" ((EngineWindows) -like "*Picture in picture*") (MiniSaid)
-Shot "21c-mini-by-itself"
+Start-Sleep -Seconds 3
+Check "leaving a tab whose video plays with sound leaves the video in its page: the mini player waits to be asked (D-071)" ((@(Lines "mini-ask" | Where-Object { $_ -like "* auto" }).Count -eq 0) -and -not ((EngineWindows) -like "*Picture in picture*")) (MiniSaid)
 Ctrl "1"
-Check "... and coming back to its tab puts it back into the page" (WaitFor 6 { (Last "mini") -eq "0 close closed" }) (MiniSaid)
+Start-Sleep -Seconds 1
+# The button on the video. The clip is four seconds long, and the button
+# is for videos worth it (long ones, live ones): the page is told this
+# one is three and a half minutes long.
+$told = AskPage "*mini.html*" "Object.defineProperty(document.getElementById('v'), 'duration', { get: function () { return 212; } }), 'told'"
+$box = AskPage "*mini.html*" "(function () { var r = document.getElementById('v').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].join(' '); })()"
+$v = @("$box" -split " " | Where-Object { $_ -match '^-?[\d.]+$' } | ForEach-Object { [double]$_ })
+if (($told -eq "told") -and ($v.Count -eq 4)) {
+    $y = (TopHeight) + ($v[1] + $v[3]) / 2
+    $toldBefore = @(Lines "mini-told").Count
+    Hover (($v[0] + $v[2]) / 2) $y
+    Start-Sleep -Milliseconds 600
+    Shot "21c-mini-button"
+    Click ($v[2] - 30) $y
+    Check "the button on the video puts it into the mini player" ((WaitFor 6 { (@(Lines "mini-told").Count -gt $toldBefore) -and ((Last "mini-told") -eq "0 in") }) -and (WaitFor 4 { (EngineWindows) -like "*Picture in picture*" })) (MiniSaid)
+    Start-Sleep -Seconds 1
+    Shot "21e-mini-by-the-button"
+    Check "... and the video plays on in it" ((Title) -like "Mini: playing inside*") "title '$(Title)'"
+    Click ($v[2] - 30) $y
+    Check "... and the same button brings it back to the page" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not ((EngineWindows) -like "*Picture in picture*") })) (MiniSaid)
+    Hover 450 ((TopHeight) / 2)
+} else {
+    Check "the button on the video puts it into the mini player" $false "the page was not told the clip's length ('$told'), or its video is not where it says ('$box')"
+}
 OpenMenu "menu"
 Check "the main menu offers the mini player for the video in front" ((MenuUp) -like "*| $(Word 'menu.mini_player') |*") "on the screen: '$(MenuUp)'"
-PickLine 3
+PickLine 7
 Check "... and its line puts the video into the mini player" (WaitFor 6 { (Last "mini") -eq "0 open opened" }) (MiniSaid)
 Ctrl "2"
 Start-Sleep -Seconds 2
@@ -1640,20 +1763,18 @@ Start-Sleep -Seconds 1
 Check "... and when its tab comes back" (((Last "mini") -eq "0 open opened") -and ((EngineWindows) -like "*Picture in picture*")) (MiniSaid)
 OpenMenu "menu"
 Check "then the menu's line says it puts the video back" ((MenuUp) -like "*| $(Word 'menu.mini_player_back') |*") "on the screen: '$(MenuUp)'"
-PickLine 3
+PickLine 7
 Check "... which it does" (WaitFor 6 { (Last "mini") -eq "0 close closed" }) (MiniSaid)
 [Native]::Press([byte[]]@($Alt), [byte][char]'P'); Start-Sleep -Milliseconds 300
 Check "Alt+P puts the video in front into the mini player" (WaitFor 6 { (Last "mini") -eq "0 open opened" }) (MiniSaid)
 [Native]::Press([byte[]]@($Alt), [byte][char]'P'); Start-Sleep -Milliseconds 300
 Check "... and Alt+P again puts it back" (WaitFor 6 { (Last "mini") -eq "0 close closed" }) (MiniSaid)
-Ctrl "2"
-[void](WaitFor 6 { (Last "mini") -eq "0 auto opened" })
-Ctrl "W"
-Check "closing the other tab brings back the video that went up by itself" (WaitFor 6 { ((Last "mini") -eq "0 close closed") -and ((Tabs) -eq "1 0") }) (MiniSaid)
+CloseExtraTabs
+[void](WaitFor 5 { (Tabs) -eq "1 0" })
 
 # ----- a file that a site offers for keeping -----
-# The engine saves it by itself. Nothing on the screen says so (run 13),
-# and the browser has no page of its own for downloads yet.
+# As a person keeps it (the parts before this one check the downloads
+# button, its panel and page): here only what arrives where, for reading.
 $saved = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\skanpro-download-test.txt"
 Remove-Item $saved -ErrorAction Ignore
 Go "$site/download"

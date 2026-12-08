@@ -1373,3 +1373,42 @@ tabs should be dragged to reorder and should have their sites' icons.
   the engine's private mode and its data folder belong to the engine's
   environment, and a separate process keeps the person's windows, profile
   and session out of reach; closing the window is the end of it.
+
+## D-075 The owner keeps WebView2; RAM is cut only where nothing gets worse (accepted, owner decided)
+
+- The measurement (run 48172337969, `dist-measure`; RESEARCH.md 11) and
+  the report put three ways before the owner: keep WebView2 and cut RAM
+  further, add Servo for simple pages, or write an engine of our own. On
+  2026-12-08 (23:55 Berlin) he answered: keep the engine, and cut RAM only
+  where the quality of everything stays at its best; otherwise leave it as
+  it is.
+- What that allows: freezing a tab left alone for some minutes (WebView2
+  `TrySuspend`: the page is not reloaded, it resumes when shown), never a
+  tab with sound or one in the mini player, with the time to come back to
+  a frozen tab measured and the freezing dropped if it shows; cutting
+  SKANPro's own share on YouTube (Shield, our scripts), never the player's
+  resolution, buffer or the GPU, with dropped frames measured beside RAM
+  after each step. The 30-minute sleep of tabs (which reloads them) stays
+  as it is and is not made sooner.
+
+## D-076 Mended before preview 4, found while writing its checks
+
+- `page.js` keeps each of its parts in a function of its own. A `var` is
+  the whole script's: the dislike count's `button` overwrote the mini
+  player's, which then threw on every move of the pointer, so the button
+  on the video never came on YouTube, the one site it is most wanted on.
+  The mini e2e test now opens a page at a YouTube address.
+- Tabs of the history and downloads pages are called by the pages' names
+  in the person's language ("Lịch sử", "Tải xuống"), not by the word in
+  their address; a test goes through every page of ours. Vietnamese uses
+  one name for downloads everywhere: "Tải xuống" (it was also "Tệp tải
+  về" in the menu and the shortcuts list).
+- Downloads go to the system's Downloads folder as the system names it
+  (Windows: the known folder, which the person may have moved to another
+  drive; `%USERPROFILE%\Downloads` is then not it), and the folder is
+  made when it is not there, as Chrome does; where it cannot be made, the
+  file goes where the engine meant it to. Found by the Linux smoke test:
+  on a machine without a Downloads folder every download failed.
+- The dock's steps aside are traced as `dock-tuck` (`tucked`, `shown`,
+  `peek`, with why), not as `dock`: the tests read the last `dock` line as
+  where the tabs are (correction to D-070).

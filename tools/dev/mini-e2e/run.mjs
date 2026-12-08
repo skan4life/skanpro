@@ -35,8 +35,10 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 
 /** A page made of `body`, with what the browser puts into every page;
  * `frame`: the body of a page of the same site that `body` may show in a
- * frame (`/frame.html`). Waits until its videos are where `ready` says. */
-async function open(body, { frame = '', ready = 'true' } = {}) {
+ * frame (`/frame.html`); `at`: the page's address (nothing goes out to
+ * the network: every request is answered here). Waits until its videos
+ * are where `ready` says. */
+async function open(body, { frame = '', ready = 'true', at = 'http://site.test/' } = {}) {
   const context = await browser.newContext();
   const page = await context.newPage();
   // The message channel the web view library defines before any script of
@@ -51,7 +53,7 @@ async function open(body, { frame = '', ready = 'true' } = {}) {
     if (address.pathname === '/frame.html') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><body>${frame}` });
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><body>${body}` });
   });
-  await page.goto('http://site.test/');
+  await page.goto(at);
   const cdp = await context.newCDPSession(page);
   // (Not with Playwright's own waiting: it runs its scripts as a click
   // would, and the page would count as clicked for a few seconds after.)
@@ -222,6 +224,30 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.page.mouse.move(r[0] - 50, r[1]);
   await p.page.waitForTimeout(500);
   check('nor does a small one', !(await p.value(`document.elementFromPoint(${r[0] - 30}, ${r[1]}) === document.documentElement.lastElementChild`)));
+  await p.close();
+}
+
+// On YouTube, where the page script also writes the dislike count: both
+// parts keep their own names (a name of one once overwrote the other's,
+// and the button never came on the one site it is most wanted on).
+{
+  const p = await open(
+    '<ytd-watch-metadata><dislike-button-view-model><button class="yt-spec-button-shape-next yt-spec-button-shape-next--icon-button">no</button></dislike-button-view-model></ytd-watch-metadata>' + video('main', { size: 640 }),
+    { ready: playing(['main']), at: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  await p.value("Object.defineProperty(document.getElementById('main'), 'duration', { get: () => 212 }), true");
+  const [left, top, right, bottom] = await p.value("(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()");
+  const middle = (top + bottom) / 2;
+  await p.page.mouse.move((left + right) / 2, middle);
+  await p.page.waitForTimeout(500);
+  check('on a YouTube video too, the pointer over it brings the button', await p.value(`(() => { const el = document.elementFromPoint(${right - 30}, ${middle}); return !!el && el === document.documentElement.lastElementChild && el.style.zIndex === '2147483647'; })()`));
+  await p.page.mouse.click(right - 30, middle);
+  await p.page.waitForTimeout(500);
+  check('... and pressing it puts the video into the mini player', (await p.inWindow()) === 'main', await p.inWindow());
+  check('the page asks the browser for the video\'s dislike count', (await p.said()).some(m => m.t === 'dislikes' && m.id === 'dQw4w9WgXcQ'), await p.said());
+  await p.value("window.__skanproDislikes('dQw4w9WgXcQ', 1234567), true");
+  await p.page.waitForTimeout(100);
+  const shown = await p.value("document.querySelector('dislike-button-view-model button').textContent");
+  check('... and writes the number it is given beside the dislike button', shown.includes('1.2M'), shown);
   await p.close();
 }
 

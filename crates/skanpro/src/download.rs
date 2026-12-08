@@ -33,20 +33,37 @@ pub struct Rule {
 
 impl Rule {
     /// The folder a download goes to now: the chosen one while it is
-    /// there (a drive can be gone), else the system's.
+    /// there (a drive can be gone), else the system's (which the person
+    /// may have moved to another drive: the system says where it is).
     pub fn folder(&self) -> PathBuf {
+        self.folder_or(crate::platform::downloads_folder)
+    }
+
+    fn folder_or(&self, system: impl FnOnce() -> PathBuf) -> PathBuf {
         if !self.folder.as_os_str().is_empty() && self.folder.is_dir() {
             self.folder.clone()
         } else {
-            skanpro_core::paths::downloads_dir()
+            system()
         }
     }
 
     /// Where a file the engine wanted to save as `suggested` goes: its
     /// name, made safe, in `folder()`, numbered if that name is taken.
     pub fn target(&self, suggested: &Path) -> PathBuf {
+        self.target_in(self.folder(), suggested)
+    }
+
+    /// The same, in `folder`. A folder that is not there yet is made, as
+    /// Chrome does (a new account, a system without one); where it cannot
+    /// be made, the file goes where the engine meant it to.
+    fn target_in(&self, mut folder: PathBuf, suggested: &Path) -> PathBuf {
         let name = suggested.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        unique_path(&self.folder(), &safe_file_name(&name))
+        if std::fs::create_dir_all(&folder).is_err() {
+            if let Some(engine) = suggested.parent().filter(|p| p.is_dir()) {
+                folder = engine.to_path_buf();
+            }
+        }
+        unique_path(&folder, &safe_file_name(&name))
     }
 }
 
@@ -115,12 +132,33 @@ mod tests {
     #[test]
     fn a_missing_folder_falls_back_to_the_systems() {
         let rule = Rule { folder: PathBuf::from("/no/such/folder/anywhere"), ask: false };
-        assert_eq!(rule.folder(), skanpro_core::paths::downloads_dir());
+        assert_eq!(rule.folder(), crate::platform::downloads_folder());
+        assert_eq!(rule.folder_or(|| PathBuf::from("the system's")), PathBuf::from("the system's"));
         let here = std::env::temp_dir();
         let rule = Rule { folder: here.clone(), ask: false };
         assert_eq!(rule.folder(), here);
         let target = rule.target(Path::new("C:/Users/x/Downloads/../evil:name?.zip"));
         assert_eq!(target.parent(), Some(here.as_path()));
         assert_eq!(target.file_name().unwrap(), "evil_name_.zip");
+    }
+
+    #[test]
+    fn the_downloads_folder_is_made_when_it_is_not_there() {
+        let base = std::env::temp_dir().join(format!("skanpro-dl-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let rule = Rule::default();
+        let folder = base.join("Downloads");
+        let target = rule.target_in(folder.clone(), Path::new("/engine/meant/report.pdf"));
+        assert!(folder.is_dir(), "the folder was made");
+        assert_eq!(target, folder.join("report.pdf"));
+        // Where it cannot be made (a file stands in its way), the engine's
+        // own folder is used.
+        let blocked = base.join("blocked");
+        std::fs::write(&blocked, b"a file, not a folder").unwrap();
+        let engine = base.join("engine");
+        std::fs::create_dir_all(&engine).unwrap();
+        let target = rule.target_in(blocked.join("Downloads"), &engine.join("report.pdf"));
+        assert_eq!(target, engine.join("report.pdf"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -26,8 +26,8 @@ use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IBindCtx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::UI::Shell::{
-    FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, IShellItem, ILCreateFromPathW, ILFree, SHCreateItemFromParsingName, SHOpenFolderAndSelectItems, ShellExecuteW,
-    FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+    FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, IShellItem, ILCreateFromPathW, ILFree, SHCreateItemFromParsingName, SHGetKnownFolderPath, SHOpenFolderAndSelectItems,
+    ShellExecuteW, FOLDERID_Downloads, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use winit::window::Window;
@@ -292,6 +292,14 @@ pub fn save_as(window: &Window, suggested: &Path, done: Box<dyn FnOnce(Option<Pa
 
 pub fn has_file_dialogs() -> bool {
     true
+}
+
+/// The person's Downloads folder, where Windows says it is: it can be
+/// moved to another drive (its Properties, "Location"), and then
+/// `%USERPROFILE%\Downloads` is not it.
+pub fn downloads_folder() -> PathBuf {
+    let known = unsafe { SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None) };
+    known.ok().map(|text| PathBuf::from(take_pwstr(text))).filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(skanpro_core::paths::downloads_dir)
 }
 
 /// A dialog of the system's, on a thread of its own with COM, owned by the

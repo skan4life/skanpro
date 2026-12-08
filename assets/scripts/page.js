@@ -89,8 +89,11 @@
   // is the person's own, so the engine opens its window for it. The button
   // lives in a closed shadow root of its own: the page's styles do not
   // reach it and its scripts do not find it.
+  // (This part and the next keep their names in functions of their own: a
+  // `var` belongs to the whole script, and the dislike count's `button` once
+  // overwrote this one's, so the button never came on YouTube.)
   var labels = /*LABELS*/null || { open: 'Mini player', back: 'Back to the page' };
-  if (document.pictureInPictureEnabled) {
+  if (document.pictureInPictureEnabled) (function () {
     var videos = document.getElementsByTagName('video');
     var holder = null, button = null, words = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0;
     var worth = function (v, r) {
@@ -168,13 +171,13 @@
     addEventListener('scroll', function () { if (target) soon(); }, { capture: true, passive: true });
     addEventListener('enterpictureinpicture', function () { if (target) soon(); }, true);
     addEventListener('leavepictureinpicture', function () { if (target) soon(); }, true);
-  }
+  })();
   // YouTube's dislike count, which YouTube itself no longer shows. The
   // browser asks the Return YouTube Dislike service for the video's number
   // (if the person has not turned that off) and hands it back through
   // __skanproDislikes; this part only names the video and writes the number
   // beside the dislike button.
-  if (/(^|\.)youtube\.com$/.test(location.hostname)) {
+  if (/(^|\.)youtube\.com$/.test(location.hostname)) (function () {
     var shown = '';
     var video = function () {
       var id = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : (location.pathname.match(/^\/shorts\/([\w-]{11})/) || [])[1];
@@ -218,5 +221,5 @@
         box(b, true).textContent = compact(n);
       })();
     };
-  }
+  })();
 })();
