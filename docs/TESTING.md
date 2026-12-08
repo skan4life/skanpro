@@ -294,7 +294,16 @@ other scripts and the window's own menu. Then:
   than once (none so far);
 - the program as it ships on real sites (section 7): VnExpress, YouTube's
   front page and a video, with pictures and notes for reading. Nothing
-  there is judged, because what real sites do changes by the day.
+  there is judged, because what real sites do changes by the day;
+- the program as a person keeps and starts it (the last part). Every
+  other start names its profile folder and writes a trace; these two are
+  the kind a person makes. One from a folder with Vietnamese letters and
+  a space in its name, with a file called `portable` beside the program:
+  the data must be in `data\` next to it and nowhere else, and Shield
+  must find its pack and the person's own filters there (the test page is
+  filtered only if it does). One by a double click, with no arguments at
+  all: the window comes up, the data is in `%APPDATA%\SKANPro`, and the
+  program leaves when its window is closed.
 It moves the real pointer and
 presses real keys, with the buttons' places taken from the trace. The
 smoke scripts never fail the job: read `run.log`, down to its last lines,

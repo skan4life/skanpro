@@ -104,8 +104,8 @@ Shield (M2), on by default:
 Tests: 145 unit and snapshot tests (53 app, 44 core, 34 Shield, 14 UI), a
 Linux smoke test of 36 checks, 35 checks of Shield's page script in a real
 Chromium (`tools/dev/shield-e2e.sh`), and the Windows smoke test on CI
-(TESTING.md): 122 checks in its last run, ten more written since and not
-run yet.
+(TESTING.md): 122 checks in its last run, sixteen more written since and
+not run yet.
 
 ## Measured on real Windows
 GitHub's hosted runner: Windows Server 2025, 4 virtual cores, no GPU,
@@ -232,8 +232,11 @@ each, billed tenfold). The next Windows run should carry a whole batch.
   keeps a record of what reached it: it agrees with the pages request by
   request (RESEARCH.md 9.4).
 - The ten visits of that experiment are checks now, and the two checks of
-  new tabs judge the worker's requests again. Not run on Windows yet:
-  they go with the next batch.
+  new tabs judge the worker's requests again. Six more checks start the
+  program the way a person does, which no test did: from a folder with
+  Vietnamese letters in its name with its data beside it (a file called
+  `portable` does that, `paths.rs`), and by a double click with no
+  arguments at all. Not run on Windows yet.
 - RESEARCH.md has a section 9 on how WebView2 gets a script into a page
   and what it tells of workers, with the run that measured each fact.
 

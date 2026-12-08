@@ -981,6 +981,56 @@ if (Test-Path $shieldLog) {
     Get-Content $shieldLog -Tail 40 | ForEach-Object { Say $_ }
 } else { Say "Shield's own log after the real sites: empty" }
 
+# ===== As a person keeps it and starts it =====
+# Every start so far named its profile folder and wrote a trace. A person
+# does neither. Two more starts, then, of the kind a person makes.
+#
+# The first: from a folder with Vietnamese letters and a space in its name
+# (people name folders in their own language, and the name of a Windows
+# account is part of where programs keep their data), with a file called
+# "portable" beside the program, which makes it keep its data in "data"
+# next to itself. The folder's name is put together from numbers, because
+# this script is plain ASCII; it reads "Tao Web Dep" with its marks. The
+# test filters are put where the program must look for the person's own:
+# if it kept its data anywhere else, the page would not be filtered.
+$named = "T" + [char]0x1EA1 + "o Web " + [char]0x0110 + [char]0x1EB9 + "p"
+$kept = Join-Path $PWD "ci-kept\$named"
+New-Item -ItemType Directory -Force (Join-Path $kept "data\shield") | Out-Null
+Copy-Item "out\skanpro.exe" $kept
+Get-ChildItem out -Filter *.dll | Copy-Item -Destination $kept
+Copy-Item "out\shield" (Join-Path $kept "shield") -Recurse
+New-Item -ItemType File -Force (Join-Path $kept "portable") | Out-Null
+Copy-Item (Join-Path $PSScriptRoot "shield-user.txt") (Join-Path $kept "data\shield\user.txt")
+$roaming = Join-Path $env:APPDATA "SKANPro"
+$roamed = Test-Path $roaming
+$script:trace = Join-Path $PWD "out\kept.txt"
+$script:p = Start-Process -FilePath (Join-Path $kept "skanpro.exe") -WorkingDirectory $env:TEMP -ArgumentList @("--trace", $script:trace, "--no-updates", "--window-size", "900x620", "$site2/shield.html") -PassThru
+Check "the program starts from a folder with Vietnamese letters in its name" (WaitFor 25 { Traced "window-shown" })
+Start-Sleep -Seconds 2
+$script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+[void](WaitFor 40 $ShieldSaid)
+Check "... finds Shield's data and the person's own filters beside itself, and filters" (ShieldIs $Filtered) (State)
+Shot "22-kept-beside"
+StopApp
+Check "... and keeps its data there, nowhere else" ((Test-Path (Join-Path $kept "data\webview")) -and ((Test-Path $roaming) -eq $roamed)) "beside the program: $(@(Get-ChildItem (Join-Path $kept 'data') -Name -ErrorAction Ignore) -join ', '); the account's own folder was there before: $roamed, is there now: $(Test-Path $roaming)"
+
+# The second: by a double click. No arguments at all, so the data goes
+# where Windows keeps a person's own (%APPDATA%\SKANPro), and there is no
+# trace: what can be seen from outside is the window, its title and that
+# folder.
+$plain = Start-Process -FilePath (Join-Path $PWD "out\skanpro.exe") -WorkingDirectory $env:TEMP -PassThru
+$up = WaitFor 25 { $plain.Refresh(); $plain.MainWindowHandle -ne 0 }
+[void](WaitFor 15 { Test-Path (Join-Path $roaming "session.json") })
+Start-Sleep -Seconds 3
+$plain.Refresh()
+Check "started by a double click, with nothing said, the browser comes up" ($up -and (-not $plain.HasExited) -and ($plain.MainWindowTitle -eq "SKANPro")) "a window: $up, gone again: $($plain.HasExited), its title: '$($plain.MainWindowTitle)'"
+Shot "23-double-click"
+Check "... and keeps its data in the person's own folder" ((Test-Path (Join-Path $roaming "webview")) -and (Test-Path (Join-Path $roaming "session.json"))) "in ${roaming}: $(@(Get-ChildItem $roaming -Name -ErrorAction Ignore) -join ', ')"
+[void]$plain.CloseMainWindow()
+Check "... and leaves when its window is closed" ($plain.WaitForExit(10000))
+if (-not $plain.HasExited) { Stop-Process -Id $plain.Id -Force }
+Start-Sleep -Seconds 2
+
 Say "$($script:fails) failed"
 # What went wrong in this script itself belongs in the log too: a check
 # that could not run looks just like a check that failed. (Errors that are
