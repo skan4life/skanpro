@@ -1,0 +1,5 @@
+[1368:5392:1209/090308.662:ERROR:components\optimization_guide\core\model_execution\performance_class.cc:109] Edge LLM: Not supported on non Desktop SKU
+
+DevTools listening on ws://127.0.0.1:9404/devtools/browser/c9449ef0-575e-4de4-9872-28e583e6d8e7
+[1368:5392:1209/090310.245:ERROR:chrome\browser\task_manager\providers\fallback_task_provider.cc:126] Every renderer should have at least one task provided by a primary task provider. If a "Renderer" fallback task is shown, it is a bug. If you have repro steps, please file a new bug and tag it as a dependency of crbug.com/40528867.
+[1368:5392:1209/090313.174:ERROR:chrome\browser\task_manager\providers\fallback_task_provider.cc:126] Every renderer should have at least one task provided by a primary task provider. If a "Renderer" fallback task is shown, it is a bug. If you have repro steps, please file a new bug and tag it as a dependency of crbug.com/40528867.

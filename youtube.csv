@@ -1,0 +1,234 @@
+browser,round,sample,process,pid,kind,private_ws_mb,ws_mb
+skanpro,1,1,skanpro.exe,2660,program,17.6,47
+skanpro,1,1,msedgewebview2.exe,9200,main,33.9,129
+skanpro,1,1,msedgewebview2.exe,4740,crashpad-handler,2.2,18
+skanpro,1,1,msedgewebview2.exe,2228,utility NetworkService,10.3,45.5
+skanpro,1,1,msedgewebview2.exe,5468,gpu-process,10.5,64.4
+skanpro,1,1,msedgewebview2.exe,1848,utility StorageService,2.9,19.2
+skanpro,1,1,msedgewebview2.exe,4832,renderer,292.5,399.3
+skanpro,1,1,msedgewebview2.exe,6516,renderer,11.6,47
+skanpro,1,1,msedgewebview2.exe,3092,utility AudioService,3.2,22
+skanpro,1,2,skanpro.exe,2660,program,17.6,47
+skanpro,1,2,msedgewebview2.exe,9200,main,33.8,129
+skanpro,1,2,msedgewebview2.exe,4740,crashpad-handler,2.2,18.4
+skanpro,1,2,msedgewebview2.exe,2228,utility NetworkService,10.3,45.6
+skanpro,1,2,msedgewebview2.exe,5468,gpu-process,10.5,64.4
+skanpro,1,2,msedgewebview2.exe,1848,utility StorageService,2.9,19.2
+skanpro,1,2,msedgewebview2.exe,4832,renderer,306.6,413.5
+skanpro,1,2,msedgewebview2.exe,6516,renderer,11.6,47
+skanpro,1,2,msedgewebview2.exe,3092,utility AudioService,3.2,22
+skanpro,1,3,skanpro.exe,2660,program,17.6,47
+skanpro,1,3,msedgewebview2.exe,9200,main,33.8,129
+skanpro,1,3,msedgewebview2.exe,4740,crashpad-handler,2.2,18.4
+skanpro,1,3,msedgewebview2.exe,2228,utility NetworkService,10.3,45.6
+skanpro,1,3,msedgewebview2.exe,5468,gpu-process,10.5,64.4
+skanpro,1,3,msedgewebview2.exe,1848,utility StorageService,2.9,19.2
+skanpro,1,3,msedgewebview2.exe,4832,renderer,313.5,420.4
+skanpro,1,3,msedgewebview2.exe,6516,renderer,11.6,47
+skanpro,1,3,msedgewebview2.exe,3092,utility AudioService,3.2,22
+bare,1,1,bare.exe,4720,program,2.5,22.1
+bare,1,1,conhost.exe,2076,program,1.2,9.7
+bare,1,1,msedgewebview2.exe,6260,main,33.2,126.3
+bare,1,1,msedgewebview2.exe,7708,crashpad-handler,2.1,17.9
+bare,1,1,msedgewebview2.exe,3484,gpu-process,10.7,65
+bare,1,1,msedgewebview2.exe,7852,utility NetworkService,13.1,48.9
+bare,1,1,msedgewebview2.exe,2740,utility StorageService,2.9,19.1
+bare,1,1,msedgewebview2.exe,7132,renderer,375.2,493.4
+bare,1,1,msedgewebview2.exe,7540,renderer,10.8,45.9
+bare,1,1,msedgewebview2.exe,4276,utility AudioService,3.2,22.6
+bare,1,2,bare.exe,4720,program,2.5,22.1
+bare,1,2,conhost.exe,2076,program,1.2,9.7
+bare,1,2,msedgewebview2.exe,6260,main,33.1,126.3
+bare,1,2,msedgewebview2.exe,7708,crashpad-handler,2.1,17.9
+bare,1,2,msedgewebview2.exe,3484,gpu-process,10.8,65
+bare,1,2,msedgewebview2.exe,7852,utility NetworkService,13.1,48.4
+bare,1,2,msedgewebview2.exe,2740,utility StorageService,2.9,19.1
+bare,1,2,msedgewebview2.exe,7132,renderer,310.2,428.7
+bare,1,2,msedgewebview2.exe,7540,renderer,10.8,45.4
+bare,1,2,msedgewebview2.exe,4276,utility AudioService,3.2,22.6
+bare,1,3,bare.exe,4720,program,2.5,22.1
+bare,1,3,conhost.exe,2076,program,1.2,9.7
+bare,1,3,msedgewebview2.exe,6260,main,33.1,126.3
+bare,1,3,msedgewebview2.exe,7708,crashpad-handler,2.1,17.9
+bare,1,3,msedgewebview2.exe,3484,gpu-process,10.8,65
+bare,1,3,msedgewebview2.exe,7852,utility NetworkService,13.1,49.1
+bare,1,3,msedgewebview2.exe,2740,utility StorageService,2.9,19.1
+bare,1,3,msedgewebview2.exe,7132,renderer,313.3,432.5
+bare,1,3,msedgewebview2.exe,7540,renderer,10.8,45.4
+bare,1,3,msedgewebview2.exe,4276,utility AudioService,3.2,22.6
+parts,1,1,bare.exe,6836,program,2.6,20.7
+parts,1,1,conhost.exe,3332,program,1.1,9.6
+parts,1,1,msedgewebview2.exe,4832,main,33.6,129.4
+parts,1,1,msedgewebview2.exe,4040,crashpad-handler,2.1,17.9
+parts,1,1,msedgewebview2.exe,1392,utility NetworkService,12.6,48.3
+parts,1,1,msedgewebview2.exe,8296,gpu-process,10.5,64.9
+parts,1,1,msedgewebview2.exe,4484,utility StorageService,2.8,19.2
+parts,1,1,msedgewebview2.exe,5928,renderer,381.9,492.5
+parts,1,1,msedgewebview2.exe,4636,renderer,10.9,45.8
+parts,1,1,msedgewebview2.exe,4944,utility AudioService,3.1,22.1
+parts,1,2,bare.exe,6836,program,2.6,20.7
+parts,1,2,conhost.exe,3332,program,1.1,9.6
+parts,1,2,msedgewebview2.exe,4832,main,33.4,129.3
+parts,1,2,msedgewebview2.exe,4040,crashpad-handler,2.1,17.9
+parts,1,2,msedgewebview2.exe,1392,utility NetworkService,12.6,47.9
+parts,1,2,msedgewebview2.exe,8296,gpu-process,10.5,64.9
+parts,1,2,msedgewebview2.exe,4484,utility StorageService,2.8,19.2
+parts,1,2,msedgewebview2.exe,5928,renderer,302.5,413.5
+parts,1,2,msedgewebview2.exe,4636,renderer,10.9,45.8
+parts,1,2,msedgewebview2.exe,4944,utility AudioService,3.1,22.1
+parts,1,3,bare.exe,6836,program,2.6,20.7
+parts,1,3,conhost.exe,3332,program,1.1,9.6
+parts,1,3,msedgewebview2.exe,4832,main,33.4,129.3
+parts,1,3,msedgewebview2.exe,4040,crashpad-handler,2.1,17.9
+parts,1,3,msedgewebview2.exe,1392,utility NetworkService,12.6,47.9
+parts,1,3,msedgewebview2.exe,8296,gpu-process,10.5,64.9
+parts,1,3,msedgewebview2.exe,4484,utility StorageService,2.8,19.2
+parts,1,3,msedgewebview2.exe,5928,renderer,308.1,419.1
+parts,1,3,msedgewebview2.exe,4636,renderer,10.9,45.8
+parts,1,3,msedgewebview2.exe,4944,utility AudioService,3.1,22.1
+edge,1,1,msedge.exe,1368,main,59.7,187.5
+edge,1,1,msedge.exe,2772,crashpad-handler,2.1,17.9
+edge,1,1,msedge.exe,2100,utility NetworkService,13.1,48.6
+edge,1,1,msedge.exe,1588,gpu-process,11.5,67.8
+edge,1,1,msedge.exe,8572,utility StorageService,3,18.9
+edge,1,1,msedge.exe,5844,renderer,365.4,480.6
+edge,1,1,msedge.exe,9008,renderer,11.3,44.5
+edge,1,1,msedge.exe,4628,utility Extractor,4.2,20.7
+edge,1,1,msedge.exe,8904,utility AudioService,3.2,21.4
+edge,1,1,msedge.exe,8672,renderer,10,36
+edge,1,2,msedge.exe,1368,main,57,184.8
+edge,1,2,msedge.exe,2772,crashpad-handler,2.1,17.9
+edge,1,2,msedge.exe,2100,utility NetworkService,13.1,48.6
+edge,1,2,msedge.exe,1588,gpu-process,11.5,67.9
+edge,1,2,msedge.exe,8572,utility StorageService,3,18.9
+edge,1,2,msedge.exe,5844,renderer,295.3,410.8
+edge,1,2,msedge.exe,9008,renderer,11.3,44.4
+edge,1,2,msedge.exe,4628,utility Extractor,4.2,20.7
+edge,1,2,msedge.exe,8904,utility AudioService,3.2,21.4
+edge,1,2,msedge.exe,8672,renderer,10,35.6
+edge,1,3,msedge.exe,1368,main,57,184.8
+edge,1,3,msedge.exe,2772,crashpad-handler,2.1,17.9
+edge,1,3,msedge.exe,2100,utility NetworkService,13.1,48.6
+edge,1,3,msedge.exe,1588,gpu-process,11.5,67.9
+edge,1,3,msedge.exe,8572,utility StorageService,3,18.9
+edge,1,3,msedge.exe,5844,renderer,299.6,415.1
+edge,1,3,msedge.exe,9008,renderer,11.3,44.4
+edge,1,3,msedge.exe,4628,utility Extractor,4.2,20.7
+edge,1,3,msedge.exe,8904,utility AudioService,3.2,21.4
+edge,1,3,msedge.exe,8672,renderer,10,35.6
+skanpro,2,1,skanpro.exe,2648,program,17.5,46.7
+skanpro,2,1,msedgewebview2.exe,7224,main,34.7,128.6
+skanpro,2,1,msedgewebview2.exe,9004,crashpad-handler,2.1,17.9
+skanpro,2,1,msedgewebview2.exe,1384,utility NetworkService,11.8,47.4
+skanpro,2,1,msedgewebview2.exe,6504,gpu-process,10.6,64.8
+skanpro,2,1,msedgewebview2.exe,2980,utility StorageService,2.8,19
+skanpro,2,1,msedgewebview2.exe,8700,renderer,375.7,482.4
+skanpro,2,1,msedgewebview2.exe,3940,renderer,11.6,47.9
+skanpro,2,1,msedgewebview2.exe,7732,utility AudioService,3.2,22.2
+skanpro,2,2,skanpro.exe,2648,program,17.5,46.7
+skanpro,2,2,msedgewebview2.exe,7224,main,34.6,128.7
+skanpro,2,2,msedgewebview2.exe,9004,crashpad-handler,2.1,17.9
+skanpro,2,2,msedgewebview2.exe,1384,utility NetworkService,11.2,46.8
+skanpro,2,2,msedgewebview2.exe,6504,gpu-process,10.6,64.8
+skanpro,2,2,msedgewebview2.exe,2980,utility StorageService,2.8,19
+skanpro,2,2,msedgewebview2.exe,8700,renderer,310.8,417.8
+skanpro,2,2,msedgewebview2.exe,3940,renderer,11.6,47.9
+skanpro,2,2,msedgewebview2.exe,7732,utility AudioService,3.2,22.2
+skanpro,2,3,skanpro.exe,2648,program,17.8,47.1
+skanpro,2,3,msedgewebview2.exe,7224,main,34.7,128.7
+skanpro,2,3,msedgewebview2.exe,9004,crashpad-handler,2.1,17.9
+skanpro,2,3,msedgewebview2.exe,1384,utility NetworkService,11.2,46.8
+skanpro,2,3,msedgewebview2.exe,6504,gpu-process,10.6,64.8
+skanpro,2,3,msedgewebview2.exe,2980,utility StorageService,2.8,19
+skanpro,2,3,msedgewebview2.exe,8700,renderer,320.8,427.7
+skanpro,2,3,msedgewebview2.exe,3940,renderer,11.6,47.9
+skanpro,2,3,msedgewebview2.exe,7732,utility AudioService,3.2,22.2
+edge,2,1,msedge.exe,8680,main,57.1,184.2
+edge,2,1,msedge.exe,6560,crashpad-handler,2.1,17.9
+edge,2,1,msedge.exe,1044,utility NetworkService,13.8,50.2
+edge,2,1,msedge.exe,7400,gpu-process,11.6,68
+edge,2,1,msedge.exe,7356,utility StorageService,3,18.7
+edge,2,1,msedge.exe,2052,renderer,284.7,399.9
+edge,2,1,msedge.exe,7912,renderer,14,47.4
+edge,2,1,msedge.exe,3132,utility Extractor,4.2,21
+edge,2,1,msedge.exe,3792,utility AudioService,3.2,21.4
+edge,2,1,msedge.exe,1232,renderer,9.9,35.9
+edge,2,2,msedge.exe,8680,main,56.9,184
+edge,2,2,msedge.exe,6560,crashpad-handler,2.1,17.9
+edge,2,2,msedge.exe,1044,utility NetworkService,13.8,49.1
+edge,2,2,msedge.exe,7400,gpu-process,11.6,68.1
+edge,2,2,msedge.exe,7356,utility StorageService,3,18.7
+edge,2,2,msedge.exe,2052,renderer,294.8,409.2
+edge,2,2,msedge.exe,7912,renderer,14,47.4
+edge,2,2,msedge.exe,3132,utility Extractor,4.2,21
+edge,2,2,msedge.exe,3792,utility AudioService,3.2,21.4
+edge,2,2,msedge.exe,1232,renderer,9.9,35.5
+edge,2,3,msedge.exe,8680,main,56.9,184.4
+edge,2,3,msedge.exe,6560,crashpad-handler,2.1,17.9
+edge,2,3,msedge.exe,1044,utility NetworkService,13.8,49.1
+edge,2,3,msedge.exe,7400,gpu-process,11.6,68.1
+edge,2,3,msedge.exe,7356,utility StorageService,3,18.7
+edge,2,3,msedge.exe,2052,renderer,294.8,409.3
+edge,2,3,msedge.exe,7912,renderer,14,47.4
+edge,2,3,msedge.exe,3792,utility AudioService,3.2,21.4
+edge,2,3,msedge.exe,1232,renderer,9.9,35.5
+parts,2,1,bare.exe,8460,program,2.6,20.5
+parts,2,1,conhost.exe,8780,program,1.2,9.7
+parts,2,1,msedgewebview2.exe,7396,main,33.6,129.4
+parts,2,1,msedgewebview2.exe,572,crashpad-handler,2.1,17.9
+parts,2,1,msedgewebview2.exe,6384,utility NetworkService,12.1,47.8
+parts,2,1,msedgewebview2.exe,2728,gpu-process,10.7,63.7
+parts,2,1,msedgewebview2.exe,1632,utility StorageService,2.8,19
+parts,2,1,msedgewebview2.exe,4936,renderer,370.5,480.5
+parts,2,1,msedgewebview2.exe,9056,renderer,10.8,45.9
+parts,2,1,msedgewebview2.exe,5560,utility AudioService,3.2,22
+parts,2,2,bare.exe,8460,program,2.6,20.5
+parts,2,2,conhost.exe,8780,program,1.2,9.7
+parts,2,2,msedgewebview2.exe,7396,main,33.5,129.7
+parts,2,2,msedgewebview2.exe,572,crashpad-handler,2.1,17.9
+parts,2,2,msedgewebview2.exe,6384,utility NetworkService,11.5,46.9
+parts,2,2,msedgewebview2.exe,2728,gpu-process,10.7,63.7
+parts,2,2,msedgewebview2.exe,1632,utility StorageService,2.8,19
+parts,2,2,msedgewebview2.exe,4936,renderer,302.4,412.6
+parts,2,2,msedgewebview2.exe,9056,renderer,10.8,45.7
+parts,2,2,msedgewebview2.exe,5560,utility AudioService,3.2,22
+parts,2,3,bare.exe,8460,program,2.6,20.5
+parts,2,3,conhost.exe,8780,program,1.2,9.7
+parts,2,3,msedgewebview2.exe,7396,main,33.5,129.7
+parts,2,3,msedgewebview2.exe,572,crashpad-handler,2.1,17.9
+parts,2,3,msedgewebview2.exe,6384,utility NetworkService,11.6,46.9
+parts,2,3,msedgewebview2.exe,2728,gpu-process,10.7,63.7
+parts,2,3,msedgewebview2.exe,1632,utility StorageService,2.8,19
+parts,2,3,msedgewebview2.exe,4936,renderer,306,416.3
+parts,2,3,msedgewebview2.exe,9056,renderer,10.8,45.7
+parts,2,3,msedgewebview2.exe,5560,utility AudioService,3.2,22
+bare,2,1,bare.exe,8708,program,2.5,22
+bare,2,1,conhost.exe,6612,program,1.1,9.6
+bare,2,1,msedgewebview2.exe,1588,main,31.3,124.3
+bare,2,1,msedgewebview2.exe,2096,crashpad-handler,2.1,17.9
+bare,2,1,msedgewebview2.exe,2304,utility NetworkService,10.8,46.3
+bare,2,1,msedgewebview2.exe,8224,gpu-process,10.7,65
+bare,2,1,msedgewebview2.exe,3720,utility StorageService,2.8,19.4
+bare,2,1,msedgewebview2.exe,4684,renderer,297.6,415
+bare,2,1,msedgewebview2.exe,2168,renderer,13.4,48.3
+bare,2,1,msedgewebview2.exe,3484,utility AudioService,3.1,22.2
+bare,2,2,bare.exe,8708,program,2.5,22
+bare,2,2,conhost.exe,6612,program,1.1,9.6
+bare,2,2,msedgewebview2.exe,1588,main,31.2,124.3
+bare,2,2,msedgewebview2.exe,2096,crashpad-handler,2.1,17.9
+bare,2,2,msedgewebview2.exe,2304,utility NetworkService,10.3,45.8
+bare,2,2,msedgewebview2.exe,8224,gpu-process,10.7,65
+bare,2,2,msedgewebview2.exe,3720,utility StorageService,2.8,19.4
+bare,2,2,msedgewebview2.exe,4684,renderer,304.7,422.3
+bare,2,2,msedgewebview2.exe,2168,renderer,13.4,48.3
+bare,2,2,msedgewebview2.exe,3484,utility AudioService,3.1,22.2
+bare,2,3,bare.exe,8708,program,2.5,22
+bare,2,3,conhost.exe,6612,program,1.1,9.6
+bare,2,3,msedgewebview2.exe,1588,main,31.2,124.3
+bare,2,3,msedgewebview2.exe,2096,crashpad-handler,2.1,17.9
+bare,2,3,msedgewebview2.exe,2304,utility NetworkService,10.3,45.8
+bare,2,3,msedgewebview2.exe,8224,gpu-process,10.7,65
+bare,2,3,msedgewebview2.exe,3720,utility StorageService,2.8,19.4
+bare,2,3,msedgewebview2.exe,4684,renderer,314.9,432.4
+bare,2,3,msedgewebview2.exe,2168,renderer,13.4,48.3
+bare,2,3,msedgewebview2.exe,3484,utility AudioService,3.1,22.2
