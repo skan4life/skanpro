@@ -5,6 +5,22 @@
   'use strict';
   if (window.top !== window) return;
   var post = function (o) { try { window.ipc.postMessage(JSON.stringify(o)); } catch (e) {} };
+  // The engine's own way to the browser, taken before any script of the
+  // page runs (D-173). `window.ipc` calls the engine's function by name at
+  // each call, so a page could put its own function there and read what
+  // goes through; the one message that changes a setting (the switch on a
+  // video) goes this way, with the key the page must never see.
+  var sendOwn = (function () {
+    try {
+      var w = window.chrome && window.chrome.webview;
+      if (w && typeof w.postMessage === 'function') return w.postMessage.bind(w);
+      var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc;
+      if (h && typeof h.postMessage === 'function') return h.postMessage.bind(h);
+      var i = window.ipc;
+      if (i && typeof i.postMessage === 'function') return i.postMessage.bind(i);
+    } catch (e) {}
+    return null;
+  })();
   addEventListener('pointerdown', function () { post({ t: 'focus' }); }, true);
   var last = location.href;
   var moved = function () { if (location.href !== last) { last = location.href; post({ t: 'url', href: last }); } };
@@ -176,19 +192,28 @@
   // under DRM (it cannot be downloaded), nor on YouTube while SKANPro does
   // not download from there. The browser can turn it off and on again
   // (the setting) through __skanproVideoButton.
+  // And a switch (D-172): whether a video that plays with sound goes into
+  // the mini player by itself when the person leaves its tab (the setting
+  // `mini_on_tab_switch`, D-063), for every video at once and kept. On
+  // YouTube it sits in the player's own row of buttons, before the
+  // settings wheel; elsewhere it is a glass button above the mini
+  // player's. A press is the person's own: a page does not find the switch
+  // (closed shadow roots), and a press it makes up is not trusted.
   (function () {
     var pip = !!document.pictureInPictureEnabled;
     var youtube = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtubekids\.com|youtu\.be)$/.test(location.hostname);
     var videoOn = !!labels.video && labels.video_on !== false && (labels.youtube !== false || !youtube);
     var videos = document.getElementsByTagName('video');
-    var holder = null, button = null, words = null, grab = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0, told = false;
+    var holder = null, button = null, words = null, flip = null, flipWords = null, grab = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0, told = false;
     // Whether the person wants the mini player's button (a setting, D-100):
     // asked of the browser the first time there is a video for it, told
-    // again when it changes. Until the answer, no such button.
-    var allowed = null, asked = false;
-    window.__skanproMiniButton = function (yes) {
-      allowed = yes === true;
-      soon();
+    // again when it changes. Until the answer, no such button. With it
+    // comes whether videos go up by themselves (`auto`), for the switch.
+    var allowed = null, asked = false, auto = null;
+    var canFlip = pip && !!labels.auto && typeof labels.key === 'string' && !!sendOwn;
+    var accent = /^#[0-9a-f]{6}$/i.test(labels.accent || '') ? labels.accent : '#4cc2ff';
+    var ask = function () {
+      if (allowed === null && !asked) { asked = true; post({ t: 'mini.button' }); }
     };
     var big = function (r) { return r.width >= 240 && r.height >= 135; };
     var worthMini = function (v, r) {
@@ -209,8 +234,42 @@
       }
       return null;
     };
-    var pill = function (icon) {
-      return '<button type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + icon + '</svg><span></span></button>';
+    var glyph = '<rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.3" fill="currentColor" stroke="none"/>';
+    var icon = function (body, width) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + width + '" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
+    };
+    var pill = function (body) {
+      return '<button type="button">' + icon(body, 1.8) + '<span></span></button>';
+    };
+    // The switch's track and knob, the same as the switches of SKANPro's
+    // own pages (pages.css): the knob springs across and stretches under
+    // the finger. The knob carries the mini player's picture.
+    var knob = '<i><b>' + icon(glyph, 2.6) + '</b></i>';
+    var knobStyle =
+      'i{position:relative;display:block;flex:none;width:32px;height:18px;border-radius:9px;background:rgba(255,255,255,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);transition:background-color .2s ease,transform .38s cubic-bezier(.34,1.56,.64,1)}' +
+      'b{position:absolute;top:2px;left:2px;display:flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:7px;background:#fff;color:#3a3a42;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .45s cubic-bezier(.34,1.56,.64,1),width .2s ease,color .2s ease}' +
+      'b svg{width:10px;height:10px;display:block;flex:none}' +
+      '[aria-checked=true] i{background:' + accent + '}' +
+      '[aria-checked=true] b{transform:translateX(14px);color:' + accent + '}' +
+      '[role=switch]:active b{width:17px}' +
+      '[aria-checked=true]:active b{transform:translateX(11px)}';
+    var stop = function (e) { e.stopPropagation(); };
+    var keep = function (b) {
+      ['pointerdown', 'mousedown', 'mouseup', 'dblclick'].forEach(function (name) { b.addEventListener(name, stop); });
+      // Space and Enter press the switch, not the page's player.
+      b.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); });
+    };
+    // The person pressed a switch: the setting flips for every video, the
+    // browser keeps it and tells every page (and this one again).
+    var flipped = null;
+    var press = function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.isTrusted || auto === null || !canFlip) return;
+      auto = !auto;
+      shown();
+      sendOwn('{"t":"mini.auto","on":' + auto + ',"k":"' + labels.key + '"}');
+      if (flipped) flipped();
     };
     var build = function () {
       holder = document.createElement('div');
@@ -229,21 +288,23 @@
         'button:focus-visible{outline:2px solid #5aa2ff;outline-offset:2px}' +
         'svg{width:18px;height:18px;flex:none;display:block}' +
         'span{max-width:0;overflow:hidden;white-space:nowrap;margin-left:0;transition:max-width .36s cubic-bezier(.34,1.56,.64,1),margin-left .36s cubic-bezier(.34,1.56,.64,1)}' +
-        'button:hover span,button:focus-visible span{max-width:180px;margin-left:8px}' +
-        '@media (prefers-reduced-motion:reduce){button,span{transition-duration:0s!important;transition-delay:0s!important}button{transform:none}}' +
+        'button:hover span,button:focus-visible span,button.say span{max-width:280px;margin-left:8px}' +
+        '[role=switch]{padding:0 9px 0 7px}' +
+        knobStyle +
+        '@media (prefers-reduced-motion:reduce){button,span,i,b{transition-duration:0s!important;transition-delay:0s!important}button{transform:none}}' +
         '</style>' +
-        pill('<rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.3" fill="currentColor" stroke="none"/>') +
+        '<button type="button" role="switch" aria-checked="false">' + knob + '<span></span></button>' +
+        pill(glyph) +
         pill('<rect x="3" y="3.5" width="18" height="13" rx="2.6"/><path d="M12 6.8v6.2M9.2 10.4l2.8 2.8 2.8-2.8M7 20.5h10"/>');
       var all = root.querySelectorAll('button');
-      button = all[0];
+      flip = all[0];
+      flipWords = flip.querySelector('span');
+      button = all[1];
       words = button.querySelector('span');
-      grab = all[1];
+      grab = all[2];
       grab.querySelector('span').textContent = labels.video || '';
       grab.setAttribute('aria-label', labels.video || '');
-      var stop = function (e) { e.stopPropagation(); };
-      [button, grab].forEach(function (b) {
-        ['pointerdown', 'mousedown', 'mouseup', 'dblclick'].forEach(function (name) { b.addEventListener(name, stop); });
-      });
+      [flip, button, grab].forEach(keep);
       button.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -253,11 +314,88 @@
         if (document.pictureInPictureElement === v) document.exitPictureInPicture().then(done, done);
         else v.requestPictureInPicture().then(done, done);
       });
+      flip.addEventListener('click', press);
       grab.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
         post({ t: 'video', a: 'get' });
       });
+      shown();
+    };
+    // On YouTube: the switch in the player's row of buttons, with words
+    // of its own above it while the pointer is on it.
+    var tube = null, tubeButton = null, tubeTip = null, tubeState = null, tubeTimer = 0;
+    var gear = function () { return document.querySelector('#movie_player .ytp-settings-button'); };
+    var tubeIn = function () { return !!tube && tube.isConnected; };
+    var buildTube = function () {
+      tube = document.createElement('span');
+      tube.style.cssText = 'all:initial;position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:46px;height:100%;vertical-align:top;';
+      var root = tube.attachShadow({ mode: 'closed' });
+      root.innerHTML = '<style>' +
+        'button{all:initial;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;height:100%;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+        'button:focus-visible{outline:2px solid rgba(255,255,255,.9);outline-offset:-5px;border-radius:10px}' +
+        knobStyle +
+        'button:active i{transform:scale(.9)}' +
+        '.tip{position:absolute;left:50%;bottom:calc(100% + 10px);box-sizing:border-box;white-space:nowrap;padding:7px 11px;border-radius:10px;' +
+        'background:rgba(18,18,22,.86);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.14);' +
+        'color:#fff;font:500 12.5px/1.3 "Segoe UI Variable Text","Segoe UI",Roboto,system-ui,-apple-system,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35);' +
+        'opacity:0;pointer-events:none;transform:translate(-50%,6px) scale(.94);transform-origin:50% 100%;transition:opacity .14s ease,transform .34s cubic-bezier(.34,1.56,.64,1)}' +
+        'button:hover+.tip,button:focus-visible+.tip,.tip.on{opacity:1;transform:translate(-50%,0) scale(1)}' +
+        '.tip em{font-style:normal;font-weight:700;margin-left:6px;color:' + accent + '}' +
+        '.tip em.off{color:rgba(255,255,255,.7)}' +
+        '@media (prefers-reduced-motion:reduce){i,b,.tip{transition-duration:0s!important}}' +
+        '</style>' +
+        '<button type="button" role="switch" aria-checked="false">' + knob + '</button><div class="tip"><span></span><em></em></div>';
+      tubeButton = root.querySelector('button');
+      tubeTip = root.querySelector('.tip');
+      tubeTip.querySelector('span').textContent = labels.auto;
+      tubeState = tubeTip.querySelector('em');
+      keep(tubeButton);
+      tubeButton.addEventListener('click', press);
+      shown();
+    };
+    // After a press the words say what it is now, for a moment.
+    flipped = function () {
+      if (tubeTip) tubeTip.classList.add('on');
+      if (flip) flip.classList.add('say');
+      clearTimeout(tubeTimer);
+      tubeTimer = setTimeout(function () {
+        if (tubeTip) tubeTip.classList.remove('on');
+        if (flip) flip.classList.remove('say');
+      }, 1600);
+    };
+    var placeTube = function () {
+      if (allowed !== true || auto === null) { if (tubeIn()) tube.remove(); return; }
+      if (tubeIn()) return;
+      var wheel = gear();
+      if (!wheel || !wheel.parentNode) return;
+      if (!tube) buildTube();
+      // As tall as YouTube's own buttons, and in their flow.
+      var look = getComputedStyle(wheel);
+      if (look.height && look.height !== 'auto') tube.style.height = look.height;
+      tube.style.cssFloat = look.cssFloat;
+      wheel.parentNode.insertBefore(tube, wheel);
+    };
+    var shown = function () {
+      var yes = auto === true, state = yes ? labels.auto_on : labels.auto_off;
+      if (flip) {
+        flip.setAttribute('aria-checked', yes ? 'true' : 'false');
+        flip.setAttribute('aria-label', labels.auto);
+        flipWords.textContent = labels.auto + ': ' + state;
+      }
+      if (tubeButton) {
+        tubeButton.setAttribute('aria-checked', yes ? 'true' : 'false');
+        tubeButton.setAttribute('aria-label', labels.auto);
+        tubeState.textContent = state;
+        tubeState.className = yes ? '' : 'off';
+      }
+    };
+    window.__skanproMiniButton = function (yes, on) {
+      allowed = yes === true;
+      if (typeof on === 'boolean') auto = on;
+      shown();
+      if (youtube && canFlip) placeTube();
+      soon();
     };
     var on = function (b) { return b && b.classList.contains('on') && (function () {
       var r = b.getBoundingClientRect();
@@ -265,8 +403,13 @@
     })(); };
     var place = function () {
       queued = false;
+      // YouTube's row of buttons: the switch goes in once the browser has
+      // answered, and again if YouTube made the row anew.
+      if (youtube && canFlip && !tubeIn()) {
+        if (allowed === null) { if (!asked && gear()) ask(); } else placeTube();
+      }
       var v = under(mx, my);
-      var onButton = on(button) || on(grab);
+      var onButton = on(button) || on(grab) || on(flip);
       if (v) { target = v; leaveAt = 0; } else if (!onButton && target) {
         // Off the video: the buttons wait a moment before they go.
         if (!leaveAt) leaveAt = Date.now() + 900;
@@ -274,27 +417,34 @@
         else if (!leaveTimer) leaveTimer = setTimeout(function () { leaveTimer = 0; soon(); }, leaveAt - Date.now() + 20);
       }
       if (!target || document.fullscreenElement || !target.isConnected) {
-        if (button) { button.classList.remove('on'); grab.classList.remove('on'); }
+        if (button) { button.classList.remove('on'); grab.classList.remove('on'); flip.classList.remove('on'); }
         return;
       }
       var r = target.getBoundingClientRect();
       var mini = worthMini(target, r) && allowed === true, down = worthVideo(target, r);
-      if (worthMini(target, r) && allowed === null && !asked) { asked = true; post({ t: 'mini.button' }); }
+      if (worthMini(target, r)) ask();
+      // The switch goes with the mini player's button, where YouTube's row
+      // does not hold it already.
+      var switching = mini && canFlip && auto !== null && !tubeIn();
       if (!mini && !down) {
-        if (button) { button.classList.remove('on'); grab.classList.remove('on'); }
+        if (button) { button.classList.remove('on'); grab.classList.remove('on'); flip.classList.remove('on'); }
         return;
       }
       if (!holder) build();
       if (!holder.isConnected) document.documentElement.appendChild(holder);
       var right = Math.max(8, innerWidth - r.right + 14) + 'px';
-      // The mini player's button keeps its place at the middle; the
-      // download button goes under it, or there when it is alone.
+      // The mini player's button keeps its place at the middle; the switch
+      // goes above it and the download button under it (or there when it
+      // is alone).
       var top = Math.round(r.top + r.height / 2 - 18);
       words.textContent = document.pictureInPictureElement === target ? labels.back : labels.open;
       button.setAttribute('aria-label', words.textContent);
       button.style.right = right;
       button.style.top = top + 'px';
       button.classList.toggle('on', mini);
+      flip.style.right = right;
+      flip.style.top = (top - 44) + 'px';
+      flip.classList.toggle('on', switching);
       grab.style.right = right;
       grab.style.top = (mini ? top + 44 : top) + 'px';
       grab.classList.toggle('on', down);
@@ -308,6 +458,7 @@
     // that its own video button can show in the top bar.
     addEventListener('loadedmetadata', function (e) {
       var v = e.target;
+      if (youtube && canFlip && v && v.tagName === 'VIDEO') soon();
       if (told || !v || v.tagName !== 'VIDEO' || v.mediaKeys || v.videoWidth < 160) return;
       if (v.loop && v.muted && !v.controls) return;
       if (!(v.duration >= 3 || v.duration === Infinity)) return;

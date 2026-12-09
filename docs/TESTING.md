@@ -22,7 +22,7 @@ After a change to anything Shield puts into pages, also run
 
 `tools/dev/mini-e2e.sh` runs the mini player's script
 (`assets/scripts/mini.js`) and the page script (`assets/scripts/page.js`)
-in a real Chromium (Playwright): 87 checks, about 20 s, no network. It
+in a real Chromium (Playwright): 114 checks, about 25 s, no network. It
 asks as the browser asks, through the DevTools protocol's
 `Runtime.evaluate` with `userGesture: true`, and checks that without it
 the engine refuses. A trap it had to step around: Playwright's own
@@ -881,7 +881,12 @@ Windows only (the engines of the Mac and Linux do not run them).
   and keeps what came, the page sent as the referrer. These tests make
   their streams with `ffmpeg` and check the result with `ffprobe`; with
   neither on `PATH` they say so and pass without checking.
-- `node tools/dev/mini-e2e/run.mjs`: the button on a video (under the mini
+- `node tools/dev/mini-e2e/run.mjs`: the switch "pop out when you switch
+  tabs" on a video (D-172: above the mini player's button, in YouTube's
+  row before the settings wheel on a page made like YouTube's player; the
+  press stays out of the page and carries the key, which a function the
+  page puts in the engine's place never sees, D-173; pictures in
+  `target/mini-e2e/`), the button on a video (under the mini
   player's button, none on short or silent looping videos, none on
   YouTube, the setting turns it off, a press posts `video/get`) and
   `assets/scripts/grab.js` on a test page (video tags, `<source>`, meta

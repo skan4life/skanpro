@@ -62,7 +62,8 @@ pub fn utc_offset() -> i64 {
             if libc::localtime_r(&now, &mut tm).is_null() {
                 0
             } else {
-                i64::from(tm.tm_gmtoff)
+                // (`c_long`: 64 bits on every system SKANPro runs on.)
+                tm.tm_gmtoff
             }
         }
     }

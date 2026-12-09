@@ -160,6 +160,10 @@ pub struct App {
     downloads_shown: bool,
     /// What the history panel's rows stand for (D-170).
     history_panel: flyouts::HistoryPanelState,
+    /// What a page's script carries to show that a message came from
+    /// SKANPro's own switch on a video (D-173): made anew at each start,
+    /// never seen by the pages' own scripts.
+    page_key: String,
     /// When the downloads page last heard of progress.
     downloads_told_at: Option<Instant>,
     /// What the downloads page searches for.
@@ -317,11 +321,12 @@ fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// What a page is told about the mini player's button on its videos
-/// (page.js asks once per document, and hears again when the setting
-/// changes).
-fn mini_button_answer(on: bool) -> String {
-    format!("window.__skanproMiniButton && window.__skanproMiniButton({on});")
+/// What a page is told about the mini player's button on its videos, and
+/// whether its videos go up by themselves when their tab is left, for the
+/// switch beside it (page.js asks once per document, and hears again when
+/// either setting changes).
+fn mini_button_answer(settings: &Settings) -> String {
+    format!("window.__skanproMiniButton && window.__skanproMiniButton({}, {});", settings.mini_button, settings.mini_on_tab_switch)
 }
 
 /// A colour a page told (D-092): exactly `#rrggbb`, nothing else. Any page
@@ -509,6 +514,7 @@ impl App {
             download_keys: HashMap::new(),
             downloads_shown: false,
             history_panel: Default::default(),
+            page_key: crate::wallpaper::token(),
             downloads_told_at: None,
             downloads_query: String::new(),
             retry_tabs: Vec::new(),
@@ -659,6 +665,20 @@ impl App {
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
         let mut labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
+        // The switch on videos (D-172), where there is a mini player: its
+        // words, the colour it shows when on, and the key (D-173).
+        if platform::has_mini_player() {
+            if let Some(labels) = labels.as_object_mut() {
+                let accent = self.accent(true).map_or_else(String::new, |c| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2));
+                labels.extend([
+                    ("auto".to_string(), json!(self.i18n.t("mini.auto"))),
+                    ("auto_on".to_string(), json!(self.i18n.t("mini.auto.on"))),
+                    ("auto_off".to_string(), json!(self.i18n.t("mini.auto.off"))),
+                    ("accent".to_string(), json!(accent)),
+                    ("key".to_string(), json!(self.page_key)),
+                ]);
+            }
+        }
         if let (Some(labels), Value::Object(video)) = (labels.as_object_mut(), self.video_labels(overlay.is_some())) {
             labels.extend(video);
         }
@@ -2657,7 +2677,27 @@ impl App {
             // whether to show it (the setting may change while it is open).
             "mini.button" => {
                 if let Some(ui) = &self.ui {
-                    ui.host.eval(id, &mini_button_answer(self.settings.mini_button));
+                    ui.host.eval(id, &mini_button_answer(&self.settings));
+                }
+            }
+            // The switch on a video (D-172), pressed by the person: videos
+            // go up by themselves when their tab is left, or no longer. Only
+            // with the key that page.js keeps from the page's own scripts,
+            // from a web page, from the tab in front. The tab hears the
+            // truth again either way.
+            "mini.auto" => {
+                let on = message.get("on").and_then(Value::as_bool);
+                let ours = text("k").is_some_and(|k| !self.page_key.is_empty() && k == self.page_key);
+                let front = self.tabs.active() == Some(id);
+                match on {
+                    Some(on) if ours && front && omnibox::is_web(source) && platform::has_mini_player() => {
+                        trace::note(&format!("mini-auto\t{}", if on { "on" } else { "off" }));
+                        self.change_setting("mini_on_tab_switch", json!(on));
+                    }
+                    _ => trace::note(&format!("mini-auto\trefused\t{}", if ours { "place" } else { "key" })),
+                }
+                if let Some(ui) = &self.ui {
+                    ui.host.eval(id, &mini_button_answer(&self.settings));
                 }
             }
             // A YouTube page names the video it shows: it gets the dislike
@@ -3142,10 +3182,11 @@ impl App {
         if before.dock_tuck && !self.settings.dock_tuck {
             self.show_dock("setting");
         }
-        if before.mini_button != self.settings.mini_button {
-            // Pages that have asked already hear the new answer (D-100).
+        if before.mini_button != self.settings.mini_button || before.mini_on_tab_switch != self.settings.mini_on_tab_switch {
+            // Pages that have asked already hear the new answer (D-100),
+            // and their switches show the new state (D-172).
             if let Some(ui) = &self.ui {
-                let script = mini_button_answer(self.settings.mini_button);
+                let script = mini_button_answer(&self.settings);
                 for id in ui.host.ids() {
                     ui.host.eval(id, &script);
                 }

@@ -2697,6 +2697,29 @@ if (($told -eq "told") -and ($v.Count -eq 4)) {
     Check "... and the video plays on in it" ((Title) -like "Mini: playing inside*") "title '$(Title)'"
     Click ($v[2] - 30) $y
     Check "... and the same button brings it back to the page" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not (MiniWindow) })) (MiniSaid)
+    # The switch above it (D-172): videos that play with sound go up by
+    # themselves when their tab is left. The press is the person's own, and
+    # its message carries the key the page never sees (D-173).
+    function AutoSaid { "switch: $((Lines 'mini-auto') -join '; ') | $(MiniSaid)" }
+    Hover (($v[0] + $v[2]) / 2) $y
+    Start-Sleep -Milliseconds 600
+    Hover ($v[2] - 30) ($y - 44)
+    Start-Sleep -Milliseconds 700
+    Shot "21f-mini-switch"
+    Click ($v[2] - 30) ($y - 44)
+    Check "the switch above the mini player's button turns on 'pop out when you switch tabs' (D-172)" (WaitFor 4 { (Last "mini-auto") -eq "on" }) (AutoSaid)
+    Start-Sleep -Milliseconds 700
+    Shot "21g-mini-switch-on"
+    Ctrl "2"
+    Check "... and leaving the tab, its video that plays with sound goes into the mini player by itself" (WaitFor 6 { ((Last "mini") -eq "0 auto opened") -and (MiniWindow) }) (AutoSaid)
+    Shot "21h-mini-by-itself"
+    Ctrl "1"
+    Check "... and back with its tab" (WaitFor 6 { -not (MiniWindow) }) (AutoSaid)
+    Hover (($v[0] + $v[2]) / 2) ($y + 10)
+    Start-Sleep -Milliseconds 600
+    Click ($v[2] - 30) ($y - 44)
+    Check "pressed again, the switch turns it off" (WaitFor 4 { (Last "mini-auto") -eq "off" }) (AutoSaid)
+    Check "... and a page's own message without the key changes nothing" ((AskPage "*mini.html*" "window.ipc.postMessage(JSON.stringify({ t: 'mini.auto', on: true, k: 'guess' })), 'sent'") -eq "sent" -and (WaitFor 3 { (Last "mini-auto") -eq "refused key" }) -and ((Last "mini-auto") -ne "on")) (AutoSaid)
     Hover 450 ((TopHeight) / 2)
 } else {
     Check "the button on the video puts it into the mini player" $false "the page was not told the clip's length ('$told'), or its video is not where it says ('$box')"
