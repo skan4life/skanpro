@@ -14,7 +14,15 @@ change as the work it describes. Newest log entry first.
 | M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.6 is out. macOS: not started |
 
 ## Waiting on the owner
-Nothing blocks the work right now.
+- Windows runs are refused since 2026-12-09 19:49 Berlin (run 44,
+  48378424318 at 3a6b8a2): "recent account payments have failed or your
+  spending limit needs to be increased". GitHub Free includes 12 USD of
+  Actions a month (Windows 0.010 USD a minute, about 0.3 USD a run); this
+  repository used about 1150 Windows minutes from 1 to 9 December. Asked
+  him on a card: a budget (20 USD, recommended), waiting for the next
+  cycle, or a public repository. Until then nothing can be checked on
+  Windows and 0.4.7 cannot be released; dispatch nothing meanwhile, then
+  one run for everything merged.
 - 0.4.6 went out on 2026-12-09 about 15:01 Berlin: run 41's build
   (19a46b7, 371 of 372 checks; the one failure the test's own readout,
   Ctrl+9 being the last tab, put right after), `releases/0.4.6/` of the
@@ -441,6 +449,24 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
+- Merged into this branch, with every check run on the whole: the new tab
+  page (ojcs07 to 530d037: D-130..D-133), saved passwords (dq1v44 to
+  c2d6d4a: D-110..D-112), long use (7pn30v to 55aa50b: D-140..D-148); the
+  video (D-120..D-122) and settings (D-100..D-103) work was in already.
+  The main menu: History, Downloads, the two pin lines, Extensions,
+  Passwords. RESEARCH: 17 the new tab page, 18 passwords, 19 long use.
+  The Linux smoke's main menu lines gained "Mật khẩu".
+- Tests: `cargo test --workspace` (app 202, core 200, UI 56, Shield 45,
+  media 16 + 5), clippy clean on Linux, Windows and macOS,
+  pages-e2e 345, keys-e2e 40, mini-e2e 98, smoke-linux 92 of 92 (the
+  first start after the container came back took 13.6 s to its first
+  page and missed two 15 s checks; the next run passed them all),
+  check-ps clean.
+- Run 44 was refused by GitHub before it started (see "Waiting on the
+  owner"). Release notes for 0.4.7 written (`docs/releases/v0.4.7.md`),
+  to be checked against run 44 before it goes out.
+
 ### 2026-12-09 (sixteenth session, continued: run 43, pinned shortcuts, ask 6)
 - Windows run 43 (48362034551 at c903879, zoom, Lens posted by the
   browser, the video and settings work merged): 432 passed, 5 failed. One
