@@ -5,6 +5,7 @@
 //! decisions that must be answered on the spot (may this navigation go
 //! ahead? may this window open?) read a small per-view `Shared` cell.
 
+use crate::download;
 use crate::keys::Command;
 use crate::pages;
 use crate::platform;
@@ -44,6 +45,8 @@ pub enum WebEvent {
     Popup { key: u64, url: String, behind: bool },
     /// A message from page script. `source` is the URL it came from.
     Ipc { source: String, body: String },
+    /// The page's answer to what the mini player asked of its video.
+    Mini { ask: Ask, answer: skanpro_core::mini::Answer },
     /// A browser shortcut pressed while the page had the keyboard, as told
     /// by the engine (not by the page, which could make it up).
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -62,6 +65,107 @@ pub enum WebEvent {
     /// the view (`TabHost::blocked`).
     #[cfg_attr(not(windows), allow(dead_code))]
     Blocked,
+    /// The page's icon, as PNG bytes; empty when it has none.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Favicon(Vec<u8>),
+    /// Ctrl went down on its own while the page had the keyboard, as told
+    /// by the engine: Ctrl+Tab may follow (D-086).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Ctrl,
+    /// The page (or a frame in it) fetched a video's playlist, manifest
+    /// or file (D-120): where the engine tells of every request.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Media { url: String, seen: skanpro_media::Seen },
+    /// The page was right-clicked: the engine waits while SKANPro shows its
+    /// own menu (D-089), until `TabHost::finish_menu`.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Menu(Box<crate::menus::PageMenu>),
+}
+
+/// What happens in an extension's window (D-079).
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum PopupEvent {
+    /// How big its page wants to be, in logical pixels.
+    Size(f64, f64),
+    /// Its page has loaded.
+    Loaded,
+    /// Its page closed itself, or Escape was pressed.
+    Close,
+    /// It lost the keyboard (it closes, as in Chrome).
+    Blur,
+    /// It wants this address in a tab of its own.
+    Open(String),
+}
+
+/// An extension's window: its page, from the extension's own files, over
+/// the page in front, under the extensions button. The app keeps it while
+/// it is open; dropping it closes it.
+pub struct Popup {
+    webview: WebView,
+}
+
+impl Popup {
+    pub fn set_bounds(&self, at: Rect) {
+        let _ = self.webview.set_bounds(at);
+    }
+
+    /// Ask its page how big it wants to be, in case it cannot say so
+    /// itself; the answer comes as `PopupEvent::Size`.
+    pub fn measure(&self, proxy: &EventLoopProxy<UserEvent>, number: u64) {
+        let proxy = proxy.clone();
+        let _ = self.webview.evaluate_script_with_callback(MEASURE, move |said| {
+            if let Some((w, h)) = popup_size(&said) {
+                let _ = proxy.send_event(UserEvent::Popup(number, PopupEvent::Size(w, h)));
+            }
+        });
+    }
+
+    /// It is made hidden, and shown once it knows its size: then it gets
+    /// the keyboard (its page is what the person works with now).
+    pub fn show(&self) {
+        let _ = self.webview.set_visible(true);
+        let _ = self.webview.focus();
+    }
+}
+
+/// Runs in an extension's window before its own scripts (`popup.js`).
+const POPUP_SCRIPT: &str = include_str!("../../../assets/scripts/popup.js");
+
+/// The size an extension's page wants, measured from outside as the
+/// window's own script does (for a page where that script cannot run).
+const MEASURE: &str = "(function(){var h=document.documentElement,b=document.body;if(!h||!b)return null;var s=h.style,w0=s.getPropertyValue('width'),p=s.getPropertyPriority('width');s.setProperty('width','max-content','important');var r=h.getBoundingClientRect(),w=Math.ceil(r.width),hh=Math.ceil(Math.max(r.height,b.scrollHeight));if(w0)s.setProperty('width',w0,p);else s.removeProperty('width');return [w,hh];})()";
+
+/// An extension's window is at most this big, and at least `POPUP_MIN`
+/// each way, as in Chrome.
+pub const POPUP_MAX: (f64, f64) = (800.0, 600.0);
+pub const POPUP_MIN: f64 = 25.0;
+
+/// The size an extension's page asked for, from its script's answer
+/// (`[w, h]`), held within the bounds.
+fn popup_size(said: &str) -> Option<(f64, f64)> {
+    let size: Vec<f64> = serde_json::from_str(said).ok()?;
+    match size[..] {
+        [w, h] if w.is_finite() && h.is_finite() => Some((w.clamp(POPUP_MIN, POPUP_MAX.0), h.clamp(POPUP_MIN, POPUP_MAX.1))),
+        _ => None,
+    }
+}
+
+/// What an extension's window said through its script: only the two
+/// things it may say, read as untrusted.
+fn popup_message(body: &str) -> Option<PopupEvent> {
+    if body.len() > 512 {
+        return None;
+    }
+    let message: serde_json::Value = serde_json::from_str(body).ok()?;
+    match message.get("kind")?.as_str()? {
+        "popup.size" => {
+            let size = serde_json::json!([message.get("w")?.as_f64()?, message.get("h")?.as_f64()?]);
+            popup_size(&size.to_string()).map(|(w, h)| PopupEvent::Size(w, h))
+        }
+        "popup.close" => Some(PopupEvent::Close),
+        _ => None,
+    }
 }
 
 /// Sends an event to the tab a view belongs to.
@@ -97,6 +201,9 @@ struct Shared {
     on_internal: Cell<bool>,
     /// What Shield has registered and counted for this view.
     shield: ViewShield<platform::ScriptId>,
+    /// The video addresses told of since the page came (D-120), so that
+    /// each is told once; YouTube's once in all.
+    media: RefCell<Vec<String>>,
     platform: Rc<platform::ViewState>,
 }
 
@@ -144,6 +251,25 @@ impl Shared {
             id
         };
         shield.navigating(&self.shield, url, top, &add, &|id| platform::remove_script(&self.platform, id));
+    }
+
+    /// A video's address went by (D-120): told to the app once per page.
+    /// Never one of the browser's own pages'.
+    fn saw_media(&self, url: &str, seen: skanpro_media::Seen, send: &Send) {
+        if self.on_internal.get() || url.len() > 4096 {
+            return;
+        }
+        let key = if seen == skanpro_media::Seen::YouTube { "youtube" } else { url };
+        let mut told = self.media.borrow_mut();
+        if told.iter().any(|t| t == key) {
+            return;
+        }
+        if told.len() >= 64 {
+            told.remove(0);
+        }
+        told.push(key.to_string());
+        drop(told);
+        send(WebEvent::Media { url: url.to_string(), seen });
     }
 
     /// Take back the scripts Shield registered under settings or lists
@@ -216,6 +342,12 @@ impl View {
 /// untrusted by the receiver.
 const PAGE_SCRIPT: &str = include_str!("../../../assets/scripts/page.js");
 
+/// The page script with the words of its own buttons put in (it has no
+/// other way to the person's language). `labels` is a JSON object.
+pub fn page_script(labels: &serde_json::Value) -> String {
+    PAGE_SCRIPT.replace("/*LABELS*/null", &labels.to_string())
+}
+
 /// WebKitGTK gives the application no hook for key presses that happen
 /// inside a page, so on Linux (a development platform only) the page reports
 /// shortcut-like presses itself. The shipping platforms use the engine's
@@ -252,6 +384,9 @@ struct Maker {
     /// Views made for `window.open`, waiting for a tab.
     parked: RefCell<Vec<(u64, View)>>,
     next_key: Cell<u64>,
+    /// `page_script`, filled in.
+    page_script: String,
+    incognito: bool,
 }
 
 impl Maker {
@@ -285,7 +420,8 @@ impl Maker {
             .with_autoplay(false)
             .with_devtools(true)
             .with_hotkeys_zoom(true)
-            .with_initialization_script(PAGE_SCRIPT)
+            .with_incognito(self.incognito)
+            .with_initialization_script(&self.page_script)
             .with_ipc_handler(move |request| {
                 let source = request.uri().to_string();
                 on_ipc(WebEvent::Ipc { source, body: request.into_body() });
@@ -296,6 +432,7 @@ impl Maker {
                 on_load(match event {
                     PageLoadEvent::Started => {
                         load_shared.shield.committed(&url);
+                        load_shared.media.borrow_mut().clear();
                         WebEvent::LoadStarted(url)
                     }
                     PageLoadEvent::Finished => WebEvent::LoadFinished(url),
@@ -327,7 +464,9 @@ impl Maker {
                     }
                 }
             });
-        let builder = if scheme_known {
+        // On Windows the engine itself knows the scheme and the platform
+        // answers it (D-080); wry would serve it at an https address.
+        let builder = if scheme_known || cfg!(windows) {
             builder
         } else {
             builder.with_custom_protocol("skanpro".into(), |_id, request| pages::respond(&request))
@@ -377,6 +516,8 @@ impl Maker {
                     if shared.shield.tell() {
                         send(WebEvent::Blocked);
                     }
+                } else if let Some(seen) = skanpro_media::classify(url, kind == Kind::Media) {
+                    shared.saw_media(url, seen, &send);
                 }
                 verdict
             }
@@ -454,18 +595,25 @@ pub struct TabHost {
 impl TabHost {
     /// `sound_from`: sites that may start sound by themselves beside
     /// `SOUND_SITES` (the command line names them, for tests).
-    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, shield: Rc<Runtime>, sound_from: &[String]) -> Self {
+    /// `incognito`: the engine keeps nothing of the pages (InPrivate).
+    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, profile: PathBuf, incognito: bool, shield: Rc<Runtime>, sound_from: &[String], page_script: String) -> Self {
         let log = shield.clone();
         let sound = SOUND_SITES.iter().map(|site| site.to_string()).chain(sound_from.iter().cloned()).collect();
+        let to_app = proxy.clone();
+        let downloads: Box<dyn Fn(download::News)> = Box::new(move |news| {
+            let _ = to_app.send_event(UserEvent::Download(news));
+        });
         Self {
             maker: Rc::new(Maker {
                 window,
                 proxy,
+                engine: platform::Engine::new(&profile, incognito, Box::new(move |script, waited| log.worker_stopped(script, waited)), sound, downloads),
                 context: RefCell::new(WebContext::new(Some(profile))),
-                engine: platform::Engine::new(Box::new(move |script, waited| log.worker_stopped(script, waited)), sound),
                 shield,
                 parked: RefCell::new(Vec::new()),
                 next_key: Cell::new(0),
+                page_script,
+                incognito,
             }),
             views: HashMap::new(),
             visible: None,
@@ -483,12 +631,61 @@ impl TabHost {
         }
     }
 
+    /// Where the pages begin, from the window's top, in logical pixels.
+    pub fn page_top(&self) -> f32 {
+        self.insets.0
+    }
+
     /// Tell the host how much room the shell takes; the visible page fills the rest.
     pub fn set_insets(&mut self, top: f32, bottom: f32) {
         self.insets = (top, bottom);
         if let Some(view) = self.visible.and_then(|id| self.views.get(&id)) {
             let _ = view.webview.set_bounds(self.bounds());
         }
+    }
+
+    /// The engine's version, once it runs.
+    pub fn engine_version(&self) -> Option<String> {
+        self.maker.engine.version()
+    }
+
+    /// The engine's processes, measured, for the task manager page.
+    pub fn processes(&self, done: Box<dyn FnOnce(Vec<crate::tasks::ProcessUse>)>) {
+        self.maker.engine.processes(done);
+    }
+
+    /// Where downloads go from now on.
+    pub fn set_download_rule(&self, rule: download::Rule) {
+        self.maker.engine.set_download_rule(rule);
+    }
+
+    /// The engine's own words in `tag` (BCP 47); before the first view.
+    pub fn set_language(&self, tag: &str) {
+        self.maker.engine.set_language(tag);
+    }
+
+    /// Pause, go on with or cancel a download; false when that cannot be.
+    pub fn download_action(&self, key: u64, action: download::Action) -> bool {
+        self.maker.engine.download_action(key, action)
+    }
+
+    /// Where the file the engine asked about goes (`None`: nowhere).
+    pub fn answer_download(&self, key: u64, path: Option<PathBuf>) {
+        self.maker.engine.answer_download(key, path);
+    }
+
+    /// Clear what the engine keeps of the pages (all views share it).
+    /// `done` runs on this thread, with whether it worked.
+    pub fn clear_data(&self, what: platform::Clear, since: u64, done: Box<dyn FnOnce(bool)>) {
+        match self.views.values().next() {
+            Some(view) => platform::clear_data(&view.webview, what, since, done),
+            None => done(false),
+        }
+    }
+
+    /// The id the engine's process list gives the tab's page.
+    pub fn frame_id(&self, id: TabId) -> Option<u32> {
+        self.views.get(&id).and_then(|view| platform::main_frame_id(&view.webview))
     }
 
     pub fn has(&self, id: TabId) -> bool {
@@ -500,6 +697,8 @@ impl TabHost {
     /// `set_background`).
     pub fn create(&mut self, id: TabId, url: &str, background: (u8, u8, u8)) -> Result<(), String> {
         let view = self.maker.make(Some(id), Start::Address { url, background }, self.bounds())?;
+        // Born hidden: the engine may keep it small until it is shown.
+        platform::set_in_front(&view.webview, false);
         self.views.insert(id, view);
         Ok(())
     }
@@ -554,9 +753,63 @@ impl TabHost {
         if let Some(view) = self.views.get(&id) {
             let _ = view.webview.set_bounds(bounds);
             let _ = view.webview.set_visible(true);
+            platform::set_in_front(&view.webview, true);
         }
         if let Some(old) = self.visible.replace(id).and_then(|old| self.views.get(&old)) {
             let _ = old.webview.set_visible(false);
+            platform::set_in_front(&old.webview, false);
+        }
+    }
+
+    /// What a tab's page shows now, as a PNG in its view's pixels; empty
+    /// when it cannot be had (D-089).
+    pub fn capture(&self, id: TabId, done: Box<dyn FnOnce(Vec<u8>)>) {
+        match self.views.get(&id) {
+            Some(view) => platform::capture(&view.webview, done),
+            None => done(Vec::new()),
+        }
+    }
+
+    /// Run `expression` in a tab's page and hear what it gives back (as
+    /// JSON) through `then`; an error or no page gives "null".
+    pub fn ask_page(&self, id: TabId, expression: &str, then: impl Fn(String) + std::marker::Send + Sync + 'static) {
+        match self.views.get(&id) {
+            Some(view) => {
+                let then = std::sync::Arc::new(then);
+                let answer = then.clone();
+                if view.webview.evaluate_script_with_callback(expression, move |said| answer(said)).is_err() {
+                    then("null".into());
+                }
+            }
+            None => then("null".into()),
+        }
+    }
+
+    /// The page's right-click menu number `serial` has closed: the engine
+    /// does `command`, one of its own lines, or nothing (D-089).
+    pub fn finish_menu(&self, id: TabId, serial: u64, command: Option<i32>) {
+        if let Some(view) = self.views.get(&id) {
+            platform::finish_menu(&view.shared.platform, Some(serial), command);
+        }
+    }
+
+    /// Freeze the page of a tab that is not shown (D-075); `done` says
+    /// whether the engine did. It wakes by itself when shown.
+    pub fn freeze(&self, id: TabId, done: Box<dyn FnOnce(bool)>) {
+        match self.views.get(&id) {
+            Some(view) if self.visible != Some(id) => platform::freeze(&view.webview, done),
+            _ => done(false),
+        }
+    }
+
+    /// Wake a tab's frozen page: ahead of its being shown (D-086), or one
+    /// that froze just as it was shown. Nothing happens to a page awake.
+    /// Waking asks the engine for its normal memory again; a page still out
+    /// of sight keeps small, as every page out of sight does (D-066).
+    pub fn wake(&self, id: TabId) {
+        if let Some(view) = self.views.get(&id) {
+            platform::resume(&view.webview);
+            platform::set_in_front(&view.webview, self.visible == Some(id));
         }
     }
 
@@ -654,15 +907,145 @@ impl TabHost {
         self.views.keys().copied().collect()
     }
 
+    /// Ask the video of a tab's page into the mini player's window or out
+    /// of it, as a click in the page would (D-063). The answer comes back
+    /// as `WebEvent::Mini`. False: the tab has no page to ask.
+    pub fn mini(&self, id: TabId, ask: Ask) -> bool {
+        let Some(view) = self.views.get(&id) else { return false };
+        let proxy = self.maker.proxy.clone();
+        platform::run_as_clicked(
+            &view.webview,
+            &mini_expression(ask),
+            Box::new(move |said| {
+                let answer = match said {
+                    Ok(word) => skanpro_core::mini::Answer::from_word(&word),
+                    Err(why) => skanpro_core::mini::Answer::Refused(why.chars().take(100).collect()),
+                };
+                let _ = proxy.send_event(UserEvent::Web(id, WebEvent::Mini { ask, answer }));
+            }),
+        );
+        true
+    }
+
     pub fn eval(&self, id: TabId, js: &str) {
         if let Some(view) = self.views.get(&id) {
             let _ = view.webview.evaluate_script(js);
         }
     }
 
+    /// Run `js` in a tab's page and hand its value, as JSON, to `done`
+    /// (D-120). `None` when the tab has no page, or the page gave nothing.
+    /// Never for one of the browser's own pages.
+    pub fn look_in_page(&self, id: TabId, js: &str, done: Box<dyn FnOnce(Option<String>) + std::marker::Send>) {
+        let Some(view) = self.views.get(&id).filter(|view| !view.shared.on_internal.get()) else { return done(None) };
+        let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
+        let answer_to = done.clone();
+        let asked = view.webview.evaluate_script_with_callback(js, move |said| {
+            if let Some(done) = answer_to.lock().ok().and_then(|mut d| d.take()) {
+                done((!said.is_empty() && said != "null").then_some(said));
+            }
+        });
+        if asked.is_err() {
+            if let Some(done) = done.lock().ok().and_then(|mut d| d.take()) {
+                done(None);
+            }
+        }
+    }
+
+    /// The engine's cookies for each of `urls` (D-120): what a request to
+    /// it from the page would carry, `name=value; ...`.
+    pub fn cookies(&self, id: TabId, urls: Vec<String>, done: platform::CookiesDone) {
+        match self.views.get(&id) {
+            Some(view) if !urls.is_empty() => platform::cookies(&view.webview, urls, done),
+            _ => done(Vec::new()),
+        }
+    }
+
     /// What Shield keeps for a tab's view.
     pub fn shield(&self, id: TabId) -> Option<&ViewShield<platform::ScriptId>> {
         self.views.get(&id).map(|view| &view.shared.shield)
+    }
+
+    /// Open an extension's window (`url`, one of its own pages) at `at`.
+    /// `front` names the tab in front for the extension (`popup.js`). What
+    /// happens in it comes as `UserEvent::Popup(number, ..)`.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn open_popup(&self, number: u64, extension: &str, url: &str, front: &serde_json::Value, at: Rect) -> Result<Popup, String> {
+        let maker = &self.maker;
+        let own = format!("chrome-extension://{extension}/");
+        if !url.starts_with(&own) {
+            return Err("not a page of the extension's own".into());
+        }
+        let tell: Rc<dyn Fn(PopupEvent)> = {
+            let proxy = maker.proxy.clone();
+            Rc::new(move |event| {
+                let _ = proxy.send_event(UserEvent::Popup(number, event));
+            })
+        };
+        let script = POPUP_SCRIPT.replace("/*FRONT*/null", &front.to_string());
+        let mut context = maker.context.try_borrow_mut().map_err(|_| "another view is being made".to_string())?;
+        let builder = WebViewBuilder::new_with_web_context(&mut context)
+            .with_bounds(at)
+            .with_visible(false)
+            .with_focused(false)
+            .with_autoplay(false)
+            .with_devtools(true)
+            .with_initialization_script(&script)
+            .with_ipc_handler({
+                let (own, tell) = (own.clone(), tell.clone());
+                move |request| {
+                    if request.uri().to_string().starts_with(&own) {
+                        if let Some(event) = popup_message(request.body()) {
+                            tell(event);
+                        }
+                    }
+                }
+            })
+            .with_navigation_handler({
+                let (own, tell) = (own.clone(), tell.clone());
+                move |url| {
+                    if url.starts_with(&own) {
+                        return true;
+                    }
+                    // A link in the window: Chrome would take the window
+                    // there; a tab of its own is where a page belongs.
+                    if omnibox::is_web(&url) {
+                        tell(PopupEvent::Open(url));
+                    }
+                    false
+                }
+            })
+            .with_new_window_req_handler({
+                let tell = tell.clone();
+                move |url, _features| {
+                    if omnibox::is_web(&url) || url.starts_with("chrome-extension://") {
+                        tell(PopupEvent::Open(url));
+                    }
+                    NewWindowResponse::Deny
+                }
+            })
+            .with_on_page_load_handler({
+                let tell = tell.clone();
+                move |event, _url| {
+                    if let PageLoadEvent::Finished = event {
+                        tell(PopupEvent::Loaded);
+                    }
+                }
+            })
+            .with_url(url);
+        let builder = platform::configure_webview(builder, &maker.engine, None);
+        let webview = builder.build_as_child(&*maker.window).map_err(|e| e.to_string())?;
+        drop(context);
+        let (blur, close) = (tell.clone(), tell);
+        platform::watch_popup(&webview, Box::new(move || blur(PopupEvent::Blur)), Box::new(move || close(PopupEvent::Close)));
+        Ok(Popup { webview })
+    }
+
+    /// A view to ask the engine about extensions through (all views share
+    /// one profile): the one in front, or any.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn any_view(&self) -> Option<&WebView> {
+        self.visible.and_then(|id| self.views.get(&id)).or_else(|| self.views.values().next()).map(|view| &*view.webview)
     }
 
     /// Shield's settings or lists changed: what the views have registered
@@ -679,12 +1062,9 @@ impl TabHost {
 
 /// The mini player's script (D-063), run in a page only when the browser
 /// asks something of its video.
-// The three items below wait for `TabHost::mini` (D-063, docs/PROGRESS.md).
-#[allow(dead_code)]
 const MINI_SCRIPT: &str = include_str!("../../../assets/scripts/mini.js");
 
 /// The script for one ask: the mini player's script, handed the ask's word.
-#[allow(dead_code)]
 fn mini_expression(ask: Ask) -> String {
     // The script opens with a line comment: the closing bracket goes on a
     // line of its own.
@@ -709,6 +1089,29 @@ pub fn devtools_answer(json: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_extension_s_window_says_only_its_size_and_that_it_closes() {
+        assert_eq!(popup_message(r#"{"kind":"popup.size","w":340,"h":180.5}"#), Some(PopupEvent::Size(340.0, 180.5)));
+        // Held within Chrome's bounds.
+        assert_eq!(popup_message(r#"{"kind":"popup.size","w":5000,"h":3}"#), Some(PopupEvent::Size(800.0, 25.0)));
+        assert_eq!(popup_message(r#"{"kind":"popup.close"}"#), Some(PopupEvent::Close));
+        for nothing in [r#"{"kind":"popup.size","w":"wide","h":1}"#, r#"{"kind":"open","url":"https://example.com"}"#, "[]", "not json", r#"{"kind":"popup.size"}"#] {
+            assert_eq!(popup_message(nothing), None, "{nothing}");
+        }
+        assert_eq!(popup_message(&format!(r#"{{"kind":"popup.close","pad":"{}"}}"#, "x".repeat(600))), None, "too long");
+        assert_eq!(popup_size("[320,240]"), Some((320.0, 240.0)));
+        assert_eq!(popup_size("null"), None);
+        assert_eq!(popup_size("[1]"), None);
+    }
+
+    #[test]
+    fn the_extension_window_script_is_handed_the_tab_in_front() {
+        assert_eq!(POPUP_SCRIPT.matches("/*FRONT*/null").count(), 1, "one place for it");
+        let front = serde_json::json!({ "url": "https://example.com/a?b=\"c\"" });
+        let script = POPUP_SCRIPT.replace("/*FRONT*/null", &front.to_string());
+        assert!(script.contains(r#"var FRONT = {"url":"https://example.com/a?b=\"c\""};"#));
+    }
 
     #[test]
     fn the_mini_player_script_is_handed_the_ask() {

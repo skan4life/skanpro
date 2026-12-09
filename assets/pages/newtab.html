@@ -7,9 +7,53 @@
 <link rel="stylesheet" href="/pages.css">
 </head>
 <body data-page="newtab">
+<!-- The picture chosen in the settings, if any (D-081), under a veil that
+     keeps the words on it readable. -->
+<img id="backdrop" class="backdrop" alt="">
+<!-- A store theme's picture (D-082), placed as Chrome's new tab page places it. -->
+<div id="placed" class="backdrop placed"></div>
+<div class="veil"></div>
 <main class="newtab">
+  <!-- The logo in two layers: the glasses, and the pupils, which look
+       where the pointer is (pages.js). Coordinates are the logo's own at
+       1024 px wide; the lenses' insides clip the pupils. -->
+  <svg id="mascot" class="mascot" viewBox="0 0 1024 537" role="img" aria-label="SKANPro">
+    <defs>
+      <clipPath id="lens-left"><ellipse cx="270.5" cy="230.5" rx="180" ry="173"/></clipPath>
+      <clipPath id="lens-right"><ellipse cx="740.5" cy="232.5" rx="182" ry="175"/></clipPath>
+      <linearGradient id="shade" x1="0" y1="0" x2="0.35" y2="1">
+        <stop offset="0" stop-color="#3a3a46" stop-opacity=".9"/>
+        <stop offset="1" stop-color="#0c0c12" stop-opacity=".94"/>
+      </linearGradient>
+    </defs>
+    <image href="/logo-lens.webp" width="1024" height="537"/>
+    <g clip-path="url(#lens-left)"><image class="pupil left" href="/logo-pupils.webp" width="1024" height="537"/></g>
+    <g clip-path="url(#lens-right)"><image class="pupil right" href="/logo-pupils.webp" width="1024" height="537"/></g>
+    <!-- In an incognito window the glasses are sunglasses. -->
+    <g class="shades">
+      <ellipse cx="270.5" cy="230.5" rx="184" ry="177"/>
+      <ellipse cx="740.5" cy="232.5" rx="186" ry="179"/>
+      <path class="glint" d="M150 150 Q190 95 260 82"/>
+      <path class="glint" d="M620 152 Q660 97 730 84"/>
+    </g>
+  </svg>
+  <button id="search" class="search" type="button">
+    <svg class="glass" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="M13 13l4.25 4.25"/></svg>
+    <span id="search-text"></span>
+  </button>
+  <section id="incognito" class="incognito" hidden>
+    <h1 data-i18n="newtab.incognito.title"></h1>
+    <p data-i18n="newtab.incognito.body"></p>
+    <p class="hint" data-i18n="newtab.incognito.kept"></p>
+  </section>
   <nav id="sites" class="sites" data-i18n-label="newtab.sites"></nav>
+  <p id="empty" class="empty" data-i18n="newtab.empty" hidden></p>
   <p id="status" class="status" aria-live="polite"></p>
+  <a id="credit" class="credit" hidden></a>
+  <div id="toast" class="toast" role="status" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-undo" class="link" type="button" data-i18n="newtab.undo"></button>
+  </div>
 </main>
 <script src="/pages.js"></script>
 </body>

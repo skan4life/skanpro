@@ -3,20 +3,25 @@
 
 use url::Url;
 
-/// The browser's own pages live here.
+/// The browser's own pages live here, on every system (D-080).
 pub const INTERNAL_PREFIX: &str = "skanpro://localhost/";
-/// WebView2 cannot serve a custom scheme directly, so on Windows the engine
-/// reports the same pages under this address. It is accepted on Windows
-/// only: there the engine answers it itself and nothing else can. Anywhere
-/// else it is an ordinary web address that a program on the machine could
-/// serve, and must not be mistaken for one of the browser's pages.
-const WEBVIEW2_PREFIX: &str = "https://skanpro.localhost/";
+/// How Windows builds before 0.4.1 spelled the same pages: wry served them
+/// at an https address there. Old sessions may still hold it; it is read as
+/// the current spelling (`current_spelling`) and never taken as ours
+/// otherwise, since any program on the machine could serve such an address
+/// (`*.localhost` is this computer).
+const OLD_WINDOWS_PREFIX: &str = "https://skanpro.localhost/";
 
-fn internal_rest(url: &str, webview2: bool) -> Option<&str> {
-    match url.strip_prefix(INTERNAL_PREFIX) {
-        Some(rest) => Some(rest),
-        None if webview2 => url.strip_prefix(WEBVIEW2_PREFIX),
-        None => None,
+fn internal_rest(url: &str) -> Option<&str> {
+    url.strip_prefix(INTERNAL_PREFIX)
+}
+
+/// An address as it is spelled now: the old Windows spelling of our pages
+/// becomes `skanpro://localhost/...`; anything else stays as it is.
+pub fn current_spelling(url: &str) -> std::borrow::Cow<'_, str> {
+    match url.strip_prefix(OLD_WINDOWS_PREFIX) {
+        Some(rest) => std::borrow::Cow::Owned(format!("{INTERNAL_PREFIX}{rest}")),
+        None => std::borrow::Cow::Borrowed(url),
     }
 }
 
@@ -139,12 +144,12 @@ fn looks_like_domain(host: &str) -> bool {
 }
 
 pub fn is_internal(url: &str) -> bool {
-    internal_rest(url, cfg!(windows)).is_some()
+    internal_rest(url).is_some()
 }
 
 /// The page name of an internal URL: `newtab`, `settings`, ...
 pub fn internal_page(url: &str) -> Option<&str> {
-    page_name(internal_rest(url, cfg!(windows))?)
+    page_name(internal_rest(url)?)
 }
 
 fn page_name(rest: &str) -> Option<&str> {
@@ -155,11 +160,7 @@ fn page_name(rest: &str) -> Option<&str> {
 /// An ordinary web address (as opposed to our own pages, `about:`, `data:`
 /// and the rest).
 pub fn is_web(url: &str) -> bool {
-    web(url, cfg!(windows))
-}
-
-fn web(url: &str, webview2: bool) -> bool {
-    (url.starts_with("http://") || url.starts_with("https://")) && internal_rest(url, webview2).is_none()
+    url.starts_with("http://") || url.starts_with("https://")
 }
 
 pub fn internal_url(page: &str) -> String {
@@ -295,33 +296,25 @@ mod tests {
     }
 
     #[test]
-    fn the_webview2_spelling_counts_on_windows_only() {
-        let page = |url, webview2| internal_rest(url, webview2).and_then(page_name);
-        assert_eq!(page("https://skanpro.localhost/settings", true), Some("settings"));
-        assert_eq!(page("https://skanpro.localhost/settings", false), None);
-        assert_eq!(page("http://skanpro.localhost/settings", true), None, "the engine only ever uses https");
-        assert_eq!(page("https://skanpro.localhost.evil.example/", true), None);
-        assert_eq!(page("https://evil.example/skanpro.localhost/", true), None);
-        assert_eq!(is_internal("https://skanpro.localhost/settings"), cfg!(windows));
+    fn the_old_windows_spelling_is_read_as_the_new_one_and_never_taken_as_ours() {
+        assert_eq!(current_spelling("https://skanpro.localhost/settings"), "skanpro://localhost/settings");
+        assert_eq!(current_spelling("https://skanpro.localhost/history?q=a#b"), "skanpro://localhost/history?q=a#b");
+        assert_eq!(current_spelling("https://skanpro.localhost.evil.example/"), "https://skanpro.localhost.evil.example/");
+        assert_eq!(current_spelling("https://evil.example/skanpro.localhost/"), "https://evil.example/skanpro.localhost/");
+        assert_eq!(current_spelling("skanpro://localhost/newtab"), "skanpro://localhost/newtab");
+        assert!(!is_internal("https://skanpro.localhost/settings"), "a program on this computer could serve it");
+        assert_eq!(internal_page("https://skanpro.localhost/settings"), None);
     }
 
     #[test]
     fn the_browsers_own_pages_are_not_the_web() {
-        // On Windows the engine spells our pages like any https address.
-        assert!(!web("https://skanpro.localhost/settings", true));
-        assert!(!web("https://skanpro.localhost/", true));
-        assert!(web("https://skanpro.localhost/settings", false), "elsewhere a program on the machine could serve it");
-        assert!(web("http://skanpro.localhost/settings", true), "the engine only ever uses https");
-        assert!(web("https://skanpro.localhost.evil.example/", true));
-        assert!(web("https://example.com/", true));
-        assert!(web("http://localhost:3000/", false));
-        for webview2 in [true, false] {
-            assert!(!web("skanpro://localhost/settings", webview2));
-            assert!(!web("about:blank", webview2));
-            assert!(!web("data:text/html,x", webview2));
-            assert!(!web("", webview2));
-        }
-        assert_eq!(is_web("https://skanpro.localhost/settings"), !cfg!(windows));
+        assert!(is_web("https://example.com/"));
+        assert!(is_web("http://localhost:3000/"));
+        assert!(!is_web("skanpro://localhost/settings"));
+        assert!(!is_web("chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html"));
+        assert!(!is_web("about:blank"));
+        assert!(!is_web("data:text/html,x"));
+        assert!(!is_web(""));
     }
 
     #[test]

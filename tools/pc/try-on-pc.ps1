@@ -1979,7 +1979,7 @@ function Checked {
     Launch "00-check" (Join-Path $kept "check") @("--no-updates", "--window-size", "900x600")
     Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
     $script:touching = $false
-    $wired = Wire "*skanpro.localhost*" 40
+    $wired = Wire "skanpro://localhost/*" 40
     $sum = ""; $doc = $null; $cookie = ""
     if (-not $wired) {
         $sum = Asks "String(6 * 7)"

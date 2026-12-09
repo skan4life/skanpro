@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi" data-title="ext.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKANPro</title>
+<link rel="stylesheet" href="/pages.css">
+</head>
+<body data-page="extensions">
+<main class="page">
+  <header class="page-head">
+    <h1 data-i18n="ext.title"></h1>
+    <button id="ext-look" type="button" class="btn" data-needs-ext>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M14.4 3.6v3h-3"/></svg>
+      <span id="ext-look-text" data-i18n="ext.look"></span>
+    </button>
+    <button id="ext-store" type="button" class="btn primary" data-needs-ext>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+      <span data-i18n="ext.find_more"></span>
+    </button>
+  </header>
+  <p id="ext-lede" class="ext-lede" data-i18n="ext.lede"></p>
+  <div id="ext-list" class="ext-list"></div>
+  <div id="ext-empty" class="ext-empty" hidden>
+    <div class="ext-empty-art" aria-hidden="true">
+      <svg viewBox="6.25 9.75 34 34"><path d="M9 17h7.5a4.5 4.5 0 1 1 9 0H33v7.5a4.5 4.5 0 1 1 0 9V41H9z"/></svg>
+    </div>
+    <p class="ext-empty-title" data-i18n="ext.empty.title"></p>
+    <p class="ext-empty-how" data-i18n="ext.empty.how"></p>
+    <button id="ext-empty-store" type="button" class="btn primary big" data-i18n="ext.open_store"></button>
+  </div>
+  <p id="ext-off" class="empty" hidden></p>
+</main>
+<div id="toast" class="toast" role="status" hidden><span id="toast-text"></span></div>
+<script src="/pages.js"></script>
+</body>
+</html>

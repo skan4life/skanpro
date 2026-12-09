@@ -7,7 +7,7 @@
 //! - `caption_buttons()`, `left_inset()`, `accent()` describe the system to
 //!   the shell
 //! - `Engine` (one per browser), `ViewState` (one per view),
-//!   `configure_webview()`, `webview_created()`, `popup_response()`, `stop()`,
+//!   `configure_webview()`, `configure_setup_view()`, `webview_created()`, `popup_response()`, `stop()`,
 //!   `view_closing()` for the web engine; `ViewState::asked()` says what
 //!   stands behind a page's request for a window (`Asked`)
 //! - `add_script()`, `remove_script()` and `ScriptId` for what Shield runs
@@ -16,6 +16,15 @@
 //!   for what pages load
 //! - `popup_menu()` puts a menu on the screen and says what was picked;
 //!   `has_menus()` says whether this system's has been written yet
+//! - downloads (`Engine::set_download_rule()`, `download_action()`,
+//!   `answer_download()`), `clear_data()`, the file dialogs
+//!   (`pick_folder()`, `save_as()`, `has_file_dialogs()`), `open_file()`
+//!   and `show_in_folder()`
+//! - installing (D-078): `drives()`, `default_install_folder()`, the
+//!   shortcuts (`add_shortcuts()`, `remove_shortcuts()`), the entry in the
+//!   system's list of apps (`register_app()`, `registered_folder()`,
+//!   `set_registered_version()`, `unregister_app()`), `profile_in_use()`,
+//!   `delete_when_gone()`, and `wait_for_exit()` for updates
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -32,6 +41,70 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
 
+/// Told the engine's cookies, as `(address, "name=value; ...")` (D-120).
+pub type CookiesDone = Box<dyn FnOnce(Vec<(String, String)>)>;
+
+/// A drive SKANPro can be installed on (`setup.rs`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Drive {
+    /// `C`, `D`, ...
+    pub letter: String,
+    /// The name the person gave it, if any.
+    pub label: String,
+    /// Free and whole, in bytes.
+    pub free: u64,
+    pub total: u64,
+    /// The drive Windows is on.
+    pub system: bool,
+    /// One that is plugged in (a USB stick).
+    pub removable: bool,
+}
+
+/// Installing is Windows' only so far: elsewhere a folder is all there is.
+#[cfg(not(windows))]
+mod install {
+    use super::Drive;
+    use std::path::{Path, PathBuf};
+
+    pub fn drives() -> Vec<Drive> {
+        Vec::new()
+    }
+
+    pub fn default_install_folder() -> PathBuf {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        home.join(".local").join("lib").join("skanpro")
+    }
+
+    pub fn add_shortcuts(_program: &Path, _desktop: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn remove_shortcuts(_dir: &Path) {}
+
+    pub fn register_app(_dir: &Path, _program: &Path, _version: &str, _size_kb: u32) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn registered_folder() -> Option<PathBuf> {
+        None
+    }
+
+    pub fn unregister_app(_dir: &Path) {}
+
+    pub fn set_registered_version(_dir: &Path, _version: &str) {}
+
+    pub fn profile_in_use(_name: &str) -> bool {
+        false
+    }
+
+    pub fn delete_when_gone(folder: &Path) {
+        // Unix lets a running program's file be deleted.
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+#[cfg(not(windows))]
+pub use install::*;
+
 /// What stands behind a page's request for a window, as the system tells
 /// it (never the page).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +115,20 @@ pub struct Asked {
     /// The click asks for a tab behind the page in front: the middle
     /// button, or Ctrl with a click (`skanpro_core::clicks`).
     pub behind: bool,
+}
+
+/// What to clear of what the engine keeps of the pages
+/// (`clear_data`). The browser's own history and downloads lists are the
+/// app's to clear.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Clear {
+    /// Cookies and everything else sites store.
+    pub cookies: bool,
+    /// Pictures and files kept to load pages faster.
+    pub cache: bool,
+    /// The engine's own note of visited pages.
+    pub history: bool,
+    pub downloads: bool,
 }
 
 /// A line of a menu, as the system is to show it.

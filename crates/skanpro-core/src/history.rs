@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
-const CAP: usize = 5000;
+/// Visits kept at most.
+pub const CAP: usize = 5000;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Visit {
@@ -36,7 +37,26 @@ pub struct TopSite {
 #[derive(Default)]
 pub struct History {
     items: Vec<Visit>,
+    /// Sites the person took off the new tab page. Visiting them again
+    /// does not bring them back; only they can (Undo).
+    hidden: Vec<String>,
     dirty: bool,
+}
+
+/// The file. Up to preview 3 it was the bare list of visits, which is still
+/// read.
+#[derive(Serialize, Deserialize, Default)]
+struct Stored {
+    visits: Vec<Visit>,
+    #[serde(default)]
+    hidden: Vec<String>,
+}
+
+/// The site an address belongs to, as the new tab page names it:
+/// `https://www.youtube.com/watch?v=1` -> `youtube.com`. None for anything
+/// that is not a web page.
+pub fn site_of(url: &str) -> Option<String> {
+    crate::omnibox::is_web(url).then(|| host_of(bare(url)).to_ascii_lowercase()).filter(|h| !h.is_empty())
 }
 
 /// `https://www.youtube.com/watch` -> `youtube.com/watch`
@@ -51,15 +71,27 @@ fn host_of(bare: &str) -> &str {
 
 impl History {
     pub fn load(path: &Path) -> Self {
-        let items = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        Self { items, dirty: false }
+        let stored = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| {
+                serde_json::from_str::<Stored>(&t)
+                    .ok()
+                    .or_else(|| serde_json::from_str::<Vec<Visit>>(&t).ok().map(|visits| Stored { visits, hidden: Vec::new() }))
+            })
+            .unwrap_or_default();
+        Self { items: stored.visits, hidden: stored.hidden, dirty: false }
     }
 
     pub fn save_if_dirty(&mut self, path: &Path) -> std::io::Result<()> {
         if !self.dirty {
             return Ok(());
         }
-        let text = serde_json::to_string(&self.items).map_err(std::io::Error::other)?;
+        #[derive(Serialize)]
+        struct Out<'a> {
+            visits: &'a [Visit],
+            hidden: &'a [String],
+        }
+        let text = serde_json::to_string(&Out { visits: &self.items, hidden: &self.hidden }).map_err(std::io::Error::other)?;
         crate::paths::write_atomic(path, text.as_bytes())?;
         self.dirty = false;
         Ok(())
@@ -135,7 +167,10 @@ impl History {
     pub fn top_sites(&self, n: usize) -> Vec<TopSite> {
         let mut by_host: HashMap<String, (u32, u64, &Visit)> = HashMap::new();
         for v in &self.items {
-            let h = host_of(bare(&v.url)).to_string();
+            let h = host_of(bare(&v.url)).to_ascii_lowercase();
+            if self.hidden.contains(&h) {
+                continue;
+            }
             let e = by_host.entry(h).or_insert((0, 0, v));
             e.0 += v.visits;
             e.1 = e.1.max(v.last);
@@ -176,11 +211,53 @@ impl History {
         self.dirty |= !self.items.is_empty();
         self.items.clear();
     }
+
+    /// Forget the pages visited at or after `since` (Unix seconds; 0 is
+    /// all of them). A page is one entry however often it was visited, so
+    /// a page last seen in that time goes, its older visits with it.
+    pub fn clear_since(&mut self, since: u64) {
+        let before = self.items.len();
+        self.items.retain(|v| v.last < since);
+        self.dirty |= self.items.len() != before;
+    }
+
+    /// The sites (`site_of`) of the pages in the history.
+    pub fn sites(&self) -> std::collections::HashSet<String> {
+        self.items.iter().filter_map(|v| site_of(&v.url)).collect()
+    }
+
+    /// Take a site off the new tab page, or (`false`) put it back.
+    pub fn hide(&mut self, site: &str, hidden: bool) {
+        let site = site.to_ascii_lowercase();
+        let there = self.hidden.contains(&site);
+        if hidden && !there && !site.is_empty() {
+            self.hidden.push(site);
+            self.dirty = true;
+        } else if !hidden && there {
+            self.hidden.retain(|h| *h != site);
+            self.dirty = true;
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_a_time_range_keeps_older_pages() {
+        let mut h = History::default();
+        h.record("https://old.example/", "Old", 100);
+        h.record("https://new.example/", "New", 200);
+        h.record("https://both.example/", "Both", 50);
+        h.record("https://both.example/", "Both", 250);
+        h.clear_since(150);
+        let left: Vec<&str> = h.recent("", 10).iter().map(|v| v.url.as_str()).collect();
+        assert_eq!(left, ["https://old.example/"]);
+        assert_eq!(h.sites(), ["old.example".to_string()].into_iter().collect());
+        h.clear_since(0);
+        assert!(h.is_empty());
+    }
 
     fn sample() -> History {
         let mut h = History::default();
@@ -225,10 +302,6 @@ mod tests {
     fn ignores_internal_and_non_web_urls() {
         let mut h = History::default();
         h.record("skanpro://localhost/settings", "", 1);
-        if cfg!(windows) {
-            // How WebView2 reports the browser's own pages.
-            h.record("https://skanpro.localhost/newtab", "", 1);
-        }
         h.record("about:blank", "", 1);
         h.record("file:///etc/passwd", "", 1);
         assert!(h.is_empty());
@@ -258,6 +331,41 @@ mod tests {
         }
         assert!(h.len() <= CAP);
         assert!(h.recent("", 1)[0].url.ends_with(&format!("s{}.vn/", CAP + 49)), "the newest visit survives pruning");
+    }
+
+    #[test]
+    fn hidden_sites_leave_the_tiles_until_they_are_put_back() {
+        let mut h = sample();
+        h.hide("YouTube.com", true);
+        assert_eq!(h.top_sites(1)[0].host, "vnexpress.net");
+        h.record("https://www.youtube.com/", "YouTube", 2000);
+        assert!(h.top_sites(10).iter().all(|t| t.host != "youtube.com"), "a visit does not undo it");
+        h.hide("youtube.com", false);
+        assert_eq!(h.top_sites(1)[0].host, "youtube.com");
+    }
+
+    #[test]
+    fn sites_are_named_like_the_tiles() {
+        assert_eq!(site_of("https://www.YouTube.com/watch?v=1").as_deref(), Some("youtube.com"));
+        assert_eq!(site_of("http://localhost:3000/x").as_deref(), Some("localhost:3000"));
+        assert_eq!(site_of("skanpro://localhost/newtab"), None);
+        assert_eq!(site_of("about:blank"), None);
+    }
+
+    #[test]
+    fn reads_the_old_file_and_keeps_what_was_hidden() {
+        let dir = std::env::temp_dir().join(format!("skanpro-history-old-{}", std::process::id()));
+        let p = dir.join("history.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&p, r#"[{"url":"https://a.vn/","title":"A","visits":2,"last":5}]"#).unwrap();
+        let mut h = History::load(&p);
+        assert_eq!(h.len(), 1);
+        h.hide("a.vn", true);
+        h.save_if_dirty(&p).unwrap();
+        let back = History::load(&p);
+        assert_eq!(back.len(), 1);
+        assert!(back.top_sites(5).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

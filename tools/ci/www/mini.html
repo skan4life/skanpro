@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- Test page for the mini player (D-063): a short clip with sound that
+     loops and starts by itself (the smoke test names this site to the
+     engine as one that may start sound). The title says whether it plays
+     and whether it is in the engine's picture-in-picture window. -->
+<meta charset="utf-8">
+<title>Mini</title>
+<video id="v" src="clip.webm" autoplay loop playsinline width="384" height="216"></video>
+<script>
+var v = document.getElementById('v');
+function say() {
+  document.title = 'Mini: ' + (v.paused ? 'paused' : 'playing') + (document.pictureInPictureElement === v ? ' inside' : '');
+}
+['play', 'playing', 'pause', 'enterpictureinpicture', 'leavepictureinpicture'].forEach(function (e) { v.addEventListener(e, say); });
+v.play().catch(function () {}).then(say);
+say();
+</script>

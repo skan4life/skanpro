@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat 0 0.0</title>
+<style>body { font: 16px system-ui, sans-serif; margin: 40px; }</style>
+</head>
+<body>
+<h1>A page with a line open to its site</h1>
+<p>As a chat's: the site sends a short message every second over a WebSocket
+(tools/ci/serve.py, /socket). The title says how many have come and the
+longest wait between two, in seconds. A page that napped out of sight would
+show a long wait once it is back. The title changes only in sight: a title
+that changes out of sight keeps a tab awake for that reason alone.</p>
+<script>
+(function () {
+  var count = 0, last = 0, longest = 0;
+  var title = function () { document.title = 'Chat ' + count + ' ' + (longest / 1000).toFixed(1); };
+  var socket = new WebSocket('ws://' + location.host + '/socket');
+  socket.onmessage = function () {
+    var now = performance.now();
+    if (last) longest = Math.max(longest, now - last);
+    last = now;
+    count++;
+    if (document.visibilityState === 'visible') title();
+  };
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') title(); });
+})();
+</script>
+</body>
+</html>

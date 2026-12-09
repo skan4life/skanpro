@@ -22,6 +22,25 @@ pub enum DockSize {
     Large,
 }
 
+/// The new tab page's picture (D-081).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Wallpaper {
+    /// Bing's picture of the day, fetched every few hours. Off unless
+    /// chosen: it asks Microsoft's server.
+    Daily,
+    /// A picture the person chose, kept in the profile.
+    Own,
+    /// The picture of the store theme in use (D-082), kept in the profile.
+    Theme,
+    /// None: the page has the theme's colour. Also what a value this
+    /// version does not know becomes, so that a file written by a later
+    /// version keeps the rest of its settings (serde wants it last).
+    #[default]
+    #[serde(other)]
+    Off,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct ShieldSettings {
@@ -44,12 +63,136 @@ impl Default for ShieldSettings {
     }
 }
 
+/// A theme from the Chrome Web Store in use (D-082): what SKANPro took of
+/// it when the person chose it. Colours are `#RRGGBB`, or empty where the
+/// theme says nothing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct StoreTheme {
+    /// Its id in the store: 32 letters from a to p.
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// Chrome's frame, behind its tabs: SKANPro's dock.
+    pub frame: String,
+    /// Text on the frame (Chrome's tabs at the back).
+    pub frame_text: String,
+    /// Chrome's toolbar, the colour of the tab in front too: SKANPro's top
+    /// bar and the dock's tab in front.
+    pub toolbar: String,
+    /// Text and icons on the toolbar.
+    pub toolbar_text: String,
+    /// The address field, and its text.
+    pub omnibox: String,
+    pub omnibox_text: String,
+    /// The new tab page's colour, and its text.
+    pub ntp: String,
+    pub ntp_text: String,
+    /// The theme's picture for the new tab page (the file is kept in the
+    /// profile), and how Chrome places it.
+    pub picture: Option<Placement>,
+}
+
+/// Where a store theme's picture goes on the new tab page, in the words of
+/// CSS, as Chrome's new tab page places it: at its own size, against a
+/// side or the middle, repeated or not.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct Placement {
+    /// `left`, `center` or `right`.
+    pub x: String,
+    /// `top`, `center` or `bottom`.
+    pub y: String,
+    /// `no-repeat`, `repeat-x`, `repeat-y` or `repeat`.
+    pub repeat: String,
+    /// 2 for a picture made for screens at 200 %: drawn at half its size.
+    pub scale: u8,
+}
+
+impl Default for Placement {
+    fn default() -> Self {
+        Self { x: "center".into(), y: "center".into(), repeat: "no-repeat".into(), scale: 1 }
+    }
+}
+
+impl Placement {
+    fn normalize(&mut self) {
+        let keep = |word: &mut String, allowed: &[&str], default: &str| {
+            let lower = word.trim().to_ascii_lowercase();
+            *word = if allowed.contains(&lower.as_str()) { lower } else { default.to_string() };
+        };
+        keep(&mut self.x, &["left", "center", "right"], "center");
+        keep(&mut self.y, &["top", "center", "bottom"], "center");
+        keep(&mut self.repeat, &["no-repeat", "repeat-x", "repeat-y", "repeat"], "no-repeat");
+        if self.scale != 2 {
+            self.scale = 1;
+        }
+    }
+}
+
+impl StoreTheme {
+    /// A store id: 32 letters from a to p.
+    pub fn is_id(id: &str) -> bool {
+        id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
+    }
+
+    /// A colour of the theme as `0xRRGGBB` (`theme.toolbar` and the like).
+    pub fn rgb(text: &str) -> Option<u32> {
+        parse_hex(text)
+    }
+
+    /// Pulls what came from a file or a page back to what the rest of the
+    /// program can use; false if nothing usable is left (no id, or no
+    /// colour for the bars).
+    fn normalize(&mut self) -> bool {
+        for colour in [&mut self.frame, &mut self.frame_text, &mut self.toolbar, &mut self.toolbar_text, &mut self.omnibox, &mut self.omnibox_text, &mut self.ntp, &mut self.ntp_text] {
+            *colour = match parse_hex(colour.trim()) {
+                Some(rgb) => format!("#{rgb:06X}"),
+                None => String::new(),
+            };
+        }
+        self.name = self.name.trim().chars().filter(|c| !c.is_control()).take(100).collect();
+        self.version = self.version.trim().chars().filter(|c| c.is_ascii_digit() || *c == '.').take(30).collect();
+        if let Some(placement) = &mut self.picture {
+            placement.normalize();
+        }
+        Self::is_id(&self.id) && !self.frame.is_empty() && !self.toolbar.is_empty()
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct DownloadSettings {
+    /// Where downloads are saved: an absolute path, or empty for the
+    /// system's Downloads folder. Set by the folder picker, never typed.
+    pub folder: String,
+    /// Ask where to save each file, as Chrome and Edge can.
+    pub ask: bool,
+    /// The small "Download video" button on a video in a page (D-120).
+    /// The top bar's button and the right-click menu stay either way.
+    pub video_button: bool,
+}
+
+impl Default for DownloadSettings {
+    fn default() -> Self {
+        Self { folder: String::new(), ask: false, video_button: true }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
     /// UI language code. Vietnamese is the shipped default.
     pub language: String,
     pub theme: ThemeMode,
+    /// The accent colour as `#RRGGBB`; empty for the system's own. A
+    /// colour of the person's also tints the bars and our pages (D-081).
+    pub accent: String,
+    /// The new tab page's picture.
+    pub wallpaper: Wallpaper,
+    /// A theme from the Chrome Web Store, in place of the colours above
+    /// (D-082): only one at a time, as in Chrome.
+    pub store_theme: Option<StoreTheme>,
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
@@ -63,9 +206,17 @@ pub struct Settings {
     /// Minutes in the background before a tab's page is discarded.
     pub discard_after_minutes: u32,
     /// A video that plays with sound goes into the mini player when the
-    /// person leaves its tab, and back when they return (D-063).
-    pub auto_mini_player: bool,
+    /// person leaves its tab, and back when they return (D-063). Off by
+    /// default since the owner found it in the way (D-071); the button on
+    /// the video is how a video goes there. A new name, so that a file that
+    /// still holds the old switch (`auto_mini_player`, on) does not keep it.
+    pub mini_on_tab_switch: bool,
+    /// Show the dislike count on YouTube, from the Return YouTube Dislike
+    /// service (the owner asked for it; the video's id goes to that
+    /// service, which the switch's hint says).
+    pub youtube_dislikes: bool,
     pub shield: ShieldSettings,
+    pub downloads: DownloadSettings,
 }
 
 impl Default for Settings {
@@ -73,6 +224,9 @@ impl Default for Settings {
         Self {
             language: "vi".into(),
             theme: ThemeMode::System,
+            accent: String::new(),
+            wallpaper: Wallpaper::Off,
+            store_theme: None,
             dock_size: DockSize::Medium,
             dock_compact: false,
             reduce_motion: false,
@@ -80,8 +234,10 @@ impl Default for Settings {
             restore_session: true,
             sleep_tabs: true,
             discard_after_minutes: 30,
-            auto_mini_player: true,
+            mini_on_tab_switch: false,
+            youtube_dislikes: true,
             shield: ShieldSettings::default(),
+            downloads: DownloadSettings::default(),
         }
     }
 }
@@ -144,7 +300,35 @@ impl Settings {
             self.search_engine = Self::default().search_engine;
         }
         self.discard_after_minutes = self.discard_after_minutes.clamp(5, 24 * 60);
+        self.accent = match parse_hex(self.accent.trim()) {
+            Some(rgb) => format!("#{rgb:06X}"),
+            None => String::new(),
+        };
+        if !Path::new(&self.downloads.folder).is_absolute() {
+            self.downloads.folder.clear();
+        }
+        if self.store_theme.as_mut().is_some_and(|t| !t.normalize()) {
+            self.store_theme = None;
+        }
+        // The theme's picture only while there is a theme with one.
+        if self.wallpaper == Wallpaper::Theme && self.store_theme.as_ref().is_none_or(|t| t.picture.is_none()) {
+            self.wallpaper = Wallpaper::Off;
+        }
     }
+
+    /// The chosen accent colour as `0xRRGGBB`, if one is chosen.
+    pub fn accent_rgb(&self) -> Option<u32> {
+        parse_hex(&self.accent)
+    }
+}
+
+/// `#RRGGBB` (any case) as `0xRRGGBB`.
+fn parse_hex(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(digits, 16).ok()
 }
 
 #[cfg(test)]
@@ -159,18 +343,20 @@ mod tests {
         assert_eq!(s.search_engine, "google");
         assert!(s.shield.enabled);
         assert_eq!(s.dock_size, DockSize::Medium);
-        // "thu nhỏ video có thể qua tab khác mà vẫn xem video được"
-        assert!(s.auto_mini_player);
+        // "qua trang khác nó tự động mở thì phiền lắm" (2026-12-08)
+        assert!(!s.mini_on_tab_switch);
+        // "Hiện lại nút dislike youtube"
+        assert!(s.youtube_dislikes);
     }
 
     #[test]
-    fn the_mini_player_switch_can_be_turned_off_and_a_file_without_it_keeps_it_on() {
+    fn the_mini_player_on_tab_switch_is_off_also_for_a_file_with_the_old_switch_on() {
         let mut s = Settings::default();
-        s.set("auto_mini_player", json!(false)).unwrap();
-        assert!(!s.auto_mini_player);
-        assert!(s.set("auto_mini_player", json!("sometimes")).is_err());
-        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
-        assert!(older.auto_mini_player);
+        s.set("mini_on_tab_switch", json!(true)).unwrap();
+        assert!(s.mini_on_tab_switch);
+        assert!(s.set("mini_on_tab_switch", json!("sometimes")).is_err());
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small","auto_mini_player":true}"#).unwrap();
+        assert!(!older.mini_on_tab_switch);
     }
 
     #[test]
@@ -203,5 +389,91 @@ mod tests {
         assert_eq!(s.search_engine, "google");
         s.set("discard_after_minutes", json!(0)).unwrap();
         assert_eq!(s.discard_after_minutes, 5);
+    }
+
+    #[test]
+    fn the_accent_is_a_colour_or_the_systems() {
+        let mut s = Settings::default();
+        assert_eq!(s.accent_rgb(), None, "the system's own by default");
+        s.set("accent", json!("#30a46c")).unwrap();
+        assert_eq!(s.accent, "#30A46C");
+        assert_eq!(s.accent_rgb(), Some(0x30A46C));
+        for bad in ["30A46C", "#30A46", "#30A46CFF", "#GGGGGG", "red", "url(x)"] {
+            s.set("accent", json!(bad)).unwrap();
+            assert_eq!(s.accent, "", "{bad}");
+        }
+        assert!(s.set("accent", json!(5)).is_err());
+    }
+
+    #[test]
+    fn the_new_tab_picture_is_off_until_chosen_and_survives_a_later_version() {
+        let mut s = Settings::default();
+        assert_eq!(s.wallpaper, Wallpaper::Off, "Bing is asked only once the person chooses it");
+        s.set("wallpaper", json!("daily")).unwrap();
+        assert_eq!(s.wallpaper, Wallpaper::Daily);
+        s.set("wallpaper", json!("own")).unwrap();
+        assert_eq!(s.wallpaper, Wallpaper::Own);
+        // A choice from a later version is "off" here, and the rest stays.
+        let later: Settings = serde_json::from_str(r#"{"wallpaper":"store","dock_size":"large"}"#).unwrap();
+        assert_eq!((later.wallpaper, later.dock_size), (Wallpaper::Off, DockSize::Large));
+        assert_eq!(serde_json::to_value(Wallpaper::Daily).unwrap(), json!("daily"));
+    }
+
+    fn a_store_theme() -> serde_json::Value {
+        json!({
+            "id": "abcdefghijklmnopabcdefghijklmnop", "name": " Night  Sky\u{7} ", "version": "1.2",
+            "frame": "#1a2b3c", "toolbar": "#2B3C4D", "toolbar_text": "white", "ntp": "#000000",
+            "picture": { "x": "LEFT", "y": "middle", "repeat": "repeat-x", "scale": 3 }
+        })
+    }
+
+    #[test]
+    fn a_store_theme_is_kept_as_colours_and_a_placement_that_make_sense() {
+        let mut s = Settings::default();
+        assert_eq!(s.store_theme, None, "none until the person chooses one");
+        s.set("store_theme", a_store_theme()).unwrap();
+        let t = s.store_theme.clone().unwrap();
+        assert_eq!((t.name.as_str(), t.frame.as_str(), t.toolbar.as_str()), ("Night  Sky", "#1A2B3C", "#2B3C4D"));
+        assert_eq!(t.toolbar_text, "", "not a colour: as if the theme said nothing");
+        assert_eq!(StoreTheme::rgb(&t.ntp), Some(0));
+        assert_eq!(t.picture, Some(Placement { x: "left".into(), y: "center".into(), repeat: "repeat-x".into(), scale: 1 }));
+        // Its picture can be chosen while it has one...
+        s.set("wallpaper", json!("theme")).unwrap();
+        assert_eq!(s.wallpaper, Wallpaper::Theme);
+        // ... and goes with it.
+        s.set("store_theme", json!(null)).unwrap();
+        assert_eq!((s.store_theme.clone(), s.wallpaper), (None, Wallpaper::Off));
+        // No id, or no colour for the bars: nothing to use.
+        for (key, bad) in [("id", "not-a-store-id"), ("id", "ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP"), ("frame", "nope"), ("toolbar", "")] {
+            let mut theme = a_store_theme();
+            theme[key] = json!(bad);
+            s.set("store_theme", theme).unwrap();
+            assert_eq!(s.store_theme, None, "{key} = {bad}");
+        }
+        // A theme without a picture leaves none to choose.
+        let mut plain = a_store_theme();
+        plain["picture"] = json!(null);
+        s.set("store_theme", plain).unwrap();
+        s.set("wallpaper", json!("theme")).unwrap();
+        assert_eq!(s.wallpaper, Wallpaper::Off);
+        // A file of a version without themes from the store reads as none.
+        let older: Settings = serde_json::from_str(r#"{"wallpaper":"own"}"#).unwrap();
+        assert_eq!((older.store_theme, older.wallpaper), (None, Wallpaper::Own));
+    }
+
+    #[test]
+    fn the_download_folder_is_absolute_or_the_default() {
+        let mut s = Settings::default();
+        assert_eq!(s.downloads, DownloadSettings::default());
+        s.set("downloads.ask", json!(true)).unwrap();
+        assert!(s.downloads.ask);
+        assert!(s.downloads.video_button, "on by default");
+        s.set("downloads.video_button", json!(false)).unwrap();
+        assert!(!s.downloads.video_button);
+        s.set("downloads.folder", json!("relative/dir")).unwrap();
+        assert_eq!(s.downloads.folder, "");
+        let absolute = if cfg!(windows) { r"E:\Downloads" } else { "/data/downloads" };
+        s.set("downloads.folder", json!(absolute)).unwrap();
+        assert_eq!(s.downloads.folder, absolute);
     }
 }

@@ -15,19 +15,45 @@ path = "src/main.rs"
 skanpro-core = { path = "../skanpro-core" }
 skanpro-shield = { path = "../skanpro-shield" }
 skanpro-ui = { path = "../skanpro-ui" }
+# Video downloads (D-120): manifests, qualities, joining picture and sound.
+skanpro-media = { path = "../skanpro-media" }
 serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
+# Pictures of themes from the store (D-082): the shell's crate builds it already.
+image.workspace = true
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11"] }
 softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen"] }
 wry = { version = "0.58", default-features = false, features = ["os-webview", "x11", "devtools"] }
 raw-window-handle = "0.6"
 arboard = { version = "3", default-features = false }
+# The search engine's suggestions under the address bar: the same client
+# Shield uses for its lists, so nothing new is built in.
+ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
+# Updates and the installer (D-078): a release is the program with Shield's
+# data pack after it as a gzipped tar, announced by a signed feed.
+ed25519-compact = { version = "2.6", default-features = false }
+sha2 = "0.11"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+# Extensions (D-079): checking the stores' packages (RSA signatures over
+# SHA-256). Pure Rust, small; the zip inside is read with flate2.
+num-bigint = { version = "0.4", default-features = false, features = ["std"] }
+# The new tab page's own picture comes from the settings page as a data
+# address (D-081). Shield already builds this one.
+base64 = "0.22"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 # The same one wry uses: only to register Shield's scripts with a view.
 webkit2gtk = { version = "3", features = ["v2_38"] }
+
+# The same ones wry uses, with what clearing WebKit's site data needs.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDate", "NSSet", "NSString"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
 
 # The icon, version details and manifest of the exe (build.rs). A build
 # script runs on the machine that builds, so this is there when building on
@@ -37,4 +63,4 @@ winresource = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_DataExchange", "Win32_Security", "UI_ViewManagement"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Performance", "Win32_System_SystemInformation", "Win32_System_DataExchange", "Win32_Security", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_Globalization", "UI_ViewManagement"] }

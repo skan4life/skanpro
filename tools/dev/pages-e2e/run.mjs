@@ -1,0 +1,941 @@
+// SKANPro's own pages (assets/pages) in a real browser engine (Chromium,
+// through Playwright): served at the address the app serves them at, and
+// booted with data shaped the way app.rs boots them (`page_data`). Checks
+// what a person does on them and takes pictures to look at.
+//
+//   tools/dev/pages-e2e.sh            checks, pictures in target/pages-e2e/
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const out = path.join(root, 'target/pages-e2e');
+fs.mkdirSync(out, { recursive: true });
+const ICONS = JSON.parse(fs.readFileSync(path.join(root, 'tools/dev/pages-e2e/icons.json'), 'utf8'));
+const STRINGS = {
+  vi: JSON.parse(fs.readFileSync(path.join(root, 'assets/locales/vi.json'), 'utf8')),
+  en: JSON.parse(fs.readFileSync(path.join(root, 'assets/locales/en.json'), 'utf8')),
+};
+
+let failures = 0;
+function check(name, ok, detail) {
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || detail === undefined ? '' : '  ' + JSON.stringify(detail)}`);
+}
+
+// The shell's two themes (crates/skanpro-ui/src/theme.rs), as page_data sends them.
+const THEMES = {
+  light: { dark: false, bg: '#F4F4F6', surface: '#FFFFFF', ink: '#1B1B1F', ink2: '#62626B', ink3: '#9898A1', hairline: 'rgba(27,27,31,0.09)', hover: 'rgba(27,27,31,0.06)', accent: '#0067C0', danger: '#D93025', on_accent: '#FFFFFF' },
+  dark: { dark: true, bg: '#232326', surface: '#3B3B40', ink: '#EDEDF0', ink2: '#A2A2AB', ink3: '#70707A', hairline: 'rgba(237,237,240,0.10)', hover: 'rgba(237,237,240,0.08)', accent: '#4CC2FF', danger: '#F2675C', on_accent: '#101014' },
+  // A store theme's new tab page (D-082): its ntp colour as the ground, its
+  // ntp_text as the ink (theme.rs, Theme::store_new_tab); a dark one and a light one.
+  night: { dark: true, bg: '#281E3C', surface: '#3D3450', ink: '#FFFFFF', ink2: '#BFBCC5', ink3: '#8E8898', hairline: 'rgba(255,255,255,0.10)', hover: 'rgba(255,255,255,0.08)', accent: '#4CC2FF', danger: '#F2675C', on_accent: '#101014' },
+  blossom: { dark: false, bg: '#FBE3EA', surface: '#FFFFFF', ink: '#4A1D2C', ink2: '#7F5762', ink3: '#AE8C95', hairline: 'rgba(74,29,44,0.09)', hover: 'rgba(74,29,44,0.06)', accent: '#C2185B', danger: '#D93025', on_accent: '#FFFFFF' },
+};
+const TINTS = ['#C2573A', '#3A7CA5', '#4E8D5B', '#8C5BA8', '#B8862B', '#3F8F8A', '#A84F6C', '#5F6CAF'];
+
+function site(host, i, title = '') {
+  return { name: host, url: `https://${host}/`, title, letter: host[0].toUpperCase(), tint: TINTS[i % TINTS.length], icon: ICONS[host] ?? null };
+}
+const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 'tuoitre.vn', 'shopee.vn', 'zingmp3.vn', 'docs.rs'].map((h, i) => site(h, i));
+
+// Settings as serde writes them (crates/skanpro-core/src/settings.rs).
+function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null } = {}) {
+  return {
+    language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
+    search_engine: 'google', restore_session: true, sleep_tabs: true, discard_after_minutes: 30,
+    mini_on_tab_switch: false, youtube_dislikes: true,
+    shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
+    downloads: { folder: '', ask: false },
+  };
+}
+const NOW = Math.floor(Date.now() / 1000);
+const SHIELD = {
+  groups: ['ads', 'privacy', 'malware', 'vietnamese', 'youtube-cookies', 'cookies', 'annoyances'].map(id => ({ id, on: !['cookies', 'annoyances'].includes(id), lists: 2 })),
+  checked: NOW - 3600, ready: true, paused: ['vnexpress.net'], since: NOW - 86400 * 9,
+  log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
+};
+
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true } = {}) {
+  return {
+    lang,
+    strings: STRINGS[lang],
+    version: '0.1.0',
+    theme: THEMES[theme],
+    settings: settings({ lang, reduce, accent, wallpaper: mode, store_theme: store }),
+    languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
+    engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito },
+    platform: 'windows',
+    downloads_folder: 'C:\\Users\\An\\Downloads',
+    sites,
+    blocked,
+    incognito,
+    shield: page === 'settings' ? SHIELD : null,
+    history: page === 'history' ? history : null,
+    downloads: page === 'downloads' ? downloads : null,
+    extensions: page === 'extensions' ? extensions : null,
+    update: { on: true, state: 'idle', version: '', pct: 0, current: '0.1.0' },
+    wallpaper,
+    wallpaper_own: own,
+  };
+}
+
+// The new tab page's picture (D-081), as wallpaper.rs serves it and
+// app/wallpapers.rs tells of it: a landscape drawn here, at Bing's size.
+const PICTURE = path.join(out, 'picture.jpg');
+const THEME_PICTURE = path.join(out, 'theme-picture.png');
+{
+  const context = await chromium.launch();
+  const page = await context.newPage();
+  const data = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1920; c.height = 1080;
+    const g = c.getContext('2d');
+    const sky = g.createLinearGradient(0, 0, 0, 1080);
+    sky.addColorStop(0, '#1d3b6a'); sky.addColorStop(0.55, '#e48a5a'); sky.addColorStop(1, '#f3c58b');
+    g.fillStyle = sky; g.fillRect(0, 0, 1920, 1080);
+    g.fillStyle = '#ffe7b0'; g.beginPath(); g.arc(1380, 640, 90, 0, Math.PI * 2); g.fill();
+    const ridge = (y, h, colour, seed) => {
+      g.fillStyle = colour; g.beginPath(); g.moveTo(0, 1080);
+      for (let x = 0; x <= 1920; x += 40) g.lineTo(x, y - h * Math.abs(Math.sin(x / 300 + seed)) - 30 * Math.sin(x / 70 + seed * 3));
+      g.lineTo(1920, 1080); g.closePath(); g.fill();
+    };
+    ridge(820, 160, '#5b4a6b', 1); ridge(900, 120, '#3a3149', 2.4); ridge(990, 80, '#211c2b', 4);
+    return c.toDataURL('image/jpeg', 0.9);
+  });
+  fs.writeFileSync(PICTURE, Buffer.from(data.split(',')[1], 'base64'));
+  // A store theme's picture (D-082): smaller than the page, a PNG, the way
+  // tools/dev/make-test-extensions.py draws the test theme's.
+  const band = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 360;
+    const g = c.getContext('2d');
+    const sky = g.createLinearGradient(0, 0, 0, 360);
+    sky.addColorStop(0, '#281e3c'); sky.addColorStop(0.6, '#d9695f'); sky.addColorStop(1, '#f6c177');
+    g.fillStyle = sky; g.fillRect(0, 0, 1200, 360);
+    g.fillStyle = '#ffd9a0'; g.beginPath(); g.arc(600, 300, 70, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1e1630'; g.beginPath(); g.moveTo(0, 360);
+    for (let x = 0; x <= 1200; x += 30) g.lineTo(x, 300 - 40 * Math.abs(Math.sin(x / 160)));
+    g.lineTo(1200, 360); g.closePath(); g.fill();
+    return c.toDataURL('image/png');
+  });
+  fs.writeFileSync(THEME_PICTURE, Buffer.from(band.split(',')[1], 'base64'));
+  await context.close();
+}
+const DAILY = { kind: 'daily', url: '/wallpaper/0123456789abcdef0123456789abcdef.jpg', credit: { text: 'Snow-covered forest under the Northern Lights, Levi, Lapland, Finland (© Roberto Moiola/Getty Images)', link: 'https://www.bing.com/search?q=Finnish+Lapland&form=hpcapt' } };
+const OWN = { kind: 'own', url: '/wallpaper/fedcba9876543210fedcba9876543210.jpg', credit: null };
+// A store theme (D-082) as settings.rs keeps it, and its picture as
+// app/wallpapers.rs tells of it: served without an extension, with where to put it.
+const BOTTOM = { x: 'center', y: 'bottom', repeat: 'no-repeat', scale: 1 };
+const STORE = { id: 'mfdkbhohjmcldmhllalelbloaljmbkpp', name: 'SKANPro Test Theme', version: '1.0', frame: '#1A73E8', frame_text: '#FFFFFF', toolbar: '#E8F0FE', toolbar_text: '#202124', omnibox: '', omnibox_text: '', ntp: '#281E3C', ntp_text: '#FFFFFF', picture: BOTTOM };
+const THEME = { kind: 'theme', url: '/wallpaper/00112233445566778899aabbccddeeff', credit: null, place: BOTTOM };
+
+// The installer's window, as setup.rs boots it.
+const GB = 1073741824;
+function setupBoot({ mode = 'install', theme = 'light', installed = null, lang = 'vi' } = {}) {
+  return {
+    lang, strings: STRINGS[lang], version: '0.4.0', theme: THEMES[theme], settings: { reduce_motion: false }, features: {},
+    setup: {
+      mode,
+      drives: [
+        { letter: 'C', label: '', free: 61.4 * GB, total: 237 * GB, system: true, removable: false },
+        { letter: 'D', label: 'Data', free: 412 * GB, total: 931 * GB, system: false, removable: false },
+        { letter: 'E', label: '', free: 0.1 * GB, total: 32 * GB, system: false, removable: true },
+      ],
+      suggest: { C: 'C:\\Users\\An\\AppData\\Local\\Programs\\SKANPro', D: 'D:\\SKANPro', E: 'E:\\SKANPro' },
+      folder: installed || 'C:\\Users\\An\\AppData\\Local\\Programs\\SKANPro',
+      installed, pick: true, done: null,
+    },
+  };
+}
+
+const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/setup': 'setup.html' };
+const browser = await chromium.launch();
+
+/** A page of ours, booted with `data`. */
+async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference' } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion });
+  await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(JSON.parse(s)); } }) });");
+  await context.route('http://skanpro.localhost/**', route => {
+    const address = new URL(route.request().url()).pathname;
+    if (address === THEME.url) return route.fulfill({ contentType: 'image/png', body: fs.readFileSync(THEME_PICTURE) });
+    if (address.startsWith('/wallpaper/')) return route.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(PICTURE) });
+    const file = FILES[address] ?? address.slice(1);
+    const full = path.join(root, 'assets/pages', file);
+    if (!full.startsWith(path.join(root, 'assets/pages')) || !fs.existsSync(full)) return route.fulfill({ status: 404, body: 'Not found' });
+    const type = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', webp: 'image/webp' }[file.split('.').pop()];
+    return route.fulfill({ contentType: type, body: fs.readFileSync(full) });
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(`http://skanpro.localhost/${name}`);
+  await page.waitForFunction(() => window.__said.some(m => m.t === 'page.hello'));
+  await page.evaluate(d => window.__skanproBoot(d), data);
+  await page.waitForFunction(() => [...document.images].every(i => i.complete) && document.fonts.status === 'loaded');
+  const said = () => page.evaluate(() => window.__said);
+  return { page, said, errors, close: () => context.close() };
+}
+
+// ---------- the new tab page ----------
+{
+  const { page, said, errors, close } = await open('newtab', boot());
+  check('eight tiles, the ones history gave', (await page.locator('.site').count()) === 8);
+  check('a site with an icon shows it', (await page.locator('.site').nth(0).locator('img').count()) === 1);
+  check('a site without one shows its letter', (await page.locator('.site').nth(5).locator('.letter').textContent()) === 'S');
+  check('the search box says what it does', (await page.locator('#search-text').textContent()) === 'Tìm với Google hoặc nhập địa chỉ');
+  check('the logo is drawn', await page.evaluate(() => [...document.querySelectorAll('#mascot image')].length === 3));
+  await page.mouse.move(640, 400);
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: path.join(out, 'newtab-light.png') });
+
+  await page.click('#search');
+  check('a press on the search box puts the caret in the address bar', (await said()).some(m => m.t === 'page.focus_address'));
+
+  await page.keyboard.press('k');
+  check('a key pressed on the page goes to the address bar', (await said()).some(m => m.t === 'page.type' && m.text === 'k'));
+
+  // The eyes look where the pointer is.
+  const box = await page.locator('#mascot').boundingBox();
+  await page.mouse.move(box.x + box.width / 2 + 600, box.y + box.height / 2);
+  await page.waitForTimeout(700);
+  const right = await page.evaluate(() => document.querySelector('.pupil.left').style.transform);
+  const dx = Number((right.match(/translate\(([-\d.]+)px/) || [])[1]);
+  check('the eyes look right when the pointer is right', dx > 20, right);
+  await page.mouse.move(box.x + box.width / 2, box.y - 300 > 0 ? box.y - 300 : 1);
+  await page.waitForTimeout(700);
+  const up = await page.evaluate(() => document.querySelector('.pupil.left').style.transform);
+  const dy = Number((up.match(/translate\([-\d.]+px,\s*([-\d.]+)px/) || [])[1]);
+  check('and up when it is above', dy < -10, up);
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(70);
+  const blink = await page.evaluate(() => document.querySelector('.pupil.right').style.transform);
+  await page.mouse.up();
+  const lid = Number((blink.match(/scale\(1,\s*([-\d.]+)\)/) || [])[1]);
+  check('a press on the logo makes it blink', lid < 0.6, blink);
+  await page.waitForTimeout(600);
+  const open_ = Number(((await page.evaluate(() => document.querySelector('.pupil.right').style.transform)).match(/scale\(1,\s*([-\d.]+)\)/) || [])[1]);
+  check('and the eyes open again', Math.abs(open_ - 1) < 0.02, open_);
+
+  // Taking a tile off, and putting it back.
+  await page.locator('.site').nth(1).hover();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, 'newtab-hover.png') });
+  await page.locator('.site').nth(1).locator('.drop').click();
+  await page.waitForTimeout(250);
+  check('the removed site is named to the app', (await said()).some(m => m.t === 'newtab.hide' && m.site === 'github.com'));
+  check('a note offers to undo it', await page.locator('#toast').isVisible() && (await page.locator('#toast-text').textContent()) === 'Đã bỏ github.com.');
+  // The app boots the page again without the site.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ sites: SITES.filter(s => s.name !== 'github.com') }));
+  check('the note stays while the page is booted again', await page.locator('#toast').isVisible());
+  await page.screenshot({ path: path.join(out, 'newtab-removed.png') });
+  await page.click('#toast-undo');
+  check('Undo asks for it back', (await said()).some(m => m.t === 'newtab.show' && m.site === 'github.com'));
+  check('and the note goes', !(await page.locator('#toast').isVisible()));
+  check('no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('newtab', boot({ sites: [], blocked: 0 }));
+  check('a new profile pins nothing', (await page.locator('.site').count()) === 0);
+  check('and says where sites will come from', await page.locator('#empty').isVisible());
+  check('no word of YouTube anywhere', !(await page.content()).toLowerCase().includes('youtube'));
+  await page.screenshot({ path: path.join(out, 'newtab-empty.png') });
+  await close();
+}
+
+{
+  const { page, close } = await open('newtab', boot({ theme: 'dark', sites: [], blocked: 0, incognito: true }));
+  check('an incognito window says what it keeps and what it does not', await page.locator('#incognito').isVisible() && (await page.locator('#incognito h1').textContent()) === 'Bạn đang ẩn danh');
+  check('it shows no sites and no line about them', (await page.locator('.site').count()) === 0 && !(await page.locator('#empty').isVisible()));
+  check('the glasses are sunglasses there', await page.evaluate(() => getComputedStyle(document.querySelector('.mascot .shades')).display !== 'none'));
+  await page.screenshot({ path: path.join(out, 'newtab-incognito.png') });
+  await close();
+}
+
+{
+  const { page, close } = await open('newtab', boot({ theme: 'dark' }), { scale: 1.5 });
+  await page.screenshot({ path: path.join(out, 'newtab-dark.png') });
+  await close();
+}
+
+{
+  const { page, close } = await open('newtab', boot({ reduce: true }));
+  const box = await page.locator('#mascot').boundingBox();
+  await page.mouse.move(box.x + box.width / 2 + 500, box.y);
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  check('with less motion asked for, the eyes stay still', (await page.evaluate(() => document.querySelector('.pupil.left').style.transform)) === '');
+  await close();
+}
+
+{
+  const { page, close } = await open('newtab', boot({ lang: 'en' }), { width: 480, height: 760 });
+  check('English words in English', (await page.locator('#search-text').textContent()) === 'Search Google or type an address');
+  await page.screenshot({ path: path.join(out, 'newtab-narrow-en.png') });
+  await close();
+}
+
+// The day's picture behind the page, and who took it.
+{
+  const { page, errors, close } = await open('newtab', boot({ mode: 'daily', wallpaper: DAILY }));
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === '1');
+  check('wallpaper: the picture is there once it is decoded', await page.evaluate(() => document.getElementById('backdrop').naturalWidth === 1920));
+  check('wallpaper: who took it is said, as a link to Bing', (await page.locator('#credit').textContent()).startsWith('Snow-covered forest') && (await page.locator('#credit').getAttribute('href')).startsWith('https://www.bing.com/'));
+  const readable = await page.evaluate(() => getComputedStyle(document.querySelector('.site .name')).color);
+  check('wallpaper: the sites\' names are light on it', readable === 'rgba(255, 255, 255, 0.9)', readable);
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'newtab-wallpaper.png') });
+  // Booted again (a tile taken off, a setting changed): the same picture stays.
+  await page.evaluate(() => { document.getElementById('backdrop').dataset.mark = 'kept'; });
+  await page.evaluate(d => window.__skanproBoot(d), boot({ mode: 'daily', wallpaper: DAILY }));
+  check('wallpaper: booting the page again does not load it again', await page.evaluate(() => document.documentElement.dataset.wallpaper === '1' && document.getElementById('backdrop').dataset.mark === 'kept'));
+  await page.evaluate(d => window.__skanproBoot(d), boot());
+  check('wallpaper: turned off, it goes, and so does the credit', await page.evaluate(() => !document.documentElement.dataset.wallpaper && !document.getElementById('backdrop').hasAttribute('src')) && !(await page.locator('#credit').isVisible()));
+  check('wallpaper: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('newtab', boot({ theme: 'dark', mode: 'own', wallpaper: OWN }), { scale: 1.5 });
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === '1');
+  check('wallpaper: one\'s own picture has no credit line', !(await page.locator('#credit').isVisible()));
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'newtab-wallpaper-dark.png') });
+  await close();
+}
+
+// A store theme's picture (D-082): where the theme says, at its own size,
+// on the theme's ground, with the theme's colour for the words.
+{
+  const { page, errors, close } = await open('newtab', boot({ theme: 'night', mode: 'theme', wallpaper: THEME, store: STORE }));
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === 'placed');
+  await page.waitForTimeout(450);
+  const placed = await page.evaluate(() => {
+    const s = getComputedStyle(document.getElementById('placed'));
+    return { image: s.backgroundImage, position: s.backgroundPosition, repeat: s.backgroundRepeat, size: s.backgroundSize, shown: s.opacity };
+  });
+  check('theme picture: drawn where the theme says, at its own size', placed.image.includes(THEME.url) && placed.position === '50% 100%' && placed.repeat === 'no-repeat' && placed.size === 'auto' && placed.shown === '1', placed);
+  check('theme picture: not stretched over the page as other pictures are', await page.evaluate(() => !document.getElementById('backdrop').hasAttribute('src')));
+  check('theme picture: no veil over it', (await page.evaluate(() => getComputedStyle(document.querySelector('.veil')).opacity)) === '0');
+  const words = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.site .name')); return { color: s.color, plate: s.backgroundColor }; });
+  check('theme picture: the sites\' names sit on plates in the theme\'s colours', words.color === 'rgb(255, 255, 255)' && words.plate === 'rgb(61, 52, 80)', words);
+  await page.screenshot({ path: path.join(out, 'newtab-theme.png') });
+  // Booted again with the same picture: not loaded again.
+  await page.evaluate(() => { document.getElementById('placed').dataset.mark = 'kept'; });
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'night', mode: 'theme', wallpaper: THEME, store: STORE }));
+  check('theme picture: booting the page again does not load it again', await page.evaluate(() => document.documentElement.dataset.wallpaper === 'placed' && document.getElementById('placed').style.backgroundImage.includes('/wallpaper/')));
+  // A picture made for screens twice as dense is drawn at half its size, tiled as the theme says.
+  const twice = { ...THEME, place: { x: 'left', y: 'top', repeat: 'repeat-x', scale: 2 } };
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'night', mode: 'theme', wallpaper: twice, store: { ...STORE, picture: twice.place } }));
+  await page.waitForFunction(() => document.getElementById('placed').style.backgroundRepeat === 'repeat-x');
+  const dense = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('placed')); return { position: s.backgroundPosition, size: s.backgroundSize }; });
+  check('theme picture: one for dense screens is drawn at half its size, where it is put', dense.position === '0% 0%' && dense.size === '600px auto', dense);
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'light' }));
+  check('theme picture: the theme taken off, it goes', await page.evaluate(() => !document.documentElement.dataset.wallpaper && document.getElementById('placed').style.backgroundImage === ''));
+  check('theme picture: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  // A light theme whose picture sits under the words: they keep its dark colour, with a light halo.
+  const middle = { ...THEME, place: { x: 'center', y: 'center', repeat: 'no-repeat', scale: 1 } };
+  const { page, close } = await open('newtab', boot({ theme: 'blossom', mode: 'theme', wallpaper: middle, store: { ...STORE, ntp: '#FBE3EA', ntp_text: '#4A1D2C', picture: middle.place } }));
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === 'placed');
+  const words = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.site .name')); return { color: s.color, plate: s.backgroundColor }; });
+  check('theme picture: on a light theme the names stay dark, on light plates', words.color === 'rgb(74, 29, 44)' && words.plate === 'rgb(255, 255, 255)', words);
+  // Nothing blocked yet: no line, and so no empty plate where it would be.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'blossom', blocked: 0, mode: 'theme', wallpaper: middle, store: { ...STORE, ntp: '#FBE3EA', ntp_text: '#4A1D2C', picture: middle.place } }));
+  check('theme picture: no empty plate where the blocked count would be', !(await page.locator('#status').isVisible()), await page.locator('#status').textContent());
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'newtab-theme-light.png') });
+  await close();
+}
+
+// ---------- settings ----------
+{
+  const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
+  check('settings: ten accent choices (the system\'s, eight, any other)', (await page.locator('#accent .swatch').count()) === 10);
+  check('settings: the system\'s accent is the one chosen', (await page.locator('#accent .swatch.system').getAttribute('aria-checked')) === 'true');
+  await page.locator('#accent .swatch[aria-label="#30A46C"]').click();
+  check('settings: a swatch asks for its colour', (await said()).some(m => m.t === 'settings.set' && m.key === 'accent' && m.value === '#30A46C'));
+  check('settings: the download folder is shown', (await page.locator('#downloads-folder').textContent()) === 'C:\\Users\\An\\Downloads');
+  await page.click('#downloads-change');
+  check('settings: "Change…" asks for the folder dialog', (await said()).some(m => m.t === 'downloads.pick'));
+  check('settings: the shortcut for history is Chrome\'s', await page.locator('#shortcut-list .row', { hasText: STRINGS.vi['shortcut.history'] }).locator('kbd').textContent() === 'CtrlH');
+  check('settings: a paused site has a button that looks like one', (await page.locator('#shield-paused-list .btn.small').count()) === 1);
+  await page.screenshot({ path: path.join(out, 'settings-light.png') });
+
+  // Clearing browsing data.
+  await page.locator('#privacy').scrollIntoViewIfNeeded();
+  await page.locator('[data-clear="history"]').uncheck();
+  await page.locator('[data-clear="cookies"]').check();
+  await page.selectOption('#clear-range', '86400');
+  await page.click('#clear-go');
+  const asked = (await said()).find(m => m.t === 'privacy.clear');
+  check('settings: clearing names what and from when', asked && asked.since === 86400 && asked.kinds.history === false && asked.kinds.cookies === true && asked.kinds.cache === true && asked.kinds.downloads === false, asked);
+  check('settings: and the button says it is at work', (await page.locator('#clear-go').isDisabled()) && (await page.locator('#clear-go').textContent()) === STRINGS.vi['settings.privacy.clearing']);
+  await page.evaluate(() => window.__skanproDone('cleared'));
+  check('settings: done, it says so', (await page.locator('#toast-text').textContent()) === STRINGS.vi['settings.privacy.cleared'] && !(await page.locator('#clear-go').isDisabled()));
+  await page.screenshot({ path: path.join(out, 'settings-privacy.png') });
+  await page.click('#clear-go');
+  await page.evaluate(() => window.__skanproDone('clear-failed'));
+  check('settings: a failure is said too', (await page.locator('#toast-text').textContent()) === STRINGS.vi['settings.privacy.clear_failed'] && !(await page.locator('#clear-go').isDisabled()));
+  await page.locator('#downloads').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+  const plate = await page.evaluate(() => {
+    const lit = document.querySelector('.side .nav[aria-current="true"]');
+    const a = lit.getBoundingClientRect(), b = document.querySelector('.side .pill').getBoundingClientRect();
+    return { lit: lit.getAttribute('href'), off: Math.abs(a.top - b.top) + Math.abs(a.left - b.left) + Math.abs(a.width - b.width) };
+  });
+  check('settings: the plate in the list springs to the part in sight', plate.lit !== '#appearance' && plate.off < 1, plate);
+  check('settings: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, errors, close } = await open('settings', boot({ page: 'settings', theme: 'dark', accent: '#D6409F', pick: false }), { scale: 1.5 });
+  check('settings: a chosen accent is marked', (await page.locator('#accent .swatch[aria-label="#D6409F"]').getAttribute('aria-checked')) === 'true');
+  check('settings: without a folder dialog, no "Change…" and no "ask where"', !(await page.locator('#downloads-change').isVisible()) && !(await page.locator('label.row[data-needs="pick_folder"]').isVisible()));
+  await page.locator('#downloads').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: path.join(out, 'settings-dark.png') });
+  check('settings (dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// The new tab page's picture in the settings.
+{
+  const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
+  check('settings: no picture by default, and no row for one', (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'off' && !(await page.locator('#wallpaper-row').isVisible()));
+  check('settings: the theme colour is called that', (await page.locator('#l-accent').textContent()) === 'Màu chủ đề');
+  // "Your picture" with none chosen yet: the file dialog first.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-setting="wallpaper"] label', { hasText: STRINGS.vi['settings.wallpaper.own'] }).click()]);
+  check('settings: "Your picture" asks for a file first', chooser.isMultiple() === false);
+  check('settings: and the choice stays where it was until there is one', (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'off' && !(await said()).some(m => m.t === 'settings.set' && m.key === 'wallpaper'));
+  await chooser.setFiles(PICTURE);
+  await page.waitForFunction(() => window.__said.some(m => m.t === 'wallpaper.own'));
+  const handed = (await said()).find(m => m.t === 'wallpaper.own');
+  check('settings: the picture goes to the app as a JPEG', handed.data.startsWith('data:image/jpeg;base64,') && handed.data.length > 10000, handed.data.slice(0, 40));
+  // The app keeps it and boots the page again.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'own', wallpaper: OWN, own: true }));
+  await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
+  check('settings: then it shows, small, with a way to change it', await page.locator('#wallpaper-choose').isVisible() && (await page.locator('#wallpaper-hint').textContent()) === STRINGS.vi['settings.wallpaper.hint.own']);
+  await page.waitForTimeout(600);
+  await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-wallpaper-own.png') });
+  // The day's picture: a word about Bing, and who took today's.
+  await page.locator('[data-setting="wallpaper"] label', { hasText: STRINGS.vi['settings.wallpaper.daily'] }).click();
+  check('settings: "Picture of the day" is asked for', (await said()).some(m => m.t === 'settings.set' && m.key === 'wallpaper' && m.value === 'daily'));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'daily', wallpaper: null, own: true }));
+  check('settings: until it comes, it says it is on its way', (await page.locator('#wallpaper-note').textContent()) === STRINGS.vi['settings.wallpaper.waiting'] && !(await page.locator('#wallpaper-choose').isVisible()));
+  check('settings: and says Bing is asked', (await page.locator('#wallpaper-hint').textContent()).includes('Bing'));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'daily', wallpaper: DAILY, own: true }));
+  await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
+  check('settings: then who took it', (await page.locator('#wallpaper-note').textContent()).startsWith('Snow-covered forest'));
+  await page.waitForTimeout(600);
+  await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-wallpaper-daily.png') });
+  // A picture chosen before comes back without a file dialog.
+  await page.locator('[data-setting="wallpaper"] label', { hasText: STRINGS.vi['settings.wallpaper.own'] }).click();
+  check('settings: a picture chosen before is taken again without asking', (await said()).some(m => m.t === 'settings.set' && m.key === 'wallpaper' && m.value === 'own'));
+  check('settings (wallpaper): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('settings', boot({ page: 'settings', incognito: true, mode: 'daily', wallpaper: DAILY }));
+  check('settings: an incognito window offers no new tab picture', !(await page.locator('[data-setting="wallpaper"]').isVisible()) && !(await page.locator('#wallpaper-row').isVisible()));
+  check('settings: nor store themes', !(await page.locator('#store-theme-row').isVisible()));
+  await close();
+}
+
+// A theme from the Chrome Web Store in the settings (D-082).
+{
+  const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
+  check('store theme: without one, the row says where to find one', await page.locator('#store-theme-row').isVisible() && (await page.locator('#store-theme-hint').textContent()) === STRINGS.vi['settings.store_theme.hint']);
+  check('store theme: and has nothing to take off', !(await page.locator('#store-theme-remove').isVisible()) && !(await page.locator('#wallpaper-theme-choice').isVisible()));
+  await page.click('#store-theme-find');
+  check('store theme: "Find themes" asks the app to open the store\'s themes', (await said()).some(m => m.t === 'ext.themes'));
+  // A theme is used: its colours, its picture behind the new tab page.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'theme', wallpaper: THEME, store: STORE }));
+  check('store theme: the one in use is named', (await page.locator('#store-theme-hint').textContent()).includes('“SKANPro Test Theme”'));
+  check('store theme: no theme colour is marked while it gives the colours', (await page.locator('#accent .swatch[aria-checked="true"]').count()) === 0);
+  check('store theme: its picture is a choice for the new tab page, and the chosen one', await page.locator('#wallpaper-theme-choice').isVisible() && (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'theme' && (await page.locator('#wallpaper-hint').textContent()) === STRINGS.vi['settings.wallpaper.hint.theme']);
+  await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
+  check('store theme: shown small, with no way to change it there', !(await page.locator('#wallpaper-choose').isVisible()));
+  await page.waitForTimeout(600);
+  await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-store-theme.png') });
+  await page.click('#store-theme-remove');
+  check('store theme: "Remove theme" asks for it to go', (await said()).some(m => m.t === 'settings.set' && m.key === 'store_theme' && m.value === null));
+  // A theme without a picture: no picture choice for it.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', store: { ...STORE, picture: null } }));
+  check('store theme: one without a picture offers none', await page.locator('#store-theme-remove').isVisible() && !(await page.locator('#wallpaper-theme-choice').isVisible()));
+  check('store theme: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('settings', boot({ page: 'settings', themes: false }));
+  check('store theme: where the store cannot be used, no row for it', !(await page.locator('#store-theme-row').isVisible()));
+  await close();
+}
+
+// ---------- history ----------
+{
+  const visit = (url, title, ago, i) => ({ url, title, last: NOW - ago, site: new URL(url).hostname, letter: new URL(url).hostname[0].toUpperCase(), tint: TINTS[i % TINTS.length] });
+  const HISTORY = {
+    q: '', offset: 0, more: true, icons: { 'github.com': ICONS['github.com'] ?? undefined },
+    items: [
+      visit('https://github.com/skanpro', 'SKANPro trên GitHub', 120, 1),
+      visit('https://vnexpress.net/', 'VnExpress - Báo tiếng Việt nhiều người xem nhất', 3600, 0),
+      visit('https://vi.wikipedia.org/wiki/Rust', 'Rust (ngôn ngữ lập trình) – Wikipedia tiếng Việt', 86400 + 200, 2),
+    ],
+  };
+  const { page, said, errors, close } = await open('history', boot({ page: 'history', history: HISTORY }));
+  check('history: three visits over two days', (await page.locator('.visit').count()) === 3 && (await page.locator('.day').count()) === 2);
+  check('history: today is called today', (await page.locator('.day h2').first().textContent()).startsWith(STRINGS.vi['history.today']));
+  await page.fill('#history-q', 'rust');
+  await page.waitForTimeout(250);
+  check('history: a search asks the app', (await said()).some(m => m.t === 'history.search' && m.q === 'rust' && m.offset === 0));
+  await page.evaluate(d => window.__skanproHistory(d), { ...HISTORY, q: 'rust', more: false, items: HISTORY.items.slice(2) });
+  check('history: and shows what it found', (await page.locator('.visit').count()) === 1);
+  await page.fill('#history-q', '');
+  await page.waitForTimeout(250);
+  await page.evaluate(d => window.__skanproHistory(d), HISTORY);
+  await page.locator('.visit').nth(1).hover();
+  await page.screenshot({ path: path.join(out, 'history-light.png') });
+  await page.locator('.visit').nth(1).locator('.drop').click();
+  await page.waitForTimeout(260);
+  check('history: a visit taken off is named to the app', (await said()).some(m => m.t === 'history.remove' && m.url === 'https://vnexpress.net/'));
+  check('history: and leaves the list', (await page.locator('.visit').count()) === 2);
+  check('history: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// ---------- downloads ----------
+function dl(id, name, state, extra = {}) {
+  const parts = name.split('.');
+  const ext = parts.length > 1 ? parts.pop().toUpperCase() : '';
+  return { id, name, url: `https://files.example.org/${name}`, host: 'files.example.org', state, missing: false, fraction: null, status: '', started: NOW - id * 60, can_pause: true, ext: ext.length <= 4 ? ext : '', tint: TINTS[id % TINTS.length], ...extra };
+}
+const V = STRINGS.vi;
+const DOWNLOADS = {
+  q: '', folder: 'C:\\Users\\An\\Downloads',
+  items: [
+    dl(9, 'SKANPro-ban-thu-4-windows.zip', 'running', { fraction: 0.42, status: '34,2 MB / 81,5 MB, còn 12 giây', host: 'github.com' }),
+    dl(8, 'bai-giang-tuan-3.pdf', 'paused', { fraction: 0.7, status: `${V['downloads.paused']}, 2,1 MB / 3 MB` }),
+    dl(7, 'video-ky-niem.mp4', 'running', { status: '120 MB' }),
+    dl(6, 'hoa-don-thang-11.pdf', 'done', { fraction: 1, status: '412 KB' }),
+    dl(5, 'setup.exe', 'failed', { status: V['downloads.failed.network'] }),
+    dl(4, 'anh-cuoi-tuan.jpg', 'done', { fraction: 1, status: V['downloads.missing'], missing: true }),
+    dl(3, 'README', 'cancelled', { status: V['downloads.cancelled'] }),
+    dl(2, 'bang-luong.xlsx', 'done', { fraction: 1, status: '88,4 KB', started: NOW - 86400 - 3600 }),
+  ],
+};
+const row = (page, id) => page.locator('.dl').filter({ has: page.locator('.name', { hasText: DOWNLOADS.items.find(i => i.id === id)?.name ?? `#${id}` }) });
+
+{
+  const { page, said, errors, close } = await open('downloads', boot({ page: 'downloads', downloads: DOWNLOADS }));
+  check('downloads: eight files over two days', (await page.locator('.dl').count()) === 8 && (await page.locator('.day').count()) === 2);
+  check('downloads: where they are saved is said', (await page.locator('#downloads-where').textContent()) === V['downloads.saved_to'].replace('{folder}', 'C:\\Users\\An\\Downloads'));
+  check('downloads: "Change…" leads to the settings', (await page.locator('#downloads-change').getAttribute('href')) === 'settings#downloads' && await page.locator('#downloads-change').isVisible());
+  const fill = await row(page, 9).locator('.fill').evaluate(el => el.style.transform);
+  check('downloads: a file coming has its bar', fill === 'scaleX(0.42)', fill);
+  check('downloads: one of no known size has the moving bar', await row(page, 7).evaluate(el => el.classList.contains('unknown')));
+  check('downloads: its ending is on its tile', (await row(page, 6).locator('.kind').textContent()) === 'PDF');
+  check('downloads: a file with no ending gets an arrow', (await row(page, 3).locator('.kind svg').count()) === 1);
+  check('downloads: a file that has gone is struck through', await row(page, 4).evaluate(el => el.classList.contains('missing') && getComputedStyle(el.querySelector('.name')).textDecorationLine === 'line-through'));
+  const words = async id => (await row(page, id).locator('.actions .btn').allTextContents()).join('|');
+  check('downloads: the buttons fit the state', (await words(9)) === `${V['downloads.pause']}|${V['downloads.cancel']}` && (await words(8)) === `${V['downloads.resume']}|${V['downloads.cancel']}`
+    && (await words(6)) === V['downloads.show_in_folder'] && (await words(5)) === V['downloads.retry'] && (await words(4)) === V['downloads.retry'], [await words(9), await words(8), await words(6), await words(5), await words(4)]);
+  check('downloads: a file still coming cannot be taken off the list', !(await row(page, 9).locator('.drop').isVisible()));
+  await page.screenshot({ path: path.join(out, 'downloads-light.png') });
+
+  await row(page, 6).locator('.dl-file').click();
+  check('downloads: a press on a finished file opens it', (await said()).some(m => m.t === 'downloads.open' && m.id === 6));
+  const before = (await said()).length;
+  await row(page, 9).locator('.dl-file').click({ force: true });
+  check('downloads: a press on one still coming does nothing', (await said()).length === before);
+  await row(page, 9).locator('.actions .btn').first().click();
+  check('downloads: Pause asks for it', (await said()).some(m => m.t === 'downloads.pause' && m.id === 9));
+  check('downloads: and waits for the answer', await row(page, 9).locator('.actions .btn').first().isDisabled());
+  await row(page, 4).locator('.actions .btn').click();
+  check('downloads: a file that has gone can be downloaded again', (await said()).some(m => m.t === 'downloads.retry' && m.id === 4));
+  await row(page, 6).locator('.actions .btn').click();
+  check('downloads: "Show in folder" asks for it', (await said()).some(m => m.t === 'downloads.show' && m.id === 6));
+
+  // News from the app: the rows change in place.
+  await page.evaluate(() => { document.querySelectorAll('.dl').forEach((el, i) => { el.dataset.mark = String(i); }); });
+  const update = (items, q = '') => page.evaluate(d => window.__skanproDownloads(d), { ...DOWNLOADS, q, items });
+  await update(DOWNLOADS.items.map(i => (i.id === 9 ? { ...i, fraction: 0.8, status: '65,2 MB / 81,5 MB, còn 4 giây' } : i)));
+  check('downloads: progress moves the bar of the same row', (await row(page, 9).evaluate(el => el.dataset.mark)) === '0' && (await row(page, 9).locator('.fill').evaluate(el => el.style.transform)) === 'scaleX(0.8)');
+  await update(DOWNLOADS.items.map(i => (i.id === 9 ? { ...i, state: 'done', fraction: 1, status: '81,5 MB' } : i)));
+  check('downloads: a file that has come lands with a hop', await row(page, 9).evaluate(el => el.classList.contains('landed')));
+  check('downloads: and offers to show it', (await words(9)) === V['downloads.show_in_folder'] && !(await row(page, 9).locator('.bar').isVisible()));
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: path.join(out, 'downloads-landed.png') });
+  const arriving = [dl(10, 'tai-lieu-moi.docx', 'running', { fraction: 0.05, status: '120 KB / 2,4 MB' }), ...DOWNLOADS.items.map(i => (i.id === 9 ? { ...i, state: 'done', fraction: 1, status: '81,5 MB' } : i))];
+  await update(arriving);
+  check('downloads: a new download comes in on top', (await page.locator('.dl').first().locator('.name').textContent()) === 'tai-lieu-moi.docx' && await page.locator('.dl').first().evaluate(el => el.classList.contains('arriving')));
+  check('downloads: the others are the same rows', (await row(page, 6).evaluate(el => el.dataset.mark)) === '3');
+
+  // Taking one off: it slides away, then the app hears.
+  await row(page, 6).hover();
+  await row(page, 6).locator('.drop').click();
+  check('downloads: the app hears only once it has slid away', !(await said()).some(m => m.t === 'downloads.remove'));
+  await update(arriving);
+  await page.waitForTimeout(260);
+  check('downloads: then it is named to the app', (await said()).some(m => m.t === 'downloads.remove' && m.id === 6));
+  check('downloads: and gone from the page', (await page.locator('.dl').count()) === 8);
+  await update(arriving);
+  check('downloads: an update still holding it does not bring it back', (await page.locator('.dl').count()) === 8);
+
+  // Searching.
+  await page.fill('#downloads-q', 'pdf');
+  await page.waitForTimeout(250);
+  check('downloads: a search asks the app', (await said()).some(m => m.t === 'downloads.search' && m.q === 'pdf'));
+  await update(arriving);
+  check('downloads: news for another search is not shown', (await page.locator('.dl').count()) === 8);
+  await update(DOWNLOADS.items.filter(i => i.name.endsWith('.pdf') && i.id !== 6), 'pdf');
+  check('downloads: what was found is shown', (await page.locator('.dl').count()) === 1);
+  check('downloads: "Clear list" is not offered while searching', !(await page.locator('#downloads-clear').isVisible()));
+  await page.fill('#downloads-q', 'khong-co');
+  await page.waitForTimeout(250);
+  await update([], 'khong-co');
+  check('downloads: nothing found says so', (await page.locator('#downloads-empty').textContent()) === V['downloads.none_found'].replace('{q}', 'khong-co'));
+  await page.fill('#downloads-q', '');
+  await page.waitForTimeout(250);
+  await update(arriving);
+
+  await page.click('#downloads-clear');
+  check('downloads: "Clear list" asks for it', (await said()).some(m => m.t === 'downloads.clear'));
+  check('downloads: and says the files stay', (await page.locator('#toast-text').textContent()) === V['downloads.cleared']);
+  await page.evaluate(() => window.__skanproDone('missing'));
+  check('downloads: a file that cannot be opened is said to have gone', (await page.locator('#toast-text').textContent()) === V['downloads.missing']);
+  await page.click('#downloads-folder');
+  check('downloads: the folder button opens the folder', (await said()).some(m => m.t === 'downloads.folder'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  check('downloads: back in sight, it asks the app to look for files that went', (await said()).some(m => m.t === 'downloads.look'));
+  check('downloads: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  // The app still holds an earlier page's search: a fresh page asks again.
+  const { page, said, close } = await open('downloads', boot({ page: 'downloads', downloads: { ...DOWNLOADS, q: 'zip', items: DOWNLOADS.items.slice(0, 1) } }));
+  check('downloads: a fresh page does not show an old search', (await said()).some(m => m.t === 'downloads.search' && m.q === ''));
+  await close();
+}
+
+{
+  const { page, errors, close } = await open('downloads', boot({ page: 'downloads', theme: 'dark', downloads: DOWNLOADS }), { scale: 1.5 });
+  await row(page, 9).hover();
+  await page.screenshot({ path: path.join(out, 'downloads-dark.png') });
+  check('downloads (dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('downloads', boot({ page: 'downloads', downloads: { ...DOWNLOADS, items: [] }, pick: false }));
+  check('downloads: an empty list says what will be there', (await page.locator('#downloads-empty').textContent()) === V['downloads.empty.page']);
+  check('downloads: nothing to clear, no "Clear list"', !(await page.locator('#downloads-clear').isVisible()));
+  check('downloads: without a folder dialog, no "Change…"', !(await page.locator('#downloads-change').isVisible()));
+  await page.screenshot({ path: path.join(out, 'downloads-empty.png') });
+  await close();
+}
+
+{
+  const { page, close } = await open('downloads', boot({ page: 'downloads', lang: 'en', downloads: { ...DOWNLOADS, items: DOWNLOADS.items.map(i => ({ ...i, status: i.status.replace('còn', 'about').replace(/,(\d)/g, '.$1') })) } }), { width: 520, height: 760 });
+  await page.screenshot({ path: path.join(out, 'downloads-narrow-en.png') });
+  await close();
+}
+
+// ---------- the extensions page (D-079) ----------
+const EXTENSIONS = {
+  on: true, ready: true, looking: false,
+  items: [
+    {
+      id: 'eimadpbcbfnmbkopoojfekhnkhdbieeh', name: 'Dark Reader', version: '4.9.96',
+      description: 'Dark mode for every website. Take care of your eyes, use dark theme for night and daily browsing.',
+      enabled: true, popup: true, options: true, store: 'chrome', page: 'https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh',
+      icon: ICONS['github.com'] ?? null, perms: [V['ext.perm.all_sites']], partly: false, waiting: null,
+    },
+    {
+      id: 'jbkfoedolllekgbhcbcoahefnbanhhlh', name: 'Bitwarden Password Manager', version: '2024.12.0',
+      description: 'At home, at work, or on the go, Bitwarden easily secures all your passwords, passkeys, and sensitive information.',
+      enabled: true, popup: true, options: false, store: 'edge', page: 'https://microsoftedge.microsoft.com/addons/detail/jbkfoedolllekgbhcbcoahefnbanhhlh',
+      icon: null, perms: [V['ext.perm.all_sites'], V['ext.perm.tabs'], V['ext.perm.clipboard_write']], partly: true,
+      waiting: { version: '2025.1.0', perms: [V['ext.perm.downloads']] },
+    },
+    {
+      id: 'aapbdbdomjkkjkaonfhkkikfgjllcleb', name: 'Google Dịch', version: '2.0.16',
+      description: 'Xem bản dịch dễ dàng khi duyệt web.',
+      enabled: false, popup: true, options: true, store: 'chrome', page: 'https://chromewebstore.google.com/detail/aapbdbdomjkkjkaonfhkkikfgjllcleb',
+      icon: null, perms: [], partly: false, waiting: null,
+    },
+  ],
+};
+{
+  const { page, said, errors, close } = await open('extensions', boot({ page: 'extensions', extensions: EXTENSIONS }));
+  const card = i => page.locator('#ext-list .ext').nth(i);
+  check('extensions: a card each', (await page.locator('#ext-list .ext').count()) === 3);
+  check('extensions: the title is the page\'s', (await page.locator('h1').textContent()) === V['ext.title']);
+  check('extensions: one that is off is drawn so, its switch off', (await card(2).getAttribute('class')).includes('off') && !(await card(2).locator('.switch').isChecked()));
+  check('extensions: its options wait until it is on', await card(2).locator('.ext-options').isDisabled());
+  check('extensions: a letter where there is no icon', (await card(1).locator('.ext-icon').textContent()) === 'B');
+  check('extensions: what it may do, counted', (await card(1).locator('summary').textContent()) === V['ext.perms'].replace('{n}', '3'));
+  check('extensions: nothing asked, said so', (await card(2).locator('summary').textContent()) === V['ext.perms.none']);
+  check('extensions: the store it came from', (await card(1).locator('.quiet-link').textContent()) === V['ext.in_store.edge']);
+  check('extensions: a newer version that asks for more waits', (await card(1).locator('.ext-wait span').textContent()).startsWith(V['ext.waiting'].replace('{version}', '2025.1.0')));
+  await page.screenshot({ path: path.join(out, 'extensions-light.png') });
+
+  // The switch: says so at once, and the card stays the same card when
+  // the app answers (so the knob finishes its slide).
+  await page.evaluate(() => { document.querySelector('#ext-list .ext').__mark = 1; });
+  await card(0).locator('.switch').click();
+  const asked = (await said()).find(m => m.t === 'ext.enable');
+  check('extensions: the switch asks to turn it off', asked && asked.id === EXTENSIONS.items[0].id && asked.on === false, asked);
+  check('extensions: and the card goes grey at once', (await card(0).getAttribute('class')).includes('off'));
+  const answered = { ...EXTENSIONS, items: EXTENSIONS.items.map((e, i) => i === 0 ? { ...e, enabled: false } : e) };
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: answered }));
+  check('extensions: the app\'s answer keeps the card', await page.evaluate(() => document.querySelector('#ext-list .ext').__mark === 1));
+  check('extensions: ... and its state', !(await card(0).locator('.switch').isChecked()) && await card(0).locator('.ext-options').isDisabled());
+
+  // What it may do opens, and stays open when the card is built again.
+  await card(1).locator('summary').click();
+  check('extensions: what it may do opens', (await card(1).locator('.ext-perms li').count()) === 3);
+  const newer = { ...answered, items: answered.items.map((e, i) => i === 1 ? { ...e, description: e.description + ' Now faster.' } : e) };
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: newer }));
+  check('extensions: a card built again stays open where it was', await card(1).locator('.ext-perms').evaluate(d => d.open));
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'extensions-open.png') });
+
+  await card(1).locator('.ext-wait button').click();
+  check('extensions: "Update" says yes to the newer version', (await said()).some(m => m.t === 'ext.accept' && m.id === EXTENSIONS.items[1].id));
+  await card(2).locator('.quiet-link').evaluate(a => a.getAttribute('target'));
+  await page.click('#ext-look');
+  check('extensions: "Check for updates" asks, and waits', (await said()).some(m => m.t === 'ext.look') && await page.locator('#ext-look').isDisabled() && (await page.locator('#ext-look-text').textContent()) === V['ext.looking']);
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: { ...newer, looking: false } }));
+  check('extensions: the look over, the button is back', !(await page.locator('#ext-look').isDisabled()));
+
+  // Removing asks twice.
+  const remove = card(1).locator('.btn.danger');
+  await remove.click();
+  check('extensions: the first press of Remove says what the second does', (await remove.textContent()) === V['ext.remove.sure'] && (await remove.getAttribute('class')).includes('armed'));
+  check('extensions: ... and removes nothing yet', !(await said()).some(m => m.t === 'ext.remove'));
+  await remove.click();
+  await page.waitForTimeout(320);
+  check('extensions: the second removes it', (await said()).some(m => m.t === 'ext.remove' && m.id === EXTENSIONS.items[1].id));
+  check('extensions: its card has gone', (await page.locator('#ext-list .ext').count()) === 2);
+  check('extensions: and a note says so', (await page.locator('#toast-text').textContent()) === V['ext.removed'].replace('{name}', 'Bitwarden Password Manager'));
+  // The app's list still has it for a moment: it stays away.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: newer }));
+  check('extensions: a card being removed does not come back', (await page.locator('#ext-list .ext').count()) === 2);
+  await page.click('#ext-store');
+  check('extensions: "Find more" opens the store', (await said()).some(m => m.t === 'ext.store'));
+  check('extensions: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, said, errors, close } = await open('extensions', boot({ page: 'extensions', theme: 'dark', extensions: EXTENSIONS }), { scale: 1.5 });
+  await page.locator('#ext-list .ext').nth(1).locator('summary').click();
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'extensions-dark.png') });
+  check('extensions (dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, said, close } = await open('extensions', boot({ page: 'extensions', extensions: { on: true, ready: true, looking: false, items: [] } }));
+  check('extensions: none yet says how to add one', await page.locator('#ext-empty').isVisible() && (await page.locator('.ext-empty-how').textContent()) === V['ext.empty.how'] && !(await page.locator('#ext-lede').isVisible()));
+  check('extensions: none yet, nothing to look for updates of', !(await page.locator('#ext-look').isVisible()) && await page.locator('#ext-store').isVisible());
+  await page.click('#ext-empty-store');
+  check('extensions: ... with a way to the store', (await said()).some(m => m.t === 'ext.store'));
+  await page.screenshot({ path: path.join(out, 'extensions-empty.png') });
+  // One arrives while the page is open: it hops in.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: { ...EXTENSIONS, items: EXTENSIONS.items.slice(0, 1) } }));
+  check('extensions: one that arrives hops in, and the empty words go', (await page.locator('#ext-list .ext.arriving').count()) === 1 && !(await page.locator('#ext-empty').isVisible()));
+  await close();
+}
+{
+  const { page, close } = await open('extensions', boot({ page: 'extensions', incognito: true, extensions: { on: false, incognito: true, items: [] } }));
+  check('extensions: in incognito, said, and nothing to press', (await page.locator('#ext-off').textContent()) === V['ext.off.incognito'] && !(await page.locator('#ext-store').isVisible()) && !(await page.locator('#ext-empty').isVisible()));
+  await close();
+}
+{
+  const { page, close } = await open('extensions', boot({ page: 'extensions', lang: 'en', extensions: EXTENSIONS }), { width: 560, height: 900 });
+  await page.screenshot({ path: path.join(out, 'extensions-narrow-en.png'), fullPage: true });
+  await close();
+}
+
+// ---------- the installer (D-078) ----------
+for (const theme of ['light', 'dark']) {
+  const { page, said, errors, close } = await open('setup', setupBoot({ theme }), { width: 620, height: 520 });
+  check(`setup ${theme}: a tile per drive, the system's chosen`, (await page.locator('.drive').count()) === 3 && (await page.locator('.drive[aria-checked="true"] .drive-name').textContent()) === 'C:');
+  check(`setup ${theme}: a drive without room cannot be picked`, await page.locator('.drive[data-letter="E"]').isDisabled());
+  check(`setup ${theme}: the folder shown is where it goes`, (await page.locator('#folder').textContent()).endsWith('\\Programs\\SKANPro'));
+  await page.screenshot({ path: path.join(out, `setup-${theme}.png`) });
+  await page.click('.drive[data-letter="D"]');
+  check(`setup ${theme}: picking D puts it in D:\\SKANPro`, (await page.locator('#folder').textContent()) === 'D:\\SKANPro' && (await page.locator('.drive[aria-checked="true"]').getAttribute('data-letter')) === 'D');
+  await page.click('#pick');
+  check(`setup ${theme}: "Change…" asks for a folder`, (await said()).some(m => m.t === 'setup.pick'));
+  await page.evaluate(() => window.__setupFolder('F:\\Apps\\SKANPro'));
+  check(`setup ${theme}: a folder picked shows, and no drive tile is chosen`, (await page.locator('#folder').textContent()) === 'F:\\Apps\\SKANPro' && (await page.locator('.drive[aria-checked="true"]').count()) === 0);
+  await page.click('.drive[data-letter="D"]');
+  await page.uncheck('#desktop');
+  await page.click('#go');
+  const asked = (await said()).find(m => m.t === 'setup.install');
+  check(`setup ${theme}: "Install" sends the folder and the shortcut choice`, asked && asked.folder === 'D:\\SKANPro' && asked.desktop === false, asked);
+  check(`setup ${theme}: while it works, the button says so and waits`, await page.locator('#go').isDisabled());
+  await page.evaluate(() => window.__setupDone({ ok: false, why: 'running', detail: '' }));
+  check(`setup ${theme}: a failure is said, and the button comes back`, (await page.locator('#install-failed').textContent()) === STRINGS.vi['setup.failed.running'] && !(await page.locator('#go').isDisabled()));
+  await page.screenshot({ path: path.join(out, `setup-${theme}-failed.png`) });
+  await page.click('#go');
+  await page.evaluate(() => window.__setupDone({ ok: true, folder: 'D:\\SKANPro' }));
+  await page.waitForTimeout(800);
+  check(`setup ${theme}: done, it offers to open SKANPro`, await page.locator('#open').isVisible() && !(await page.locator('#install').isVisible()));
+  await page.screenshot({ path: path.join(out, `setup-${theme}-done.png`) });
+  await page.click('#open');
+  check(`setup ${theme}: "Open SKANPro" asks for it`, (await said()).some(m => m.t === 'setup.open'));
+  check(`setup ${theme}: no errors in the page`, errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, close } = await open('setup', setupBoot({ installed: 'D:\\SKANPro' }), { width: 620, height: 520 });
+  check('setup: installed already, it says the data stays, and picks that folder', (await page.locator('#again').isVisible()) && (await page.locator('#folder').textContent()) === 'D:\\SKANPro');
+  await page.screenshot({ path: path.join(out, 'setup-again.png') });
+  await close();
+}
+{
+  const { page, said, errors, close } = await open('setup', setupBoot({ mode: 'uninstall' }), { width: 520, height: 340 });
+  check('uninstall: the remover shows, not the installer', (await page.locator('#uninstall').isVisible()) && !(await page.locator('#install').isVisible()));
+  check('uninstall: the data stays unless asked', !(await page.locator('#remove-data').isChecked()));
+  await page.screenshot({ path: path.join(out, 'uninstall.png') });
+  await page.check('#remove-data');
+  await page.click('#remove');
+  const asked = (await said()).find(m => m.t === 'uninstall.go');
+  check('uninstall: "Uninstall" says whether the data goes', asked && asked.remove_data === true, asked);
+  check('uninstall: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// ---------- updates in the settings (D-078) ----------
+{
+  const { page, said, close } = await open('settings', boot({ page: 'settings' }));
+  check('settings: the update row says SKANPro looks by itself', (await page.locator('#update-state').textContent()) === STRINGS.vi['settings.update.idle']);
+  await page.click('#update-look');
+  check('settings: "Check for updates" asks to look', (await said()).some(m => m.t === 'update.look'));
+  await page.evaluate(() => window.__skanproUpdate({ on: true, state: 'fetching', version: '0.4.1', pct: 42, current: '0.4.0' }));
+  check('settings: a download in progress shows how far', (await page.locator('#update-state').textContent()).includes('42') && await page.locator('#update-look').isDisabled());
+  await page.evaluate(() => window.__skanproUpdate({ on: true, state: 'ready', version: '0.4.1', pct: 100, current: '0.4.0' }));
+  check('settings: ready, the button puts it in place', (await page.locator('#update-look').textContent()) === STRINGS.vi['settings.update.apply']);
+  await page.locator('#about').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(out, 'settings-update-ready.png') });
+  await page.click('#update-look');
+  check('settings: ... and asks for it', (await said()).some(m => m.t === 'update.apply'));
+  await page.evaluate(() => window.__skanproUpdate({ on: false, state: 'idle', version: '', pct: 0, current: '0.4.0' }));
+  check('settings: a copy that does not update itself says so, without a button', (await page.locator('#update-state').textContent()) === STRINGS.vi['settings.update.off'] && !(await page.locator('#update-look').isVisible()));
+  await close();
+}
+
+// ---------- the task manager ----------
+{
+  const { page, said, errors, close } = await open('tasks', boot({ page: 'tasks' }));
+  await page.waitForTimeout(120);
+  check('tasks: the page asks to be measured', (await said()).some(m => m.t === 'tasks.ask'));
+  const MB = 1048576;
+  await page.evaluate(d => window.__skanproTasks(d), {
+    measured: true, memory: 612 * MB, cpu: 4.2, asleep: [1, 2],
+    rows: [
+      { kind: 'page', tabs: ['YouTube', 'GitHub'], memory: 401 * MB, cpu: 3.1 },
+      { kind: 'gpu', tabs: [], memory: 132 * MB, cpu: 12.4 },
+      { kind: 'browser', tabs: [], memory: 41 * MB, cpu: 0.3 },
+      { kind: 'app', tabs: [], memory: 38 * MB, cpu: null },
+    ],
+  });
+  check('tasks: a row for each part', (await page.locator('#tasks tbody tr').count()) === 4);
+  check('tasks: the busy one stands out', (await page.locator('#tasks tbody tr.busy').count()) === 1);
+  await page.screenshot({ path: path.join(out, 'tasks-light.png') });
+  await page.evaluate(() => window.__skanproTasks({ measured: false, memory: 0, cpu: 0, rows: [], asleep: [] }));
+  check('tasks: unmeasured, it says so and shows no table', await page.locator('#tasks-none').isVisible() && !(await page.locator('#tasks-box').isVisible()));
+  check('tasks: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// ---------- the page that sends a picture to Google Lens (D-089) ----------
+// As the app serves it, with its policy: lens.rs's test writes it out into
+// target/lens/ (cargo test first). Lens's answer, a redirect into
+// google.com, is played here; the browser is offline, so nothing reaches
+// Google and the answer's page is the browser's own error page. The page
+// comes after another one, as in a tab where Back has somewhere to go.
+{
+  const dir = path.join(root, 'target/lens');
+  if (!fs.existsSync(path.join(dir, 'sending.html'))) {
+    check('lens: the page as the app serves it is there (cargo test writes it out)', false);
+  } else {
+    const policy = fs.readFileSync(path.join(dir, 'policy.txt'), 'utf8');
+    const picture = fs.readFileSync(path.join(dir, 'picture.png'));
+    const ANSWER = 'https://www.google.com/search?lns=answer';
+    const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    await context.setOffline(true);
+    let sent = null;
+    let served = 0;
+    const html = body => ({ contentType: 'text/html; charset=utf-8', body });
+    await context.route('https://skanpro.localhost/**', route => {
+      const address = new URL(route.request().url()).pathname;
+      if (address === '/lens.js') return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(root, 'assets/pages/lens.js')) });
+      if (address === '/lens/sample') {
+        // Once only, as lens.rs serves it; asked again, the page that sends nothing.
+        served++;
+        return route.fulfill({ ...html(fs.readFileSync(path.join(dir, served === 1 ? 'sending.html' : 'nothing.html'))), headers: { 'content-security-policy': policy } });
+      }
+      if (address === '/before') return route.fulfill(html('<title>Before</title>'));
+      if (address === '/newtab') return route.fulfill(html('<title>New tab</title>'));
+      return route.fulfill({ status: 404, body: 'Not found' });
+    });
+    await context.route('https://lens.google.com/**', route => {
+      const request = route.request();
+      sent = { url: new URL(request.url()), method: request.method(), type: request.headers()['content-type'] ?? '', body: request.postDataBuffer() };
+      return route.fulfill({ status: 303, headers: { location: ANSWER } });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    const asked = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('request', r => asked.push(r.url()));
+    await page.goto('https://skanpro.localhost/before');
+    const before = await page.evaluate(() => history.length);
+    await page.goto('https://skanpro.localhost/lens/sample', { waitUntil: 'commit' });
+    // (Offline, the answer's page is an error page: waited for by its address.)
+    let left = false;
+    for (let i = 0; i < 50 && !left; i++) {
+      await page.waitForTimeout(100);
+      left = !page.url().startsWith('https://skanpro.localhost/');
+    }
+    await page.waitForTimeout(300);
+    check('lens: the page sends its picture, and Lens\'s answer from google.com takes its place (the policy lets the form\'s redirect through)', left && asked.includes(ANSWER), { at: page.url(), asked, errors });
+    const q = sent ? Object.fromEntries(sent.url.searchParams) : {};
+    check('lens: ... as a form, to the upload address, with what Chrome tells Lens', sent && sent.method === 'POST' && sent.url.pathname === '/v3/upload' && q.ep === 'ccm' && q.re === 'df' && q.s === '4' && q.hl === 'vi' && /^\d{1,15}$/.test(q.st ?? '') && q.vpw === '1000' && q.vph === '700', sent && { url: sent.url.href, method: sent.method });
+    const body = sent?.body ?? Buffer.alloc(0);
+    const head = body.toString('latin1');
+    check('lens: ... the picture itself in the part Lens reads, named and typed', sent && sent.type.startsWith('multipart/form-data; boundary=') && /name="encoded_image"; filename="image\.png"\r\nContent-Type: image\/png\r\n\r\n/.test(head) && body.indexOf(picture) > 0, { type: sent?.type, size: body.length, start: head.slice(0, 200) });
+    const now = await page.evaluate(() => history.length);
+    check('lens: ... and the page that sent it is not in the history', left && now === before + 1, { before, now, at: page.url() });
+    await page.goBack();
+    check('lens: Back goes to the page before, never back to the one that sent the picture', page.url() === 'https://skanpro.localhost/before' && served === 1, { at: page.url(), served });
+    check('lens: no errors in the page', errors.length === 0, errors);
+    await context.close();
+  }
+}
+
+await browser.close();
+console.log(failures ? `${failures} failed` : 'all passed');
+process.exit(failures ? 1 : 0);

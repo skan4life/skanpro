@@ -293,6 +293,36 @@ in front of one of the page's own scripts: the first whose text matches
   measured here were not that timer: they ended when the player's next
   request for video data was answered.
 
+The notice "Experiencing interruptions?" (looked up 2026-12-08, after the
+owner still saw it in preview 3; screenshot: the English words in a dark
+toast at the bottom left of a watch page).
+- It comes with the order to wait, also where the wait is undone. Since
+  2025 YouTube draws its toasts in a box made once for the page:
+  `snackbar-container.ytSnackbarContainerHost`, opened with the class
+  `ytSnackbarContainerOpened`, each toast a `.ytSnackbarContainerSnackbarContainer`
+  with its words in `span[role="text"]`. Older pages use the paper toast
+  `tp-yt-paper-toast#toast` (`#text-container > yt-formatted-string#text`).
+- uBlock's quick-fixes list hides the older kind for every toast of that
+  shape: `www.youtube.com###toast:has(> #text-container > yt-formatted-string#text.yt-notification-action-renderer)`.
+  adblock-rust gives it to the page as a plain CSS rule (Chromium knows
+  `:has`), so Shield already applies it. A rule for the newer box is in the
+  list but switched off (`!www.youtube.com##.ytSnackbarContainerOpened:has(...)`).
+- Others' fixes: the userscript "YouTube Interruptions Popup Remover"
+  (greasyfork 552318, MIT, v1.6.1) removes a `.ytSnackbarContainerSnackbarContainer`
+  whose words contain "Experiencing interruptions?", English only. The
+  Firefox add-on "Experiencing Interruptions Fix for YouTube" (NimblePanda,
+  MIT, v1.10.2, 2026-11-23) hides the popup with rules it fetches from
+  GitHub; its source is not linked from its page and AMO cannot be reached
+  from the container. Brave's forum (July 2026): no fix of Brave's own;
+  people turned off personalised ads in Google's ad centre.
+- Why D-067 let it through: it hid every toast for 15 s from the order and
+  showed them again at the first click or key. A notice that stood longer,
+  or a click on the video while it stood, brought it back (the e2e page
+  shows both: tools/dev/shield-e2e, "also after a click", "16 s").
+- The same list now also takes `Array.prototype.push` of a 104 or 105 byte
+  `Uint8Array` as a sign of the order, and drops `Promise.then` callbacks
+  whose code mentions `onAbnormalityDetected`.
+
 Why AdGuard "sometimes stops blocking" (owner's complaint), as far as the
 research shows: YouTube ships A/B variants of the player several times a
 week; a blocker that updates its YouTube rules daily or by extension release
@@ -1091,3 +1121,703 @@ while nobody else listened (`since`), and the rule's list of ways left
   not be found, came only in the first document of a first visit this
   round (both builds), and on the hosted machine in most starts. The
   video played every time. Still not followed up.
+
+## 11. Memory beside Edge, Chrome and Servo; what WebView2 offers to use less
+
+Measured on 2026-12-08 on GitHub's hosted Windows machine (run
+48172337969, `build.yml` with `target=measure`, script
+`tools/ci/measure-memory.ps1`; results on the branch `dist-measure`:
+`memory.log`, `memory.csv`, a picture per window). SKANPro is the preview
+3 build (a58727b). Private working set, which is what Task Manager shows,
+summed over each browser's processes; the median of three samples once
+the numbers settled; one round, the same pages for all.
+
+| Scenario | SKANPro | Edge | Chrome | Servo (nightly) |
+|---|---|---|---|---|
+| just opened | 70.3 MB (7 processes) | 313.7 (7) | 141.0 (9) | 73.8 (1) |
+| five tabs, as opened | 92.9 (7) | 531.8 (17) | 511.6 (16) | |
+| five tabs, each shown once | 309.7 (13) | 963.7 (42) | 892.4 (37) | |
+| a YouTube page | 368.8 (9) | 305.7 (8) | 345.1 (11) | 450.7 (1) |
+| an article | | | | 210.5 (1) |
+
+- SKANPro with Shield off, five tabs each shown: 808.1 MB in 39
+  processes. Most of what SKANPro saves with several tabs is what Shield
+  keeps out (frames and scripts of advertisers, each a process of the
+  engine), and tabs that load only when shown; not the engine.
+- YouTube showed every browser on that machine its check for robots
+  instead of a video, so the YouTube row is that page, not playback.
+  Servo also drew the page wrongly. SKANPro's 63 MB more than Edge there
+  was that page and its timing, not SKANPro: on a video that plays, the
+  same engine alone, SKANPro and Edge use the same (section 11.2).
+- The owner's numbers on his PC (Task Manager, one YouTube video playing,
+  2026-12-08): the WebView2 group 603 to 685 MB (renderer 399 to 422,
+  GPU 111 to 149), his Edge with its own tabs 2008 MB at the same time.
+
+What WebView2 offers ([ICoreWebView2_3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_3),
+[ICoreWebView2_19](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_19)):
+
+- `MemoryUsageTargetLevel` LOW for a view that is not shown: SKANPro has
+  set it since D-066 (`platform::set_in_front`).
+- `TrySuspend` (D-075, built; D-077: only busy pages): "similar to putting a tab to sleep
+  in the Edge browser". It pauses the page's timers and animations,
+  minimises the renderer's CPU, and "allows the operating system to reuse
+  the memory that was used by the renderer process". The controller's
+  `IsVisible` must be false; the view "will be automatically resumed when
+  it becomes visible". Best effort: a running script finishes first, and
+  the conditions of Edge's sleeping tabs (sound, a call, ...) can refuse
+  it (the handler then says `isSuccessful` false). All APIs still work on
+  a suspended view, but "some APIs like Navigate will auto resume the
+  WebView": check `IsSuspended` before such calls (SKANPro runs scripts in
+  hidden tabs: Shield, the dislike count, the downloads page). Nothing is
+  reloaded: unlike the 30-minute sleep (`discard_after_minutes`), which
+  destroys the view.
+
+Downloads ([ICoreWebView2Profile](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile)):
+the engine's default folder is "the system default download folder path
+for the user"; a folder that is not there "is created at the time of the
+next download". SKANPro sets `ResultFilePath` itself (D-073), so it finds
+the folder as Windows names it (`SHGetKnownFolderPath(FOLDERID_Downloads)`,
+which follows a Downloads folder moved to another drive) and makes it when
+missing (D-076).
+
+### 11.1 Freezing measured, and Shield's share on YouTube (run 24)
+
+Windows run 24 (48188251156, commit 9799a39, hosted Windows Server 2025,
+WebView2 158.0.4370.45):
+
+- Freezing every tab out of sight (D-075 as first built, after 20 s in
+  the test): coming back to a frozen tab took 48 and 35 ms from the key to
+  the page drawn again, against 22, 30 and 29 ms for a tab that was not
+  frozen (`tab-back`). Nothing was loaded again. But the two real sites
+  out of sight (VnExpress, Wikipedia) cost next to nothing before they
+  were frozen: the whole engine used 47 ms of processor time in 10 s
+  (0.5 % of one processor) and 120.6 MB private; with both frozen, 94 ms
+  and 176.9 MB. The page out of sight is already slowed by the engine
+  (timers at most once a second, then once a minute) and asked for less
+  memory (D-066), so freezing a quiet page saves nothing that shows.
+- Chrome freezes a tab hidden and silent for more than five minutes only
+  when it is "CPU-intensive" (Energy Saver on), unless it does calls,
+  drives a device or holds a Web Lock or IndexedDB connection that blocks
+  others; its threshold is set "to freeze approximately 10% of background
+  tabs", and tabs allowed to show notifications were first left out
+  ([Chrome's blog](https://developer.chrome.com/blog/freezing-on-energy-saver),
+  [intent to ship](https://groups.google.com/a/chromium.org/g/blink-dev/c/OVoSqEhtpNI)).
+  Edge's sleeping tabs freeze any tab after 2 hours by default, with a
+  list of exceptions (sound, capture, WebUSB, Web Locks, ...;
+  [Edge FAQ](https://techcommunity.microsoft.com/t5/articles/sleeping-tabs-faq/td-p/1705434)).
+  SKANPro follows Chrome (D-077).
+- YouTube's watch page with Shield on and with Shield paused on the site,
+  the same video, one start each: the renderer 356.3 MB private with
+  Shield, 349.9 MB without; all of SKANPro and the engine 480.1 MB with,
+  488.5 MB without. Shield's share of YouTube's memory is lost in the
+  noise; the 60 to 75 MB that SKANPro's renderer had over Edge's and
+  Chrome's (section 11, table) does not come from Shield (nor from
+  SKANPro: section 11.2 measures none on a playing video). The video began
+  2.4 s after its page with Shield (2 frames dropped of 501), 1.0 s
+  without (0 of 609): the 1 to 3 s that uBlock's rule against the wait
+  costs (D-061).
+- One check failed for the first time in run 24 and passed in run 23:
+  after Shield was paused on the test site, the test page's picture
+  failed without reaching the test server and without Shield blocking it
+  (`kept-out` has no line for it, `served.txt` no request). Not explained
+  yet; watched in the next runs.
+
+### 11.2 A YouTube video playing: SKANPro, the engine alone, Edge (run 48249759713)
+
+`build.yml` with `target=youtube` (script `tools/ci/measure-youtube.ps1`,
+results on the branch `dist-youtube`: `youtube.log`, `youtube.csv`, a
+picture and the engine's own memory account per browser and round),
+2026-12-09, hosted Windows Server 2025 (8 GB, no GPU), WebView2 and Edge
+158.0.4370.45, commit 676b9a6 (0.4.3 plus the measuring tools). The same
+video (`dQw4w9WgXcQ`), the same viewport (1000 x 622, what SKANPro's
+`--window-size 1000x660` leaves the page), started as a click would,
+advertisements skipped (none came); 25 s to settle, then three samples
+10 s apart; two rounds, the order reversed in the second. Four browsers:
+
+- `skanpro`: SKANPro as shipped (Shield, its scripts, extensions on).
+- `bare`: `crates/skanpro/examples/bare.rs`, the same engine in a window
+  with nothing of ours (wry, the same environment flags).
+- `parts`: `bare` with SKANPro's page script, extensions on and a
+  request filter that only looks (what Shield costs the engine, without
+  Shield's lists).
+- `edge`: Microsoft Edge, a fresh profile, the window sized to the same
+  viewport.
+
+Medians over six samples, private working set (MB):
+
+| | Total | Video's renderer | Engine main | GPU | Our process | Dropped frames |
+|---|---|---|---|---|---|---|
+| SKANPro | 365.1 | 269.9 | 34.9 | 10.4 | 20.2 | 0 of 1186 |
+| engine alone | 352.0 | 275.2 | 31.9 | 10.8 | 5.5 | 0 of 1136 |
+| engine + our parts | 359.8 | 282.5 | 33.6 | 10.6 | 3.8 | 0 of 1144 |
+| Edge | 372.8 | 264.6 | 58.0 | 11.5 | | 0 of 1139 |
+
+- The same quality everywhere: 854 x 480 ("large", what YouTube picks for
+  that viewport), video ahead by 47 to 69 s, no frame dropped.
+- The renderer is the engine's, whatever hosts it: the engine's own
+  account just after a collection (memory-infra dump, `private_footprint`)
+  gave 287.8 MB for SKANPro's renderer, 291.0 for the engine alone, 284.9
+  for Edge's. Sample to sample a renderer moves by 5 to 10 MB as the video
+  buffers; the first sample of a round is often 70 MB higher (the page
+  still settling).
+- Edge's main process uses 58 MB where WebView2's uses 32 to 35: Edge's
+  own browser features. SKANPro's main process is 3 MB over the bare
+  host's: the request filter and the extensions (`parts` is in between).
+- What SKANPro adds is its own process: 20.2 MB, against 3.7 (round 1)
+  and 7.5 MB (round 2) for the bare host. Regions (VirtualQueryEx and
+  QueryWorkingSetEx, `tools/ci/regions.cs`): 18.6 to 18.9 MB private in
+  the working set, of it one heap region of 8.5 MB (Shield's lists: the
+  engine holds about 9.5 MB live once built, 31 MB at the peak of the
+  build, given back) and one of 2.5 MB: softbuffer's bitmap of the whole
+  window (1000 x 660 x 4 bytes; `CreateDIBSection` with no file section is
+  private memory). On the owner's maximised full-HD window (1920 x 1032)
+  that bitmap is about 7.6 MB, though only the top bar's 38 rows of it
+  are ever shown where the dock floats (D-083). (MB here are 1024 x 1024
+  bytes, as Task Manager counts them.)
+- After D-083 (run 48252980627, fe4eaf6, the same script and video): our
+  process 17.4 MB (median of six, every sample 17.4 to 17.9) against
+  20.2; its regions show the 2.5 MB bitmap gone and 15.8 to 15.9 MB
+  private in the working set against 18.6 to 18.9. Everything else as
+  before: SKANPro 362.1 MB in all, Edge 379.0, the engine alone 345.6,
+  with our parts 348.5; the video's renderer 272.1, 265.2, 270.5 and
+  271.8; 854 x 480 and no frame dropped (0 of 1236 in SKANPro).
+- The engine's own account (`tools/dev/memory-dump.py`): how to read it is
+  in TESTING.md. Collected with `Tracing.start` (category
+  `disabled-by-default-memory-infra`, `memoryDumpConfig.triggers` empty,
+  `transferMode` `ReportEvents`) and `Tracing.requestMemoryDump`, on the
+  browser's DevTools socket (`/json/version`); one process's dump can come
+  in several events.
+
+## 12. A plan the owner pasted (2026-12-09), point by point
+
+The owner pasted an English plan in two phases for "a single YouTube tab
+consumes over 400MB" and "zero-delay (120-240Hz), minimal-RAM/CPU" at
+"maximum rendering quality", with his own words: see whether it can be
+done, it is not required, be creative and try something new. What each
+point does, checked against sources and the code (the report to him is a
+Claude Doc; D-084 and D-085 are what was built instead).
+
+### 12.1 Phase 1
+
+- One shared `CoreWebView2Environment`: SKANPro has one per profile
+  (`Engine::environment()`, a OnceCell in `platform/windows/mod.rs`);
+  every tab and every popup (the opener's environment) uses it.
+- `--js-flags=--max-old-space-size=256`: a cap on V8's old generation per
+  isolate. A page at the cap that a collection cannot bring under it ends
+  in V8's out-of-memory crash ("Aw, Snap"). Node.js documents the same
+  flag (https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib).
+  YouTube's heap is far below it (`JSHeapTotalSize` in the YouTube
+  measurement), so it saves nothing there and breaks large web apps.
+- `--renderer-process-limit=4`: a soft limit. "While this can be exceeded
+  (e.g., if Site Isolation is enabled and the user has more open sites
+  than the limit)", and over it Chromium "makes an attempt to start
+  randomly reusing same-site processes"
+  (https://chromium.googlesource.com/chromium/src.git/+/refs/heads/main/docs/process_model_and_site_isolation.md).
+  So with Site Isolation (on by default on desktop) different sites still
+  get processes of their own; only tabs of one site are merged, which then
+  share one main thread (a busy or hung tab takes its siblings along). The
+  pages' own memory does not change.
+- `QuickIntensiveWakeUpThrottling`: the feature is
+  `QuickIntensiveWakeUpThrottlingAfterLoading`, shipped on by default
+  (Intent to Ship, about 1 % median processor time in the background:
+  https://groups.google.com/a/chromium.org/g/blink-dev/c/5SZB2CFFGqE).
+  Background timers, not memory.
+- `CalculateNativeWinOcclusion`: `kCalculateNativeWinOcclusion` is enabled
+  by default on Windows (`ui/base/ui_base_features.cc`). SKANPro also tells
+  the engine itself when a view is hidden, and lowers a hidden view's
+  memory target (D-066).
+- `TurnOffStreamingMediaCachingOnBattery`: Microsoft's 2019 proposal not
+  to write streamed media (requests with a Range header) to the disk cache
+  on battery power: 309 KB/s fewer disk writes and 62 mW in their test;
+  flag `TurnOffStreamingMediaCaching`, off by default. Power and disk, not
+  memory (an in-memory cache was rejected for adding 36 MB of working set)
+  (https://microsoftedge.github.io/MSEdgeExplainers/MediaCacheReduction/explainer.html).
+- `TrySuspend` on every tab switch: SKANPro freezes busy hidden tabs after
+  five minutes, never tabs with sound or in the mini player (D-077);
+  freezing quiet tabs saved nothing and made switching back slower
+  (22-30 ms to 35-48 ms, 11.1). The owner's condition (2026-12-08):
+  switching must not get slower.
+- `EmptyWorkingSet` on frozen renderers ("~400MB down to <30MB"): pages
+  leave the working set for the standby list or the page file, which is
+  what Task Manager's column counts; nothing is freed, and the first
+  touch after the switch back brings them in again by hard faults.
+  Chromium had exactly this and removed it on 2023-03-10 (commit
+  c5ebaaecf4b86ade4957c1870f9e698f6a349c3c, bug 1189677): it had stayed
+  behind a flag that was never enabled, and "trimming the working set is
+  now considered bad for performance on Windows".
+- adblock-rust through `WebResourceRequested`: that is Shield
+  (adblock-rust 0.13.6, every request through the handler, plus cosmetic
+  filters and scriptlets).
+
+### 12.2 Phase 2, and YouTube's codecs
+
+- CompositionController with DirectComposition and wgpu or gpui: answers
+  the "airspace" problem (an app's own drawing cannot go over a hosted
+  view). SKANPro floats its dock and panels over the page in layered
+  windows (D-064), and WebView2 draws pages on the graphics card at the
+  screen's rate itself. A Direct3D 12 or wgpu device costs tens of MB to
+  exist; the shell draws on the processor, only what changed, nothing at
+  rest. What 240 Hz did need in the shell is pacing: D-085.
+- A second engine (libservo) for static pages: the owner kept WebView2 on
+  2026-12-08; Servo measured 451 MB on YouTube's page and drew it wrong
+  (11); two engines in use add up.
+- YouTube and AV1 on graphics cards that do not decode it: a 4K video
+  stutters on an RTX 2070, "Your GPU doesn't have av1 hardware decode, so
+  it's too slow for av1 4k" (https://learn.microsoft.com/en-us/answers/a/7510281,
+  2024-04-17); a Microsoft support answer for frames skipped above 480p
+  in Edge on a Ryzen 5 7520U: "If av01/opus is displayed → hard decode is
+  not active. If it shows vp09.00.51.08.01.000000 → the hard [decode] is
+  working", and h264ify to force H.264
+  (https://learn.microsoft.com/en-us/answers/a/8108826, 2025-03-31).
+  Turing (GTX 16, RTX 20) and Intel UHD 630 decode VP9 and H.264, not AV1.
+- `MediaCapabilities.decodingInfo` answers `supported`, `smooth` and
+  `powerEfficient` (https://developer.mozilla.org/en-US/docs/Web/API/MediaCapabilities/decodingInfo).
+  On the hosted runner (no graphics card) the engine's answer about AV1
+  was not `powerEfficient` true: YouTube's page there was told `av1 false`
+  and the check that ties the two passed (run 37). The answer itself is
+  noted in the smoke test's log from run 38 on ("AV1 by the graphics
+  card, as the engine answers a page").
+
+### 12.3 The compositor's timing (D-085)
+
+- `DwmGetCompositionTimingInfo` takes NULL for the window since Windows
+  8.1 and fills `DWM_TIMING_INFO` (packed): `qpcVBlank` (counter value
+  of a vertical blank), `qpcRefreshPeriod`, `rateRefresh` (a ratio).
+  Chromium (`ui/gl/vsync_provider_win.cc`) uses `qpcVBlank` as the beat's
+  origin and `qpcRefreshPeriod` as its step, falling back to the rate when
+  the period is under 1 ms ("A 29 microsecond interval was seen") or under
+  half of what the rate says.
+- winit 0.30 waits with a high-resolution waitable timer
+  (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`) when the system has one:
+  wakes come late by a fraction of a millisecond, never early.
+
+### 12.4 Measured: frames on the beat, YouTube at 1080p (2026-12-09)
+
+Both on GitHub's hosted Windows runner: Windows Server 2025 Datacenter
+10.0.26100, 2 logical cores (AMD EPYC 7763), 8 GB, "Microsoft Hyper-V
+Video" (no graphics card, no hardware video decoding), a 1024 x 768
+screen at 64 Hz (a refresh lasts 15625 us), WebView2 runtime and Edge
+158.0.4370.45.
+
+Frames (smoke test section 10, run 37 = 48265529296 at ec59c89, the
+commit 0.4.5 was built from; 357 checks passed, 0 failed). A fresh
+profile each, four tabs, the pointer swept along the dock for 5 s; the
+ways alternate (blank, timer, timer, blank) so that the machine's load
+falls on both.
+
+| way | frames | on time (of those after another) | never seen | a refresh showed the frame before again | painting, median / 95th (us) |
+|---|---|---|---|---|---|
+| blank-1 | 360 | 357 of 357 | 0 | 0 | 1908 / 2741 |
+| timer-1 | 357 | 348 of 354 | 0 | 6 | 1599 / 2209 |
+| timer-2 | 348 | 340 of 345 | 0 | 5 | 1666 / 1814 |
+| blank-2 | 356 | 353 of 353 | 0 | 0 | 2263 / 2787 |
+
+- On the beat 710 of 710 frames were on time; by the timer 11 of 699
+  came a refresh late, so the screen showed the frame before twice.
+- Painting the shell at 1000 x 660 takes about 2 ms on this machine,
+  under 2.8 ms for 95 % of the frames. A 240 Hz screen leaves about
+  3.7 ms after `AFTER_BLANK`. No 240 Hz screen could be tried here.
+- Frames on the beat painted 0.3 to 0.6 ms slower than by the timer. Not
+  explained; my guess: they paint just when DWM composes, on two cores.
+
+YouTube (`target=youtube` run 48265135219 at a673c9d, which differs from
+ec59c89 only in the name of a trace line). One video
+(https://www.youtube.com/watch?v=dQw4w9WgXcQ, 25 frames a second) asked
+for at hd1080 and shown at 1920 x 1080, page 1000 x 622, two rounds of
+three samples per browser; medians of the six samples, MB of private
+working set; processor time as percent of one core over each sample's
+10 to 13 s.
+
+| browser | total | renderer | engine main | gpu | program | JS heap used | processor: all / renderers | dropped (round 1, round 2) |
+|---|---|---|---|---|---|---|---|---|
+| SKANPro | 404.9 | 312.1 | 34.2 | 10.6 | 17.6 | 56.6 to 68.3 | 11.5 / 9 | 4, 0 |
+| bare engine | 390.9 | 311.8 | 32.2 | 10.7 | 3.7 | 55.2 to 69.2 | 9 / 7 | 0, 0 |
+| bare + our parts | 385.9 | 307.1 | 33.5 | 10.6 | 3.8 | 55.5 to 76.5 | 7.5 / 6 | 0, 0 |
+| Edge | 412.3 | 295.1 | 57.0 | 11.6 | - | 56.9 to 62.7 | 11.5 / 8 | 0, 1 |
+
+- YouTube sent VP9 to all four, Edge included
+  (`vp09.00.51.08.01.01.01.01.00 (248) / opus (251)`), although the
+  engine plays AV1 there (the smoke test's other site is told `av1
+  true`). So YouTube does not send AV1 wherever a browser says it plays
+  it; on this machine it chose VP9 itself (my guess: two cores and no
+  graphics card). D-084 had nothing to change here, and these numbers
+  cannot show its effect. What YouTube sends to a machine with more
+  cores and a graphics card that lacks AV1 (the owner's) is not
+  measured: his Stats for nerds will say.
+- The renderer is the engine's: SKANPro's equals the bare engine's.
+  SKANPro in all is 14 MB above the bare engine, its own process (17.6
+  against 3.7 MB). Edge's renderer is 17 MB smaller, its main process
+  23 MB larger; Edge in all is 7 MB above SKANPro.
+- Processor: one sample swings between 5 and 19 % on this machine, so the
+  medians (7.5 to 11.5 %) do not tell the four apart. The VP9 here is
+  decoded by the processor (no graphics card), in every browser alike.
+- The JS heap (55 to 77 MB used) is far below the 256 MB cap the pasted
+  plan proposed (12.1).
+
+## 13. Tabs that nap at once and wake before they are wanted; downloads in parts (2026-12-09)
+
+The owner (11:35 Berlin): tabs out of sight should sleep within 5 or 1
+seconds, yet come back with no lag and nothing loaded again; pages and
+downloads fast, the whole line used; little processor and memory, on 4K
+video too, the quality untouched. 11:58: if it cannot be done, leave it
+rather than get it wrong. What was built: D-086 (naps). Downloads in
+parts were measured and are not turned on (D-087).
+
+### 13.1 What other browsers do with tabs out of sight
+
+- Chrome: timers of a hidden page run at most once a second, after five
+  minutes hidden once a minute (intensive throttling). Energy Saver
+  freezes a tab hidden and silent for more than five minutes only when it
+  is CPU-intensive, a threshold "to freeze approximately 10% of background
+  tabs" ([Chrome's blog](https://developer.chrome.com/blog/freezing-on-energy-saver)).
+  Memory Saver gives a tab's page back after a while unused; it loads
+  again when shown.
+- Edge: Sleeping Tabs freeze any tab after the time chosen (2 hours by
+  default), except a page with sound, a call, a capture, a device, a Web
+  Lock ([Edge FAQ](https://techcommunity.microsoft.com/t5/articles/sleeping-tabs-faq/td-p/1705434)).
+  WebSockets, notifications and picture-in-picture are not on the list.
+- Firefox unloads tabs only when memory runs short.
+- None of them freezes a tab within seconds of leaving it, and none wakes
+  a tab before it is shown: a frozen tab wakes as it is shown, a given-back
+  one loads then. Waking ahead on the pointer over the tab or on Ctrl
+  going down is SKANPro's own (D-086).
+
+### 13.2 WebView2: freezing, waking, flags
+
+- `ICoreWebView2_3::TrySuspend` freezes the page of a view that is not
+  visible; the engine refuses pages in the states of Edge's list.
+  `Resume` wakes it; showing the view wakes it too. Freezing lowers the
+  page's memory target and waking sets it back to normal: SKANPro sets it
+  low again for a page that is still out of sight (D-066's rule).
+- `GetProcessExtendedInfos` (runtime 114+) names the engine's processes
+  and the frames each serves (D-066): what a page out of sight costs in
+  processor time is its processes'.
+- Switches for the engine: the app's `--enable-features` and
+  `--disable-features` are merged with WebView2's own, a disable wins;
+  other switches given twice take the last value. The machine policy
+  `HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`,
+  a value named after the exe, is added to them (the smoke test uses it
+  to turn a feature off for one start). Microsoft says these switches are
+  for trying things, and that an app should not rely on them: one may
+  change or go with a new runtime.
+
+### 13.3 Chromium's downloads in parts (D-087)
+
+- `kParallelDownloading` is on in Chrome for Android and off elsewhere
+  ([download_features.cc](https://source.chromium.org/chromium/chromium/src/+/main:components/download/public/common/download_features.cc));
+  `kUseParallelRequestsForHTTP2` and `kUseParallelRequestsForQUIC` are on.
+- A download goes in parts only if
+  ([download_job_factory.cc](https://source.chromium.org/chromium/chromium/src/+/main:components/download/internal/common/download_job_factory.cc),
+  `IsParallelizableDownload`): it is kept in a file, not obfuscated, not
+  answered by a service worker; it came from a navigation with
+  credentials; the answer has a strong validator (ETag or Last-Modified),
+  Accept-Ranges or Content-Range, and a Content-Length of at least
+  1,365,333 bytes; over HTTP/1.1 (HTTP/2 and QUIC by their own features);
+  a GET over HTTP or HTTPS.
+- Then 3 requests at most, each part at least 1,365,333 bytes, and a new
+  one only while more than 2 s remain
+  ([parallel_download_utils.cc](https://source.chromium.org/chromium/chromium/src/+/main:components/download/internal/common/parallel_download_utils.cc)).
+- It helps where each connection is held to a rate: many file hosts,
+  servers under load, lines that lose packets, where one connection does
+  not fill the line. Where one already fills it, it changes nothing.
+- The risk measured: the parts are written into one file at their
+  places, and Windows fills a file with zeros up to where a write lands;
+  on a big file that may hold the download up a moment.
+- Measured (13.5): faster where the server holds back each connection
+  (160 MB at 8 MB/s a connection: 7.51 s against 20.13 s), slower where
+  one connection is enough (400 MB as fast as the test machine serves
+  it: 4.19 and 5.00 s against 3.93 and 3.07 s).
+- Why slower, in the source
+  ([base_file.cc](https://source.chromium.org/chromium/chromium/src/+/main:components/download/internal/common/base_file.cc)):
+  a write that leaves a hole marks the download sparse (Chromium's own
+  word: the file is not made sparse for Windows) and drops its running
+  SHA-256; `Finish` then reads the whole file back to compute it
+  (`CalculatePartialHash`). A file in one piece is hashed as it comes.
+  With the zeros above, both costs grow with the file. Not turned on
+  (D-087).
+
+### 13.4 Not done: loading pages ahead
+
+- Fetching or prerendering the link under the pointer, on every site,
+  sends requests the person never made: some links log out, confirm,
+  unsubscribe or use up a one-time token. SKANPro does not. Pages that
+  ask for it themselves (speculation rules) get what the engine gives
+  them.
+- 4K video: what makes it cheap is the graphics card decoding it (D-084,
+  0.4.5). Nothing more was found to take off it without taking off
+  quality.
+
+### 13.5 Measured: runs 38 (48293700395, commit 7b33c34) and 39 (48300214948, commit a29b86d)
+
+Run 38:
+
+Hosted Windows Server 2025, 2 cores, no graphics card, WebView2
+158.0.4370.45. Ten tabs, nine out of sight (TESTING.md, "Tabs that nap");
+three samples of 10 s per round; memory of all of SKANPro's and the
+engine's processes.
+
+| round | private working set (Task Manager) | committed | processor time in 10 s |
+|---|---|---|---|
+| no naps | 280.8, 282.3, 280.9 MB | 510.6, 509.0, 503.0 MB | 9016, 8953, 8844 ms |
+| as built (busy pages nap) | 262.4, 265.3, 265.4 MB | 494.9, 495.1, 494.3 MB | 8984, 8906, 9078 ms |
+| every page naps (`--nap-quiet`) | 193.1, 196.3, 198.9 MB | 487.5, 488.7, 489.4 MB | 8906, 8859, 8984 ms |
+
+- No page napped in the second round: the busy test pages counted their
+  rounds in their titles out of sight, and the title rule kept them
+  awake, as it should (fixed in the test pages for run 39). So the first
+  two rounds differ by nothing but chance: about 15 MB of working set and
+  of committed memory is the noise between two starts.
+- Quiet pages napping (the third round: the test pages, Wikipedia and
+  VnExpress froze; the chat, the timer and the upload were kept awake by
+  their rules and stayed awake): the working set fell by about 75 MB, the
+  committed memory by 12 MB, within the noise. Freezing asks the engine
+  for less memory; what it gives is mostly paged out, not given back. The
+  processor time did not change: the quiet pages out of sight cost next
+  to nothing awake (their shares, `tab-cpu`: 0 to 1.5 % of one
+  processor; Wikipedia up to 0.6, VnExpress up to 1.5).
+- Coming back: a quiet page that had napped came back in 34 ms (the
+  engine wakes it as it is shown), against 30 and 31 ms awake. Ctrl going
+  down woke the napping neighbours (`tab-woken ... ctrl`), and they came
+  back `woken` in 38 and 53 ms. The pointer test had nothing to wake (its
+  tab was kept awake by its title).
+- The chat out of sight heard every message (the longest wait under
+  2.5 s); the upload's ten pieces all arrived while it was out of sight.
+- WebView2 158 never reported the chat's WebSocket to
+  `WebResourceRequested` (no line from a trace written for it): page.js's
+  word is what keeps a chat awake.
+- Downloads: 400 MB at full speed went in three parts (the second and
+  third requests 0.63 s after the first, from 133 and 267 MB on), 4.19 s,
+  against 3.93 s in one piece. 40 MB held to 4 MB/s per connection was not
+  split (one request, 10.04 s; in one piece 10.06 s). The engine decides
+  once, as the file starts, whether more than 2 s are left at the speed so
+  far; my reading is that the first bytes arrive here in a burst and the
+  file seemed nearly done. Run 39 uses 160 MB at 8 MB/s. Both files came
+  down byte for byte.
+
+Run 39, with the test pages put right (the busy pages count in their
+titles only in sight; the timer's and the upload's titles are read with
+" - SKANPro" after them; 160 MB at 8 MB/s a connection):
+
+| round | private working set (Task Manager) | committed | processor time in 10 s |
+|---|---|---|---|
+| no naps | 258.1, 260.0, 260.8 MB | 491.1, 491.1, 488.2 MB | 7781, 8172, 8328 ms |
+| as built (busy pages nap) | 226.6, 228.8, 229.2 MB | 481.4, 481.8, 481.4 MB | 188, 16, 78 ms |
+| every page naps (`--nap-quiet`) | 165.4, 133.9, 135.7 MB | 491.2, 491.2, 491.4 MB | 78, 62, 47 ms |
+
+- As built, the three busy pages (`tab-cpu` 25.8 to 26.1 % of one
+  processor each) napped and the quiet ones (0 to 0.9 %) stayed awake.
+  Nine tabs out of sight went from about 8.1 s of processor time in
+  10 s, nearly one of the machine's two processors, to about 0.1 s. The
+  working set fell by about 31 MB, the committed memory by 8 MB.
+- Every page napping took the working set down by another 60 to 90 MB
+  and the committed memory not at all: paged out, not given back, as in
+  run 38. The processor time hardly moved: quiet pages cost next to
+  nothing out of sight.
+- Coming back (ms from the key or click to the page drawn): with no
+  naps 34 to 41, all awake. As built: awake 33 to 39, woken ahead 44, 50
+  and 58, from a nap with no warning 41. Every page napping: woken ahead
+  30 to 43, from a nap with no warning 33 and 39. No page loaded again;
+  the busy page went on where it was. On this machine waking ahead did
+  not make coming back faster: the engine wakes a napping page as it
+  shows it about as fast.
+- The pointer on tile 3 woke its tab (`tab-woken 3 hover`); Ctrl going
+  down woke the tabs on either side of the one in front (1, 3, 4). Tab 1,
+  woken by the Ctrl of Ctrl+3 as the first tab's neighbour, was still
+  awake when Ctrl+2 brought it (a tab woken ahead naps again only after
+  30 s); the check of a nap with no warning now reads Ctrl+5's tab.
+- Out of sight the chat heard every message (the longest wait under
+  2.5 s), the upload's ten pieces all arrived, and the timer was never
+  napped; it had counted 61 in 104 s, Chromium's own doing (13.6).
+- Downloads: 160 MB at 8 MB/s a connection in parts 7.51 s (three
+  requests, the second and third 0.13 s after the first), in one piece
+  20.13 s; 400 MB as fast as the machine serves it in parts 5.00 s, in
+  one piece 3.07 s. Byte for byte the server's file all four times.
+
+Run 40 (48307385734, commit fce54c5), the same without downloads in parts:
+as built 47 to 78 ms of processor time in 10 s against 8094 to 8312
+with no naps; working set 227 to 231 MB against 267 to 269, committed
+479 MB against 498 to 503. It also showed a fault of D-086 as built:
+after the switches every page out of sight was found `not-yet` every
+2 s (82 times in the round), because each look started every page's time
+again and the pages came up half a second apart; the busy tab 4 never
+napped again, and came back awake. Fixed (D-086). The timer counted 50 in
+103 s out of sight, never napped: Chromium's own throttling (13.6) varies
+from run to run, so its check now compares with the round with no naps.
+
+Run 41 (48313626294, commit 19a46b7), with the fault fixed: as built 47 to
+125 ms of processor time in 10 s against 8266 to 8422 with no naps;
+working set 228 to 229 MB against 255 to 259, committed 489 to 490 MB
+against 487 to 489 (no saving there in this run). No `not-yet`, 23
+judgements; tabs 3 and 4 napped again after each switch, and tab 4 came
+back from a nap with no warning in 57 ms (54 with every page napping).
+Coming back otherwise 29 to 43 ms. The timer counted 87 in 103 s out of
+sight, never napped; the round with no naps read the wrong tab (Ctrl+9
+is the last tab, as in Chrome), the one check that failed, since put
+right in the test.
+
+### 13.6 Chromium's own rule for timers out of sight
+
+- A page out of sight has its timers woken at most once a second, and
+  after 10 s out of sight they get 1 % of the processor's time
+  ([features.h](https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/platform/scheduler/common/features.h)).
+- Intensive wake-up throttling, on by default
+  ([blink features.cc](https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/common/features.cc),
+  `kIntensiveWakeUpThrottling`): the timers of a page out of sight that
+  run again and again (setInterval, a chain of setTimeout) wake at most
+  once a minute once the page has been out of sight for its grace
+  period: 5 minutes while it is loading, 60 s once it has loaded
+  (`GetIntensiveWakeUpThrottlingGracePeriod`,
+  `kIntensiveWakeUpThrottling_GracePeriodSecondsLoaded_Default`, in the
+  [scheduler's features.cc](https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/platform/scheduler/common/features.cc)).
+  An administrator can turn it off (policy
+  `IntensiveWakeUpThrottlingEnabled`).
+- Measured in WebView2 158 (run 39): a page that counts a tick a second
+  in its title, out of sight for about 100 s and never napped, counted
+  61: every second for the first minute, then once a minute.
+- What it means for SKANPro: a quiet page out of sight is held to a
+  wake-up a minute by the engine itself after a minute, which is much of
+  why it costs next to nothing awake (D-086). Pages that must keep time
+  out of sight (a cooking timer, a focus timer) read the clock rather than
+  count ticks, as they must in Chrome and Edge. SKANPro leaves the rule as
+  it is.
+
+## 14. A page's right-click menu and Google Lens (D-089, 2026-12-09)
+
+### 14.1 WebView2's context menu
+- `ICoreWebView2_11::add_ContextMenuRequested` hands over the menu the
+  engine would show: its items (`ICoreWebView2ContextMenuItem`: a number,
+  a name, its label with `&` key marks, its shortcut, enabled, checked,
+  kind, children), the target (`ICoreWebView2ContextMenuTarget`: kind
+  page, image, selected text, audio, video; the link, the source of the
+  picture or video, the selection, whether it is editable), and where
+  (`Location`, in the view's pixels). With `Handled` set and a deferral
+  taken, nothing shows until the deferral is completed, after
+  `SelectedCommandId` if a line was picked
+  ([Customize context menus](https://learn.microsoft.com/microsoft-edge/webview2/how-to/context-menus)).
+- An item's `Name` is its English label in lower camel case ("Save as"
+  is `saveAs`); extensions' items are `extension`, custom ones `custom`,
+  spell checking `spellCheck`
+  ([CoreWebView2ContextMenuItem](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2contextmenuitem)).
+  So the engine's "Picture in picture" is `pictureInPicture`.
+- The labels are in the engine's language (D-088), so SKANPro shows the
+  engine's lines in Vietnamese without a word list of its own.
+
+### 14.2 Google Lens from a browser
+- Chrome's new tab page sends a picture to Lens with a form
+  ([lens_form.ts](https://chromium.googlesource.com/chromium/src/+/lkgr/chrome/browser/resources/new_tab_page/lens_form.ts),
+  [lens_form.html](https://chromium.googlesource.com/chromium/src/+/lkgr-android-internal/chrome/browser/resources/new_tab_page/lens_form.html)):
+  a POST, `multipart/form-data`, the file in the field `encoded_image`, to
+  `https://lens.google.com/v3/upload` with `ep` (the entry point: `ccm`
+  for the context menu, `cntpubb` for that page), `re=df`, `s=4`, `hl`
+  (the language), `st` (the time in ms), and `vpw`/`vph` (how big the
+  answer will be shown). Its other form, a GET with `url=`, is the upload
+  by address.
+- Google asked Mozilla to drop the upload by address and keep the upload
+  by bytes; Firefox 155 did
+  ([bug 2056669](https://bugzilla.mozilla.org/show_bug.cgi?id=2056669)).
+- Lens's answer may come as a redirect into google.com, where its results
+  are shown now (not seen from here: the cloud container cannot reach
+  Google; the Windows run will say). Chromium holds a redirect after a
+  form's POST to the sending page's `form-action` as well: the browser side checks it again with `is_redirect`
+  ([form_submission_throttle.cc](https://chromium.googlesource.com/chromium/src/+/67.0.3392.0/content/browser/frame_host/form_submission_throttle.cc)).
+  Seen in pages-e2e: with `form-action https://lens.google.com` the
+  redirect was stopped ("Sending form data to '...upload...' violates the
+  following Content Security Policy directive"); with google.com named
+  as well, it went through.
+- A form sent while its page is still being read replaces that page's
+  history entry (the HTML standard's form submission: the document "has
+  not yet completely loaded"); seen in Chromium by pages-e2e, history one
+  longer than before the sending page, Back to the page before it.
+- Not reachable from the cloud container (lens.google.com and google.com
+  are refused by its proxy): Lens's real answer is seen only on the
+  Windows test machine (picture `29c-lens`) and on the owner's PC.
+
+## 15. How sites send video, and taking it whole (D-120, D-121, 2026-12-09)
+
+### 15.1 The ways a video reaches a page
+- A plain file (`<video src="clip.mp4">`): MP4, WebM, MOV. The browser
+  asks for parts of it (`Range`); servers that allow parts answer 206 with
+  `Content-Range: bytes a-b/total`. Downloading it is fetching it.
+- HLS (Apple, [RFC 8216](https://www.rfc-editor.org/rfc/rfc8216) and its
+  [second edition draft](https://datatracker.ietf.org/doc/draft-pantos-hls-rfc8216bis/)):
+  a master playlist lists the variants (`#EXT-X-STREAM-INF` with
+  `BANDWIDTH`, `RESOLUTION`, `FRAME-RATE`, `CODECS`, `VIDEO-RANGE`) and
+  their sound or pictures apart (`#EXT-X-MEDIA` groups); each media
+  playlist lists its pieces (`#EXTINF`), in MPEG-TS, in fragmented MP4
+  after an `#EXT-X-MAP` init piece, or as packed audio (ADTS AAC with an
+  ID3 `PRIV` frame `com.apple.streaming.transportStreamTimestamp` that
+  says where it starts). Pieces can be byte ranges of one file
+  (`#EXT-X-BYTERANGE`), marked missing (`#EXT-X-GAP`), or come after a
+  discontinuity with another init piece (inserted ads do this). No
+  `#EXT-X-ENDLIST`: live. `#EXT-X-KEY` with `METHOD=AES-128` encrypts each
+  piece with a key the site hands any player; `SAMPLE-AES` and FairPlay
+  (`KEYFORMAT="com.apple.streamingkeydelivery"`) are DRM.
+- MPEG-DASH (ISO/IEC 23009-1; [DASH-IF guidelines](https://dashif.org/guidelines/)):
+  an XML manifest (MPD) of periods, adaptation sets and representations.
+  Pieces come from `SegmentTemplate` (`$Number$`, `$Time$`, with
+  `%0Nd` widths, a `SegmentTimeline` whose `r="-1"` repeats to the end of
+  the period), `SegmentList`, or one file indexed by `SegmentBase` (the
+  `sidx` box), with `BaseURL` at every level. `presentationTimeOffset`
+  shifts a representation's times. `ContentProtection` marks DRM (Widevine,
+  PlayReady); `type="dynamic"` is live. Several periods are usually an ad
+  break and the programme: the longest is the programme.
+- Media Source Extensions ([MSE](https://www.w3.org/TR/media-source-2/)):
+  the page's own player (hls.js, dash.js, Shaka, Video.js, JW Player...)
+  fetches the pieces above with `fetch`/XHR and feeds them to the
+  `<video>`, whose `src` is then a `blob:` address that says nothing. So
+  the manifest has to be seen on the network or found in the page, never
+  read from the element.
+- Encrypted Media Extensions ([EME](https://www.w3.org/TR/encrypted-media-2/)):
+  `video.mediaKeys` set means the picture is decrypted inside the
+  engine's content decryption module. Netflix, Disney+, Prime Video,
+  Spotify's video, most paid TV. Never taken apart (D-121).
+- YouTube: its own player on MSE, pieces from `googlevideo.com` whose
+  addresses are signed with a cipher that changes with the player
+  ("rolling cipher") and, since 2024 and 2025, need proof-of-origin tokens
+  and its own protocol (SABR) for many formats
+  ([yt-dlp PO token guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide)).
+  [YouTube's terms](https://www.youtube.com/t/terms) forbid downloading
+  unless YouTube shows a way. Hanseatisches OLG Hamburg, 5 U 54/23 of
+  21 November 2024 ([openJur](https://openjur.de/u/2498326.html)): the
+  rolling cipher is an effective technical measure under § 95a UrhG, and
+  a service made to get around it breaks § 95a (3). Cốc Cốc (Vietnam)
+  downloads YouTube on the desktop. The owner chose not to (D-121).
+
+### 15.2 What a downloaded video is made of
+- Fragmented MP4 (ISO/IEC 14496-12): an init piece (`ftyp`, `moov` with
+  each track's `stsd` and `trex` defaults) and pieces of `moof`
+  (`tfhd`, `tfdt` start time, `trun` sizes, durations, composition
+  offsets) and `mdat`. Base offsets may be the `moof` itself
+  (`default-base-is-moof`), or the end of the previous run.
+- MPEG-TS (ISO/IEC 13818-1): 188-byte packets, PAT and PMT name the
+  streams; H.264 comes as Annex B (start codes), AAC as ADTS. In MP4,
+  H.264 needs length-prefixed NAL units and an `avcC` box built from the
+  stream's SPS and PPS (ISO/IEC 14496-15); AAC needs an `esds` with its
+  AudioSpecificConfig, which the ADTS header gives.
+- Joining picture and sound untouched: one MP4 with a sample table per
+  track (`stts`, `ctts`, `stss`, `stsc`, `stsz`, `stco`/`co64`), the
+  pieces' data placed in time order in chunks of at most a second, the
+  `moov` first so that players start at once. A track that starts later
+  than the other gets an empty edit for the gap; the first composition
+  time, a single edit of the source, and DASH's presentation time offset
+  give where each starts. Checked against ffprobe for HLS TS, HLS fMP4
+  with its sound apart, DASH, packed audio, AV1 with Opus
+  (`crates/skanpro-media/tests/join.rs`) and end to end through a local
+  server (`crates/skanpro/src/video/served.rs`).
+- ffmpeg would do the joining, but it is LGPL or GPL, a large library to
+  ship, and SKANPro needs only the copying of boxes; the XML of DASH is
+  read with roxmltree (MIT or Apache-2.0).
+
+### 15.3 WebView2 for this
+- `WebResourceRequested` with `COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL` and
+  every source kind (Shield's, 9.2) tells of the playlists a page's
+  player fetches (context `FETCH` or `XML_HTTP_REQUEST`) and of files
+  played directly (`MEDIA`), in frames too.
+- `ICoreWebView2_2::CookieManager` → `GetCookies(uri)` gives the cookies a
+  request to that address would carry (domain, path, secure), HttpOnly
+  ones too
+  ([docs](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2cookiemanager)).
+  wry's own `cookies_for_url` waits for the answer by pumping messages on
+  the main thread; SKANPro asks without waiting instead.
+- `ExecuteScript` (wry's `evaluate_script_with_callback`) returns the
+  script's value as JSON: `grab.js` returns its findings that way.

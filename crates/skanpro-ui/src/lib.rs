@@ -6,21 +6,39 @@
 
 pub mod canvas;
 pub mod dockbar;
+pub mod downloadspanel;
+pub mod extpanel;
 pub mod field;
 pub mod icons;
+pub mod menu;
+pub mod shieldpanel;
+pub mod suggestbox;
 pub mod text;
 pub mod theme;
 pub mod topbar;
+pub mod videopanel;
 
 pub use canvas::RectF;
 pub use dockbar::TabView;
+pub use downloadspanel::{DownloadRow, DownloadsInfo, DownloadsPart, RowState};
+pub use extpanel::{ExtInfo, ExtPart, ExtRow};
+pub use menu::{MenuAnchor, MenuRow};
+pub use shieldpanel::{PanelPart, ShieldInfo};
+pub use topbar::{AddPill, DownloadBadge, PillState};
+pub use suggestbox::SuggestRow;
 pub use text::MoreFonts;
 pub use theme::{Rgba, Theme};
+pub use videopanel::{VideoInfo, VideoPart, VideoRow, VideoState, VideoWhy};
 pub use tiny_skia::Pixmap;
 
 use canvas::Canvas;
 use dockbar::Dock;
+use downloadspanel::DownloadsPanel;
+use extpanel::ExtPanel;
 use field::FieldEvent;
+use menu::{MenuKey, PopMenu};
+use shieldpanel::ShieldPanel;
+use suggestbox::SuggestBox;
 use skanpro_core::dock::DockMetrics;
 use skanpro_core::{omnibox, TabId};
 use std::rc::Rc;
@@ -54,6 +72,9 @@ pub enum EditKey {
     Delete,
     Enter,
     Escape,
+    /// Arrow keys: through the suggestions, or to the ends of the text.
+    Up,
+    Down,
     SelectAll,
     Copy,
     Cut,
@@ -112,11 +133,38 @@ pub enum UiAction {
     Navigate(String),
     /// The user typed in the address bar; the app may offer a completion.
     Typed(String),
+    /// What is in the address bar changed (typed, deleted, pasted): the
+    /// suggestions under it are for this text now.
+    Query(String),
+    /// A suggestion under the address bar was picked (by its number).
+    Pick(usize),
+    /// A part of SKANFkinAD's panel was pressed.
+    Panel(PanelPart),
+    /// The downloads button was pressed.
+    DownloadsButton,
+    /// The update button was pressed: put the newer version in place and
+    /// start again (D-078).
+    Update,
+    /// A part of the downloads panel was pressed.
+    Downloads(DownloadsPart),
+    /// The extensions button (the puzzle piece) was pressed (D-079).
+    ExtensionsButton,
+    /// "Add to SKANPro" was pressed, on an extension's page in a store.
+    AddExtension,
+    /// A part of the extensions panel was pressed.
+    Extensions(ExtPart),
+    /// The video button was pressed (D-120).
+    VideoButton,
+    /// A quality in the video panel was pressed.
+    Video(VideoPart),
     Back,
     Forward,
     Reload,
     Stop,
     ActivateTab(TabId),
+    /// The pointer came onto the tile of a tab out of sight: a click may
+    /// follow, so its page can be woken now (D-086).
+    HoverTab(TabId),
     CloseTab(TabId),
     NewTab,
     MoveTab(TabId, usize),
@@ -127,10 +175,15 @@ pub enum UiAction {
     ToggleMaximize,
     CloseWindow,
     DragWindow,
+    /// A row of the open menu was chosen (by its number); the menu is gone.
+    MenuPick(usize),
     /// The address bar took focus: the app must take the keyboard from the page.
     FocusAddress,
     /// The address bar let go: give the keyboard back to the page.
     FocusPage,
+    /// The pointer came onto the handle of the tucked-away dock, or pressed
+    /// it: the dock should come up for a look (D-070).
+    DockPeek,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,18 +230,43 @@ impl FrameMap {
 pub struct ShellOptions {
     pub caption_buttons: bool,
     pub left_inset: f32,
-    pub dark: bool,
-    /// The system's accent colour, if it has one.
-    pub accent: Option<Rgba>,
+    /// The colours: light or dark with an accent (`Theme::made`), or a
+    /// theme from the Chrome Web Store (`Theme::from_store`).
+    pub theme: Theme,
     pub metrics: DockMetrics,
     pub reduce_motion: bool,
     pub placeholder: String,
+    /// The dock floats over the page (in a window of its own) instead of
+    /// standing in a strip under it. Suggestions under the address bar
+    /// need the same kind of window, so they come with it.
+    pub floating_dock: bool,
+}
+
+/// The panels that share the window over the page: one at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Which {
+    Shield,
+    Downloads,
+    Extensions,
+    Video,
+    /// One of SKANPro's menus (D-089).
+    Menu,
+}
+
+/// The top bar button a menu hangs under: a press on it while the menu is
+/// open only closes the menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuButton {
+    Main,
+    Shield,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Band {
     Top,
     Dock,
+    Suggest,
+    Panel,
     Page,
 }
 
@@ -202,6 +280,25 @@ pub struct Shell {
     scale: f32,
     top_px: Pixmap,
     dock_px: Pixmap,
+    suggest: SuggestBox,
+    suggest_px: Pixmap,
+    /// The suggestions were painted again since the app last showed them.
+    suggest_fresh: bool,
+    suggest_dirty: bool,
+    panel: ShieldPanel,
+    /// The downloads panel: in the same window as SKANFkinAD's, never
+    /// open at the same time.
+    dl_panel: DownloadsPanel,
+    video_panel: videopanel::VideoPanel,
+    /// The extensions panel, the same.
+    ext_panel: ExtPanel,
+    /// The open menu, the same (D-089).
+    menu: PopMenu,
+    menu_button: Option<MenuButton>,
+    panel_px: Pixmap,
+    panel_fresh: bool,
+    panel_dirty: bool,
+    reduce_motion: bool,
     top_dirty: bool,
     dock_dirty: bool,
     pointer: (f32, f32),
@@ -222,12 +319,9 @@ impl Shell {
         top.placeholder = o.placeholder;
         let mut dock = Dock::new(o.metrics);
         dock.reduce_motion = o.reduce_motion;
-        let mut theme = if o.dark { Theme::dark() } else { Theme::light() };
-        if let Some(accent) = o.accent {
-            theme.set_accent(accent);
-        }
+        dock.floating = o.floating_dock;
         Self {
-            theme,
+            theme: o.theme,
             engine: TextEngine::new(),
             top,
             dock,
@@ -236,6 +330,20 @@ impl Shell {
             scale: 1.0,
             top_px: pixmap(1.0, 1.0, 1.0),
             dock_px: pixmap(1.0, 1.0, 1.0),
+            suggest: SuggestBox::default(),
+            suggest_px: pixmap(1.0, 1.0, 1.0),
+            suggest_fresh: false,
+            suggest_dirty: false,
+            panel: ShieldPanel::default(),
+            dl_panel: DownloadsPanel::default(),
+            video_panel: videopanel::VideoPanel::default(),
+            ext_panel: ExtPanel::default(),
+            menu: PopMenu::default(),
+            menu_button: None,
+            panel_px: pixmap(1.0, 1.0, 1.0),
+            panel_fresh: false,
+            panel_dirty: false,
+            reduce_motion: o.reduce_motion,
             top_dirty: true,
             dock_dirty: true,
             pointer: (-1.0, -1.0),
@@ -254,12 +362,23 @@ impl Shell {
         self.dock.resize(width, &mut self.engine, scale);
         self.top_px = pixmap(width, topbar::HEIGHT, scale);
         self.dock_px = pixmap(width, self.dock.height(), scale);
+        self.suggest_px = self.suggest_picture();
+        self.panel_px = if self.panel_open() {
+            let (w, h) = self.panel_size();
+            pixmap(w, h, scale)
+        } else {
+            pixmap(1.0, 1.0, 1.0)
+        };
         self.dirty();
     }
 
     fn dirty(&mut self) {
         self.top_dirty = true;
         self.dock_dirty = true;
+        // (A pending repaint stays: for a panel that just closed, it is
+        // what lets its picture go.)
+        self.suggest_dirty |= !self.suggest.rows.is_empty();
+        self.panel_dirty |= self.panel_open();
     }
 
     /// The fonts for emoji and for scripts the UI font lacks have been
@@ -281,18 +400,36 @@ impl Shell {
         if self.hidden { 0.0 } else { self.dock.height() }
     }
 
+    /// How much of the window's bottom the page must leave free: the dock's
+    /// strip, unless the dock floats over the page.
+    pub fn page_bottom(&self) -> f32 {
+        if self.dock.floating { 0.0 } else { self.dock_height() }
+    }
+
+    pub fn dock_floats(&self) -> bool {
+        self.dock.floating
+    }
+
+    /// Tuck the floating dock away below the window's edge (it leaves a
+    /// handle), or bring it back (D-070).
+    pub fn set_dock_tucked(&mut self, on: bool) {
+        if self.dock.tucked() != (on && self.dock.floating) {
+            self.dock.set_tucked(on);
+            self.dock_dirty = true;
+        }
+    }
+
+    pub fn dock_tucked(&self) -> bool {
+        self.dock.tucked()
+    }
+
     pub fn set_hidden(&mut self, hidden: bool) {
         self.hidden = hidden;
         self.dirty();
     }
 
-    /// Light or dark, with the system's accent colour for that mode if it
-    /// has one.
-    pub fn set_theme(&mut self, dark: bool, accent: Option<Rgba>) {
-        let mut theme = if dark { Theme::dark() } else { Theme::light() };
-        if let Some(accent) = accent {
-            theme.set_accent(accent);
-        }
+    /// New colours: another mode, accent, or theme.
+    pub fn set_theme(&mut self, theme: Theme) {
         if theme != self.theme {
             self.theme = theme;
             self.dirty();
@@ -311,6 +448,407 @@ impl Shell {
 
     pub fn set_reduce_motion(&mut self, on: bool) {
         self.dock.reduce_motion = on;
+        self.reduce_motion = on;
+    }
+
+    /// Open a menu (D-089) at `anchor`, in the window over the page where
+    /// the panels go. `button`: the top bar button it hangs under.
+    pub fn open_menu(&mut self, rows: Vec<MenuRow>, anchor: MenuAnchor, button: Option<MenuButton>) {
+        self.panel.close();
+        self.dl_panel.close();
+        self.ext_panel.close();
+        self.video_panel.close();
+        self.menu.open(rows, anchor, (self.width, self.height), &mut self.engine, self.scale, self.reduce_motion);
+        self.menu_button = button;
+        let (w, h) = self.menu.size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+    }
+
+    /// A menu is open (D-089).
+    pub fn menu_open(&self) -> bool {
+        self.menu.open
+    }
+
+    /// Open SKANFkinAD's panel under the shield button (only where the
+    /// dock floats: the panel needs a window over the page like it).
+    pub fn open_panel(&mut self, info: ShieldInfo) {
+        if !self.dock.floating {
+            return;
+        }
+        self.blur_address();
+        self.menu.close();
+        self.dl_panel.close();
+        self.ext_panel.close();
+        self.video_panel.close();
+        self.panel.open_with(info, self.reduce_motion);
+        let (w, h) = self.panel_size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+    }
+
+    /// Open the downloads panel under its button (where the dock floats,
+    /// like SKANFkinAD's). False where it cannot open.
+    pub fn open_downloads(&mut self, info: DownloadsInfo) -> bool {
+        if !self.dock.floating || !self.top.downloads.shown {
+            return false;
+        }
+        self.blur_address();
+        self.menu.close();
+        self.panel.close();
+        self.ext_panel.close();
+        self.video_panel.close();
+        self.dl_panel.open_with(info, self.reduce_motion);
+        let (w, h) = self.panel_size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+        true
+    }
+
+    /// New rows for the open downloads panel.
+    pub fn update_downloads(&mut self, info: DownloadsInfo) {
+        if self.dl_panel.open && info != self.dl_panel.info {
+            if self.dl_panel.update(info) {
+                let (w, h) = self.panel_size();
+                self.panel_px = pixmap(w, h, self.scale);
+            }
+            self.panel_dirty = true;
+        }
+    }
+
+    pub fn downloads_open(&self) -> bool {
+        self.dl_panel.open
+    }
+
+    /// The video button comes or goes (D-120): it is there while the page
+    /// in front has a video that may be downloaded. Its panel goes with it.
+    pub fn set_video_button(&mut self, on: bool) {
+        // Its panel needs a window over the page, like the others.
+        let on = on && self.dock.floating;
+        if self.top.set_video(on, self.reduce_motion) {
+            self.top.layout(self.width);
+            self.top_dirty = true;
+        }
+        if !on && self.video_panel.open {
+            self.video_panel.close();
+            self.panel_dirty = true;
+        }
+    }
+
+    /// Open the video panel under its button (where the dock floats, like
+    /// the others). False where it cannot open.
+    pub fn open_video(&mut self, info: VideoInfo) -> bool {
+        if !self.dock.floating || !self.top.video {
+            return false;
+        }
+        self.blur_address();
+        self.menu.close();
+        self.panel.close();
+        self.dl_panel.close();
+        self.ext_panel.close();
+        self.video_panel.open_with(info, self.reduce_motion);
+        let (w, h) = self.panel_size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+        true
+    }
+
+    /// What was found for the open video panel.
+    pub fn update_video(&mut self, info: VideoInfo) {
+        if self.video_panel.open && info != self.video_panel.info {
+            if self.video_panel.update(info) {
+                let (w, h) = self.panel_size();
+                self.panel_px = pixmap(w, h, self.scale);
+            }
+            self.panel_dirty = true;
+        }
+    }
+
+    pub fn video_open(&self) -> bool {
+        self.video_panel.open
+    }
+
+    /// Open the extensions panel under its button (where the dock floats,
+    /// like the others), showing `info`. False where it cannot open.
+    pub fn open_extensions(&mut self, info: ExtInfo) -> bool {
+        if !self.dock.floating || !self.top.extensions {
+            return false;
+        }
+        self.blur_address();
+        self.menu.close();
+        self.panel.close();
+        self.dl_panel.close();
+        self.video_panel.close();
+        self.ext_panel.open_with(info, &mut self.engine, self.reduce_motion);
+        let (w, h) = self.panel_size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+        true
+    }
+
+    /// New words for the open extensions panel.
+    pub fn update_extensions(&mut self, info: ExtInfo) {
+        if self.ext_panel.open && info != self.ext_panel.info {
+            if self.ext_panel.update(info, &mut self.engine) {
+                let (w, h) = self.panel_size();
+                self.panel_px = pixmap(w, h, self.scale);
+            }
+            self.panel_dirty = true;
+        }
+    }
+
+    /// What the extensions panel shows, while it is open.
+    pub fn extensions_open(&self) -> Option<&ExtInfo> {
+        self.ext_panel.open.then_some(&self.ext_panel.info)
+    }
+
+    /// The extensions button is there (D-079).
+    pub fn set_extensions_button(&mut self, on: bool) {
+        if self.top.extensions != on {
+            self.top.extensions = on;
+            if !on {
+                self.ext_panel.close();
+            }
+            self.top.layout(self.width);
+            self.top_dirty = true;
+            self.panel_dirty = true;
+        }
+    }
+
+    /// The offer to add an extension (None: no offer).
+    pub fn set_add_pill(&mut self, pill: Option<AddPill>) {
+        if pill.as_ref() == self.top.add_pill() {
+            return;
+        }
+        let pill = pill.map(|p| {
+            let w = self.engine.width(&p.label, topbar::UPDATE_TEXT, text::SEMIBOLD, self.scale);
+            (p, w)
+        });
+        if self.top.set_add(pill, self.reduce_motion) {
+            self.top.layout(self.width);
+        }
+        self.top_dirty = true;
+    }
+
+    /// Where the extensions button is, while it is there: an extension's
+    /// window hangs under it.
+    pub fn extensions_button(&self) -> Option<RectF> {
+        self.top.extensions.then(|| self.top.rect_of(TopButton::Extensions))
+    }
+
+    /// Where the offer to add an extension is, while it is there (tests).
+    pub fn add_pill_rect(&self) -> Option<RectF> {
+        self.top.add_pill().map(|_| self.top.rect_of(TopButton::AddExtension))
+    }
+
+    pub fn shield_panel_open(&self) -> bool {
+        self.panel.open
+    }
+
+    /// What the downloads button shows.
+    pub fn set_downloads(&mut self, badge: DownloadBadge) {
+        if badge == self.top.downloads {
+            return;
+        }
+        if self.top.set_downloads(badge) {
+            self.top.layout(self.width);
+        }
+        if self.reduce_motion {
+            self.top.settle_downloads();
+        }
+        if !badge.shown && self.dl_panel.open {
+            self.dl_panel.close();
+            self.panel_dirty = true;
+        }
+        self.top_dirty = true;
+        self.panel_dirty |= self.dl_panel.open;
+    }
+
+    /// The update button's words, while a newer version is ready (None:
+    /// no button).
+    pub fn set_update(&mut self, label: Option<&str>) {
+        let label = label.map(|l| (l.to_string(), self.engine.width(l, topbar::UPDATE_TEXT, text::SEMIBOLD, self.scale)));
+        if label.as_ref().map(|(l, _)| l) == self.top_update_label().as_ref() {
+            return;
+        }
+        if self.top.set_update(label, self.reduce_motion) {
+            self.top.layout(self.width);
+        }
+        self.top_dirty = true;
+    }
+
+    fn top_update_label(&self) -> Option<String> {
+        self.top.update_label().map(str::to_string)
+    }
+
+    /// Where the update button is, if it is there (tests).
+    pub fn update_button(&self) -> Option<canvas::RectF> {
+        self.top.update_label().map(|_| self.top.rect_of(TopButton::Update))
+    }
+
+    /// A download is complete: the button says so for a moment.
+    pub fn download_done(&mut self) {
+        if self.top.downloads.shown && !self.reduce_motion {
+            self.top.download_done();
+            self.top_dirty = true;
+        }
+    }
+
+    fn which(&self) -> Option<Which> {
+        if self.menu.open {
+            Some(Which::Menu)
+        } else if self.dl_panel.open {
+            Some(Which::Downloads)
+        } else if self.video_panel.open {
+            Some(Which::Video)
+        } else if self.ext_panel.open {
+            Some(Which::Extensions)
+        } else if self.panel.open {
+            Some(Which::Shield)
+        } else {
+            None
+        }
+    }
+
+    fn panel_size(&self) -> (f32, f32) {
+        match self.which() {
+            Some(Which::Menu) => self.menu.size(),
+            Some(Which::Downloads) => self.dl_panel.size(),
+            Some(Which::Extensions) => self.ext_panel.size(),
+            Some(Which::Video) => self.video_panel.size(),
+            _ => self.panel.size(),
+        }
+    }
+
+    /// New numbers for the open panel (it keeps its place and its size).
+    pub fn update_panel(&mut self, info: ShieldInfo) {
+        if self.panel.open && info != self.panel.info {
+            let resize = info.site.is_some() != self.panel.info.site.is_some();
+            self.panel.update(info);
+            if resize {
+                let (w, h) = self.panel.size();
+                self.panel_px = pixmap(w, h, self.scale);
+            }
+            self.panel_dirty = true;
+        }
+    }
+
+    /// Close whichever panel is open.
+    pub fn close_panel(&mut self) {
+        if self.panel_open() {
+            self.panel.close();
+            self.dl_panel.close();
+            self.ext_panel.close();
+            self.video_panel.close();
+            self.menu.close();
+            self.panel_dirty = true;
+        }
+    }
+
+    /// One of the panels is open.
+    pub fn panel_open(&self) -> bool {
+        self.which().is_some()
+    }
+
+    /// The top bar button a panel hangs under.
+    fn panel_button(which: Option<Which>) -> TopButton {
+        match which {
+            Some(Which::Downloads) => TopButton::Downloads,
+            Some(Which::Extensions) => TopButton::Extensions,
+            Some(Which::Video) => TopButton::Video,
+            _ => TopButton::Shield,
+        }
+    }
+
+    /// Where the panel's picture goes, in window coordinates (its shadow
+    /// included), while it is open: under the shield button, right edges
+    /// in line.
+    pub fn panel_rect(&self) -> Option<RectF> {
+        if !self.panel_open() || self.hidden {
+            return None;
+        }
+        if self.menu.open {
+            return Some(self.menu.rect());
+        }
+        let button = self.top.rect_of(Self::panel_button(self.which()));
+        let (w, h) = self.panel_size();
+        // Both panels leave the same room for their shadows.
+        let right = (button.right() + 40.0).min(self.width - 6.0) + shieldpanel::MARGIN;
+        Some(RectF::new((right - w).max(6.0 - shieldpanel::MARGIN), topbar::HEIGHT + 2.0 - shieldpanel::MARGIN, w, h))
+    }
+
+    pub fn panel_pixels(&self) -> &Pixmap {
+        &self.panel_px
+    }
+
+    pub fn take_panel_fresh(&mut self) -> bool {
+        std::mem::take(&mut self.panel_fresh)
+    }
+
+    /// The panel's parts by name, in window coordinates (for the trace).
+    pub fn panel_parts(&self) -> Vec<(String, RectF)> {
+        let Some(r) = self.panel_rect() else { return Vec::new() };
+        let named = |parts: Vec<(String, RectF)>| -> Vec<(String, RectF)> { parts.into_iter().map(|(name, rect)| (name, rect.offset(r.x, r.y))).collect() };
+        match self.which() {
+            Some(Which::Menu) => named(self.menu.parts().into_iter().map(|(row, rect)| (format!("row{row}"), rect)).collect()),
+            Some(Which::Downloads) => named(self.dl_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
+            Some(Which::Extensions) => named(self.ext_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
+            Some(Which::Video) => named(self.video_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
+            _ => named(self.panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
+        }
+    }
+
+    fn in_panel(&self, x: f32, y: f32) -> bool {
+        let inner = match self.which() {
+            Some(Which::Menu) => self.menu.panel(),
+            Some(Which::Downloads) => self.dl_panel.panel(),
+            Some(Which::Extensions) => self.ext_panel.panel(),
+            Some(Which::Video) => self.video_panel.panel(),
+            _ => self.panel.panel(),
+        };
+        self.panel_rect().is_some_and(|r| inner.offset(r.x, r.y).contains(x, y))
+    }
+
+    /// A press outside the open panel closes it. Returns false: the press
+    /// goes on to do what it does there (except on the shield button,
+    /// whose press would only open the panel again).
+    fn close_panel_for(&mut self, band: Band) -> bool {
+        let own = match self.which() {
+            Some(Which::Menu) => self.menu_button.map(|button| match button {
+                MenuButton::Main => TopButton::Menu,
+                MenuButton::Shield => TopButton::Shield,
+            }),
+            which => Some(Self::panel_button(which)),
+        };
+        self.close_panel();
+        let (x, y) = self.pointer;
+        band == Band::Top && own.is_some() && self.top.button_at(x, y) == own
+    }
+
+    /// The menu's row at a point of the window.
+    fn menu_row_at(&self, x: f32, y: f32) -> Option<usize> {
+        let r = self.panel_rect().filter(|_| self.menu.open)?;
+        self.menu.row_at(x - r.x, y - r.y)
+    }
+
+    fn panel_part_at(&self, x: f32, y: f32) -> Option<PanelPart> {
+        let r = self.panel_rect().filter(|_| self.panel.open)?;
+        self.panel.part_at(x - r.x, y - r.y)
+    }
+
+    fn downloads_part_at(&self, x: f32, y: f32) -> Option<DownloadsPart> {
+        let r = self.panel_rect().filter(|_| self.dl_panel.open)?;
+        self.dl_panel.part_at(x - r.x, y - r.y)
+    }
+
+    fn video_part_at(&self, x: f32, y: f32) -> Option<VideoPart> {
+        let r = self.panel_rect().filter(|_| self.video_panel.open)?;
+        self.video_panel.part_at(x - r.x, y - r.y)
+    }
+
+    fn ext_part_at(&self, x: f32, y: f32) -> Option<ExtPart> {
+        let r = self.panel_rect().filter(|_| self.ext_panel.open)?;
+        self.ext_panel.part_at(x - r.x, y - r.y)
     }
 
     pub fn set_placeholder(&mut self, text: &str) {
@@ -368,6 +906,62 @@ impl Shell {
             self.top.field.pointer_up();
             self.top_dirty = true;
         }
+        self.set_suggestions(Vec::new());
+    }
+
+    /// The rows to show under the address bar (none to hide them). Only
+    /// while the user is typing there, and only where the dock floats
+    /// (the rows need a window over the page just like it).
+    pub fn set_suggestions(&mut self, rows: Vec<SuggestRow>) {
+        let rows = if self.top.focused && self.dock.floating { rows } else { Vec::new() };
+        if rows == self.suggest.rows {
+            return;
+        }
+        self.suggest.rows = rows;
+        self.suggest.selected = None;
+        self.suggest.hover = None;
+        self.suggest_px = self.suggest_picture();
+        self.suggest_dirty = true;
+    }
+
+    /// A picture the size of the suggestions, or a dot while there are
+    /// none: what is not shown keeps no memory.
+    fn suggest_picture(&self) -> Pixmap {
+        if self.suggest.rows.is_empty() {
+            return pixmap(1.0, 1.0, 1.0);
+        }
+        let (w, h) = self.suggest.size(self.top.field_full().w);
+        pixmap(w, h, self.scale)
+    }
+
+    /// Where the suggestions' picture goes, in window coordinates (its
+    /// shadow included), while there are any.
+    pub fn suggest_rect(&self) -> Option<RectF> {
+        if self.suggest.rows.is_empty() || self.hidden {
+            return None;
+        }
+        let full = self.top.field_full();
+        let (w, h) = self.suggest.size(full.w);
+        Some(RectF::new(full.x - suggestbox::MARGIN, topbar::HEIGHT + 2.0 - suggestbox::MARGIN, w, h))
+    }
+
+    pub fn suggest_pixels(&self) -> &Pixmap {
+        &self.suggest_px
+    }
+
+    /// True once after the suggestions were painted again.
+    pub fn take_suggest_fresh(&mut self) -> bool {
+        std::mem::take(&mut self.suggest_fresh)
+    }
+
+    /// Which suggestion a point of the window is on.
+    fn suggest_row_at(&self, x: f32, y: f32) -> Option<usize> {
+        let r = self.suggest_rect()?;
+        self.suggest.row_at(self.top.field_full().w, x - r.x, y - r.y)
+    }
+
+    fn in_suggestions(&self, x: f32, y: f32) -> bool {
+        self.suggest_rect().is_some_and(|r| self.suggest.panel(self.top.field_full().w).offset(r.x, r.y).contains(x, y))
     }
 
     /// Offer an inline completion for what was typed (see `UiAction::Typed`).
@@ -381,6 +975,10 @@ impl Shell {
     fn band(&self, y: f32) -> Band {
         if self.hidden {
             Band::Page
+        } else if self.in_panel(self.pointer.0, y) {
+            Band::Panel
+        } else if self.in_suggestions(self.pointer.0, y) {
+            Band::Suggest
         } else if y < topbar::HEIGHT {
             Band::Top
         } else if y >= self.height - self.dock.height() {
@@ -412,14 +1010,71 @@ impl Shell {
                 }
                 let actions = self.dock.pointer_move(x, self.dock_y(y));
                 self.actions.extend(actions);
+                self.dock.relayout_if_wanted(&mut self.engine, self.scale);
                 self.dock_dirty = true;
+                let row = self.suggest_row_at(x, y);
+                if row != self.suggest.hover {
+                    self.suggest.hover = row;
+                    self.suggest_dirty = true;
+                }
+                let part = self.panel_part_at(x, y);
+                if part != self.panel.hover {
+                    self.panel.hover = part;
+                    self.panel_dirty = true;
+                }
+                let part = self.downloads_part_at(x, y);
+                if part != self.dl_panel.hover {
+                    self.dl_panel.hover = part;
+                    self.panel_dirty = true;
+                }
+                let part = self.ext_part_at(x, y);
+                if part != self.ext_panel.hover {
+                    self.ext_panel.hover = part;
+                    self.panel_dirty = true;
+                }
+                let part = self.video_part_at(x, y);
+                if part != self.video_panel.hover {
+                    self.video_panel.hover = part;
+                    self.panel_dirty = true;
+                }
+                if self.menu.open {
+                    // Off the rows the highlight stays where the keys or the
+                    // pointer left it, as in other menus.
+                    if let Some(row) = self.menu_row_at(x, y) {
+                        self.menu.hover_row(Some(row));
+                        self.panel_dirty = true;
+                    }
+                }
             }
             Input::Leave => {
+                if self.suggest.hover.take().is_some() {
+                    self.suggest_dirty = true;
+                }
                 self.top.set_hover(None);
                 self.dock.pointer_leave();
                 self.dirty();
             }
             Input::Down { button, clicks, shift } => match self.band(y) {
+                Band::Panel if self.menu.open => {
+                    if button != Button::Middle {
+                        // A menu's row takes a press of either button, as
+                        // Windows' menus do.
+                        self.menu.press(self.menu_row_at(x, y));
+                        self.panel_dirty = true;
+                    }
+                }
+                Band::Panel => {
+                    if button == Button::Left {
+                        self.panel.pressed = self.panel_part_at(x, y);
+                        self.dl_panel.pressed = self.downloads_part_at(x, y);
+                        self.ext_panel.pressed = self.ext_part_at(x, y);
+                        self.video_panel.pressed = self.video_part_at(x, y);
+                        self.panel_dirty = true;
+                    }
+                }
+                // A press anywhere else of ours closes the panel (and then
+                // does what it does).
+                band if self.panel_open() && self.close_panel_for(band) => {}
                 Band::Top => {
                     if let Some(b) = self.top.button_at(x, y) {
                         if button == Button::Left {
@@ -448,9 +1103,43 @@ impl Shell {
                     self.actions.extend(actions);
                     self.dock_dirty = true;
                 }
+                Band::Suggest => {
+                    if let (Button::Left, Some(i)) = (button, self.suggest_row_at(x, y)) {
+                        self.blur_address();
+                        self.actions.push(UiAction::Pick(i));
+                    }
+                }
                 Band::Page => {}
             },
             Input::Up { button } => {
+                if self.menu.open && self.menu.pressed.is_some() && button != Button::Middle {
+                    self.menu.release(self.menu_row_at(x, y));
+                    self.panel_dirty = true;
+                }
+                if let (Button::Left, Some(part)) = (button, self.panel.pressed.take()) {
+                    if self.panel_part_at(x, y) == Some(part) {
+                        self.actions.push(UiAction::Panel(part));
+                    }
+                    self.panel_dirty = true;
+                }
+                if let (Button::Left, Some(part)) = (button, self.dl_panel.pressed.take()) {
+                    if self.downloads_part_at(x, y) == Some(part) {
+                        self.actions.push(UiAction::Downloads(part));
+                    }
+                    self.panel_dirty = true;
+                }
+                if let (Button::Left, Some(part)) = (button, self.ext_panel.pressed.take()) {
+                    if self.ext_part_at(x, y) == Some(part) {
+                        self.actions.push(UiAction::Extensions(part));
+                    }
+                    self.panel_dirty = true;
+                }
+                if let (Button::Left, Some(part)) = (button, self.video_panel.pressed.take()) {
+                    if self.video_part_at(x, y) == Some(part) {
+                        self.actions.push(UiAction::Video(part));
+                    }
+                    self.panel_dirty = true;
+                }
                 if button == Button::Left {
                     if let Some(b) = self.top.pressed.take() {
                         if self.top.button_at(x, y) == Some(b) {
@@ -460,6 +1149,11 @@ impl Shell {
                                 TopButton::Reload if self.top.page.loading => UiAction::Stop,
                                 TopButton::Reload => UiAction::Reload,
                                 TopButton::Shield => UiAction::ShieldMenu,
+                                TopButton::Downloads => UiAction::DownloadsButton,
+                                TopButton::Update => UiAction::Update,
+                                TopButton::Extensions => UiAction::ExtensionsButton,
+                                TopButton::AddExtension => UiAction::AddExtension,
+                                TopButton::Video => UiAction::VideoButton,
                                 TopButton::Menu => UiAction::MainMenu,
                                 TopButton::Minimize => UiAction::Minimize,
                                 TopButton::Maximize => UiAction::ToggleMaximize,
@@ -471,6 +1165,7 @@ impl Shell {
                 }
                 let actions = self.dock.pointer_up(button, x, self.dock_y(y));
                 self.actions.extend(actions);
+                self.dock.relayout_if_wanted(&mut self.engine, self.scale);
                 self.dirty();
             }
             Input::Wheel { dx, dy } => {
@@ -480,7 +1175,41 @@ impl Shell {
                 }
             }
             Input::Key { key, mods } => {
+                if self.menu.open {
+                    if self.menu.key(key) == MenuKey::Dismiss {
+                        self.close_panel();
+                    }
+                    self.panel_dirty = true;
+                    return;
+                }
                 if self.top.focused {
+                    let rows = self.suggest.rows.len();
+                    let key = match key {
+                        EditKey::Up | EditKey::Down if rows > 0 => {
+                            self.suggest.selected = match (key, self.suggest.selected) {
+                                (EditKey::Down, None) => Some(0),
+                                (EditKey::Down, Some(i)) => Some((i + 1).min(rows - 1)),
+                                (_, Some(0)) | (_, None) => None,
+                                (_, Some(i)) => Some(i - 1),
+                            };
+                            self.suggest_dirty = true;
+                            return;
+                        }
+                        EditKey::Up => EditKey::Home,
+                        EditKey::Down => EditKey::End,
+                        EditKey::Enter if self.suggest.selected.is_some() => {
+                            let i = self.suggest.selected.unwrap_or(0);
+                            self.blur_address();
+                            self.actions.push(UiAction::Pick(i));
+                            return;
+                        }
+                        EditKey::Escape if self.suggest.selected.is_some() => {
+                            self.suggest.selected = None;
+                            self.suggest_dirty = true;
+                            return;
+                        }
+                        other => other,
+                    };
                     match self.top.field.key(key, mods, clipboard) {
                         FieldEvent::Submit => {
                             let text = self.top.field.text().to_string();
@@ -488,6 +1217,7 @@ impl Shell {
                             self.actions.push(UiAction::Navigate(text));
                         }
                         FieldEvent::Cancel => self.release_address(),
+                        FieldEvent::Edited => self.actions.push(UiAction::Query(self.top.field.typed().to_string())),
                         _ => {}
                     }
                     self.top_dirty = true;
@@ -496,7 +1226,9 @@ impl Shell {
             Input::Text(s) => {
                 if self.top.focused {
                     self.top.field.insert(&s);
-                    self.actions.push(UiAction::Typed(self.top.field.typed().to_string()));
+                    let typed = self.top.field.typed().to_string();
+                    self.actions.push(UiAction::Typed(typed.clone()));
+                    self.actions.push(UiAction::Query(typed));
                     self.top_dirty = true;
                 }
             }
@@ -529,12 +1261,26 @@ impl Shell {
         let motion_dt = if self.moving { dt } else { 0.0 };
         let top = self.top.tick(motion_dt);
         let dock = self.dock.tick(motion_dt);
+        let mut panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion))
+            | (self.dl_panel.open && self.dl_panel.tick(motion_dt, self.reduce_motion))
+            | (self.ext_panel.open && self.ext_panel.tick(motion_dt, self.reduce_motion))
+            | (self.video_panel.open && self.video_panel.tick(motion_dt, self.reduce_motion));
+        if self.menu.open {
+            // (A menu's first frame counts: its blink is timed.)
+            let (moving, picked) = self.menu.tick(if self.moving { dt } else { dt.min(1.0 / 60.0) }, self.reduce_motion);
+            panel |= moving;
+            if let Some(row) = picked {
+                self.actions.push(UiAction::MenuPick(row));
+                self.panel_dirty = true;
+            }
+        }
+        self.panel_dirty |= panel;
         self.top_dirty |= top;
         self.dock_dirty |= dock;
         if self.top.focused && self.top.field.tick(dt) {
             self.top_dirty = true;
         }
-        self.moving = top || dock;
+        self.moving = top || dock || panel;
         self.moving
     }
 
@@ -544,7 +1290,7 @@ impl Shell {
     }
 
     pub fn needs_paint(&self) -> bool {
-        self.top_dirty || self.dock_dirty
+        self.top_dirty || self.dock_dirty || self.suggest_dirty || self.panel_dirty
     }
 
     /// Repaint whatever changed. Returns which bands were repainted
@@ -557,7 +1303,33 @@ impl Shell {
         }
         if self.dock_dirty {
             let mut canvas = Canvas::new(&mut self.dock_px, self.scale);
-            self.dock.paint(&mut canvas, &mut self.engine, &self.theme);
+            self.dock.paint(&mut canvas, &mut self.engine, self.theme.dock());
+        }
+        if self.panel_dirty {
+            let which = self.which();
+            if which.is_none() {
+                // Closed: its picture goes (it comes back when one opens).
+                self.panel_px = pixmap(1.0, 1.0, 1.0);
+            } else {
+                let mut canvas = Canvas::new(&mut self.panel_px, self.scale);
+                match which {
+                    Some(Which::Menu) => self.menu.paint(&mut canvas, &mut self.engine, &self.theme),
+                    Some(Which::Downloads) => self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                    Some(Which::Extensions) => self.ext_panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                    Some(Which::Video) => self.video_panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                    _ => self.panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                }
+                self.panel_fresh = true;
+            }
+            self.panel_dirty = false;
+        }
+        if self.suggest_dirty {
+            if !self.suggest.rows.is_empty() {
+                let mut canvas = Canvas::new(&mut self.suggest_px, self.scale);
+                self.suggest.paint(&mut canvas, &mut self.engine, &self.theme, self.top.field_full().w);
+                self.suggest_fresh = true;
+            }
+            self.suggest_dirty = false;
         }
         self.top_dirty = false;
         self.dock_dirty = false;
@@ -638,7 +1410,83 @@ impl Shell {
     pub fn menu_anchor(&self, shield: bool) -> RectF {
         self.top.rect_of(if shield { TopButton::Shield } else { TopButton::Menu })
     }
+
+    /// Where the downloads button is, while it is there.
+    pub fn downloads_button(&self) -> Option<RectF> {
+        self.top.downloads.shown.then(|| self.top.rect_of(TopButton::Downloads))
+    }
+
+    /// Where the video button is, while it is there (D-120).
+    pub fn video_button(&self) -> Option<RectF> {
+        self.top.video.then(|| self.top.rect_of(TopButton::Video))
+    }
 }
 
 #[cfg(test)]
 mod snapshot;
+
+/// A site's icon from its file (PNG, ICO, ...), at most 64 px on a side:
+/// the dock never shows one larger, and a small one is cheap to draw every
+/// frame.
+pub fn decode_icon(bytes: &[u8]) -> Option<Pixmap> {
+    const MAX: u32 = 64;
+    let img = image::load_from_memory(bytes).ok()?;
+    let img = if img.width() > MAX || img.height() > MAX { img.resize(MAX, MAX, image::imageops::FilterType::Triangle) } else { img };
+    let rgba = img.to_rgba8();
+    let mut out = Pixmap::new(rgba.width(), rgba.height())?;
+    for (d, s) in out.data_mut().chunks_exact_mut(4).zip(rgba.as_raw().chunks_exact(4)) {
+        // The pixmap holds premultiplied colour.
+        let a = u16::from(s[3]);
+        d[0] = ((u16::from(s[0]) * a + 127) / 255) as u8;
+        d[1] = ((u16::from(s[1]) * a + 127) / 255) as u8;
+        d[2] = ((u16::from(s[2]) * a + 127) / 255) as u8;
+        d[3] = s[3];
+    }
+    Some(out)
+}
+
+/// A decoded icon as a PNG again, for places outside the shell (the new tab
+/// page's tiles). The icon is at most 64 px, so this stays small.
+pub fn icon_png(icon: &Pixmap) -> Option<Vec<u8>> {
+    let mut rgba = Vec::with_capacity(icon.data().len());
+    for p in icon.data().chunks_exact(4) {
+        // Back from premultiplied colour.
+        let a = u16::from(p[3]);
+        let undo = |c: u8| (u16::from(c) * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
+        rgba.extend_from_slice(&[undo(p[0]), undo(p[1]), undo(p[2]), p[3]]);
+    }
+    let picture = image::RgbaImage::from_raw(icon.width(), icon.height(), rgba)?;
+    let mut png = Vec::new();
+    picture.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    Some(png)
+}
+
+#[cfg(test)]
+mod icon_tests {
+    #[test]
+    fn icons_are_decoded_and_kept_small() {
+        let mut png = Vec::new();
+        let big = image::RgbaImage::from_pixel(256, 128, image::Rgba([200, 100, 50, 128]));
+        big.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let icon = super::decode_icon(&png).unwrap();
+        assert_eq!((icon.width(), icon.height()), (64, 32));
+        let p = icon.pixel(10, 10).unwrap();
+        assert_eq!(p.alpha(), 128);
+        assert!((i32::from(p.red()) - 100).abs() <= 2, "premultiplied: {}", p.red());
+        assert!(super::decode_icon(b"not an image").is_none());
+        assert!(super::decode_icon(&[]).is_none());
+    }
+
+    #[test]
+    fn icons_go_back_to_png_with_their_colour() {
+        let mut png = Vec::new();
+        let picture = image::RgbaImage::from_pixel(16, 16, image::Rgba([200, 100, 50, 128]));
+        picture.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let again = super::icon_png(&super::decode_icon(&png).unwrap()).unwrap();
+        assert!(again.starts_with(b"\x89PNG"));
+        let back = image::load_from_memory(&again).unwrap().to_rgba8();
+        let p = back.get_pixel(3, 3).0;
+        assert_eq!(p[3], 128);
+        assert!((i32::from(p[0]) - 200).abs() <= 2 && (i32::from(p[1]) - 100).abs() <= 2, "{p:?}");
+    }
+}

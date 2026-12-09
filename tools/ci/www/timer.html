@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timer 0</title>
+<style>body { font: 16px system-ui, sans-serif; margin: 40px; }</style>
+</head>
+<body>
+<h1>A timer that counts in its title</h1>
+<p>As a cooking timer's or a focus timer's: the title counts the seconds,
+in sight or not, and the person reads it on the tab. It counts the ticks
+of its clock, not the time since it started: a page that napped out of
+sight would be behind. (So is any page that has been out of sight for
+more than a minute: Chromium then wakes its timers once a minute.)</p>
+<script>
+(function () {
+  var ticks = 0;
+  setInterval(function () { ticks++; document.title = 'Timer ' + ticks; }, 1000);
+})();
+</script>
+</body>
+</html>

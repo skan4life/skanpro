@@ -45,6 +45,8 @@ public static class Native {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint item, StringBuilder text, int max, uint flags);
     [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr h, IntPtr menu, uint item, out RECT r);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
     // The icon a window shows of itself: 0 the small one (lists of windows),
     // 1 the large one (the taskbar, the window switcher). Zero: none of its
     // own, or no answer within two seconds.
@@ -96,6 +98,38 @@ public static class Native {
     // The one in the middle (the wheel, pressed).
     public static void MiddleDown() { mouse_event(0x20, 0, 0, 0, UIntPtr.Zero); }
     public static void MiddleUp() { mouse_event(0x40, 0, 0, 0, UIntPtr.Zero); }
+    // The wheel turned by so many notches: down (towards the person) when
+    // negative, as Windows counts them. One notch a moment, as a finger does.
+    public static void Wheel(int notches) {
+        int step = notches < 0 ? -120 : 120;
+        for (int i = 0; i < Math.Abs(notches); i++) {
+            mouse_event(0x0800, 0, 0, unchecked((uint)step), UIntPtr.Zero);
+            System.Threading.Thread.Sleep(60);
+        }
+    }
+
+    // What Windows has at a point of the screen: "over the page" for one of
+    // the windows SKANPro floats over its pages (the dock's, its panels',
+    // its menus': layered child windows, and Windows only counts their
+    // pixels that show), "a page (<window class>)" for another window inside
+    // ours, "the window itself", or the class of whatever else is there.
+    public static string At(IntPtr ours, int x, int y) {
+        POINT p = new POINT(); p.X = x; p.Y = y;
+        IntPtr w = WindowFromPoint(p);
+        if (w == IntPtr.Zero) return "nothing";
+        if (w == ours) return "the window itself";
+        StringBuilder name = new StringBuilder(256);
+        GetClassName(w, name, 256);
+        if (!IsChild(ours, w)) return name.ToString();
+        // GWL_EXSTYLE; WS_EX_LAYERED.
+        long style = GetWindowLongPtr(w, -20).ToInt64();
+        return (style & 0x80000) != 0 ? "over the page" : "a page (" + name + ")";
+    }
+    // A window that stays on top of all the others (WS_EX_TOPMOST), as the
+    // engine's mini player window does.
+    public static bool OnTop(IntPtr w) {
+        return (GetWindowLongPtr(w, -20).ToInt64() & 0x8) != 0;
+    }
 
     // ----- a menu on the screen -----
     // Windows keeps a window of its own for every menu that pops up (its

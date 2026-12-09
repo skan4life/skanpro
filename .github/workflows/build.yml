@@ -7,7 +7,19 @@
 #     -f ref=main -f 'inputs[target]=windows'        (or macos, or all)
 # Results (binaries, logs, screenshots of the running app) are force-pushed
 # to the `dist-windows` / `dist-macos` branches so they can be fetched with
-# plain git.
+# plain git. A run dispatched from any other branch than the integration
+# branch (claude/project-thread-2xzu4l) or main publishes to
+# `dist-windows--<branch, slashes as dashes>` instead (tools/ci/publish.sh).
+#
+# `measure` builds nothing: it measures how much memory SKANPro (the program
+# the last Windows build left), Edge, Chrome and Servo take for the same
+# pages (tools/ci/measure-memory.ps1) and leaves its findings on the branch
+# `dist-measure`. (It lives here because a workflow can only be started by
+# hand once the default branch knows it.)
+# `youtube` builds SKANPro and the engine alone in a window
+# (crates/skanpro/examples/bare.rs) and measures what each, and Edge, takes
+# for one YouTube video playing (tools/ci/measure-youtube.ps1); findings on
+# the branch `dist-youtube`.
 name: build
 
 on:
@@ -16,8 +28,12 @@ on:
       target:
         description: "Which system to build for"
         type: choice
-        options: [windows, macos, all]
+        options: [windows, macos, all, measure, youtube]
         default: windows
+      settle:
+        description: "measure: seconds each browser is given before it is measured"
+        type: string
+        default: "45"
 
 permissions:
   contents: write
@@ -35,6 +51,7 @@ jobs:
   # is the same for every system: it is made once, on the cheapest machine,
   # and handed to the builds, which ship it beside the program.
   pack:
+    if: inputs.target != 'measure'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -60,7 +77,7 @@ jobs:
     # Without the pack the build is still worth having: the smoke test says
     # that it is missing.
     needs: pack
-    if: ${{ !cancelled() && inputs.target != 'macos' }}
+    if: ${{ !cancelled() && inputs.target != 'macos' && inputs.target != 'measure' && inputs.target != 'youtube' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -81,6 +98,12 @@ jobs:
         with:
           name: shield-pack
           path: out/shield
+      # SKANPro-Setup.exe: the program with Shield's pack behind it, which
+      # installs it (D-078). The smoke test installs, updates and removes it.
+      - name: Make the installer
+        continue-on-error: true
+        shell: pwsh
+        run: python -I tools/pack/make-setup.py target/release/skanpro.exe out/shield out/SKANPro-Setup.exe
       - name: Smoke test
         shell: pwsh
         run: ./tools/ci/smoke-windows.ps1
@@ -92,7 +115,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   macos:
-    if: inputs.target != 'windows'
+    if: inputs.target != 'windows' && inputs.target != 'measure' && inputs.target != 'youtube'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -107,5 +130,89 @@ jobs:
       - name: Publish to dist-macos
         if: always()
         run: ./tools/ci/publish.sh dist-macos out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  measure:
+    if: inputs.target == 'measure'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the program the last build left
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin dist-windows
+          mkdir -p program out
+          git archive FETCH_HEAD skanpro.exe shield BUILD_INFO.txt | tar -x -C program
+          cp program/BUILD_INFO.txt out/PROGRAM.txt
+      - name: Fetch Servo's nightly
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://download.servo.org/nightly/windows-msvc/servo-x86_64-windows-msvc.zip -OutFile servo.zip
+          Expand-Archive servo.zip -DestinationPath servo
+          $found = @(Get-ChildItem servo -Recurse -Filter *.exe | ForEach-Object { $_.FullName })
+          $found | ForEach-Object { Write-Host "in the zip: $_" }
+          $exe = $found | Where-Object { (Split-Path $_ -Leaf) -match '^servo' } | Select-Object -First 1
+          if ($exe) { $exe | Set-Content servo-path.txt }
+      # (What was typed into the form reaches the script through the
+      # environment, never as a piece of the command itself.)
+      - name: Measure
+        shell: powershell
+        env:
+          MEASURE_SETTLE: ${{ inputs.settle }}
+        run: |
+          $servo = ""
+          if (Test-Path servo-path.txt) { $servo = "$(Get-Content servo-path.txt -Raw)".Trim() }
+          ./tools/ci/measure-memory.ps1 -Program program\skanpro.exe -Servo $servo -Settle ([int]$env:MEASURE_SETTLE) -Rounds 1
+      - name: Publish to dist-measure
+        if: always()
+        shell: bash
+        run: ./tools/ci/publish.sh dist-measure out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  youtube:
+    needs: pack
+    if: ${{ !cancelled() && inputs.target == 'youtube' }}
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+      - name: Build
+        run: cargo build --release -p skanpro --bin skanpro --example bare
+      # Shield's data pack, made for this run, beside the program; if its
+      # making failed, the one the last Windows build left (a Windows run
+      # that stopped early leaves none: run 35).
+      - name: Fetch Shield's data pack
+        id: pack
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: shield-pack
+          path: target/release/shield
+      - name: Or the last Windows build's
+        if: steps.pack.outcome != 'success'
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin dist-windows
+          git archive FETCH_HEAD shield | tar -x -C target/release
+      - name: The pack
+        shell: bash
+        run: |
+          mkdir -p out
+          ls target/release/shield | head
+      # (PowerShell 7, as the smoke test: Invoke-RestMethod -NoProxy.)
+      - name: Measure
+        shell: pwsh
+        run: ./tools/ci/measure-youtube.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Rounds 2
+      - name: Publish to dist-youtube
+        if: always()
+        shell: bash
+        run: ./tools/ci/publish.sh dist-youtube out
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

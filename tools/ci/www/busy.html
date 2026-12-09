@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Busy</title>
+<style>body { font: 16px system-ui, sans-serif; margin: 40px; }</style>
+</head>
+<body>
+<h1>A page that keeps the processor busy</h1>
+<p>A worker works for 30 ms out of every 100, whether the page is in sight or
+not, and the title says how many rounds it has done. A frozen page's worker
+stops, and goes on where it was when the page is shown again. The title
+changes only in sight: a title that changes out of sight keeps a tab awake
+for that reason alone (a timer, a count of new messages).</p>
+<script>
+(function () {
+  var source = 'var rounds = 0;' +
+    'function work() { var end = Date.now() + 30; while (Date.now() < end) {} rounds++; postMessage(rounds); setTimeout(work, 70); }' +
+    'work();';
+  var rounds = 0;
+  var title = function () { document.title = 'Busy ' + rounds; };
+  var worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+  worker.onmessage = function (e) { rounds = e.data; if (document.visibilityState === 'visible') title(); };
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') title(); });
+})();
+</script>
+</body>
+</html>

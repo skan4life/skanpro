@@ -1,7 +1,9 @@
 //! macOS (WKWebView).
 
-use crate::platform::{Asked, MenuLine, MenuPlace};
+use crate::download::{Action, News, Rule, WryDownloads};
+use crate::platform::{Asked, Clear, MenuLine, MenuPlace};
 use crate::web::{FrameHook, Judge, Send, WorkerHook};
+use std::path::{Path, PathBuf};
 use crate::UserEvent;
 use skanpro_ui::{FrameMap, Rgba};
 use std::rc::Rc;
@@ -12,15 +14,60 @@ use winit::platform::macos::WindowAttributesExtMacOS;
 use winit::window::{Window, WindowAttributes};
 use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtMacos, WebViewExtMacOS};
 
-pub struct Engine {}
+pub struct Engine {
+    downloads: Rc<WryDownloads>,
+}
 
 impl Engine {
     /// (Only WebView2 has service workers that need stopping, and only
     /// WebView2 can let single sites start sound by themselves: this
     /// engine has one answer for every site, which is no.)
-    pub fn new(_worker_stopped: WorkerHook, _sound: Vec<String>) -> Self {
-        Self {}
+    pub fn new(_profile: &std::path::Path, _incognito: bool, _worker_stopped: WorkerHook, _sound: Vec<String>, downloads: Box<dyn Fn(News)>) -> Self {
+        Self { downloads: WryDownloads::new(downloads) }
     }
+
+    /// The system's engine takes the system's language for its own words.
+    pub fn set_language(&self, _tag: &str) {}
+
+    pub fn set_download_rule(&self, rule: Rule) {
+        self.downloads.set_rule(rule);
+    }
+
+    /// wry can neither pause nor cancel a download.
+    pub fn download_action(&self, _key: u64, _action: Action) -> bool {
+        false
+    }
+
+    /// (Never asked: `has_file_dialogs` is false.)
+    pub fn answer_download(&self, _key: u64, _path: Option<PathBuf>) {}
+
+    /// This engine does not say which of its processes serves which page:
+    /// SKANPro's own process alone, where the system says what it costs.
+    pub fn processes(&self, done: Box<dyn FnOnce(Vec<crate::tasks::ProcessUse>)>) {
+        done(crate::tasks::own_process().into_iter().collect());
+    }
+
+    /// (Only asked where extensions run.)
+    pub fn version(&self) -> Option<String> {
+        None
+    }
+}
+
+/// The engine's picture-in-picture window, asked for by the browser: not
+/// on WKWebView (D-063).
+pub fn has_mini_player() -> bool {
+    false
+}
+
+/// Run a script as a click in the page would (D-063). This engine cannot
+/// open its video window that way: the answer is that it has none.
+pub fn run_as_clicked(_webview: &WebView, _expression: &str, done: Box<dyn FnOnce(Result<String, String>)>) {
+    done(Ok("unsupported".to_string()));
+}
+
+/// (Only WebView2 names the processes of a page.)
+pub fn main_frame_id(_webview: &WebView) -> Option<u32> {
+    None
 }
 
 #[derive(Default)]
@@ -46,6 +93,10 @@ impl ViewState {
 pub fn process_age() -> Option<Duration> {
     None
 }
+
+/// TODO(macOS pass): SKANPro does not update itself on macOS yet (D-078),
+/// so nothing starts with `--wait-for` there.
+pub fn wait_for_exit(_pid: u32, _most: Duration) {}
 
 /// TODO(macOS pass): one SKANPro per profile. The system itself keeps an
 /// app to one copy and tells it what to open; that is not listened to yet.
@@ -95,6 +146,37 @@ pub fn rescaled_size(_window: &Window, _from: f64, _to: f64) -> Option<PhysicalS
 
 /// TODO(macOS pass): `NSMenu`. Until then the menu button opens the
 /// settings, and a tab and the shield have no menu.
+/// This system's engine does not run Chrome's extensions (D-079: WebView2
+/// only, for now).
+pub fn has_extensions() -> bool {
+    false
+}
+
+pub fn list_extensions(_webview: &WebView, done: Box<dyn FnOnce(Result<Vec<crate::ext::EngineExtension>, String>)>) {
+    done(Ok(Vec::new()));
+}
+
+pub fn add_extension(_webview: &WebView, _folder: &Path, done: Box<dyn FnOnce(Result<crate::ext::EngineExtension, String>)>) {
+    done(Err("this system's engine does not run extensions".into()));
+}
+
+pub fn remove_extension(_webview: &WebView, _id: &str, done: Box<dyn FnOnce(Result<(), String>)>) {
+    done(Ok(()));
+}
+
+pub fn enable_extension(_webview: &WebView, _id: &str, _on: bool, done: Box<dyn FnOnce(Result<(), String>)>) {
+    done(Err("this system's engine does not run extensions".into()));
+}
+
+pub fn watch_popup(_webview: &WebView, _blur: Box<dyn Fn()>, _close: Box<dyn Fn()>) {}
+
+/// The engine's own windows (only asked where extensions run).
+pub fn engine_windows(_webview: &WebView) -> Vec<crate::ext::EngineWindow> {
+    Vec::new()
+}
+
+pub fn close_engine_window(_handle: isize) {}
+
 pub fn has_menus() -> bool {
     false
 }
@@ -104,6 +186,11 @@ pub fn popup_menu(_window: &Window, _lines: &[MenuLine<'_>], _place: MenuPlace, 
 }
 
 pub fn set_frame_map(_window: &Window, _map: FrameMap) {}
+
+/// (Only Windows has windows of ours over the page, D-064.)
+pub fn cursor_in(_window: &Window) -> Option<(f64, f64)> {
+    None
+}
 
 pub fn pointer_on_frame() -> bool {
     false
@@ -124,8 +211,13 @@ pub fn accent(_dark: bool) -> Option<Rgba> {
     None
 }
 
-pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, _engine: &Engine, popup: Option<&NewWindowFeatures>) -> WebViewBuilder<'a> {
-    let builder = builder.with_back_forward_navigation_gestures(true);
+/// A view of the installer's own (`setup.rs`): nothing to add here.
+pub fn configure_setup_view(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+    builder
+}
+
+pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup: Option<&NewWindowFeatures>) -> WebViewBuilder<'a> {
+    let builder = engine.downloads.configure(builder.with_back_forward_navigation_gestures(true));
     match popup {
         Some(features) => builder.with_webview_configuration(features.opener.target_configuration.clone()),
         None => builder,
@@ -157,6 +249,17 @@ pub fn remove_script(_state: &ViewState, _id: ScriptId) {}
 
 pub fn view_closing(_engine: &Engine, _state: &ViewState) {}
 
+/// (Only WebView2 hands its right-click menu over, D-089.)
+pub fn finish_menu(_state: &ViewState, _serial: Option<u64>, _command: Option<i32>) {}
+
+/// The engine's own right-click menus stay (D-089 is Windows' for now).
+pub fn take_page_menus(_on: bool) {}
+
+/// (Only WebView2's menu asks for a picture of the page, D-089.)
+pub fn capture(_webview: &WebView, done: Box<dyn FnOnce(Vec<u8>)>) {
+    done(Vec::new());
+}
+
 /// Hand a view made for `window.open` to the engine.
 pub fn popup_response(webview: &WebView) -> NewWindowResponse {
     NewWindowResponse::Create { webview: webview.webview().into_super() }
@@ -171,4 +274,123 @@ pub fn stop(webview: &WebView) {
 /// a page taking it inside the window is reported by the page itself.
 pub fn focus_went_to_page(_window: &Window) -> bool {
     false
+}
+
+/// Only used where the dock floats (Windows): here the shell's surface
+/// covers the whole window.
+pub fn fill_below(_window: &Window, _top: u32, _colour: u32) {}
+
+/// When the screen refreshes, where the system says (Windows): here a
+/// timer at the screen's rate paces the frames.
+pub fn refresh() -> Option<(std::time::Instant, Duration)> {
+    None
+}
+
+/// The dock floats over the page only on Windows so far; here it keeps its
+/// strip under the page, and there is never an overlay window.
+pub enum Overlay {}
+
+impl Overlay {
+    pub fn new(_el: &winit::event_loop::ActiveEventLoop, _parent: &Window) -> Option<Self> {
+        None
+    }
+    pub fn id(&self) -> winit::window::WindowId {
+        match *self {}
+    }
+    pub fn place(&mut self, _x: i32, _y: i32, _width: u32, _height: u32) {
+        match *self {}
+    }
+    pub fn set_visible(&mut self, _on: bool) {
+        match *self {}
+    }
+    pub fn raise(&self) {
+        match *self {}
+    }
+    pub fn present(&mut self, _pixels: &skanpro_ui::Pixmap) {
+        match *self {}
+    }
+}
+
+/// (Only WebView2 can be asked to keep a hidden page small.)
+pub fn set_in_front(_webview: &WebView, _front: bool) {}
+
+/// Clear what WebKit keeps of the pages since `since` (Unix seconds; 0:
+/// all time). The store is the one all views share. The type names are
+/// WebKit's constants, whose values are their own names.
+pub fn clear_data(webview: &WebView, what: Clear, since: u64, done: Box<dyn FnOnce(bool)>) {
+    use objc2_foundation::{NSDate, NSSet, NSString};
+    let mut kinds: Vec<&str> = Vec::new();
+    if what.cookies {
+        kinds.extend([
+            "WKWebsiteDataTypeCookies",
+            "WKWebsiteDataTypeLocalStorage",
+            "WKWebsiteDataTypeSessionStorage",
+            "WKWebsiteDataTypeIndexedDBDatabases",
+            "WKWebsiteDataTypeWebSQLDatabases",
+            "WKWebsiteDataTypeServiceWorkerRegistrations",
+            "WKWebsiteDataTypeOfflineWebApplicationCache",
+        ]);
+    }
+    if what.cache {
+        kinds.extend(["WKWebsiteDataTypeDiskCache", "WKWebsiteDataTypeMemoryCache", "WKWebsiteDataTypeFetchCache"]);
+    }
+    if kinds.is_empty() {
+        done(true);
+        return;
+    }
+    let names: Vec<objc2::rc::Retained<NSString>> = kinds.iter().map(|k| NSString::from_str(k)).collect();
+    let refs: Vec<&NSString> = names.iter().map(|n| &**n).collect();
+    let types = NSSet::from_slice(&refs);
+    let done = std::cell::Cell::new(Some(done));
+    let block = block2::RcBlock::new(move || {
+        if let Some(done) = done.take() {
+            done(true);
+        }
+    });
+    unsafe {
+        let date = NSDate::dateWithTimeIntervalSince1970(since as f64);
+        let store = webview.webview().configuration().websiteDataStore();
+        store.removeDataOfTypes_modifiedSince_completionHandler(&types, &date, &block);
+    }
+}
+
+/// TODO(macOS pass): `NSOpenPanel` as a sheet on the window.
+pub fn has_file_dialogs() -> bool {
+    false
+}
+
+/// The engine's cookies for addresses (D-120): not asked of this engine
+/// yet, so video downloads go without them here.
+pub fn cookies(_webview: &WebView, _urls: Vec<String>, done: crate::platform::CookiesDone) {
+    done(Vec::new())
+}
+
+/// Freezing a hidden page (D-075): WKWebView has no such call; the page goes on as it is.
+pub fn freeze(_webview: &WebView, done: Box<dyn FnOnce(bool)>) {
+    done(false);
+}
+
+/// (Nothing is ever frozen here, so nothing wakes.)
+pub fn resume(_webview: &WebView) {}
+
+/// The system's Downloads folder (`~/Downloads` on every Mac).
+pub fn downloads_folder() -> PathBuf {
+    skanpro_core::paths::downloads_dir()
+}
+
+pub fn pick_folder(_window: &Window, _start: &Path, done: Box<dyn FnOnce(Option<PathBuf>) + std::marker::Send>) {
+    done(None);
+}
+
+pub fn save_as(_window: &Window, _suggested: &Path, done: Box<dyn FnOnce(Option<PathBuf>) + std::marker::Send>) {
+    done(None);
+}
+
+pub fn open_file(path: &Path) {
+    let _ = std::process::Command::new("/usr/bin/open").arg(path).spawn();
+}
+
+/// Finder, with the file selected.
+pub fn show_in_folder(path: &Path) {
+    let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
 }

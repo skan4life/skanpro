@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi" data-title="tasks.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKANPro</title>
+<link rel="stylesheet" href="/pages.css">
+</head>
+<body data-page="tasks">
+<main class="page">
+  <header class="page-head">
+    <h1 data-i18n="tasks.title"></h1>
+  </header>
+  <p class="tasks-total"><span id="tasks-memory"></span><span id="tasks-cpu"></span></p>
+  <p class="empty" id="tasks-none" hidden data-i18n="tasks.none"></p>
+  <div class="group" id="tasks-box">
+    <table id="tasks">
+      <thead><tr><th data-i18n="tasks.what"></th><th class="num" data-i18n="tasks.memory"></th><th class="num" data-i18n="tasks.cpu"></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p class="tasks-asleep" id="tasks-asleep"></p>
+  <p class="hint" data-i18n="tasks.hint"></p>
+</main>
+<script src="/pages.js"></script>
+</body>
+</html>

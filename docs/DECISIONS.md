@@ -1111,3 +1111,1061 @@ everything and keeps playing while other tabs are used.
   Chromium (`tools/dev/mini-e2e.sh`), the menus and the settings in the
   unit tests and the smoke tests, and the whole on real Windows in the
   smoke test (TESTING.md).
+
+## D-064 The dock floats over the page in a window of its own; the address pill is small until typed in; three suggestions (accepted, owner's feedback on preview 2)
+The owner, 2026-12-08, on the second preview: the dark bands of the top
+bar and of the dock "block a lot"; only the pieces themselves should have
+a frame; the address bar should be smaller and grow when clicked; the
+address bar should suggest like other browsers, at most three rows;
+tabs should be dragged to reorder and should have their sites' icons.
+- The pages are child windows of the main window, and nothing the main
+  window paints shows above them. So on Windows the dock lives in one
+  more child window, stacked above the pages and layered
+  (`WS_EX_LAYERED` + `UpdateLayeredWindow` with per-pixel alpha,
+  `platform/windows/overlay.rs`): the page shows around the pill, its
+  edges are smooth, it casts a shadow, and a click on a see-through pixel
+  goes on to the page. The window comes from winit (`with_parent_window`),
+  so its pointer events arrive like the main window's, under its own id,
+  and the app moves them by the window's place before the shell hears of
+  them. The page now reaches the bottom of the window. Layered child
+  windows need the manifest's Windows 8+ entry, which the exe has.
+- The suggestions under the address bar need the same thing (they hang
+  over the page), so they get a second such window, and they exist only
+  where the dock floats. Linux (development only) keeps the strip under
+  the page and has no suggestion rows: it has no such window yet.
+- Top bar 38 px (was 44), buttons 30, pill 28 high. The pill is at most
+  400 px wide at rest and springs to 720 while typing; the buttons stay
+  where they are.
+- Suggestions (`skanpro_core::suggest`): at most three rows; up to two
+  pages from history first (address starts with the text, then title or
+  address contains it; most visited first), then the search engine's
+  suggestions (Google's `suggestqueries` endpoint; DuckDuckGo and Bing
+  have theirs; Cốc Cốc none), and until those arrive, the typed text as a
+  search. The engine is asked only for what looks like a search (not an
+  address, not a browser page, at most 120 characters), from one thread,
+  only for the latest text after a 90 ms pause, with a 3 s limit; an
+  answer for text that is no longer in the bar is dropped. Arrow keys walk
+  the rows, Enter or a click picks.
+- Dragging the active tab folds its chip into a plain tile while it is
+  carried; it unfolds where it lands. (Dragging to reorder existed; the
+  owner did not see it, the chip made it look like something else.)
+- Site icons: WebView2's `FaviconChanged` and `GetFavicon` (PNG), decoded
+  and kept at most 64 px; none on Linux yet (the letter stays).
+- Still to see on real Windows: that a layered child window shows above
+  WebView2's window (both are composed by the system; expected), that its
+  clicks reach the dock, and how the shadow looks over real pages. The
+  owner was asked whether the dock should also slide away while reading.
+
+## D-065 SKANFkinAD: the shield's name, and a panel of its own over the page (accepted, owner's feedback on preview 2)
+
+- The owner asked for the name "SKANFkinAD" (his spelling) and for "a nice,
+  bouncy interface, like an attached extension". Every visible string says
+  SKANFkinAD; code keeps the name Shield.
+- Where the dock floats (Windows, D-064), the shield button opens a panel in
+  a third layered window under the button, right edges aligned: the count
+  for the page and in total, a switch for the site, and two lines (settings,
+  error log). It springs open from 82 % (`Spring::bouncy`), the knob slides;
+  with reduced motion it simply appears. A press outside, on the button
+  again, a change of tab or the window losing focus closes it. Where the
+  dock does not float the old menu stays.
+- Trace: `panel open {json}` with the parts' rectangles, `panel closed`,
+  `panel-picked <part>`; the Windows smoke test drives it by those.
+
+## D-066 What SKANPro costs, shown by tab; hidden tabs ask for less (accepted)
+
+- The owner: Windows' Task Manager shows only "WebView2 Manager"; he wants
+  each part's RAM and CPU, and less RAM.
+- `skanpro://localhost/tasks` (Shift+Esc as in Chrome and Edge; the main
+  menu): SKANPro's own process and each of the engine's, with the tabs it
+  serves. WebView2's `GetProcessExtendedInfos` (runtime 114+) names the
+  processes and their frames; each frame is followed up its parents to the
+  main frame, whose id a view reports (`ICoreWebView2_20::FrameId`), so a
+  frame of another site counts for its tab. Memory is the private working
+  set (`K32GetProcessMemoryInfo`, what Task Manager calls "Memory"), CPU the
+  share of all processors between two looks two seconds apart
+  (`GetProcessTimes`). Linux shows SKANPro's own process from `/proc`;
+  macOS says it cannot tell yet.
+- A view out of sight asks the engine for a low memory target
+  (`ICoreWebView2_19::MemoryUsageTargetLevel`), back to normal when shown.
+- Tab sleep is on (setting existed, did nothing): a tab out of sight longer
+  than `discard_after_minutes` (30 by default) loses its view, unless it
+  plays sound or its video is in the mini player; it loads again when
+  shown. The settings page shows the switch now.
+
+## D-067 YouTube's "Experiencing interruptions?" notice is kept out of sight (accepted)
+
+- The owner: the notice ("Bạn đang gặp sự cố gây gián đoạn?") on every new
+  video. It comes with YouTube's order to hold the video back where its
+  advertisements are not shown (D-061); the order itself is undone.
+- At the order's sign (`onSnackbarMessage`, which Shield already listens
+  for), Shield adds a style sheet that hides YouTube's toasts
+  (`tp-yt-paper-toast`, `yt-notification-action-renderer` and the newer
+  snackbar elements) for 15 s; a click or a key ends it early, so a toast
+  the person asked for still shows. Nothing shows even for a moment, which
+  a rule that hides after the fact cannot promise. Trace: `shield-quiet`.
+- Tested on the e2e page that plays the order; on real YouTube it still
+  has to be seen on the owner's PC (the hosted runner in the USA is not
+  given the order).
+- About ads stitched into the video (SSAI): no blocker can cut those out
+  by address, they come with the video. What Shield has against them: the
+  lists' rules that take the ad markers out of the player's data (updated
+  every 6 hours), and the YouTube guard (content.js), which mutes an ad the
+  player marks as playing (`ad-showing`), winds it to its end, presses
+  skip and tells the app, which then fetches newer lists. Whether YouTube
+  serves stitched ads to the owner has not been seen yet.
+
+## D-068 YouTube's dislike count comes back from Return YouTube Dislike (accepted, owner asked)
+
+- `returnyoutubedislikeapi.com/votes?videoId=<id>`: the only source of the
+  count since YouTube hid it. It receives the video's id and nothing else
+  (no cookie, no account); answers are kept for the session. Asked only
+  for pages of youtube.com and only for a valid 11-character id; written
+  into the dislike button by page.js. Switch "YouTube dislikes" in the
+  settings, on by default as the owner asked.
+
+## D-069 The interruptions notice is judged toast by toast (accepted, replaces D-067's 15 s quiet)
+
+- The owner still saw "Experiencing interruptions?" in preview 3. D-067 hid
+  every toast for 15 s from the order and gave them back at the first
+  click or key, so a notice that stood longer, or a click while it stood,
+  showed it (RESEARCH.md 4, "The notice").
+- Now each of YouTube's toast boxes (`snackbar-container`,
+  `tp-yt-paper-toast`) is watched once found, and a toast is judged when it
+  opens or changes its words, before it is drawn. It is the notice, and
+  stays out of sight until YouTube takes it down or puts other words in
+  the box, when (a) its words say so in English or Vietnamese, at any time,
+  or (b) it is the first toast within 60 s of the order with no click or
+  key in the 1.5 s before it, in any language. A toast that follows a click
+  or a key shows. While the notice is awaited, toasts are hidden until
+  judged, so none shows for a moment.
+- Words are matched only where they were seen (his screenshots and his own
+  words); other languages rely on (b), so a toast of YouTube's own that no
+  one asked for, in the minute after an order, could be hidden in their
+  place. Trace: `shield-quiet`, once per notice.
+
+## D-070 The floating dock steps aside while the person types or reads on (accepted, owner chose)
+
+- The owner (2026-12-08, 22:05 Berlin): the always-visible dock (D-064)
+  covers chat inputs (ChatGPT's) and other things at the bottom of pages.
+  Decision card, 22:24: "Tự ẩn khi gõ hoặc cuộn" (recommended). Rejected:
+  a strip kept free for the dock (the page ends above it), keeping it as is.
+- The dock slides down below the window's edge (no overshoot) and leaves a
+  slim handle (64 x 5 px, 9 px above the edge) when the page in front says
+  the person scrolls down (40 px in one run), types into a field, or a
+  field in the bottom 120 px takes the keyboard (ChatGPT's box focuses
+  itself). It comes back (with a little bounce) on a scroll up, a change
+  of tab, or a new page loading. The pointer at the bottom edge (page.js,
+  bottom 4 px) or on the handle (the dock's own window, 160 x 22 px around
+  it, painted at alpha 2/255 so that it answers the pointer) brings it up
+  for a look: it goes down again 1.6 s later, or 0.7 s after the pointer
+  leaves it. Never over the new tab page or a page in fullscreen.
+- page.js says one word per run of scrolling (a pause of 1.2 s or a turn
+  starts a new run), one per 2 s of typing; scrolling boxes smaller than
+  40 % of the window do not count. Pages are strangers: a page that says
+  so without cause only moves the dock. Trace: `dock<TAB>tucked|shown|peek<TAB>why`.
+
+## D-071 The mini player has a button on the video; going there by itself on a change of tab is off (accepted, owner asked)
+
+- The owner: the video popping out by itself when he goes to another tab
+  is annoying, and when he wants it, it does not always open; he asked for
+  a button right on the video.
+- page.js puts a glass button at the right edge of a video the pointer is
+  over (Firefox's place for its toggle), for videos at least 240 x 135 px
+  and 30 s long (or live), not ones that forbid the window. Its words
+  ("Thu nhỏ video" / "Đưa video về trang") come from the locale; it lives
+  in a closed shadow root at the end of the document, stops its presses
+  from reaching the page, and opens the engine's window with the person's
+  own click (`requestPictureInPicture`).
+- The switch for the automatic way is renamed `mini_on_tab_switch` and is
+  off by default; a settings file with the old `auto_mini_player` (on)
+  does not keep it. Alt+P and the menu line stay.
+
+## D-072 The new tab page pins nothing and its logo looks where the pointer is (accepted, owner asked)
+
+- The owner: the page pinned YouTube for no reason and had no logo ("nhìn
+  phèn"). The four starter sites are gone: the tiles are the 8 most
+  visited sites (two rows of four), and a fresh profile shows a line
+  saying that they will come.
+- His logo sits above a search box. On this page the logo is two layers
+  (`tools/icon/make.py`): the glasses with the lenses filled in where the
+  pupils were (a Laplace fill from the pupils' edge, which leaves no seam
+  on the glass), and the pupils, clipped to the lenses, which a small
+  spring moves up to 36 x 26 units (of 1024) toward the pointer. A press
+  on the logo blinks it. Nothing moves with less motion asked for (the
+  system's or SKANPro's own setting), and nothing runs while the eyes are
+  still. This is the one thing on the page that moves of its own accord.
+- The search box is the address bar's stand-in, as in Chrome: a press
+  puts the caret in the address bar (`page.focus_address`); a key pressed
+  anywhere on the page already went there.
+- A tile can be taken off (x on hover or focus); a note offers Undo for 6 s.
+  Taken-off sites stay off when visited again and are kept in the history
+  file, which is now `{visits, hidden}` (the old bare list is still read).
+- Tiles show the site's icon when SKANPro has seen one (WebView2's favicon,
+  scaled to 64 px and kept as PNG in `site-icons.json`, the 96 most
+  recently seen hosts); otherwise the host's first letter in its tint.
+
+## D-073 Downloads are SKANPro's own: a button, a panel, a page, a folder (accepted, owner asked)
+
+- The owner (preview 3): a download showed nothing like other browsers do,
+  no way to see it going or to choose where it goes; he wants animations
+  and the feeling of pressing on each part.
+- Windows: SKANPro takes WebView2's `DownloadStarting` (`SetHandled(true)`,
+  so Edge's own flyout never shows) and sets the file's place: the folder
+  in the settings (`downloads.folder`, empty = the system's Downloads
+  folder, which is also used when the chosen one has gone), a name made
+  safe (no folders, no `<>:"/\|?*`, no device names such as CON) and made
+  unique (`name (2).ext`). "Ask where to save each file" opens the
+  system's save dialog on a thread of its own, holding the engine's
+  deferral meanwhile. Progress comes from `BytesReceivedChanged` (at most
+  every 150 ms per file) and `StateChanged`; pause, resume and cancel go
+  to the download operation. The engine's reasons for a failure are put
+  in nine words (network, disk full, denied, ...).
+- macOS and Linux: wry's start and end handlers, so the place and the end
+  are known but not the progress, and there is no pause; there is no
+  folder dialog yet there, so "Change…" and "ask where" are not shown.
+- The list is `downloads.json` in the profile (300 newest). A download
+  still going when SKANPro closes is kept as stopped ("Bị dừng khi đóng
+  SKANPro"). An incognito window keeps none.
+- The top bar gets a downloads button with the first download of a
+  window, left of the shield: a ring of the overall progress (an arc that
+  turns when the size is unknown), the arrow falling in when one starts, a
+  check for 1.6 s when one ends. Its panel (the shield panel's place and
+  spring) shows the 5 newest with their own buttons, then the folder and
+  "All downloads". Ctrl+J and the menu open the page.
+- The page (`skanpro://downloads`): grouped by day, searchable, a press on
+  a finished file opens it, "Show in folder", pause, resume, cancel,
+  "Try again" (resumes when the engine still can, else downloads the
+  address again in a tab behind that closes once the download has
+  started), taken off the list one by one or all (the files stay). The app
+  sends the list again at most every 0.4 s; rows change in place, so a
+  press or the pointer is never lost to an update. A file that has just
+  come gives a little hop; one taken off slides away first.
+- Files moved or deleted since are looked for on a thread of its own (a
+  disk asleep can take seconds to answer) when the panel opens, and when
+  the page opens or comes back into sight; they are struck through, say
+  so, and offer "Try again".
+- Clearing browsing data (settings, Privacy; Ctrl+Shift+Delete): history,
+  cookies and site data, cached files, the download list, over the last
+  hour, day, week, four weeks or all time. The engine's part goes through
+  `ClearBrowsingDataInTimeRange` (WebView2) or `WKWebsiteDataStore
+  removeDataOfTypes:modifiedSince:` (macOS); on Linux only all time is
+  offered by the engine. The page hears when it is done, or that it could
+  not be.
+
+## D-074 An incognito window is a SKANPro of its own that leaves nothing behind (accepted, owner asked)
+
+- The owner: there was no incognito. Ctrl+Shift+N (Chrome's and Edge's
+  key) and the menu start `skanpro --incognito --data-dir <profile>`: a
+  second process, never joined to the running browser, with the engine's
+  data in a fresh folder in the system's temporary folder
+  (`SKANPro-incognito-<pid>-<n>`) and the engine in its private mode
+  (`with_incognito`). When the window closes the folder is deleted (20
+  tries in 5 s while the engine lets go of its files); folders left by a
+  crash or a power cut are swept, once older than 10 minutes, the next
+  time SKANPro starts.
+- It writes nothing: no history, no session, no site icons, no download
+  list, no settings (it borrows the person's, in the dark look, and a
+  change lasts as long as the window). Shield fetches no lists there and
+  uses the pack beside the program. The title says "SKANPro (Ẩn danh)";
+  the new tab page puts sunglasses on the logo and says what is kept
+  (downloaded files) and who can still see where one goes.
+- Why a process of its own rather than a second profile in the same one:
+  the engine's private mode and its data folder belong to the engine's
+  environment, and a separate process keeps the person's windows, profile
+  and session out of reach; closing the window is the end of it.
+
+## D-075 The owner keeps WebView2; RAM is cut only where nothing gets worse (accepted, owner decided)
+
+- The measurement (run 48172337969, `dist-measure`; RESEARCH.md 11) and
+  the report put three ways before the owner: keep WebView2 and cut RAM
+  further, add Servo for simple pages, or write an engine of our own. On
+  2026-12-08 (23:55 Berlin) he answered: keep the engine, and cut RAM only
+  where the quality of everything stays at its best; otherwise leave it as
+  it is.
+- What that allows: freezing a tab left alone for some minutes (WebView2
+  `TrySuspend`: the page is not reloaded, it resumes when shown), never a
+  tab with sound or one in the mini player, with the time to come back to
+  a frozen tab measured and the freezing dropped if it shows; cutting
+  SKANPro's own share on YouTube (Shield, our scripts), never the player's
+  resolution, buffer or the GPU, with dropped frames measured beside RAM
+  after each step. The 30-minute sleep of tabs (which reloads them) stays
+  as it is and is not made sooner.
+
+## D-076 Mended before preview 4, found while writing its checks
+
+- `page.js` keeps each of its parts in a function of its own. A `var` is
+  the whole script's: the dislike count's `button` overwrote the mini
+  player's, which then threw on every move of the pointer, so the button
+  on the video never came on YouTube, the one site it is most wanted on.
+  The mini e2e test now opens a page at a YouTube address.
+- Tabs of the history and downloads pages are called by the pages' names
+  in the person's language ("Lịch sử", "Tải xuống"), not by the word in
+  their address; a test goes through every page of ours. Vietnamese uses
+  one name for downloads everywhere: "Tải xuống" (it was also "Tệp tải
+  về" in the menu and the shortcuts list).
+- Downloads go to the system's Downloads folder as the system names it
+  (Windows: the known folder, which the person may have moved to another
+  drive; `%USERPROFILE%\Downloads` is then not it), and the folder is
+  made when it is not there, as Chrome does; where it cannot be made, the
+  file goes where the engine meant it to. Found by the Linux smoke test:
+  on a machine without a Downloads folder every download failed.
+- The dock's steps aside are traced as `dock-tuck` (`tucked`, `shown`,
+  `peek`, with why), not as `dock`: the tests read the last `dock` line as
+  where the tabs are (correction to D-070).
+
+## D-077 Only a busy tab out of sight is frozen (accepted, replaces D-075's freezing of every tab out of sight)
+
+- Run 24 measured D-075 as first built (RESEARCH.md 11.1): coming back to
+  a frozen tab takes 35 to 48 ms against 22 to 30 ms, which no one sees,
+  but quiet pages out of sight cost next to nothing, so freezing them
+  saved nothing, while it stops what they do in the background (a chat
+  page waiting for messages, a page that keeps its numbers up to date).
+  The owner's condition (D-075): only where nothing gets worse.
+- Now, as Chrome does: a tab out of sight and silent for 5 minutes is
+  frozen only when its page keeps the processor busy, at least 2 % of one
+  processor since the last look. While a tab out of sight could still be
+  frozen, the app measures the engine's processes every 30 s
+  (`GetProcessExtendedInfos`, the task manager's source); a page's share
+  is its renderer process's, and a process that also serves a page in
+  sight says nothing (never frozen). A tab that plays sound, is in the
+  mini player or still loads is not frozen; the engine itself refuses a
+  page that is in a call or holds a Web Lock.
+- The time out of sight counts from when a tab fell silent or left the
+  mini player. This makes the 30-minute sleep start later for such a tab,
+  never sooner. With "Cho thẻ nền ngủ" off, nothing is frozen either.
+- WebKit (macOS, Linux) cannot say which process serves which page, and
+  has no freezing: nothing is frozen there.
+- Trace: `tab-cpu <index> <percent>` for each tab judged, `tab-frozen
+  <index> yes|no`. Checks: unit test of the shares; Windows smoke (a page
+  whose worker works 30 ms in every 100 is frozen, a quiet page on another
+  site is not, the frozen one comes back without loading and goes on);
+  Linux smoke (nothing is frozen).
+
+## D-078 SKANPro installs itself where the person picks, and updates itself with one click (accepted, owner asked)
+
+- The owner (2026-12-09 00:47 to 00:49 Berlin): when he makes a new
+  version, every SKANPro shows that an update is there; one click on the
+  update icon installs it, with no GitHub page, no new tab, nothing done by
+  hand, and no new exe or zip each time. Preview 4 also installs into the
+  drive and folder the person chooses (his ask 13 after preview 3), with
+  all of SKANPro's data there.
+- One file is both the installer and the update: SKANPro-Setup.exe is the
+  program with Shield's data pack behind it (a gzipped tar, its length in
+  8 bytes, the mark `SKANPAK1`; `pack.rs`, `tools/pack/make-setup.py`).
+  Started, a program that carries a pack is the installer; installed, the
+  program carries none. Nothing to unpack first, no second program.
+- The installer (`setup.rs`): a window of SKANPro's own (the engine with a
+  throwaway profile, page `skanpro://localhost/setup`) with the drives, the
+  free space on each, a folder picker and a desktop shortcut tick. The
+  system's drive offers the person's own programs folder
+  (`%LOCALAPPDATA%\Programs\SKANPro`, no administrator needed), any other
+  drive `X:\SKANPro`; a folder picked gets a `SKANPro` folder of its own
+  inside it, unless it is one. It writes the program beside its place and
+  moves it in, unpacks the pack whole or not at all, writes `portable`
+  (D-020's marker: the data stays beside the program) and `data\`, adds
+  Start menu and desktop shortcuts and an entry in Installed apps (HKCU,
+  with its uninstall commands, no publisher). Installing again over a
+  SKANPro keeps its data; over a SKANPro that runs, it is refused.
+  `--install-to FOLDER [--no-desktop-shortcut]` does the same without a
+  window (exit code 1 on failure, 2 for a program without a pack).
+- Removing (`--uninstall`, what Installed apps runs; `--quiet
+  [--remove-data]` without a window): a copy in the temporary folder waits
+  for the program to end, removes only what installing put there (and the
+  data when asked), the folder only if it is then empty, and finally its
+  own folder, which must be one it made in the temporary folder (a test
+  calling the remover in-process once took `target\` with it).
+- Updates (`update.rs`): 20 s after a start and every 6 hours a thread
+  reads a feed, `{"payload": "<json>", "signature": "<Ed25519, hex>"}`, at
+  `https://github.com/skan4life/skanpro-releases/releases/latest/download/latest.json`.
+  The payload names `for: "skanpro-update"`, a version and, for each
+  system, the release's address, size and SHA-256. A signature that does
+  not match the key compiled into the program, a version not newer, a size
+  or digest that differs: nothing is installed (traced `update-failed`).
+  The release is fetched in the background to `update\release.part`,
+  checked, unpacked into `update\next`; then the top bar shows "Cập nhật".
+  One click: the running program is renamed aside (Windows lets a running
+  exe be renamed, not deleted), the new one moved in, Shield's pack
+  swapped, and the new program started with the same arguments and
+  `--after-update --wait-for PID`; the browser closes as on a normal quit,
+  so the session is saved. The new program waits for the old one and for
+  the engine to let go of the profile, finishes (removes what was set
+  aside), and opens every tab again, whatever "restore tabs" says. Any
+  step that fails puts everything back as it was.
+- Updates are on for a SKANPro that keeps its data beside itself
+  (`portable`: an installed one, or a folder like the previews' zips,
+  which can be written to by definition) and off for an incognito window,
+  with `--no-updates`, and for a program that keeps its data in the
+  person's own folder (a developer's build started bare). A feed given
+  with `--update-feed` turns them on for tests; `--update-key` (a test's
+  key) is taken only with a feed on this machine (127.0.0.1), and so are
+  plain http release addresses.
+- Hosting: releases go to the public repository `skan4life/skanpro-releases`
+  (created by the owner 2026-12-09 00:59 Berlin): installers and feeds
+  only, the code stays private. GitHub serves its release files without
+  limits we would reach, and the container can publish there; his
+  Cloudflare account cannot be written to from here (memory notes).
+- The signing key (made 2026-12-09) lives only in the project's files
+  (`keys/`), never in a repository; its public half is in `update.rs`. A
+  lost key means no more updates without a new installer. Once SKANPro has
+  users other than the owner, a release is published only with his
+  go-ahead.
+- Not on macOS yet: there is no installer and no update there (the
+  update's swap and restart are Windows and Linux only).
+- Checks: unit tests (pack, feed, signature, versions, install, removal);
+  `tools/dev/update-linux.sh` (install, update by a click, two tabs back,
+  quiet removal, under Xvfb); `tools/dev/pages-e2e.sh` (the installer's
+  three faces, the update row in settings); the Windows smoke test
+  (section 8: Install pressed in the window, shortcuts, Installed apps,
+  Open, removal from the remover, quiet install into a folder with
+  Vietnamese letters, refusal over a running copy, update by a click, quiet
+  removal).
+- Changed before the first release (2026-12-09): the program looks every
+  hour, not every six, so that a new version shows in every SKANPro the
+  day it is published, as the owner asked. Run 26 found the remover's copy
+  left in the temporary folder: the command that removes it ran in that
+  very folder (a program's current folder cannot be removed); it now runs
+  in the Windows folder.
+- Hosting changed before the first release (2026-12-09): this environment
+  may push to `skan4life/skanpro-releases` but is refused GitHub's
+  releases ("not permitted for this session type"). A release is now a
+  folder of that repository, `releases/X.Y.Z/` (SKANPro-Setup.exe and
+  NOTES.md), the feed is `latest.json` at its top, and both are read from
+  GitHub's file server:
+  `https://raw.githubusercontent.com/skan4life/skanpro-releases/main/latest.json`
+  (it keeps an answer up to 5 minutes). The README carries the download
+  link. `tools/pack/publish-release.sh` does it all in one commit. Each
+  release adds about 11 MB to the repository; old ones can be taken out of
+  its history when it grows past a few hundred MB.
+
+## D-079 Extensions from the Chrome Web Store and Edge Add-ons, run by the engine (accepted, owner asked)
+
+- The owner, after preview 2 (2026-12-08 15:02 Berlin): extensions from
+  the Chrome Web Store and Edge Add-ons. After preview 3 (22:05, his ask
+  8): from the Chrome Web Store preferably, and many extensions must not
+  make the browser lag.
+- The engine runs them. WebView2 has extensions when the environment is
+  made with `AreBrowserExtensionsEnabled`, and its profile
+  (`ICoreWebView2Profile7`) adds an unpacked folder, lists what it has,
+  turns one on or off and removes one. It has no store, no toolbar button
+  and no extension window: those are SKANPro's. Each extension runs in
+  the engine's own processes, its content scripts only on the pages it
+  names, so SKANPro adds nothing to a page beyond what the extension
+  itself costs. Windows only: WKWebView and WebKitGTK do not run Chrome's
+  extensions, so there is no button, offer or page there. Never in an
+  incognito window. An engine too old to list them (the start's call
+  fails) hides everything about them.
+- Adding: on an extension's page in a store
+  (`chromewebstore.google.com/detail/...`, the old
+  `chrome.google.com/webstore/detail/...`,
+  `microsoftedge.microsoft.com/addons/detail/...`) the top bar shows a pill
+  "Thêm vào SKANPro". A worker thread fetches the package from the
+  address the store's own browser uses (Chrome:
+  `clients2.google.com/service/update2/crx`, with the engine's version as
+  `prodversion`; Edge: `edge.microsoft.com/extensionwebstorebase/v1/crx`),
+  shows how far it is in the pill, checks it (`crx.rs`: CRX version 3,
+  the developer's RSA SHA-256 signature, and the id made from the
+  developer's key must be the one asked for; the store's own signature is
+  passed over; 1024 to 8192 bits, since extensions made before about 2013,
+  Google Translate among them, have 1024-bit keys), unpacks it
+  (`unzip.rs`: no name that leaves the folder or
+  that Windows would read as a device, sizes and CRC checked, 1 GB and
+  50,000 files at most, 512 MB per package) into
+  `extensions/<id>/<version>/` of the profile with the developer's key
+  written into the manifest (so the id stays the store's, which its
+  update checks and its saved data need), and leaves out top-level names
+  starting with `_` but `_locales` (the store's `_metadata`; the engine
+  refuses them). Then a panel under the button asks the person, with
+  the extension's icon, name and what it may do in plain words (`ext.perm.*`:
+  every site, some sites, history, tabs, downloads, clipboard, and so on).
+  Only after "Thêm" is it given to the engine. The pill says "Đã thêm"
+  or "Thử lại" afterwards.
+- The puzzle button in the top bar opens a panel with each extension (its
+  icon, and its window when it has one) and a link to the extensions page
+  (`skanpro://localhost/extensions`): a card per extension with its
+  switch, its version, what it may do, its options page, a link to its
+  page in the store and remove (a second press, to be sure). A card says
+  when an extension asks for things the engine does not give it (a button
+  without a window, native messaging, a side panel, menus, the debugger,
+  keyboard commands, pages it replaces, developer tools pages): it works
+  in part.
+- An extension's window (its "popup") is a child view under the puzzle
+  button, in the same environment. It is sized as Chrome sizes it, by its
+  content, between 25 x 25 and 800 x 600: `assets/scripts/popup.js` runs
+  first in it and says how big the page wants to be; if it says nothing,
+  the size is measured, and after 1.5 s it is shown at 360 x 480. It is
+  shown, and given the keyboard, only once its page is there: shown at
+  once at the size it had last time, it lost the keyboard when its page
+  arrived and closed by itself (run 29). It closes on Escape, when its
+  page closes itself, and when it loses the keyboard. WebView2 gives every view a tab of its own, all of them
+  "active": an extension's window asking for the tab in front would find
+  itself or a stray one. `popup.js` answers `chrome.tabs.query` (active,
+  current window) and `tabs.getCurrent` with the tab the person sees in
+  SKANPro (same address, the one shown last), and leaves its own tab out
+  of every answer.
+- SKANPro's list (`extensions/extensions.json`) and the engine's (in its
+  profile) are made to agree at every start: what the engine lost is added
+  again from its folder, what SKANPro put there and no longer knows of (it
+  has a folder of SKANPro's) is removed, on and off are as the engine
+  says. The engine lists two of its own even in a new profile (ids
+  `mhjfbmdgcfjbbpaeojofohoefgiehjai`, its PDF viewer, and
+  `dgiklkfkllikcanfonkcabmbdfmgleag`): those are left alone (traced
+  `ext-engine N again A unknown U gone G other O`). Folders no longer used
+  are removed later, away from the main thread.
+- Pages an extension opens: one opened from the extension's worker
+  (Dark Reader's help page when it is added) comes as a window that a
+  page asks for, and SKANPro gives it a tab in front, as Chrome does. The
+  page an extension names for its removal (`chrome.runtime.setUninstallURL`)
+  has no page to come from: the engine opens it in a window of its own,
+  outside SKANPro, which took the keyboard (run 29). SKANPro reads that
+  page's address from the engine's preferences before it removes the
+  extension (`extensions.settings.<id>.uninstall_url`), watches for 8 s
+  for a new window of the engine's process, closes it and opens the page
+  in a tab. When the preferences do not have it yet (the engine writes
+  them some seconds after a change), the engine's window stays.
+- Newer versions: 3 minutes after a start and every 5 hours (as Chrome),
+  the worker asks each store's update service. A newer version is fetched
+  and checked like the first, then added over the old one, so the
+  extension keeps what it saved. One that asks for more than the old one
+  waits on the extensions page until the person says yes.
+- Our own pages are out of every extension's reach (D-080).
+- Checks: unit tests (store addresses, CRX, unzip, manifest and what it
+  asks for, the list); `tools/dev/pages-e2e.sh` (the extensions page);
+  the UI snapshots (button, panel, pill, question); the Windows smoke
+  test (section 9: a test store on 127.0.0.1 with `--extension-store`,
+  then the real Chrome Web Store and Edge Add-ons, page loads and memory
+  with none and with three extensions).
+
+## D-080 The browser's own pages are `skanpro://localhost/` on Windows too (accepted, my call)
+
+- On Windows wry served our pages (new tab, settings, history, downloads,
+  tasks, extensions) at `https://skanpro.localhost/`. An extension whose
+  content scripts run on every http and https page would have run in them
+  too, next to the privileged messages they send SKANPro. And any
+  program on the computer can serve a `*.localhost` address.
+- The engine's environment now registers the scheme `skanpro` itself
+  (`CoreWebView2CustomSchemeRegistration`: treated as secure, with a host,
+  so pages are `skanpro://localhost/...` as on the Mac and Linux), and the
+  platform answers its requests from `pages.rs`. Extensions may ask for
+  scripts only on http, https and file pages, so none reaches ours.
+- Sessions saved before 0.4.1 hold the old spelling: it is read as the new
+  one when a session is loaded (`omnibox::current_spelling`) and is never
+  taken as ours anywhere else.
+- The installer's window keeps wry's `https://skanpro.localhost/setup`: its
+  throwaway profile has no extensions.
+
+## D-081 Themes: a colour of one's own, and a picture behind the new tab page (accepted, owner asked)
+
+- The owner's ask 12 (2026-12-08): "Themes: users pick their own or link to
+  some API". Two things, both in Settings, Appearance:
+- **Theme colour** (was "accent colour"). The system's own, eight of ours,
+  or any other. A colour the person chose now also tints the top bar, the
+  dock and SKANPro's own pages (`Theme::tint`: the bars take 12 to 15 % of
+  it, the pills and tiles a little), in light and in dark; the system's
+  accent tints nothing, as before. One setting, not a second one for "tint
+  or not": a person who picks a colour wants to see it.
+- **New tab background**: none (the default), Bing's picture of the day, or
+  a picture of one's own.
+  - Bing: the feed Edge's own page and many wallpaper programs read
+    (`https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=...`;
+    the picture is `https://www.bing.com{urlbase}_1920x1080.jpg`, or `_UHD`
+    on a screen bigger than that). It has no Vietnamese market: `vi-VN`
+    answers with the "rest of the world" picture, captioned in English
+    (seen 2026-12-09). Off until chosen, because it asks Microsoft's
+    server every six hours (half an hour after a failure) and the hint
+    says so. The picture and its caption are kept in `<profile>/wallpaper/`
+    and shown at once after a restart. The caption is shown in the bottom
+    right corner as the credit, as a link only to Bing's own pages.
+  - One's own: picked with the settings page's file input (the system's
+    file dialog, on every platform, where SKANPro has no dialog of its own
+    on Linux and macOS). The page shrinks it to the screen (at most 3840 ×
+    2160, never larger than the file) and turns it the way the camera held
+    it, as a JPEG: a phone's 24-megapixel photo would otherwise cost the
+    new tab page about 100 MB to show. It goes to the app over the page's
+    messages, which take up to 16 MB from our own pages only (16 KB from
+    any other page, as before), and stays on the computer.
+- The picture is served to our pages at `/wallpaper/<token>.jpg` with a new
+  128-bit token per picture, which only our pages learn (boot data). A web
+  page cannot tell whether there is one. The page draws it once decoded,
+  under a light veil at the top and bottom; the words on it turn white. In
+  an incognito window there is no picture and no such choice: its page
+  says what it is.
+- Chrome Web Store themes come next (the store's "Add to SKANPro" for a
+  theme), as their own decision.
+- Checks: unit tests (Bing's answer, addresses that leave Bing refused, a
+  credit link only to Bing, the served address, the page's JPEG, what is
+  kept), `tools/dev/pages-e2e.sh` (the picture on the new tab page, light
+  and dark; the settings rows; the file dialog first for "Your picture";
+  incognito), `tools/dev/smoke-linux.sh` (a feed on this computer with
+  `--wallpaper-feed`: fetched once chosen, drawn at 1920 px, kept over a
+  restart without asking again), and the Windows smoke test.
+
+## D-082 Themes from the Chrome Web Store: their colours and their picture, never the package (accepted, owner asked)
+
+- The second half of the owner's ask 12 ("users pick their own or link to
+  some API"): the Chrome Web Store has the themes people know, made for a
+  browser's frame, toolbar and new tab page, and free. A theme is added
+  the way an extension is (D-079): on its page in the store the top bar
+  offers "Add to SKANPro"; the package is fetched and its signatures
+  checked; then the panel asks "Use theme “NAME”?" and says what changes
+  (the colours of the top bar and the dock, SKANPro's own pages, and the
+  new tab page's picture if it has one) and where to undo it. On the
+  theme's page in the store, once it is in use, the offer reads "In use"
+  and opens the settings.
+- The engine is never given a theme: WebView2 draws no frame (SKANPro
+  draws its own), so Chrome's way of applying one does not exist there.
+  SKANPro reads the package's `manifest.json` itself (`ext/theme.rs`) and
+  keeps only colours and the new tab page's picture with where it goes
+  (`StoreTheme` in the settings, the picture in
+  `<profile>/wallpaper/theme`). The package's folder goes once the picture
+  is kept. Nothing of a theme runs.
+- Read as Chrome reads them: colours as `[r, g, b]` or `[r, g, b, a]` (an
+  alpha of 0 or 1 as a whole number, or 0.0 to 1.0); a see-through colour
+  is laid on white. Pictures as a path or as `{"100_percent", "200_percent"}`
+  (a picture only for dense screens is drawn at half its size).
+  - The frame (behind the dock here): `colors.frame`, else the average of
+    the top 120 px of `theme_frame` (what shows of it behind Chrome's
+    tabs), else `tints.frame` applied to Chrome's own frame colour
+    (#DEE1E6) as Chrome's HSL shift does it, else #DEE1E6.
+  - The toolbar (the top bar here): `colors.toolbar`, else the average of
+    `theme_toolbar`, else white.
+  - Words: `toolbar_text`, `bookmark_text` or `tab_text` on the top bar,
+    `tab_background_text` on the dock, `omnibox_*` for the address field,
+    `ntp_background` and `ntp_text` for the new tab page.
+  - Pictures decoded with the `image` crate (JPEG, PNG, WebP, GIF, BMP; at
+    most 16 MB and 8192 px a side); anything else is not taken.
+- Every word stays readable whatever the theme says: a theme's text colour
+  is kept only where it reads at 4.5:1 (WCAG) on its ground, else black or
+  white, whichever reads; whether a bar counts as dark follows its words.
+  The dock has a theme of its own (`Theme.dock`) on the frame colour, so
+  its pill, tiles and hover read there; the address field takes the
+  theme's omnibox colours only where they read. SKANPro's pages take
+  D-081's tint from the livelier of the frame and toolbar colours; the
+  new tab page stands on the theme's `ntp_background` with its `ntp_text`.
+  Checked in snapshots with four themes (night, blue with white words,
+  pink, black and white).
+- The new tab page's picture is placed as Chrome places a theme's: at its
+  own size, where `ntp_background_alignment` says (centre by default; the
+  words in any order and case), tiled as `ntp_background_repeat` says, on
+  the theme's ground, with no veil. The sites' names and the line at the
+  bottom then sit on small plates in the theme's own colours (as Chrome
+  puts a "title pill" under them with a theme), readable on any picture
+  and on the ground alike.
+- Pictures are served to our pages at `/wallpaper/<token>` without an
+  extension now (D-081 said `.jpg`): the type is read from the bytes,
+  since a theme's picture is often a PNG.
+- One look at a time, as in Chrome: using a store theme clears the theme
+  colour and, if it has a picture, chooses "The theme's" for the new tab
+  page; choosing a theme colour (the system's too) removes the store
+  theme. Settings,
+  Appearance, has a row "Theme from the Chrome Web Store": the theme in
+  use with "Remove theme", or a line on how to get one and "Find themes"
+  (the store's themes page). "The theme's" is a choice for the new tab
+  page only while the theme has a picture; choosing another picture keeps
+  the theme's colours. Our pages may set the store theme only to nothing:
+  colours come from a checked package only.
+- An incognito window ignores the theme (it has its own dark look, as in
+  Chrome), and its settings have no such row.
+- Checks: unit tests (a package read into colours and a placement, the
+  frame from its picture, the tint's HSL shift, alignment words, pictures
+  refused when missing, too big, outside the package or not pictures,
+  contrast, the settings kept sane, the picture kept and the package
+  gone), snapshots `store-*.png`, `tools/dev/pages-e2e.sh` (the picture
+  placed, the plates, the settings row in its three states) and the
+  Windows smoke test (the test store's theme: offered, asked, colours on
+  the screen, the picture placed, kept over a restart, removed).
+
+## D-083 What SKANPro keeps of its own pictures: only what shows (accepted, owner asked)
+
+- The owner's condition for any cut on YouTube (2026-12-08): everything
+  keeps its best quality, "otherwise leave it as it is". Measured first
+  (RESEARCH 11.2, run 48249759713): on a playing video SKANPro's renderer
+  is the engine's alone and Edge's (after a collection 287.8, 291.0 and
+  284.9 MB), the video plays at the same quality with no frame dropped,
+  and SKANPro and its engine together use less than Edge (365.1 against
+  372.8 MB). What SKANPro adds is its own process, 20.2 MB against
+  3.7 to 7.5 for a bare host of the same engine, plus about 3 MB in the
+  engine's main process. Of the 20 MB: Shield's lists (about 9.5 MB
+  live; cutting them would block less, so they stay) and a 2.5 MB picture
+  of the whole window, which on the owner's maximised full-HD window
+  (1920 x 1032) is about 7.6 MB (megabytes of 1024 x 1024 bytes, as Task
+  Manager and the measurements count them).
+- That picture is softbuffer's surface: one bitmap the size of the
+  window. Where the dock floats in a window of its own (Windows, D-064),
+  the shell draws only the top bar into the main window; the rest of the
+  bitmap held one flat colour that the page covers. The surface is now
+  the top bar alone (1920 x 38 pixels: 0.3 MB), and the colour that shows
+  before a page covers the window is painted by the system
+  (`platform::fill_below`, a brush on the window's own drawing context,
+  after each full present). Where the dock keeps a strip (Linux, macOS)
+  nothing changes.
+- The pictures of what is not shown go: the panel under the top bar
+  (SKANFkinAD, downloads, extensions) keeps no picture while closed, and
+  the suggestions under the address bar none while there are none; each
+  floating window (`Overlay`) lets its copy go when hidden. A picture is
+  made again when it shows (a fraction of a millisecond). The system keeps
+  its own copy of what a layered window shows, so nothing flickers.
+  0.5 to 1 MB each at 100 % on a full-HD screen, more on denser ones.
+- Not done, and why: Shield's lists stay whole (they are what blocks);
+  the engine's own processes are the engine's (equal to Edge's, and
+  WebView2 offers no knob that does not cost quality); the dock's own
+  window keeps its picture, since it is always shown and animates.
+- Checks: snapshot tests (a closed panel and an empty list of suggestions
+  keep no picture), the Windows smoke test, and the YouTube measurement
+  again (`build.yml` target `youtube`).
+
+## D-084 YouTube gets the codec the graphics card decodes (accepted, my call; the owner asked for less processor and memory at full quality)
+
+- 2026-12-09 the owner pasted a plan ("a single YouTube tab consumes over
+  400MB", "zero-delay (120-240Hz), minimal-RAM/CPU ... maximum rendering
+  quality") and asked for something new rather than the plan as written
+  (RESEARCH 12 weighs each point of it). The tab's memory is the engine's
+  (RESEARCH 11.2). What is SKANPro's to change is what the engine is asked
+  to do: on his PC (GTX 1650 and UHD 630, neither decodes AV1) YouTube
+  sends AV1, as it does wherever the browser says it plays AV1, and the
+  processor decodes it (dav1d, in the page's renderer): processor time,
+  heat, battery, the decoded frames in the renderer's memory, and at
+  1080p60 dropped frames (RESEARCH 12.2).
+- `assets/scripts/page.js`, on YouTube's hosts only (youtube.com,
+  youtube-nocookie.com, youtubekids.com and their subdomains): asks
+  `navigator.mediaCapabilities.decodingInfo` once about AV1 at 1080p30.
+  Unless the answer is `supported` and `powerEfficient` (a decoder in the
+  graphics card), `MediaSource.isTypeSupported`,
+  `ManagedMediaSource.isTypeSupported`,
+  `HTMLMediaElement.prototype.canPlayType` and `decodingInfo` itself say
+  no to AV1 on that page; until the answer comes (milliseconds) AV1 is
+  hidden. YouTube then sends VP9, or H.264 for a video that has no VP9,
+  which graphics cards of the last ten years decode.
+- Quality: the same resolutions (VP9 up to 4K; H.264 up to 1080p for the
+  few videos without VP9). 8K is usually AV1 only: without an AV1 decoder
+  it stuttered anyway. Cost: for the same picture VP9 needs a higher
+  bitrate than AV1, so a few MB more of video is buffered ahead; the
+  decoded frames move from the renderer to the graphics card.
+- Other sites are told the truth, and where the graphics card decodes AV1
+  (most cards from late 2020 on) YouTube keeps it. No setting: there is
+  nothing to choose between.
+- Checks: `tools/dev/mini-e2e` (Chromium: what YouTube's hosts and other
+  sites are told); the Windows smoke test, section 7 (what YouTube's page
+  and a test page are told, the machine's own answer about AV1, the codec
+  YouTube sent as its Stats for nerds say); the YouTube measurement, now
+  at 1080p with processor time per kind of process (RESEARCH 12.4).
+- Measured the same day (RESEARCH 12.4): on GitHub's hosted runner (two
+  cores, no graphics card) YouTube sent VP9 to every browser, Edge too,
+  although the engine plays AV1 there. So "as it does wherever the
+  browser says it plays AV1" above is too strong: YouTube's choice also
+  weighs the machine, and D-084 changes nothing where YouTube would not
+  send AV1 anyway. What it sends to the owner's PC is not measured; his
+  Stats for nerds will say. Not covered: YouTube players embedded in
+  other sites (`page.js` runs in top-level frames only) are told the
+  truth, AV1 too.
+
+## D-085 The shell's frames begin on the screen's refresh (accepted, my call; the owner asked for 120 to 240 Hz with no delay)
+
+- Before: `about_to_wait` drew when `now >= next_frame` and set
+  `next_frame = now + frame`, `frame` from the monitor's rate kept between
+  50 and 165 Hz. A timer drifts against the screen: each wake comes a
+  little late, so the frames' phase slides through the refresh, and now
+  and then two frames fall in one refresh (one is never shown) or none
+  does (the last one is shown twice): a hitch in the motion. Above 165 Hz
+  the shell ran slower than the screen.
+- Now: `platform::refresh()` gives a moment the screen refreshed and how
+  often it does. On Windows from `DwmGetCompositionTimingInfo(NULL)`
+  (`qpcVBlank`, `qpcRefreshPeriod`, the period checked against
+  `rateRefresh` as Chromium does in `ui/gl/vsync_provider_win.cc`); None
+  elsewhere. A frame stands for the first refresh after now
+  (`next_blank`), the next one begins `AFTER_BLANK` (0.5 ms) after that
+  refresh, which leaves nearly the whole refresh for painting, and `dt` is
+  the time between the refreshes two frames stand for: motion moves by
+  whole refreshes, also when the main thread was busy. 50 to 500 Hz.
+- The compositor's timing is the main screen's (no window may be named
+  since Windows 8.1): where the window's screen refreshes at another rate
+  (more than 2 % apart), the timer at that screen's rate, as before. A
+  move to another screen reads its rate again (`WindowEvent::Moved`).
+- Nothing changes at rest: no wake-ups while nothing moves. Linux and
+  macOS keep the timer (now up to 500 Hz too).
+- `--frame-timer` keeps the old pacing, for measuring. While tracing, a
+  `beat` line a frame: the pacing, how many refreshes after the frame
+  before it it was handed over ("-" at the start of a run of motion), the
+  painting time and the refresh, in microseconds.
+- Checks: a unit test of `next_blank`; the Windows smoke test, section 10:
+  the pointer swept along the dock, each way twice, frames on time, never
+  seen and repeated, painting time (RESEARCH 12.4).
+
+## D-086 A busy tab out of sight naps after 5 seconds, and wakes before it is wanted (accepted, my call; the owner asked for tabs asleep within 5 or 1 s that come back with no lag; replaces D-077's 5 minutes)
+
+- The owner (2026-12-09 11:35 Berlin): a tab out of sight should sleep
+  within 5 or 1 seconds, yet a switch back should find it as if it never
+  slept, with no lag and nothing loaded again. 11:58: if it cannot be
+  done, leave it rather than get it wrong.
+- Of the two ways a page can sleep, only one fits: giving it back (the
+  sleep after 30 minutes, D-066; the page loads again when shown, which
+  is a reload) or freezing it (`TrySuspend`: it keeps everything, runs no
+  script, and wakes as it was). No other browser freezes a tab within
+  seconds, nor wakes one before it is shown (RESEARCH 13.1).
+- Now: a tab 5 s out of sight (`FREEZE_AFTER`) naps if its page keeps
+  the processor busy, 2 % of one processor or more (`BUSY_SHARE`),
+  measured between a look at the engine's processes taken once it was
+  out of sight and one at least 1 s later (`Busy::share`, D-077's
+  measure). A quiet page is looked at again every 30 s (`QUIET_LOOK`),
+  one not measured yet after 2 s (`LOOK_SOON`). The processes are looked
+  at only when a tab goes out of sight or one may nap: nothing runs on a
+  timer while no tab is out of sight.
+- Quiet pages stay awake. Run 38 let them nap too (RESEARCH 13.5): the
+  working set fell by about 75 MB, the committed memory by 12 MB, within
+  what two starts differ by; what a frozen page gives is mostly paged
+  out, not given back, and quiet pages out of sight cost next to no
+  processor time awake. Freezing them would stop what they do out of
+  sight for nothing. `--nap-quiet` lets them nap, for measuring.
+- Never a nap: a tab that plays sound or is in the mini player, or was
+  in the last 5 minutes (`USED_LATELY`); a page that loads; SKANPro's
+  own pages; a page that keeps working for the person out of sight, until
+  it loads another page. page.js says so when the page opens a WebSocket
+  (`socket`: a chat, a live score), when it may show notifications and
+  goes out of sight (`notify`), when it sends 256 KB or more in one
+  request (`upload`, XHR); the app sees it when the title changes after
+  3 s out of sight (`title`: an unread count, a timer). The engine itself
+  refuses a page in a call, holding a Web Lock or using a device; such a
+  page is asked again after a minute (`NAP_AGAIN`).
+- Waking ahead: the pointer coming onto a napping tab's tile in the dock
+  wakes it (`hover`); Ctrl going down on its own wakes the tabs on either
+  side of the one in front, which Ctrl+Tab and Ctrl+Shift+Tab bring
+  (`ctrl`). The engine resumes a page in milliseconds; a hand takes a
+  hundred or more to click or to press Tab. A tab woken for nothing naps
+  again after 30 s (`WOKEN_STAYS`). Woken out of sight, its memory target
+  is set low again (D-066).
+- A napping tab brought to the front with no warning (Ctrl and the
+  number of a tab further away, the tab in front closed with the mouse)
+  is woken by the engine as it is shown, and keeps its page.
+- The engine was asked whether it sees a page's WebSockets
+  (`WebResourceRequested`, `COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET`):
+  WebView2 158 never reported one in run 38, so that code is gone and
+  page.js's word is what counts.
+- Unchanged: the 30-minute sleep, and its switch "Cho thẻ nền ngủ" (off:
+  nothing naps either); WebKit (macOS, Linux) cannot freeze a page, so
+  nothing naps there.
+- Trace: `tab-cpu`, `tab-frozen`, `tab-woken <index> hover|ctrl`,
+  `tab-live <index> socket|notify|upload|title|page`, `tab-back <index>
+  <ms> awake|frozen|woken`. Checks: unit tests (`naps.rs`, `tasks.rs`);
+  the Linux smoke test (the guards for an upload and a timer); the
+  Windows smoke test, "Tabs that nap" (TESTING.md): ten tabs, three
+  rounds (no naps, as built, every page), memory and processor time, a
+  busy page naps, a quiet one does not, the pointer and Ctrl wake ahead,
+  a napping tab comes back without loading, a chat, a timer and an
+  upload out of sight go on.
+- Measured (run 39, a29b86d, RESEARCH 13.5): with three busy pages among
+  nine tabs out of sight, the engine's processor time over 10 s went from
+  7.8 to 8.3 s with no naps to 0.02 to 0.19 s as built; the working set
+  from 258 to 261 MB to 227 to 229 MB, the committed memory from 488 to
+  491 MB to 481 to 482 MB. Coming back took 44 to 58 ms when woken
+  ahead and 41 ms from a nap with no warning, against 33 to 41 ms awake
+  (34 to 41 ms with no naps at all); no page loaded again, and the busy
+  page went on where it was. Out of sight the chat heard every message,
+  the upload's ten pieces all arrived, and the timer never napped.
+- A timer out of sight is behind after a minute in any case: Chromium
+  wakes the timers of a page out of sight once a minute after its first
+  minute out of sight (intensive wake-up throttling, RESEARCH 13.6), on
+  by default in its browsers and in WebView2 as measured here. It is also
+  part of why a quiet page out of sight costs next to nothing awake.
+- Run 40 (fce54c5) found a fault: once the pages out of sight came up
+  for judging at their own times, half a second apart, each look at the
+  engine's processes became where every page's time started, so no page's
+  time was ever a second long: all were found "not yet" every 2 s for
+  good, a busy page woken and left again never napped again, and the app
+  looked at the processes several times a second. Now each process keeps
+  its looks of the last minute (`Busy::KEPT`), and a page's share runs
+  from the first look since it went out of sight; quiet pages are looked
+  at again together, on one 30-second beat (`Naps::quiet`), so one look
+  serves them all. A smoke check counts the "not yet" answers. Run 41
+  (19a46b7): none, 23 judgements, and the busy tabs napped again after
+  every switch; released as 0.4.6.
+
+## D-087 Big downloads stay in one piece: Chromium's downloads in parts are not turned on (rejected after measuring, my call; the owner asked for downloads that use the whole line, and to leave what cannot be done right)
+
+- Tried: `--enable-features=ParallelDownloading` in the engine's switches
+  (RESEARCH 13.3). A big file from a server that allows it comes over
+  three connections at once, each fetching a part, when more than 2 s
+  are left at the speed so far. Chromium turns it on only on Android.
+- Measured on the test machine (runs 38 and 39, RESEARCH 13.5): where the
+  server holds each connection to 8 MB/s, 160 MB came in 7.5 s in parts
+  against 20.1 s in one piece. Where one connection already gets all the
+  speed there is, parts were slower: 400 MB in 4.19 and 5.00 s against
+  3.93 and 3.07 s.
+- Why slower, from Chromium's source (`BaseFile`): a file written with a
+  hole loses its running hash, and when it is done the engine reads the
+  whole file back to compute it; a file in one piece is hashed as it
+  comes. And Windows fills a file with zeros up to where a write lands
+  past what was written. Both grow with the file: on a fast line, or onto
+  a slow disk, a big file in parts comes later.
+- So parts are faster only where the server holds back each connection,
+  and slower where one connection fills the line, and SKANPro cannot know
+  beforehand which it is. The owner (11:58 Berlin): "Nếu không làm được thì
+  thôi chứ đừng cố r sai nhé". Not turned on: downloads are as in 0.4.5.
+  The measuring section is in the Windows smoke test of commit a29b86d.
+
+## D-088 The engine speaks SKANPro's language, not Windows' (accepted, my call; the owner asked why the browser is English though he set it to Vietnamese)
+
+- Until now the engine was given Windows' display language (`system_language`,
+  as wry does). On the owner's PC Windows is English, so the engine's own
+  words were English while SKANPro's were Vietnamese: the right-click menu
+  ("Back, Refresh, Save as, Print, More tools, Inspect"), the dialogs of
+  pages, the print and save dialogs, the PDF viewer.
+- Now the environment's `Language` is the tag for SKANPro's language
+  (`i18n::engine_tag`: `vi` gives `vi-VN`, `en` gives `en-US`). WebView2
+  applies it to its menus and dialogs, and also to the `Accept-Language`
+  header sites receive (Microsoft's reference for
+  `ICoreWebView2EnvironmentOptions::Language`). So a site that has a
+  Vietnamese version shows it. The settings row says so in its hint.
+- The language is fixed when the engine starts: a change in settings
+  reaches the engine's dialogs at the next start. SKANPro's own words, and
+  its own right-click menu (D-089), change at once.
+
+## D-089 SKANPro draws its menus itself, a page's right-click menu too, with Google Lens in it (accepted, my call; the owner asked for a right-click menu of SKANPro's own, in Vietnamese, that bounces, and for search by image)
+
+- His asks 1 and 12 of 2026-12-09 (16:04 Berlin): a right-click menu of
+  SKANPro's own with the pressable, bouncy feel he calls SKANPro's mark;
+  "search by image" with Google Lens on pictures and videos, in that menu.
+- All of SKANPro's menus (the main one, a tab's, the shield's, a page's)
+  are drawn by the shell (`skanpro-ui` `PopMenu`) in the layered window
+  over the page that the panels use (D-064). A menu springs out of the
+  point or the button that opened it, a row dips under the press and
+  blinks when it is picked, a submenu takes the menu's place with a line
+  back at its top. Up, Down, Enter and Escape work as in a system menu:
+  the menu has the keyboard while it is up, and the page gets it back if
+  it had it (before the engine runs what was picked, so Paste lands at
+  the page's caret). Where the shell has no window over the page (the
+  dock does not float), the system's menus stay, and pages keep the
+  engine's own menu.
+- A page's menu: the engine's request (WebView2 `ContextMenuRequested`)
+  is taken, with a deferral. SKANPro's lines for what was clicked come
+  first: the link into a tab behind (or into a private window), the
+  picture or the frame a video shows into Google Lens, the mini player
+  for a video, the selected words into a search with the search engine
+  of the settings. Then the engine's own lines, in its words (D-088) and
+  its order, its submenus opening in place. A picked line of the
+  engine's goes back to it by its number (`SelectedCommandId`): Copy,
+  Save image as, Inspect stay the engine's own. Every request gets a
+  number, so a menu that ends late never answers a newer one. Left out:
+  the engine's "Open link in new window" (our line opens a tab). Its
+  "Picture in picture" is SKANPro's "Mini player" line instead, and does
+  the engine's command, which takes the video that was clicked.
+- Google Lens takes the picture's bytes (Google had Firefox drop the
+  upload by address: Mozilla bug 2056669). The picture is fetched again
+  from its address (http or https, without the page's cookies, 10 s, at
+  most 20 MB) or read from its `data:` address; otherwise it is cut out
+  of a picture of the page where the page says the picture or video is,
+  or the whole view. It goes no bigger than 1600 px on its longest side
+  (JPEG at 90, PNG where it has see-through parts), as Chrome's own menu
+  sends it: a POST of the form field `encoded_image` to
+  `lens.google.com/v3/upload?ep=ccm&re=df&s=4&hl=..&st=..&vpw=..&vph=..`.
+- The form is in a page of SKANPro's own at an address nobody else is
+  told (`skanpro://localhost/lens/<token>`), served once, in a tab beside
+  the page, in front. Its script sends the form while the page is still
+  being read, so the form's page takes its place in the tab's history:
+  Back never comes to it (checked in Chromium by pages-e2e). Asked again,
+  it sends nothing and makes way for a new tab page. Its policy lets a
+  form go to google.com only. Chromium holds the redirects of a form's
+  answer to `form-action` too, and Lens's answer may be one into
+  google.com: a policy naming lens.google.com alone stopped such an
+  answer (seen in pages-e2e before the first Windows run).
+- Privacy: the trace says of a page's menu only what kinds of lines it
+  had and the engine's names for its own (`copy`, `saveImageAs`), never
+  the page's link, words or picture. A picture goes to Google only when
+  the person picks the line.
+
+## D-120 Video downloads: the qualities the site really has, fetched as the page fetches them, joined into one file untouched (owner's ask 14 of 2026-12-09; how it is built is my call)
+
+- Asked: a small download button on pages with a video, like Cốc Cốc but
+  better; pressing it shows the qualities the video really comes in, up
+  to 4K and the original, never a lowered one; research how sites send
+  video, since many will not let it be taken simply.
+- How a video is found (RESEARCH 15): three ways together. (1) The
+  addresses the engine sees the page and its frames fetch (WebView2's
+  `WebResourceRequested`, which Shield already judges): `.m3u8`, `.mpd`,
+  and video files fetched as media (`skanpro_media::classify`, which
+  looks only at the host and the end of the path), each told once per
+  page (`WebEvent::Media`). (2) When the person asks, `grab.js` in the
+  page: its `<video>` elements (size, length, playing, DRM), what the
+  page fetched (`performance` entries), what it says of its video
+  (`og:video`, schema.org), and playlists or whole manifests written into
+  its scripts. It changes nothing in the page and its answer is not
+  trusted (bounds in `Scan::parse`; the tab's own address counts, not the
+  page's say). (3) The engine's cookies for those addresses
+  (`ICoreWebView2CookieManager::GetCookies`), the page as the referrer and
+  the engine's user agent, so that a server sees what the page's own
+  player would send. Never anything the page could not fetch itself.
+- Qualities: an HLS master playlist gives each variant with its own sound
+  group; DASH gives each picture representation with the best sound (the
+  longest period of a multi-period manifest, as an ad break is short); a
+  single playlist or a file gives itself. Same size and frame rate twice:
+  the one every system plays (H.264, then AV1, VP9, HEVC). Shown largest
+  first, at most eight, then the sound alone (`.m4a`). The largest is
+  marked "Gốc" (original).
+- Downloading (`video/job.rs`): pieces four at a time (what players do
+  and servers are used to) into a hidden folder beside where the file
+  goes (`.<name>.skanpro`); each piece is written beside itself first, so
+  a piece cut short is never taken for a whole one. A plain file is
+  fetched in 8 MB parts, four at a time, where the server sends parts,
+  in one go where it does not. Pause keeps what came; going on, or
+  "Retry" after a failure, fetches only what is missing. Cancel and
+  removing a failed one from the list delete the hidden folder.
+- Joining (`skanpro-media`): SKANPro's own MP4 reader and writer, no
+  ffmpeg (nothing to license, nothing re-encoded): fragmented MP4 (HLS
+  fMP4, DASH), MPEG-TS (H.264 and AAC moved into MP4 boxes), HLS packed
+  audio (ADTS with its ID3 timestamp), become one non-fragmented MP4 with
+  its index at the front, picture and sound placed by their own
+  timestamps (edit list, DASH presentation time offset). A TS of codecs it
+  does not know is kept as `.ts`. Checked with ffprobe: every picture and
+  every frame of sound there, in sync within a frame, decoding cleanly.
+- Where it shows: a button in the top bar (a screen with an arrow, it pops
+  in) while the page in front has played a video or fetched one; its
+  panel ("Tải video") pops open under it like the downloads panel, says
+  it is looking, then lists the rows one after another; a press on a row
+  gives under the finger and downloads it. The download joins the
+  downloads list like the engine's (key above `video::KEY_BASE`), with
+  pause, resume, cancel and retry everywhere (also where the engine's own
+  cannot pause). The integration thread's new right-click menu adds
+  "Tải video" (`Pick::DownloadVideo` → `App::video_button`).
+- The file is named after the page's title and the quality:
+  `Title (1080p).mp4`, in the downloads folder, numbered if taken; where
+  the person asked to be asked (`downloads.ask`), the system's Save box
+  asks first.
+- Not yet elsewhere: macOS and Linux have no windows over the page for
+  panels (`Overlay`), so the button and the button on videos do not show
+  there; cookies are asked of WebView2 only.
+
+## D-121 What is never downloaded: YouTube (owner's choice), DRM and encrypted video (my call)
+
+- YouTube: the owner picked "Không tải YouTube" on a decision card
+  (2026-12-09 17:08 Berlin) over "Vẫn tải YouTube như Cốc Cốc". What he
+  was shown: YouTube's terms forbid downloading unless YouTube offers it;
+  the Hanseatisches OLG Hamburg (5 U 54/23, 21 November 2024) held that
+  YouTube's "rolling cipher" is an effective technical measure (§ 95a
+  UrhG) and that offering software made to get around it is unlawful; he
+  publishes SKANPro from Germany. So on youtube.com, m.youtube.com,
+  music.youtube.com, youtube-nocookie.com and googlevideo.com nothing is
+  looked for: the button is not shown, the button on videos is not shown,
+  and the panel (from the menu) says "SKANPro không tải video YouTube".
+  A YouTube player embedded in another site is not downloaded either.
+- DRM, never: a page whose video holds media keys (EME), a DASH
+  representation with `ContentProtection`, HLS with `SAMPLE-AES` or
+  FairPlay, an MP4 whose samples are encrypted (`encv`, `enca`, `tenc`).
+  The panel says the video is protected and why nothing can be done.
+- HLS encrypted with AES-128 is a key the site hands any player, but
+  given the court's low bar for an "effective" measure it is treated the
+  same: not downloaded.
+- Live broadcasts are not recorded (no end to download); the panel says
+  to try again once the recording is offered.
+
+## D-122 A download button on the video itself, under the mini player's, on by default with a setting (my call, after the owner's standing rule that everything that can be a setting is one)
+
+- page.js puts a second glass pill ("Tải video") at the video's right
+  edge while the pointer is on it, under the mini player's button (that
+  one keeps its place in the middle), or in the middle when it is alone.
+  It bounces in and gives under a press like the mini player's, and
+  keeps still for reduced motion. A press asks the browser to look
+  (`{t:'video', a:'get'}`), only for the tab in front.
+- Not on: small videos (under 240 by 135 on the screen), under 3 s, DRM
+  videos, silent background loops without controls (part of the page's
+  look), YouTube (D-121).
+- Setting `downloads.video_button` ("Nút tải trên video", on): off leaves
+  only the top bar's button. Open pages hear of a change at once
+  (`__skanproVideoButton`).

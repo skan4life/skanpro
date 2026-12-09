@@ -64,28 +64,43 @@ its own.
   (D-062).
 
 ## Menus
-Three, and they are the system's own menus (D-056): they look and behave
-as menus do on the computer they run on, keys included, and nothing of
-ours has to float over the page.
-- The menu button (three dots): New tab, Reopen closed tab, a rule, Mini
-  player (Alt+P; "Put the video back" while the page's video is in the
-  window), a rule, Shield, Settings, a rule, Quit. Each line names its
-  shortcut at the right. Only what the browser can do today stands in it:
-  a line that does nothing teaches people not to look. The mini player's
-  line is greyed where the engine has no such window (Linux), and for now
-  everywhere until the app asks the engine for it (D-063).
+SKANPro draws its menus itself (D-089; until then they were the system's,
+D-056): the main menu, a tab's, the shield's and a page's right-click menu.
+They are drawn like the panels, in the window over the page, in the
+theme's surface with a 12 px radius and a soft shadow. A menu springs out
+of the point or the button it was opened from (bouncy), its highlight
+slides from row to row, a pressed row dips to 95 % and springs back, and
+the chosen row blinks once (90 ms) before the menu goes. Rows are 32 px,
+rules 9 px, a line of words 28 px; the menu is 196 to 360 px wide, 6 px
+in from the window's edges. A tick or an icon gets a column of its own
+before the words; a line that opens more rows has a chevron, and its rows
+take the menu's place with a line back at their top. Up, Down, Enter and
+Escape work as in a system menu; the page gets the keyboard back after.
+Where the shell has no window over the page, the system's menus stay.
+- The menu button (three dots): New tab, New incognito window, Reopen
+  closed tab, a rule, History, Downloads, Extensions, a rule, Mini player
+  (Alt+P; "Put the video back" while the page's video is in the window),
+  a rule, SKANFkinAD, Task manager, Settings, a rule, Quit. Each line
+  names its shortcut at the right. Only what the browser can do today
+  stands in it: a line that does nothing teaches people not to look.
 - A tab, by a right click: Reload, Duplicate, a rule, Close tab, Close
   other tabs. The click does not switch to that tab.
 - The shield: how much was kept out of the page in front (a line that only
-  says so), Pause Shield on this site or the way back, a rule, Open Shield
-  (the settings at Shield's part). On the browser's own pages only the last
-  line.
+  says so), Pause on this site or the way back, a rule, Open SKANFkinAD.
+  Where the dock floats, the shield button opens SKANFkinAD's panel
+  instead.
+- A page, by a right click: SKANPro's lines for what was clicked first (a
+  link: Open in new tab, Open in incognito window; a picture: Search image
+  with Google Lens, with the search icon; a video: Search this frame with
+  Google Lens, Mini player; selected words: Search Google for "the
+  words"), a rule, then the engine's own lines in its order and words.
 A line that cannot be picked now stays in its place, greyed (nothing to
 reopen, no other tabs to close): menus that change their length make the
-hand miss. A menu hangs 4 px from what opened it: the button's menus under
-the button with their right edges in line, a tab's menu above the tab with
-their left edges in line. A click on a menu's own button closes it.
-macOS has no menus yet.
+hand miss. A page's menu opens with its corner at the click, the corner
+that keeps it inside the window. The button's menus hang under the button
+with their right edges in line, a tab's menu above the tab with their left
+edges in line. A click on a menu's own button closes it. macOS has no
+menus yet.
 
 ## Motion
 All motion is a damped spring integrated per frame; nothing uses fixed-time
@@ -126,6 +141,31 @@ selection in the address bar, and switches that are on. Theme follows the OS
 by default; settings can force light or dark. The internal pages (new tab,
 settings) receive the same tokens from the app, so page and chrome always
 match.
+
+A theme colour the person picks (not the system's) also tints (D-081,
+`Theme::tint`): the bars' background takes 12 to 15 % of it, the dock's
+pill and the address pill a little, and the pages get the same tinted
+`bg` and `surface`. The text colours stay as they are, so contrast does
+not change.
+
+The new tab page's picture (D-081) fills the page behind everything,
+`object-fit: cover`, and fades in once decoded (0.35 s, none with reduced
+motion). A veil darkens the top 32 % (from 22 %) and the bottom 38 % (to
+38 %), where words sit on it; on it the sites' names, the blocked count
+and the credit are white with a soft shadow, the tiles and the search pill
+keep their surface. The credit sits in the bottom right corner, one line,
+clear of the dock in the middle (`max-width: 50vw - 250px`), and goes
+below 760 px.
+
+A theme from the Chrome Web Store (D-082) puts its toolbar colour under
+the top bar and its frame colour under the dock (`Theme::from_store`; the
+dock has a `Theme` of its own, `Theme.dock`), and its words where they
+read at 4.5:1, else black or white. Our pages take the tint of its
+livelier colour; the new tab page stands on its `ntp_background`. Its
+picture is not stretched: it sits at its own size where the theme says,
+on that ground, without the veil, and the sites' names and the blocked
+count sit on small plates (`surface`, a hairline ring, fully round) so
+they read on the picture and off it.
 
 ## Type
 System UI font (Segoe UI on Windows, SF on macOS). 13 px in the address pill,

@@ -14,15 +14,18 @@ use crate::{Args, FrameEvent, UserEvent};
 use serde_json::{json, Value};
 use skanpro_core::dock::DockMetrics;
 use skanpro_core::history::History;
+use skanpro_core::site_icons::SiteIcons;
 use skanpro_core::i18n::{I18n, LANGUAGES};
+use skanpro_core::naps::{self, Naps};
 use skanpro_core::omnibox::{self, is_web};
 use skanpro_core::paths::DataDirs;
 use skanpro_core::session::{Session, SessionTab, WindowGeometry};
-use skanpro_core::settings::{Settings, ThemeMode};
+use skanpro_core::settings::{Settings, StoreTheme, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
-use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, TabView, Theme, UiAction};
+use skanpro_ui::{Button, CursorKind, EditKey, Input, MenuAnchor, MenuButton, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, ShieldInfo, SuggestRow, TabView, Theme, UiAction};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -32,6 +35,13 @@ use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, W
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
+
+mod downloads;
+mod extensions;
+mod ownmenu;
+mod updates;
+mod video;
+mod wallpapers;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
@@ -43,28 +53,39 @@ const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
 /// Class and id names a page may report in one message.
 const MAX_NAMES: usize = 4000;
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+/// How long the dock stays up for a look (D-070) when the pointer does not
+/// go onto it, and after the pointer has left it.
+const PEEK_STAYS: Duration = Duration::from_millis(1600);
+const PEEK_LEFT: Duration = Duration::from_millis(700);
 /// One wheel "line" in logical pixels.
 const WHEEL_LINE: f32 = 40.0;
 /// Messages from pages larger than this are dropped unread.
 const MAX_IPC: usize = 16 * 1024;
-const MAX_SITES: usize = 12;
-/// A fresh profile shows these until the user's own sites take their place.
-/// Name shown under the tile, and the address (`{lang}` is the UI language).
-const STARTER_SITES: [(&str, &str); 4] = [
-    ("youtube.com", "https://www.youtube.com/"),
-    ("google.com", "https://www.google.com/"),
-    ("facebook.com", "https://www.facebook.com/"),
-    ("wikipedia.org", "https://{lang}.wikipedia.org/"),
-];
+/// ... except from our own pages, which may hand over a picture (the
+/// settings page's, for the new tab page: D-081).
+const MAX_OUR_IPC: usize = 4 * crate::wallpaper::MOST_OWN / 3 + 1024;
+/// Tiles on the new tab page: two rows of four.
+const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
-const INTERNAL_PAGES: [&str; 2] = ["newtab", "settings"];
+pub(crate) const INTERNAL_PAGES: [&str; 6] = ["newtab", "settings", "tasks", "history", "downloads", "extensions"];
+/// Visits the history page shows at a time.
+const HISTORY_PAGE: usize = 150;
 
 /// The window and everything attached to it. Fields drop in this order:
 /// the pages go first, the window last.
 struct Ui {
+    /// An extension's window, while open (D-079): a page of its own, so it
+    /// goes before the others.
+    popup: Option<crate::web::Popup>,
     host: TabHost,
     presenter: Presenter,
     shell: Shell,
+    /// The dock's own window over the page, where the dock floats.
+    overlay: Option<platform::Overlay>,
+    /// The same for the suggestions under the address bar.
+    suggest_overlay: Option<platform::Overlay>,
+    /// The same for SKANFkinAD's panel.
+    panel_overlay: Option<platform::Overlay>,
     window: Rc<Window>,
 }
 
@@ -104,22 +125,60 @@ pub struct App {
     args: Args,
     proxy: EventLoopProxy<UserEvent>,
     dirs: DataDirs,
+    /// An incognito window (D-074): nothing it sees is written down.
+    incognito: bool,
     settings: Settings,
     i18n: I18n,
     history: History,
+    /// The icons of the sites on the new tab page.
+    site_icons: SiteIcons,
+    /// The downloads list (D-073).
+    downloads: skanpro_core::downloads::Downloads,
+    /// The engine's keys of the downloads it still has, to our ids.
+    download_keys: HashMap<u64, u64>,
+    /// The top bar's downloads button is there (from the first download
+    /// since the window opened).
+    downloads_shown: bool,
+    /// When the downloads page last heard of progress.
+    downloads_told_at: Option<Instant>,
+    /// What the downloads page searches for.
+    downloads_query: String,
+    /// Tabs opened to download a file again, which close once it starts.
+    retry_tabs: Vec<(TabId, Instant)>,
+    /// Finished downloads whose files have gone, as last looked for.
+    downloads_missing: HashSet<u64>,
+    /// A look for them is under way.
+    looking_for_missing: bool,
     shield: Rc<Runtime>,
     tabs: TabStrip,
     ui: Option<Ui>,
     clipboard: SystemClipboard,
     mods: ModifiersState,
     pointer: (f32, f32),
+    /// The window whose pointer report came last: the main window or one
+    /// of the floating ones over the page.
+    pointer_window: Option<WindowId>,
+    /// Whether the panel was open at the last paint (for the trace).
+    panel_was_open: bool,
+    /// A menu of ours on the screen, and what its lines do (D-089).
+    menu: Option<ownmenu::OpenMenu>,
+    /// The window itself has the keyboard: the address bar or a menu of
+    /// ours, not the page (which is a window of its own inside it).
+    window_focused: bool,
     click: Option<Click>,
     cursor: CursorKind,
     title: String,
-    /// Frame pacing: see `about_to_wait`.
+    /// Frame pacing (D-085, see `frame_times`): the moment the last frame
+    /// stands for, when the next is due, and one refresh of the screen the
+    /// window is on (from its rate; the timer's step where the compositor
+    /// gives no timing).
     last_tick: Instant,
     next_frame: Instant,
     frame: Duration,
+    /// The screen the window was last seen on, to notice a move to another.
+    screen: Option<winit::monitor::MonitorHandle>,
+    /// For the trace: the refresh the last frame was handed over in.
+    frame_blank: Option<Instant>,
     moving: bool,
     save_at: Option<Instant>,
     /// When Shield's count is due to be written.
@@ -138,6 +197,58 @@ pub struct App {
     /// Where the fonts for emoji and other scripts turn up once a thread
     /// has found them; `None` when the shell has them.
     more_fonts: Option<Receiver<MoreFonts>>,
+    /// Each tab's site icon, as its page last told.
+    icons: HashMap<TabId, Rc<skanpro_ui::Pixmap>>,
+    /// Asks the search engine for suggestions, off the main thread.
+    asker: crate::suggest::Asker,
+    /// What is typed in the address bar now, and the rows shown for it.
+    typed_now: String,
+    suggestions: Vec<skanpro_core::suggest::Row>,
+    dislikes: crate::dislikes::Dislikes,
+    /// Which tabs out of sight nap or sleep, and when (D-086).
+    naps: Naps,
+    /// How busy the pages out of sight keep the processor: a page naps
+    /// only while it is (D-086).
+    busy: crate::tasks::Busy,
+    /// `--nap-quiet`: quiet pages nap too, for measuring.
+    nap_quiet: bool,
+    /// The tab just brought to the front, when, and how it was (`awake`,
+    /// `frozen`, `woken`): for the time until its page shows again
+    /// (`tab-back` in the trace).
+    coming_back: Option<(TabId, Instant, &'static str)>,
+    /// When to look at the tabs out of sight next (nap, sleep); none while
+    /// nothing is due.
+    sleep_check_at: Option<Instant>,
+    /// Processor time between two looks of the task manager page.
+    sampler: crate::tasks::Sampler,
+    /// Whose video is in the engine's picture-in-picture window (D-063).
+    mini: skanpro_core::mini::MiniPlayer,
+    /// The tab shown last, for the mini player's look at a change of tabs.
+    shown: Option<TabId>,
+    /// The dock is up only for a look, while it is tucked away (D-070) ...
+    dock_peek: bool,
+    /// ... and goes down again at this time, unless the pointer is on it.
+    retuck_at: Option<Instant>,
+    /// Looks for newer versions and makes them ready (D-078), if this copy
+    /// keeps itself up to date.
+    updater: Option<crate::update::Updater>,
+    /// What the updater said last.
+    update_news: Option<crate::update::News>,
+    /// Extensions, where this window runs them (D-079).
+    extensions: Option<extensions::Extensions>,
+    /// The new tab page's picture (D-081).
+    wallpapers: wallpapers::Wallpapers,
+    /// SKANPro's own video downloads (D-120).
+    video: crate::video::Jobs,
+    /// What each tab's page showed of its video.
+    tab_videos: HashMap<TabId, video::TabVideo>,
+    /// The last look at a page for its video, and its number.
+    video_look: Option<video::Look>,
+    video_number: u64,
+    /// The quality picked, until its download starts.
+    video_picked: Option<video::Picked>,
+    /// Behind our pages until they paint.
+    grounds: Grounds,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -164,18 +275,36 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
     match omnibox::internal_page(&tab.url) {
         Some("newtab") | Some("") => i18n.t("tab.new").to_string(),
         Some("settings") => i18n.t("settings.title").to_string(),
+        Some("tasks") => i18n.t("tasks.title").to_string(),
+        Some("history") => i18n.t("history.title").to_string(),
+        Some("downloads") => i18n.t("downloads.title").to_string(),
+        Some("extensions") => i18n.t("ext.title").to_string(),
         Some(page) => page.to_string(),
         None => tab.label(),
     }
 }
 
-/// What shows behind a page until it paints: the chrome's colour for the
-/// browser's own pages, white for the web (pages assume it).
-fn page_background(theme: &Theme, url: &str) -> (u8, u8, u8) {
-    if omnibox::is_internal(url) {
-        (theme.bg_top.0, theme.bg_top.1, theme.bg_top.2)
-    } else {
-        (255, 255, 255)
+/// What shows behind a page until it paints: our pages' colour (the new tab
+/// page has its own under a store theme, D-082), white for the web (pages
+/// assume it).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Grounds {
+    pages: (u8, u8, u8),
+    new_tab: (u8, u8, u8),
+}
+
+impl Grounds {
+    fn of(pages: &Theme, new_tab: &Theme) -> Self {
+        let rgb = |t: &Theme| (t.bg_top.0, t.bg_top.1, t.bg_top.2);
+        Self { pages: rgb(pages), new_tab: rgb(new_tab) }
+    }
+}
+
+fn page_background(grounds: &Grounds, url: &str) -> (u8, u8, u8) {
+    match omnibox::internal_page(url) {
+        Some("newtab") => grounds.new_tab,
+        Some(_) => grounds.pages,
+        None => (255, 255, 255),
     }
 }
 
@@ -251,8 +380,10 @@ fn edit_key(event: &KeyEvent, key: Option<keys::Key>, chord: Chord) -> Option<Ed
         NamedKey::ArrowRight if mac && chord.primary => EditKey::End,
         NamedKey::ArrowLeft => EditKey::Left,
         NamedKey::ArrowRight => EditKey::Right,
-        NamedKey::Home | NamedKey::ArrowUp => EditKey::Home,
-        NamedKey::End | NamedKey::ArrowDown => EditKey::End,
+        NamedKey::Home => EditKey::Home,
+        NamedKey::End => EditKey::End,
+        NamedKey::ArrowUp => EditKey::Up,
+        NamedKey::ArrowDown => EditKey::Down,
         NamedKey::Backspace => EditKey::Backspace,
         NamedKey::Delete => EditKey::Delete,
         NamedKey::Enter => EditKey::Enter,
@@ -273,36 +404,64 @@ impl App {
             let _ = found.send(MoreFonts::find());
             let _ = wake.send_event(UserEvent::MoreFonts);
         });
-        let settings = Settings::load(&dirs.settings());
+        let incognito = args.incognito;
+        let freeze_after = args.freeze_after.map_or(naps::FREEZE_AFTER, Duration::from_secs);
+        let nap_quiet = args.nap_quiet;
+        // An incognito window borrows the person's settings, in a dark coat,
+        // and keeps no history.
+        let settings = match incognito {
+            true => Settings { theme: ThemeMode::Dark, ..Settings::load(&DataDirs::resolve(args.data_dir.clone()).settings()) },
+            false => Settings::load(&dirs.settings()),
+        };
         let i18n = I18n::new(&settings.language);
-        let history = History::load(&dirs.history());
+        let history = if incognito { History::default() } else { History::load(&dirs.history()) };
+        let site_icons = if incognito { SiteIcons::default() } else { SiteIcons::load(&dirs.site_icons()) };
+        let downloads = if incognito { Default::default() } else { skanpro_core::downloads::Downloads::load(&dirs.downloads()) };
         // Shield starts building its engine now, beside everything else:
         // by the time a page asks, it is there.
         let wake = proxy.clone();
-        let shield = Runtime::start(dirs.shield(), shield::find_pack(), &settings.shield, !args.no_updates, move |news| {
+        let shield = Runtime::start(dirs.shield(), shield::find_pack(), &settings.shield, !args.no_updates && !incognito, move |news| {
             let _ = wake.send_event(UserEvent::Shield(news));
         });
         trace::note("shield-started");
+        let updater = updates::start(&args, incognito, proxy.clone());
+        let extensions = extensions::start(&args, incognito, &dirs);
         let now = Instant::now();
         Self {
             args,
-            proxy,
+            proxy: proxy.clone(),
             dirs,
+            incognito,
             settings,
             i18n,
             history,
+            site_icons,
+            downloads,
+            download_keys: HashMap::new(),
+            downloads_shown: false,
+            downloads_told_at: None,
+            downloads_query: String::new(),
+            retry_tabs: Vec::new(),
+            downloads_missing: HashSet::new(),
+            looking_for_missing: false,
             shield,
             tabs: TabStrip::new(),
             ui: None,
             clipboard: SystemClipboard::default(),
             mods: ModifiersState::empty(),
             pointer: (-1.0, -1.0),
+            pointer_window: None,
+            panel_was_open: false,
+            menu: None,
+            window_focused: false,
             click: None,
             cursor: CursorKind::Default,
             title: String::new(),
             last_tick: now,
             next_frame: now,
             frame: Duration::from_micros(16_667),
+            screen: None,
+            frame_blank: None,
             moving: false,
             save_at: None,
             count_save_at: None,
@@ -312,6 +471,31 @@ impl App {
             fullscreen: None,
             traced: (String::new(), String::new(), String::new(), String::new()),
             more_fonts: Some(more_fonts),
+            icons: HashMap::new(),
+            asker: crate::suggest::Asker::new(proxy.clone()),
+            dislikes: crate::dislikes::Dislikes::new(proxy.clone()),
+            naps: Naps::new(freeze_after),
+            busy: crate::tasks::Busy::new(),
+            nap_quiet,
+            coming_back: None,
+            sleep_check_at: None,
+            sampler: crate::tasks::Sampler::new(),
+            mini: Default::default(),
+            shown: None,
+            dock_peek: false,
+            retuck_at: None,
+            typed_now: String::new(),
+            suggestions: Vec::new(),
+            updater,
+            update_news: None,
+            extensions,
+            wallpapers: Default::default(),
+            video: Default::default(),
+            tab_videos: HashMap::new(),
+            video_look: None,
+            video_number: 0,
+            video_picked: None,
+            grounds: Grounds::default(),
         }
     }
 
@@ -361,36 +545,50 @@ impl App {
         platform::window_created(&window, &self.proxy);
         platform::place(&window, LogicalSize::new(f64::from(size.0), f64::from(size.1)), position);
         trace::note("window-created");
-        if let Some(hz) = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
-            self.frame = Duration::from_secs_f64(1000.0 / f64::from(hz.clamp(50_000, 165_000)));
-        }
+        self.screen_seen(window.current_monitor());
 
         let scale = window.scale_factor();
         let size = window.inner_size().to_logical::<f32>(scale);
         let dark = self.wants_dark(&window);
-        let accent = platform::accent(dark);
+        let theme = self.shell_theme(dark);
+        self.grounds = Grounds::of(&self.pages_theme(&theme, ""), &self.pages_theme(&theme, "newtab"));
         trace::note("colours-read");
+        let overlay = platform::Overlay::new(el, &window);
+        let suggest_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
+        let panel_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
-            dark,
-            accent,
+            theme,
             metrics: DockMetrics::new(self.settings.dock_size, self.settings.dock_compact),
             reduce_motion: self.settings.reduce_motion,
             placeholder: self.placeholder(),
+            floating_dock: overlay.is_some(),
         });
         shell.resize(size.width, size.height, scale as f32);
         trace::note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
-        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.shield.clone(), &self.args.sound_from);
-        host.set_insets(shell.top_height(), shell.dock_height());
+        let mut labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
+        if let (Some(labels), Value::Object(video)) = (labels.as_object_mut(), self.video_labels(overlay.is_some())) {
+            labels.extend(video);
+        }
+        let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.incognito, self.shield.clone(), &self.args.sound_from, crate::web::page_script(&labels));
+        host.set_insets(shell.top_height(), shell.page_bottom());
+        host.set_language(skanpro_core::i18n::engine_tag(&self.settings.language));
+        // The pages' right-click menus are ours where the shell can put
+        // menus over the page (D-089).
+        platform::take_page_menus(panel_overlay.is_some());
+        host.set_download_rule(self.download_rule());
         self.scale = scale;
-        self.ui = Some(Ui { host, presenter, shell, window });
+        self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
         trace::note("host-ready");
         self.add_more_fonts();
+        self.apply_wallpaper();
 
-        if self.settings.restore_session {
+        // After an update the tabs come back whatever the setting says: the
+        // person only pressed the update button.
+        if self.settings.restore_session || self.args.after_update {
             for t in session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url)) {
                 let id = self.tabs.open(&t.url, &t.title, Placement::End, false);
                 // Restored tabs load when they are first shown.
@@ -421,7 +619,226 @@ impl App {
         self.on_resize();
         trace::note("window-shown");
         self.show_active();
+        // The engine runs now (the first view started it).
+        self.begin_extensions();
         Ok(())
+    }
+
+    // ----- sleeping tabs -----
+
+    /// A tab out of sight whose page keeps the processor busy naps a few
+    /// seconds after it went (D-086): its page keeps everything and wakes
+    /// as it was, without loading again. A quiet page stays awake. A tab out
+    /// of sight longer than the setting says gives its page back: the
+    /// engine's process for it ends and its memory with it; the tab stays
+    /// in the dock and loads again when it is shown. Neither happens to a
+    /// tab that plays sound or whose video is in the mini player (`naps`
+    /// says what else keeps a page awake). With the setting off, neither
+    /// happens at all.
+    fn put_tabs_to_sleep(&mut self, now: Instant) {
+        self.sleep_check_at = None;
+        let Some(ui) = &self.ui else { return };
+        let pages = self.pages(&ui.host.ids());
+        let went = self.naps.look(&pages, self.tabs.active(), now);
+        let limit = self.sleep_limit();
+        let due = self.naps.due(&pages, now, limit);
+        if self.nap_quiet {
+            for id in due.nap {
+                self.nap(id);
+            }
+        } else if limit.is_some() && (went || !due.nap.is_empty()) {
+            // Whether a page out of sight is busy takes two looks at the
+            // engine's processes: one after it went, one when it may nap
+            // (`judge`).
+            self.look_at_processes();
+        }
+        let Some(ui) = &mut self.ui else { return };
+        let slept = !due.sleep.is_empty();
+        for id in due.sleep {
+            ui.host.destroy(id);
+            self.naps.slept(id);
+            if let Some(tab) = self.tabs.get_mut(id) {
+                tab.asleep = true;
+                tab.loading = false;
+            }
+            trace::note(&format!("tab-slept\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+        }
+        let ids = ui.host.ids();
+        let pages = self.pages(&ids);
+        self.sleep_check_at = self.naps.next(&pages, now, limit);
+        if slept {
+            self.sync();
+        }
+    }
+
+    /// Ask the engine to freeze a tab's page; its answer comes as
+    /// `UserEvent::Frozen`.
+    fn nap(&mut self, id: TabId) {
+        let Some(ui) = &self.ui else { return };
+        self.naps.asked(id);
+        let proxy = self.proxy.clone();
+        ui.host.freeze(id, Box::new(move |frozen| {
+            let _ = proxy.send_event(UserEvent::Frozen(id, frozen));
+        }));
+    }
+
+    /// Measure the engine's processes; the answer comes as `UserEvent::Busy`.
+    fn look_at_processes(&self) {
+        let Some(ui) = &self.ui else { return };
+        let proxy = self.proxy.clone();
+        ui.host.processes(Box::new(move |procs| {
+            let _ = proxy.send_event(UserEvent::Busy(procs));
+        }));
+    }
+
+    /// The engine's processes, measured (D-086): of the pages out of sight
+    /// that may nap now, those that keep the processor busy nap, the quiet
+    /// ones are looked at again later, and one whose time out of sight has
+    /// no look yet is looked at again in a moment. Every look is where the
+    /// next one counts from. Engines that cannot say which process serves
+    /// which page (WebKit) let no page nap.
+    fn judge(&mut self, procs: Vec<crate::tasks::ProcessUse>) {
+        use crate::tasks::Share;
+        let now = Instant::now();
+        let Some(ui) = &self.ui else { return };
+        let ids = ui.host.ids();
+        let pages = self.pages(&ids);
+        let due = self.naps.due(&pages, now, self.sleep_limit());
+        let frames: Vec<(TabId, u32)> = ids.iter().filter(|id| self.naps.out_of_sight_since(**id).is_some()).filter_map(|id| ui.host.frame_id(*id).map(|frame| (*id, frame))).collect();
+        let hidden: Vec<u32> = frames.iter().map(|(_, frame)| *frame).collect();
+        let judged: Vec<(TabId, Share)> = due
+            .nap
+            .iter()
+            .map(|id| {
+                let frame = frames.iter().find(|(tab, _)| tab == id).map(|(_, frame)| *frame);
+                let share = match (frame, self.naps.out_of_sight_since(*id)) {
+                    (Some(frame), Some(since)) => self.busy.share(&procs, frame, &hidden, since, now),
+                    _ => Share::Unknown,
+                };
+                (*id, share)
+            })
+            .collect();
+        for (id, share) in judged {
+            if trace::on() {
+                let said = match share {
+                    Share::Of(share) => format!("{:.2}", share * 100.0),
+                    Share::NotYet => "not-yet".into(),
+                    Share::Unknown => "unknown".into(),
+                };
+                trace::note(&format!("tab-cpu\t{}\t{said}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+            }
+            match share {
+                Share::Of(share) if share >= naps::BUSY_SHARE => self.nap(id),
+                Share::NotYet => self.naps.not_judged(id, now),
+                _ => self.naps.quiet(id, now),
+            }
+        }
+        self.busy.note(&procs, now);
+        self.look_at_tabs_soon();
+    }
+
+    /// The tabs with a page, as the naps need to know them.
+    fn pages(&self, ids: &[TabId]) -> Vec<naps::Page> {
+        ids.iter()
+            .filter_map(|id| {
+                let tab = self.tabs.get(*id)?;
+                Some(naps::Page { id: *id, in_use: tab.audible || self.mini.holds(*id), loading: tab.loading, ours: omnibox::is_internal(&tab.url) })
+            })
+            .collect()
+    }
+
+    /// The setting's time out of sight before a tab gives its page back;
+    /// none while tab sleep is off.
+    fn sleep_limit(&self) -> Option<Duration> {
+        self.settings.sleep_tabs.then(|| Duration::from_secs(u64::from(self.settings.discard_after_minutes) * 60))
+    }
+
+    /// Something changed that may let a tab out of sight nap or sleep, or
+    /// keep it awake: look at them at the next turn of the loop.
+    fn look_at_tabs_soon(&mut self) {
+        self.sleep_check_at = Some(Instant::now());
+    }
+
+    /// The pointer came onto a napping tab's tile, or Ctrl went down for a
+    /// change of tabs: wake its page now, so that it is awake by the click
+    /// or the key (D-086); resuming takes the engine milliseconds, the hand
+    /// takes longer. Should it stay out of sight, it naps again.
+    fn wake_ahead(&mut self, id: TabId, why: &str) {
+        if self.tabs.active() == Some(id) || !self.naps.wake(id, Instant::now()) {
+            return;
+        }
+        if let Some(ui) = &self.ui {
+            ui.host.wake(id);
+        }
+        if trace::on() {
+            trace::note(&format!("tab-woken\t{}\t{why}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+        }
+        self.look_at_tabs_soon();
+    }
+
+    /// Ctrl went down, in a page or in the browser: Ctrl+Tab or
+    /// Ctrl+Shift+Tab (Ctrl+PgDn, Ctrl+PgUp) may follow, or Ctrl+W, after
+    /// which a neighbour comes to the front (D-086).
+    fn ctrl_down(&mut self) {
+        let next = self.tabs.neighbour(true);
+        let before = self.tabs.neighbour(false);
+        for id in [next, before].into_iter().flatten() {
+            self.wake_ahead(id, "ctrl");
+        }
+    }
+
+    /// A page says it keeps a line open to its site, or may show
+    /// notifications (D-086): it does not nap out of sight until it loads
+    /// another page. `why` is for the trace.
+    fn keep_awake(&mut self, id: TabId, why: &str) {
+        if self.naps.keep_awake(id) && trace::on() {
+            trace::note(&format!("tab-live\t{}\t{why}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+        }
+    }
+
+    // ----- suggestions -----
+
+    /// The address bar holds `typed` now: show what history knows at once,
+    /// and ask the search engine for the rest.
+    fn query(&mut self, typed: String) {
+        let floats = self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats());
+        if !floats {
+            return;
+        }
+        self.typed_now = typed;
+        self.show_suggestions(&[]);
+        if let Some(url) = skanpro_core::suggest::engine_url(&self.settings.search_engine, &self.typed_now) {
+            self.asker.ask(&self.typed_now, url);
+        }
+    }
+
+    fn show_suggestions(&mut self, searches: &[String]) {
+        let visits = skanpro_core::suggest::visits(&self.history, &self.typed_now, 2);
+        self.suggestions = skanpro_core::suggest::rows(&self.typed_now, visits, searches);
+        let engine = omnibox::engine(&self.settings.search_engine).name;
+        let search_with = self.i18n.tf("address.search_with", &[("engine", engine)]);
+        let rows = self
+            .suggestions
+            .iter()
+            .map(|row| match row {
+                skanpro_core::suggest::Row::Visit { title, url } => {
+                    let shown = omnibox::editable(url);
+                    let shown = shown.strip_prefix("www.").unwrap_or(&shown).trim_end_matches('/').to_string();
+                    if title.trim().is_empty() {
+                        SuggestRow { main: shown, detail: String::new(), page: true }
+                    } else {
+                        SuggestRow { main: title.clone(), detail: shown, page: true }
+                    }
+                }
+                skanpro_core::suggest::Row::Search(q) => SuggestRow { main: q.clone(), detail: search_with.clone(), page: false },
+            })
+            .collect();
+        if trace::on() {
+            trace::note(&format!("suggestions\t{}\t{}", self.typed_now.chars().count(), self.suggestions.len()));
+        }
+        if let Some(ui) = &mut self.ui {
+            ui.shell.set_suggestions(rows);
+        }
     }
 
     // ----- drawing -----
@@ -429,6 +846,12 @@ impl App {
     fn paint(&mut self, force: bool) {
         let Some(ui) = &mut self.ui else { return };
         let repainted = if ui.shell.needs_paint() { ui.shell.paint() } else { (false, false) };
+        // The panel closes in many ways (a press beside it, on the shield
+        // button, a change of tab, the keyboard going elsewhere): said once.
+        let panel_open = ui.shell.panel_open();
+        if std::mem::replace(&mut self.panel_was_open, panel_open) && !panel_open {
+            trace::note("panel\tclosed");
+        }
         if repainted.0 && platform::caption_buttons() {
             // What was drawn is what the frame's hit test goes by.
             platform::set_frame_map(&ui.window, ui.shell.frame_map());
@@ -443,14 +866,65 @@ impl App {
             }
         }
         let url = self.tabs.active_tab().map_or("", |t| t.url.as_str());
-        let (r, g, b) = if self.fullscreen.is_some() { (0, 0, 0) } else { page_background(ui.shell.theme(), url) };
+        let (r, g, b) = if self.fullscreen.is_some() { (0, 0, 0) } else { page_background(&self.grounds, url) };
         let fill = u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
         ui.presenter.present(&ui.shell, repainted, fill, force);
+        if let Some(overlay) = &mut ui.overlay {
+            if repainted.1 || force {
+                overlay.present(ui.shell.dock_pixels());
+            }
+        }
+        if let Some(overlay) = &mut ui.panel_overlay {
+            let fresh = ui.shell.take_panel_fresh();
+            match ui.shell.panel_rect() {
+                Some(r) => {
+                    if fresh || force {
+                        let scale = ui.window.scale_factor() as f32;
+                        let px = ui.shell.panel_pixels();
+                        overlay.place((r.x * scale).round() as i32, (r.y * scale).round() as i32, px.width(), px.height());
+                        overlay.present(px);
+                    }
+                    overlay.set_visible(true);
+                }
+                None => overlay.set_visible(false),
+            }
+        }
+        if let Some(overlay) = &mut ui.suggest_overlay {
+            let fresh = ui.shell.take_suggest_fresh();
+            match ui.shell.suggest_rect() {
+                Some(r) => {
+                    if fresh || force {
+                        let scale = ui.window.scale_factor() as f32;
+                        let px = ui.shell.suggest_pixels();
+                        overlay.place((r.x * scale).round() as i32, (r.y * scale).round() as i32, px.width(), px.height());
+                        overlay.present(px);
+                    }
+                    overlay.set_visible(true);
+                }
+                None => overlay.set_visible(false),
+            }
+        }
+    }
+
+    /// Put the dock's window where the dock is: along the bottom of the
+    /// window, over the page, and only while the bars are shown.
+    fn place_overlay(&mut self) {
+        let Some(ui) = &mut self.ui else { return };
+        let Some(overlay) = &mut ui.overlay else { return };
+        let size = ui.window.inner_size();
+        let dock = ui.shell.dock_pixels();
+        let shown = ui.shell.dock_height() > 0.0;
+        if shown {
+            overlay.place(0, size.height as i32 - dock.height() as i32, dock.width(), dock.height());
+        }
+        overlay.set_visible(shown);
     }
 
     /// Bring the shell up to date with the tabs.
     fn sync(&mut self) {
+        let video_button = self.video_button_wanted();
         let Some(ui) = &mut self.ui else { return };
+        ui.shell.set_video_button(video_button);
         let views: Vec<TabView> = self
             .tabs
             .tabs()
@@ -465,6 +939,10 @@ impl App {
             })
             .collect();
         ui.shell.set_tabs(&views, self.tabs.active());
+        // A tile that is new in the dock gets the icon its tab already had.
+        for (id, icon) in &self.icons {
+            ui.shell.set_icon(*id, Some(icon.clone()));
+        }
         let active = self.tabs.active_tab();
         ui.shell.set_page(active.map_or_else(PageState::default, |t| PageState {
             url: t.url.clone(),
@@ -474,14 +952,23 @@ impl App {
             blocked: t.blocked,
             shield_on: self.shield.active_on(&t.url),
         }));
+        let app = if self.incognito { format!("SKANPro ({})", self.i18n.t("window.incognito")) } else { "SKANPro".to_string() };
         let title = match active {
-            Some(t) if !is_new_tab(&t.url) => format!("{} - SKANPro", label(&self.i18n, t)),
-            _ => "SKANPro".to_string(),
+            Some(t) if !is_new_tab(&t.url) => format!("{} - {app}", label(&self.i18n, t)),
+            _ => app,
         };
         if title != self.title {
             ui.window.set_title(&title);
             self.title = title;
         }
+        if ui.shell.panel_open() {
+            let info = self.shield_info();
+            if let Some(ui) = &mut self.ui {
+                ui.shell.update_panel(info);
+            }
+        }
+        self.refresh_add_pill();
+        self.video_follow_tab();
         if trace::on() {
             let tabs = format!("tabs\t{}\tactive\t{}", self.tabs.len(), self.tabs.active_index().map_or(-1, |i| i as i64));
             if tabs != self.traced.1 {
@@ -501,6 +988,9 @@ impl App {
 
     fn save(&mut self) {
         self.save_at = None;
+        if self.incognito {
+            return;
+        }
         let session = Session {
             tabs: self.tabs.tabs().iter().map(|t| SessionTab { url: t.url.clone(), title: t.title.clone() }).collect(),
             active: self.tabs.active_index().unwrap_or(0),
@@ -511,6 +1001,12 @@ impl App {
         }
         if let Err(e) = self.history.save_if_dirty(&self.dirs.history()) {
             eprintln!("skanpro: could not save the history: {e}");
+        }
+        if let Err(e) = self.site_icons.save_if_dirty(&self.dirs.site_icons()) {
+            eprintln!("skanpro: could not save the site icons: {e}");
+        }
+        if let Err(e) = self.downloads.save_if_dirty(&self.dirs.downloads()) {
+            eprintln!("skanpro: could not save the downloads list: {e}");
         }
     }
 
@@ -541,12 +1037,55 @@ impl App {
         tab.asleep = false;
         tab.loading = true;
         let began = Instant::now();
-        if let Err(e) = ui.host.create(id, &tab.url, page_background(ui.shell.theme(), &tab.url)) {
+        if let Err(e) = ui.host.create(id, &tab.url, page_background(&self.grounds, &tab.url)) {
             tab.loading = false;
             eprintln!("skanpro: could not open a page view: {e}");
         }
         // The first one takes the engine's start-up with it.
         trace::note(&format!("view-created\t{:.1}", began.elapsed().as_secs_f64() * 1000.0));
+    }
+
+    // ----- the dock stepping aside (D-070) -----
+
+    /// The page wants its bottom: the floating dock goes down below the
+    /// window's edge and leaves a handle. Not over the new tab page, where
+    /// nothing lies under it, nor while a page fills the screen.
+    fn tuck_dock(&mut self, why: &str) {
+        if self.fullscreen.is_some() || self.tabs.active_tab().is_none_or(|t| is_new_tab(&t.url)) {
+            return;
+        }
+        self.dock_peek = false;
+        self.retuck_at = None;
+        let Some(ui) = &mut self.ui else { return };
+        if ui.shell.dock_floats() && !ui.shell.dock_tucked() {
+            ui.shell.set_dock_tucked(true);
+            trace::note(&format!("dock-tuck\ttucked\t{why}"));
+        }
+    }
+
+    /// The dock comes back and stays.
+    fn show_dock(&mut self, why: &str) {
+        self.dock_peek = false;
+        self.retuck_at = None;
+        let Some(ui) = &mut self.ui else { return };
+        if ui.shell.dock_tucked() {
+            ui.shell.set_dock_tucked(false);
+            trace::note(&format!("dock-tuck\tshown\t{why}"));
+        }
+    }
+
+    /// The pointer came to the window's bottom edge or onto the handle: the
+    /// dock comes up for a look, and goes down again soon after the pointer
+    /// has gone elsewhere.
+    fn peek_dock(&mut self, why: &str) {
+        let Some(ui) = &mut self.ui else { return };
+        if !ui.shell.dock_tucked() {
+            return;
+        }
+        ui.shell.set_dock_tucked(false);
+        self.dock_peek = true;
+        self.retuck_at = Some(Instant::now() + PEEK_STAYS);
+        trace::note(&format!("dock-tuck\tpeek\t{why}"));
     }
 
     /// Put the active tab on screen and the keyboard where it belongs.
@@ -556,12 +1095,36 @@ impl App {
             self.end_fullscreen();
         }
         self.ensure_view(id);
+        let from = self.shown.replace(id);
+        if from != Some(id) {
+            // In sight again: its time out of sight starts anew next time,
+            // and the engine wakes a napping page by itself.
+            let how = self.naps.shown(id).name();
+            self.coming_back = Some((id, Instant::now(), how));
+            // The one that went out of sight starts its time.
+            self.look_at_tabs_soon();
+        }
         if let Some(ui) = &mut self.ui {
             ui.host.show(id);
-            // Whatever was being typed belonged to the tab left behind.
+            // A page's window that was just made stands above the dock's.
+            if let Some(overlay) = &ui.overlay {
+                overlay.raise();
+            }
+            // Whatever was being typed belonged to the tab left behind, and
+            // the panel spoke of its page.
             ui.shell.blur_address();
+            if ui.shell.panel_open() {
+                ui.shell.close_panel();
+            }
+        }
+        if from != Some(id) {
+            self.close_ext_popup("tab");
         }
         self.sync();
+        self.mini_on_switch(from, id);
+        if from != Some(id) {
+            self.show_dock("tab");
+        }
         if self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
             self.focus_address();
         } else {
@@ -614,7 +1177,8 @@ impl App {
         let on = tab.is_some();
         ui.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
         ui.shell.set_hidden(on);
-        ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+        ui.host.set_insets(ui.shell.top_height(), ui.shell.page_bottom());
+        self.place_overlay();
         self.paint(true);
     }
 
@@ -648,7 +1212,25 @@ impl App {
             self.quit(el);
             return;
         }
+        self.drop_tab(id);
+    }
+
+    /// Close a tab that is not the last one.
+    fn drop_tab(&mut self, id: TabId) {
+        if self.tabs.len() < 2 {
+            return;
+        }
         let Some(outcome) = self.tabs.close(id) else { return };
+        self.icons.remove(&id);
+        self.mini.gone(id);
+        self.video_page_gone(id);
+        // Its page's menu goes with it (the engine has let go of it).
+        if self.menu.as_ref().and_then(|menu| menu.page_tab()) == Some(id) {
+            self.close_panel();
+        }
+        if self.shown == Some(id) {
+            self.shown = None;
+        }
         if let Some(ui) = &mut self.ui {
             ui.host.destroy(id);
         }
@@ -682,7 +1264,7 @@ impl App {
             // The page moved without loading a new document (a video site
             // going from one video to the next).
             tab.url = url;
-            if is_web(&tab.url) {
+            if is_web(&tab.url) && !self.incognito {
                 self.history.record(&tab.url, &tab.title, now_secs());
             }
             self.touch();
@@ -770,6 +1352,15 @@ impl App {
         let key = key_of(event);
         let editing = self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused());
 
+        // A menu of ours is up: the arrows walk it, Enter picks, Escape
+        // puts it away (D-089).
+        if self.ui.as_ref().is_some_and(|ui| ui.shell.menu_open()) {
+            if let Some(edit @ (EditKey::Up | EditKey::Down | EditKey::Enter | EditKey::Escape)) = edit_key(event, key, chord) {
+                self.trace_key("shell", format_args!("menu {edit:?}"));
+                self.input(Input::Key { key: edit, mods: Mods { shift: m.shift_key(), primary, word: false } });
+                return;
+            }
+        }
         if editing {
             if let Some(edit) = edit_key(event, key, chord) {
                 let word = if mac { m.alt_key() } else { m.control_key() };
@@ -836,10 +1427,45 @@ impl App {
                 }
             }
             Command::Settings => self.open_internal("settings"),
+            Command::TaskManager => self.open_internal("tasks"),
             Command::History => self.open_internal("history"),
             Command::Downloads => self.open_internal("downloads"),
             // The mini player arrives with its milestone.
-            Command::MiniPlayer => {}
+            Command::MiniPlayer => {
+                let Some(front) = self.tabs.active() else { return };
+                let has_page = self.ui.as_ref().is_some_and(|ui| ui.host.has(front)) && self.tabs.get(front).is_some_and(|t| !omnibox::is_internal(&t.url));
+                if !has_page {
+                    trace::note("mini-ask\t-1\tnothing to ask");
+                    return;
+                }
+                let ask = self.mini.toggle(front);
+                self.ask_mini(front, ask);
+            }
+            Command::NewIncognito => self.open_incognito(),
+            Command::ClearData => self.open_settings_at("privacy"),
+            Command::Home => {
+                if let Some(id) = active {
+                    self.load(id, &omnibox::internal_url("newtab"));
+                }
+            }
+            Command::Fullscreen => {
+                if self.fullscreen.is_some() {
+                    self.end_fullscreen();
+                } else if let Some(id) = active {
+                    self.set_fullscreen(Some(id));
+                }
+            }
+            Command::MoveTabLeft | Command::MoveTabRight => {
+                let (Some(id), Some(index)) = (active, active.and_then(|id| self.tabs.index_of(id))) else { return };
+                let to = if command == Command::MoveTabLeft { index.checked_sub(1) } else { Some(index + 1).filter(|i| *i < self.tabs.len()) };
+                if let Some(to) = to {
+                    self.tabs.move_to(id, to);
+                    self.sync();
+                    self.touch();
+                }
+            }
+            Command::Menu => self.show_menu(el, Menu::Main),
+            Command::Search => self.focus_address(),
             Command::Quit => self.quit(el),
         }
     }
@@ -869,6 +1495,16 @@ impl App {
                 }
                 self.give_keyboard();
             }
+            UiAction::Query(text) => self.query(text),
+            UiAction::Pick(i) => {
+                let target = self.suggestions.get(i).map(|row| row.target(&self.settings.search_engine));
+                if let (Some(url), Some(id)) = (target, self.tabs.active()) {
+                    trace::note(&format!("suggestion-picked\t{i}"));
+                    self.load(id, &url);
+                }
+                self.suggestions.clear();
+                self.give_keyboard();
+            }
             UiAction::Typed(text) => {
                 if let (Some(completion), Some(ui)) = (self.history.complete(&text), &mut self.ui) {
                     ui.shell.offer_completion(&completion.text);
@@ -879,6 +1515,7 @@ impl App {
             UiAction::Reload => self.run(el, Command::Reload),
             UiAction::Stop => self.run(el, Command::Stop),
             UiAction::ActivateTab(id) => self.activate(id),
+            UiAction::HoverTab(id) => self.wake_ahead(id, "hover"),
             UiAction::CloseTab(id) => self.close_tab(el, id),
             UiAction::NewTab => self.new_tab(),
             UiAction::MoveTab(id, index) => {
@@ -888,13 +1525,49 @@ impl App {
             }
             // Where this system's menus are not written yet, the menu
             // button opens the settings.
-            UiAction::MainMenu if !platform::has_menus() => self.open_internal("settings"),
+            UiAction::MainMenu if !platform::has_menus() && !self.own_menus() => self.open_internal("settings"),
             UiAction::MainMenu => self.show_menu(el, Menu::Main),
+            UiAction::ShieldMenu if self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) => {
+                let info = self.shield_info();
+                if let Some(ui) = &mut self.ui {
+                    ui.shell.open_panel(info);
+                }
+                self.trace_panel();
+            }
             UiAction::ShieldMenu => self.show_menu(el, Menu::Shield),
+            UiAction::Panel(part) => {
+                trace::note(&format!("panel-picked\t{}", format!("{part:?}").to_lowercase()));
+                match part {
+                    skanpro_ui::PanelPart::Toggle => {
+                        if let Some((site, paused)) = self.shield_site() {
+                            self.set_paused(&site, !paused);
+                        }
+                        let info = self.shield_info();
+                        if let Some(ui) = &mut self.ui {
+                            ui.shell.update_panel(info);
+                        }
+                        self.trace_panel();
+                    }
+                    skanpro_ui::PanelPart::Settings | skanpro_ui::PanelPart::Log => {
+                        self.close_panel();
+                        self.open_shield();
+                    }
+                }
+            }
+            UiAction::DownloadsButton => self.downloads_button(),
+            UiAction::Update => self.apply_update(el),
+            UiAction::Downloads(part) => self.downloads_part(part),
+            UiAction::ExtensionsButton => self.extensions_button(),
+            UiAction::AddExtension => self.add_extension_pressed(),
+            UiAction::Extensions(part) => self.extensions_part(part),
+            UiAction::VideoButton => self.video_button(),
+            UiAction::Video(part) => self.video_part(part),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
+            UiAction::MenuPick(row) => self.menu_picked(el, row),
             UiAction::CloseWindow => self.quit(el),
             UiAction::FocusAddress => self.take_keyboard(),
             UiAction::FocusPage => self.give_keyboard(),
+            UiAction::DockPeek => self.peek_dock("handle"),
             UiAction::Minimize | UiAction::ToggleMaximize | UiAction::DragWindow => {
                 let Some(ui) = &self.ui else { return };
                 match action {
@@ -913,6 +1586,58 @@ impl App {
     /// from the moment they have somewhere else to go. Whoever reads this to
     /// point at a tab must know both: a place that is gone the next moment
     /// is no use, and neither is one that has stopped being true unsaid.
+    /// The window is on `screen` now: a frame is one of its refreshes, kept
+    /// between 50 Hz (some remote sessions say 1) and 500 Hz.
+    fn screen_seen(&mut self, screen: Option<winit::monitor::MonitorHandle>) {
+        if let Some(hz) = screen.as_ref().and_then(|m| m.refresh_rate_millihertz()) {
+            self.frame = Duration::from_secs_f64(1000.0 / f64::from(hz.clamp(50_000, 500_000)));
+        }
+        self.screen = screen;
+    }
+
+    /// When the frame made now will be on the screen, when the next one is
+    /// due, and whether the screen's own timing said so (D-085).
+    ///
+    /// A frame begun just after a refresh is handed over well before the
+    /// next one, so every refresh gets exactly one new frame and motion
+    /// moves by whole refreshes. A timer drifts against the screen instead:
+    /// now and then a refresh shows the same frame twice, or a frame is
+    /// never shown. The compositor speaks for the main screen only, so on
+    /// a screen with another rate, and with `--frame-timer`, the timer as
+    /// before.
+    fn frame_times(&self, now: Instant) -> (Instant, Instant, bool) {
+        if !self.args.frame_timer {
+            if let Some((blank, period)) = platform::refresh() {
+                if period.abs_diff(self.frame) * 50 <= self.frame {
+                    let shown = next_blank(blank, period, now);
+                    return (shown, shown + AFTER_BLANK, true);
+                }
+            }
+        }
+        (now, now + self.frame, false)
+    }
+
+    /// One `beat` line a frame, while tracing: how it was paced ("blank" or
+    /// "timer"), how many refreshes after the frame before it it was handed
+    /// over ("-" for the first of a run of motion), how long painting took
+    /// and how long a refresh is, both in microseconds. A smooth run is all
+    /// 1s; a 0 is a frame no one saw, a 2 a refresh that showed the frame
+    /// before once more.
+    fn trace_frame(&mut self, paced: bool, first: bool, paint: Duration) {
+        let pace = if paced { "blank" } else { "timer" };
+        let Some((blank, period)) = platform::refresh() else {
+            trace::note(&format!("beat\t{pace}\t-\t{}\t-", paint.as_micros()));
+            return;
+        };
+        let Some(this) = next_blank(blank, period, Instant::now()).checked_sub(period) else { return };
+        let gap = match self.frame_blank.filter(|_| !first) {
+            Some(before) => format!("{}", (this.saturating_duration_since(before).as_secs_f64() / period.as_secs_f64()).round() as u64),
+            None => "-".to_string(),
+        };
+        self.frame_blank = Some(this);
+        trace::note(&format!("beat\t{pace}\t{gap}\t{}\t{}", paint.as_micros(), period.as_micros()));
+    }
+
     fn trace_dock(&mut self) {
         if !trace::on() {
             return;
@@ -946,11 +1671,12 @@ impl App {
     /// hands out everything else meanwhile (the web engine's work among
     /// it): this returns when the menu has closed.
     fn show_menu(&mut self, el: &ActiveEventLoop, which: Menu) {
-        if !platform::has_menus() {
+        let own = self.own_menus();
+        if !own && !platform::has_menus() {
             return;
         }
         let (name, entries) = match which {
-            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), menus::MiniLine::Unavailable)),
+            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), self.mini_line(), self.extensions.is_some())),
             Menu::Tab(id) => {
                 // (The trace names the tab by its place in the dock.)
                 let Some(index) = self.tabs.index_of(id) else { return };
@@ -978,6 +1704,20 @@ impl App {
                 (MenuPlace::Below { right: button.right(), top: button.bottom() + MENU_GAP }, Some((button.x, button.y, button.w, button.h)))
             }
         };
+        if own {
+            // Drawn by the shell, bouncing (D-089).
+            let anchor = match place {
+                MenuPlace::Below { right, top } => MenuAnchor::Below { right, top },
+                MenuPlace::Above { left, bottom } => MenuAnchor::Above { left, bottom },
+            };
+            let button = match which {
+                Menu::Main => Some(MenuButton::Main),
+                Menu::Shield => Some(MenuButton::Shield),
+                Menu::Tab(_) => None,
+            };
+            self.open_own_menu(name, entries, anchor, button, None);
+            return;
+        }
         let lines: Vec<MenuLine<'_>> = entries
             .iter()
             .map(|entry| match entry {
@@ -1030,20 +1770,161 @@ impl App {
             }
             Pick::Pause(site, pause) => self.set_paused(&site, pause),
             Pick::OpenShield => self.open_shield(),
+            Pick::OpenExtensions => self.open_internal("extensions"),
+            Pick::OpenLink { url, incognito } => {
+                if !is_web(&url) {
+                    return;
+                }
+                if incognito && !self.incognito {
+                    self.open_incognito_at(Some(&url));
+                } else if let Some(from) = self.tabs.active() {
+                    // Behind the page, as a middle click opens it.
+                    let new = self.tabs.open_from(from, &url, "", true);
+                    self.ensure_view(new);
+                    self.sync();
+                    self.touch();
+                }
+            }
+            Pick::SearchText(words) => {
+                let words: String = words.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(1000).collect();
+                if words.is_empty() {
+                    return;
+                }
+                let url = omnibox::search_url(&self.settings.search_engine, &words);
+                match self.tabs.active() {
+                    Some(from) => self.tabs.open_from(from, &url, "", false),
+                    None => self.tabs.open(&url, "", Placement::End, true),
+                };
+                self.show_active();
+            }
+            // A page's menu does these itself (`ownmenu.rs`).
+            Pick::SearchImage | Pick::Engine(_) | Pick::Open(_) | Pick::Up => {}
         }
+    }
+
+    /// The site in front where SKANFkinAD can be paused, and whether it is.
+    fn shield_site(&self) -> Option<(String, bool)> {
+        let page = self.tabs.active_tab()?;
+        let site = Some(page).filter(|tab| self.settings.shield.enabled && is_web(&tab.url)).and_then(|tab| omnibox::host(&tab.url)).map(|host| shield::site_of(&host))?;
+        Some((site, !self.shield.active_on(&page.url)))
+    }
+
+    /// What SKANFkinAD's panel says about the page in front.
+    fn shield_info(&self) -> ShieldInfo {
+        let t = &self.i18n;
+        let group = |n: u64| {
+            let digits = n.to_string();
+            let sep = if t.lang() == "vi" { "." } else { "," };
+            let mut out = String::new();
+            for (i, c) in digits.chars().enumerate() {
+                if i > 0 && (digits.len() - i).is_multiple_of(3) {
+                    out.push_str(sep);
+                }
+                out.push(c);
+            }
+            out
+        };
+        let site = self.shield_site();
+        let on = site.as_ref().is_some_and(|(_, paused)| !paused);
+        let blocked = self.tabs.active_tab().map_or(0, |tab| tab.blocked);
+        let (blocked, state) = match &site {
+            _ if !self.settings.shield.enabled => (t.t("panel.off_title").to_string(), t.t("panel.everywhere_off").to_string()),
+            Some((_, false)) => (t.tf("panel.blocked", &[("n", &group(u64::from(blocked)))]), t.t("panel.on").to_string()),
+            Some((_, true)) => (t.t("panel.off_title").to_string(), t.t("panel.off").to_string()),
+            None => (t.tf("panel.blocked", &[("n", "0")]), String::new()),
+        };
+        ShieldInfo {
+            title: "SKANFkinAD".to_string(),
+            site: site.map(|(site, _)| site),
+            blocked,
+            total: t.tf("panel.total", &[("n", &group(self.shield.total()))]),
+            on,
+            state,
+            settings: t.t("panel.settings").to_string(),
+            log: t.t("panel.log").to_string(),
+        }
+    }
+
+    fn close_panel(&mut self) {
+        if let Some(ui) = &mut self.ui {
+            if ui.shell.panel_open() {
+                ui.shell.close_panel();
+                // The panel's own window goes now, not at the next paint:
+                // before whatever the press opens (an extension's window)
+                // takes the keyboard.
+                if let Some(overlay) = &mut ui.panel_overlay {
+                    overlay.set_visible(false);
+                }
+            }
+        }
+    }
+
+    /// For the trace: the panel is open, what it says and where its parts
+    /// are (window coordinates, logical pixels).
+    fn trace_panel(&self) {
+        if !trace::on() {
+            return;
+        }
+        let Some(ui) = &self.ui else { return };
+        if !ui.shell.panel_open() {
+            return;
+        }
+        let info = self.shield_info();
+        let parts: serde_json::Map<String, Value> = ui.shell.panel_parts().into_iter().map(|(name, r)| (name, json!([r.x, r.y, r.w, r.h]))).collect();
+        let said = json!({ "site": info.site, "blocked": info.blocked, "on": info.on, "state": info.state, "parts": parts });
+        trace::note(&format!("panel\topen\t{said}"));
     }
 
     /// The settings, at Shield's part of them.
     fn open_shield(&mut self) {
+        self.open_settings_at("shield");
+    }
+
+    /// A new incognito window: SKANPro started once more, on its own (D-074).
+    /// Inside one, the keys open another tab of it.
+    fn open_incognito(&mut self) {
+        self.open_incognito_at(None);
+    }
+
+    /// The same, showing `url` (a web address) instead of a new tab page.
+    fn open_incognito_at(&mut self, url: Option<&str>) {
+        if self.incognito {
+            match url {
+                Some(url) => {
+                    self.tabs.open(url, "", Placement::AfterActive, true);
+                    self.show_active();
+                }
+                None => self.new_tab(),
+            }
+            return;
+        }
+        let started = std::env::current_exe().and_then(|exe| {
+            let mut command = std::process::Command::new(exe);
+            command.arg("--incognito").arg("--data-dir").arg(&self.dirs.root);
+            // (Never taken for an option: it begins with http.)
+            if let Some(url) = url.filter(|url| is_web(url)) {
+                command.arg(url);
+            }
+            command.spawn()
+        });
+        match started {
+            Ok(_) => trace::note("incognito\tstarted"),
+            Err(e) => eprintln!("skanpro: could not open an incognito window: {e}"),
+        }
+    }
+
+    /// The settings, at one of their parts (`settings#privacy`): in the tab
+    /// that already shows them, or a new one.
+    fn open_settings_at(&mut self, part: &'static str) {
         match self.tabs.tabs().iter().find(|tab| omnibox::internal_page(&tab.url) == Some("settings")).map(|tab| tab.id) {
             Some(id) => {
                 self.activate(id);
                 if let Some(ui) = &self.ui {
-                    ui.host.eval(id, "location.hash = 'shield'; document.getElementById('shield')?.scrollIntoView();");
+                    ui.host.eval(id, &format!("location.hash = '{part}';"));
                 }
             }
             None => {
-                self.tabs.open(&format!("{}#shield", omnibox::internal_url("settings")), "", Placement::End, true);
+                self.tabs.open(&format!("{}#{part}", omnibox::internal_url("settings")), "", Placement::End, true);
                 self.show_active();
             }
         }
@@ -1057,15 +1938,26 @@ impl App {
             if let (WebEvent::Popup { key, .. }, Some(ui)) = (&event, &mut self.ui) {
                 ui.host.discard(*key);
             }
+            if let (WebEvent::Menu(menu), Some(ui)) = (&event, &self.ui) {
+                ui.host.finish_menu(id, menu.serial, None);
+            }
             return;
         }
         match event {
             WebEvent::Title(title) => {
                 let Some(tab) = self.tabs.get_mut(id) else { return };
+                let mut retitled = false;
                 if !omnibox::is_internal(&tab.url) {
-                    tab.title = title.trim().chars().take(300).collect();
+                    let title: String = title.trim().chars().take(300).collect();
+                    retitled = title != tab.title && !tab.loading;
+                    tab.title = title;
                     self.history.set_title(&tab.url, &tab.title);
                     self.touch();
+                }
+                // A tab out of sight that shows something in its title (a
+                // timer counting down) must go on: it does not nap (D-086).
+                if retitled && self.tabs.active() != Some(id) && self.naps.shows_in_title(id, Instant::now()) {
+                    self.keep_awake(id, "title");
                 }
                 self.refresh(id);
             }
@@ -1079,20 +1971,32 @@ impl App {
                     // was ready.
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
+                self.mini.gone(id);
+                self.video_page_gone(id);
+                if self.tabs.active() == Some(id) {
+                    self.show_dock("load");
+                }
+                // A new page: whether it keeps a line open is its own say.
+                self.naps.new_page(id);
+                self.look_at_tabs_soon();
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 tab.page_started(url);
                 if let Some(ui) = &self.ui {
-                    ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
+                    ui.host.set_background(id, page_background(&self.grounds, &tab.url));
                 }
                 self.refresh(id);
                 self.touch();
             }
             WebEvent::LoadFinished(url) => {
                 trace::note(&format!("load-finished\t{url}"));
+                // A page that loaded out of sight counts its time out of
+                // sight from now: it has not been seen yet (D-086).
+                self.naps.loaded(id, Instant::now());
+                self.look_at_tabs_soon();
                 let kept_out = self.ui.as_ref().and_then(|ui| ui.host.shield(id)).map(|view| view.blocked());
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 if tab.journey_ended(url) {
-                    if is_web(&tab.url) {
+                    if is_web(&tab.url) && !self.incognito {
                         self.history.record(&tab.url, &tab.title, now_secs());
                     }
                 } else if let Some(count) = kept_out {
@@ -1168,10 +2072,33 @@ impl App {
                     self.set_fullscreen(None);
                 }
             }
+            WebEvent::Favicon(bytes) => {
+                let icon = skanpro_ui::decode_icon(&bytes).map(Rc::new);
+                if trace::on() {
+                    let size = icon.as_ref().map_or("none".to_string(), |i| format!("{}x{}", i.width(), i.height()));
+                    trace::note(&format!("favicon\t{}\t{size}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+                }
+                match &icon {
+                    Some(icon) => self.icons.insert(id, icon.clone()),
+                    None => self.icons.remove(&id),
+                };
+                // Kept for the new tab page's tile of this site.
+                let site = self.tabs.get(id).and_then(|t| skanpro_core::history::site_of(&t.url));
+                if let (Some(site), Some(png), false) = (site, icon.as_deref().and_then(skanpro_ui::icon_png), self.incognito) {
+                    self.site_icons.set(&site, &png, now_secs());
+                    self.touch();
+                }
+                if let Some(ui) = &mut self.ui {
+                    ui.shell.set_icon(id, icon);
+                }
+            }
             WebEvent::Audible(on) => {
                 if let Some(tab) = self.tabs.get_mut(id) {
                     tab.audible = on;
                 }
+                // In use until now: no nap for a while (D-086).
+                self.naps.used(id, Instant::now());
+                self.look_at_tabs_soon();
                 if trace::on() {
                     trace::note(&format!("audible\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), if on { "on" } else { "off" }));
                 }
@@ -1198,6 +2125,15 @@ impl App {
                 self.sync();
             }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
+            WebEvent::Ctrl => self.ctrl_down(),
+            WebEvent::Media { url, seen } => self.video_seen(id, url, seen),
+            WebEvent::Menu(menu) => self.page_menu(id, *menu),
+            WebEvent::Mini { ask, answer } => {
+                trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
+                if let Some(next) = self.mini.answered(id, ask, &answer, self.tabs.active()) {
+                    self.ask_mini(id, next);
+                }
+            }
         }
     }
 
@@ -1247,7 +2183,7 @@ impl App {
     /// first three kinds are only hints to look at what the engine itself
     /// says; the rest are honoured for the browser's own pages alone.
     fn on_message(&mut self, el: &ActiveEventLoop, id: TabId, source: &str, body: &str) {
-        if body.len() > MAX_IPC {
+        if body.len() > if omnibox::is_internal(source) { MAX_OUR_IPC } else { MAX_IPC } {
             return;
         }
         let Ok(message) = serde_json::from_str::<Value>(body) else { return };
@@ -1263,11 +2199,74 @@ impl App {
                 }
             }
             "url" => self.refresh(id),
+            // The page in front has drawn itself after coming back into
+            // sight (page.js): how long that took, frozen or not (D-075).
+            "shown" if self.tabs.active() == Some(id) => {
+                if let Some((_, at, how)) = self.coming_back.take_if(|(tab, ..)| *tab == id) {
+                    let index = self.tabs.index_of(id).map_or(-1, |i| i as i64);
+                    trace::note(&format!("tab-back\t{index}\t{:.0}\t{how}", at.elapsed().as_secs_f64() * 1000.0));
+                }
+            }
+            // The page in front says the person reads on, types, scrolls
+            // back or brought the pointer to the bottom edge (page.js): the
+            // dock steps aside or comes back (D-070). A page that says so
+            // without cause only moves the dock.
+            "dock" if self.tabs.active() == Some(id) => match text("a").unwrap_or("") {
+                "hide" => {
+                    let why = text("why").filter(|w| matches!(*w, "scroll" | "type" | "field")).unwrap_or("page");
+                    self.tuck_dock(why);
+                }
+                "show" => self.show_dock("scroll"),
+                "peek" => self.peek_dock("edge"),
+                _ => {}
+            },
+            // A YouTube page names the video it shows: it gets the dislike
+            // count. Only from YouTube itself and only a real video id.
+            "dislikes" => {
+                let from_youtube = omnibox::host(source).is_some_and(|h| h == "youtube.com" || h.ends_with(".youtube.com"));
+                let Some(video) = text("id").filter(|v| crate::dislikes::is_video_id(v)) else { return };
+                if !from_youtube || !self.settings.youtube_dislikes {
+                    return;
+                }
+                trace::note(&format!("dislikes-asked\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+                if let Some(n) = self.dislikes.get(id, video) {
+                    if let Some(ui) = &self.ui {
+                        ui.host.eval(id, &crate::dislikes::script(video, n));
+                    }
+                }
+            }
             // Site icons arrive with the history milestone.
             "icon" => {}
+            // The page plays a video, or its video's own download button was
+            // pressed (page.js, D-120). Hints: the first only shows the top
+            // bar's button, the second only opens its panel, and only for the
+            // page in front.
+            "video" => match text("a").unwrap_or("") {
+                "seen" => self.video_told(id),
+                "get" if self.tabs.active() == Some(id) => self.video_button(),
+                _ => {}
+            },
+            // The page opened a line to its site that stays open, or may
+            // show notifications (page.js): it must keep hearing what comes,
+            // so it does not nap out of sight (D-086). A page that says so
+            // without cause only keeps itself awake.
+            "live" => {
+                let why = text("why").filter(|w| matches!(*w, "socket" | "notify" | "upload")).unwrap_or("page");
+                self.keep_awake(id, why);
+            }
             // Shield's script in the page. Like everything a page says,
             // these are hints: Shield itself checks that they come from the
             // page the tab shows, and nothing in them is trusted.
+            // A page's video went into the engine's window or left it, by the
+            // page's own doing (page.js). A hint: only the page in front can
+            // claim the window.
+            "mini" => {
+                let inside = message.get("on").and_then(Value::as_bool).unwrap_or(false);
+                trace::note(&format!("mini-told\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), if inside { "in" } else { "out" }));
+                self.mini.told(id, inside, self.tabs.active());
+            }
+            // YouTube's notice of interruptions was kept out of sight (content.js).
+            "shield.quiet" => trace::note("shield-quiet"),
             "shield.seen" | "shield.slip" | "shield.error" => {
                 let Some(ui) = &self.ui else { return };
                 let Some(view) = ui.host.shield(id) else { return };
@@ -1295,6 +2294,18 @@ impl App {
                     _ => self.shield.page_error(view, source, text("what").unwrap_or("")),
                 }
             }
+            // A key the page in front had the first say on and left alone
+            // (page.js). Only those keys count; on Linux every key comes
+            // through "key" already.
+            #[cfg(not(target_os = "linux"))]
+            "pagekey" => {
+                let chord = Chord { primary: message.get(if cfg!(target_os = "macos") { "meta" } else { "ctrl" }).and_then(Value::as_bool).unwrap_or(false), shift: false, alt: false, ctrl: message.get("ctrl").and_then(Value::as_bool).unwrap_or(false) };
+                let command = text("code").and_then(keys::Key::from_code).and_then(|k| keys::command_for(k, chord)).filter(|c| c.page_first());
+                if let (Some(command), true) = (command, self.tabs.active() == Some(id)) {
+                    self.trace_key("page", format_args!("command {command:?}"));
+                    self.run(el, command);
+                }
+            }
             #[cfg(target_os = "linux")]
             "key" => {
                 let held = |name: &str| message.get(name).and_then(Value::as_bool).unwrap_or(false);
@@ -1318,12 +2329,45 @@ impl App {
                     return;
                 }
                 match kind {
-                    "page.hello" => self.boot_page(id),
+                    "page.hello" => {
+                        self.boot_page(id);
+                        if omnibox::internal_page(source) == Some("downloads") {
+                            self.look_for_missing();
+                        }
+                    }
                     "settings.set" => {
                         if let (Some(key), Some(value)) = (text("key"), message.get("value")) {
+                            // The folder comes from the folder dialog; a
+                            // page may only put it back to the default.
+                            if key == "downloads.folder" && value.as_str() != Some("") {
+                                return;
+                            }
+                            // A store theme comes from the store (D-082); a
+                            // page may only take it away.
+                            if key.starts_with("store_theme") && (key != "store_theme" || !value.is_null()) {
+                                return;
+                            }
                             self.change_setting(key, value.clone());
                         }
                     }
+                    "downloads.pick" => self.pick_download_folder(),
+                    // The picture the person chose, made ready by the settings page.
+                    "wallpaper.own" => {
+                        if let Some(data) = text("data") {
+                            self.take_own_wallpaper(data);
+                        }
+                    }
+                    // The new tab page drew its picture, this wide (0: it could not).
+                    "wallpaper.drawn" => trace::note(&format!("wallpaper-drawn\t{}", message.get("w").and_then(Value::as_u64).unwrap_or(0))),
+                    "privacy.clear" => {
+                        let kinds = message.get("kinds");
+                        let flag = |k: &str| kinds.and_then(|v| v.get(k)).and_then(Value::as_bool).unwrap_or(false);
+                        let what = platform::Clear { cookies: flag("cookies"), cache: flag("cache"), history: flag("history"), downloads: flag("downloads") };
+                        let range = message.get("since").and_then(Value::as_u64).unwrap_or(0);
+                        self.clear_browsing_data(what, range);
+                    }
+                    kind if kind.starts_with("downloads.") => self.downloads_page(id, kind, &message),
+                    kind if kind.starts_with("ext.") => self.extensions_page(kind, &message),
                     // A group of filter lists on or off.
                     "shield.group" => {
                         let on = message.get("on").and_then(Value::as_bool);
@@ -1335,6 +2379,16 @@ impl App {
                         self.boot_pages();
                     }
                     "shield.update" => self.shield.refresh(),
+                    "update.look" => self.look_for_update(),
+                    "update.apply" => self.apply_update(el),
+                    // The task manager page asks every two seconds while it is shown.
+                    "tasks.ask" => {
+                        let Some(ui) = &self.ui else { return };
+                        let proxy = self.proxy.clone();
+                        ui.host.processes(Box::new(move |procs| {
+                            let _ = proxy.send_event(UserEvent::Tasks(id, procs));
+                        }));
+                    }
                     "shield.resume" => {
                         if let Some(host) = text("host") {
                             self.set_paused(host, false);
@@ -1343,6 +2397,35 @@ impl App {
                     }
                     "shield.log.clear" => {
                         self.shield.clear_log();
+                        self.boot_pages();
+                    }
+                    // The history page asks for what matches its search box,
+                    // or for the next visits further down.
+                    "history.search" => {
+                        let Some(ui) = &self.ui else { return };
+                        let query: String = text("q").unwrap_or("").chars().take(200).collect();
+                        let offset = message.get("offset").and_then(Value::as_u64).map_or(0, |n| (n as usize).min(skanpro_core::history::CAP));
+                        let data = self.history_view(ui.shell.theme(), &query, offset);
+                        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproHistory && window.__skanproHistory({data});"));
+                    }
+                    "history.remove" => {
+                        if let Some(url) = text("url") {
+                            self.history.remove(url);
+                            self.touch();
+                        }
+                    }
+                    // The new tab page's search box is the address bar's stand-in.
+                    "page.focus_address" => {
+                        if self.tabs.active() == Some(id) {
+                            self.focus_address();
+                        }
+                    }
+                    // A tile taken off the new tab page, or put back (Undo).
+                    "newtab.hide" | "newtab.show" => {
+                        if let Some(site) = text("site").filter(|s| s.len() <= 255) {
+                            self.history.hide(site, kind == "newtab.hide");
+                            self.touch();
+                        }
                         self.boot_pages();
                     }
                     // A key pressed on the new tab page belongs in the address bar.
@@ -1362,30 +2445,87 @@ impl App {
         }
     }
 
+    // ----- the mini player (D-063) -----
+
+    fn ask_mini(&mut self, tab: TabId, ask: skanpro_core::mini::Ask) {
+        trace::note(&format!("mini-ask\t{}\t{}", self.tabs.index_of(tab).map_or(-1, |i| i as i64), ask.word()));
+        let asked = self.ui.as_ref().is_some_and(|ui| ui.host.mini(tab, ask));
+        if !asked {
+            self.mini.gone(tab);
+        }
+    }
+
+    /// The tab in front changed from `from` to `to`: a video that plays
+    /// with sound in the tab left goes up by itself, and one that went up
+    /// by itself comes back when its tab does.
+    fn mini_on_switch(&mut self, from: Option<TabId>, to: TabId) {
+        if !platform::has_mini_player() {
+            return;
+        }
+        let from = from.filter(|f| self.ui.as_ref().is_some_and(|ui| ui.host.has(*f)));
+        let asks = self.mini.switched(from, to, self.settings.mini_on_tab_switch, |t| self.tabs.get(t).is_some_and(|tab| tab.audible));
+        for (tab, ask) in asks {
+            self.ask_mini(tab, ask);
+        }
+    }
+
+    /// What the main menu's mini player line can do now.
+    fn mini_line(&self) -> menus::MiniLine {
+        let Some(front) = self.tabs.active() else { return menus::MiniLine::Unavailable };
+        if self.mini.holds(front) {
+            return menus::MiniLine::Back;
+        }
+        let web_page = self.tabs.get(front).is_some_and(|t| !omnibox::is_internal(&t.url) && !is_new_tab(&t.url));
+        if platform::has_mini_player() && web_page && self.ui.as_ref().is_some_and(|ui| ui.host.has(front)) {
+            menus::MiniLine::Open
+        } else {
+            menus::MiniLine::Unavailable
+        }
+    }
+
     // ----- the browser's own pages -----
 
-    fn sites(&self, theme: &Theme) -> Vec<Value> {
-        let mut sites: Vec<(String, String, String)> =
-            self.history.top_sites(MAX_SITES).into_iter().map(|s| (s.host, s.url, s.title)).collect();
-        for (name, url) in STARTER_SITES {
-            if sites.len() >= STARTER_SITES.len() {
-                break;
-            }
-            if !sites.iter().any(|s| s.0.ends_with(name)) {
-                sites.push((name.to_string(), url.replace("{lang}", self.i18n.lang()), String::new()));
-            }
+    /// Hand the task manager page what was measured.
+    fn show_tasks(&mut self, id: TabId, procs: &[crate::tasks::ProcessUse]) {
+        let Some(ui) = &self.ui else { return };
+        if !ui.host.url(id).is_some_and(|u| omnibox::internal_page(&u) == Some("tasks")) {
+            return;
         }
-        sites
+        let lines: Vec<crate::tasks::TabLine> = self
+            .tabs
+            .tabs()
+            .iter()
+            .map(|tab| {
+                crate::tasks::TabLine { frame: ui.host.frame_id(tab.id), title: label(&self.i18n, tab), asleep: !ui.host.has(tab.id) }
+            })
+            .collect();
+        let data = crate::tasks::rows(procs, &lines, &mut self.sampler, Instant::now());
+        trace::note(&format!("tasks\t{}\t{}", procs.len(), data["rows"].as_array().map_or(0, |r| r.iter().filter(|r| r["tabs"].as_array().is_some_and(|t| !t.is_empty())).count())));
+        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproTasks && window.__skanproTasks({data});"));
+    }
+
+    /// The new tab page's tiles: the most visited sites, nothing pinned.
+    fn sites(&self, theme: &Theme) -> Vec<Value> {
+        self.history
+            .top_sites(MAX_SITES)
             .into_iter()
-            .map(|(host, url, title)| {
-                let letter: String = host.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
-                json!({ "name": host, "url": url, "title": title, "letter": letter, "tint": css(theme.tint_for(&host)) })
+            .map(|site| {
+                let letter: String = site.host.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                json!({
+                    "name": site.host,
+                    "url": site.url,
+                    "title": site.title,
+                    "letter": letter,
+                    "tint": css(theme.tint_for(&site.host)),
+                    "icon": self.site_icons.data_url(&site.host),
+                })
             })
             .collect()
     }
 
     /// Everything a page of ours needs to draw itself. `page`: which one.
-    fn page_data(&self, theme: &Theme, page: &str) -> Value {
+    fn page_data(&self, shell: &Theme, page: &str) -> Value {
+        let theme = &self.pages_theme(shell, page);
         // Text on the accent: dark on a light accent, white on a dark one.
         let a = theme.accent;
         let luma = 0.2126 * f32::from(a.0) + 0.7152 * f32::from(a.1) + 0.0722 * f32::from(a.2);
@@ -1403,18 +2543,53 @@ impl App {
                 "hairline": css(theme.hairline),
                 "hover": css(theme.hover),
                 "accent": css(a),
+                "danger": css(theme.danger),
                 "on_accent": if luma > 150.0 { "#101014" } else { "#FFFFFF" },
             },
             "settings": self.settings,
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": false },
-            "sites": self.sites(theme),
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store() },
+            "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
+            "downloads_folder": self.download_rule().folder().to_string_lossy(),
+            "sites": if self.incognito { Vec::new() } else { self.sites(theme) },
+            "incognito": self.incognito,
             "blocked": self.shield.total(),
             // Read from disk in part, so only for the page that shows it.
             "shield": if page == "settings" { self.shield.status(&self.settings.shield) } else { Value::Null },
+            "history": if page == "history" { self.history_view(theme, "", 0) } else { Value::Null },
+            "downloads": if page == "downloads" { self.downloads_view(theme, &self.downloads_query) } else { Value::Null },
+            "update": self.update_view(),
+            "extensions": if page == "extensions" { self.extensions_view() } else { Value::Null },
+            "wallpaper": if matches!(page, "newtab" | "settings") { self.wallpaper_view() } else { Value::Null },
+            "wallpaper_own": page == "settings" && self.has_own_wallpaper(),
         })
+    }
+
+    /// What the history page shows: visits matching `query` (all when it
+    /// is empty), newest first, `HISTORY_PAGE` of them from `offset`, and
+    /// the icon of each site among them, once.
+    fn history_view(&self, theme: &Theme, query: &str, offset: usize) -> Value {
+        let found = self.history.recent(query, offset + HISTORY_PAGE + 1);
+        let more = found.len() > offset + HISTORY_PAGE;
+        let mut icons = serde_json::Map::new();
+        let items: Vec<Value> = found
+            .into_iter()
+            .skip(offset)
+            .take(HISTORY_PAGE)
+            .map(|visit| {
+                let site = skanpro_core::history::site_of(&visit.url).unwrap_or_default();
+                if !icons.contains_key(&site) {
+                    if let Some(icon) = self.site_icons.data_url(&site) {
+                        icons.insert(site.clone(), Value::String(icon));
+                    }
+                }
+                let letter: String = site.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                json!({ "url": visit.url, "title": visit.title, "last": visit.last, "site": site, "letter": letter, "tint": css(theme.tint_for(&site)) })
+            })
+            .collect();
+        json!({ "q": query, "offset": offset, "items": items, "more": more, "icons": icons })
     }
 
     fn boot_page(&self, id: TabId) {
@@ -1423,7 +2598,7 @@ impl App {
         // The check inside the script keeps the data away from any other
         // document, should the tab move on before the script runs.
         let data = self.page_data(ui.shell.theme(), omnibox::internal_page(&url).unwrap_or(""));
-        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproBoot({data});"));
+        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproBoot({data});"));
     }
 
     fn boot_pages(&self) {
@@ -1436,6 +2611,12 @@ impl App {
     fn change_setting(&mut self, key: &str, value: Value) {
         let before = self.settings.clone();
         if self.settings.set(key, value).is_ok() {
+            // A theme colour chosen in the settings, the system's included,
+            // takes the place of a store theme (D-082): one look at a time,
+            // as in Chrome.
+            if key == "accent" {
+                let _ = self.settings.set("store_theme", Value::Null);
+            }
             self.settings_changed(&before);
         }
         // Also after a refused change, so the control shows the truth again.
@@ -1448,15 +2629,30 @@ impl App {
         if self.settings == *before {
             return;
         }
-        if let Err(e) = self.settings.save(&self.dirs.settings()) {
-            eprintln!("skanpro: could not save the settings: {e}");
+        // An incognito window's changes last as long as the window.
+        if !self.incognito {
+            if let Err(e) = self.settings.save(&self.dirs.settings()) {
+                eprintln!("skanpro: could not save the settings: {e}");
+            }
         }
         self.apply_settings(before);
+        // Tab sleep may be on or off now, or its time other.
+        self.look_at_tabs_soon();
     }
 
     fn apply_settings(&mut self, before: &Settings) {
         if before.language != self.settings.language {
             self.i18n = I18n::new(&self.settings.language);
+        }
+        if before.store_theme.is_some() && self.settings.store_theme.is_none() {
+            trace::note("theme-off");
+            self.drop_theme_picture();
+        }
+        if before.wallpaper != self.settings.wallpaper || before.store_theme != self.settings.store_theme {
+            self.apply_wallpaper();
+        }
+        if before.downloads.video_button != self.settings.downloads.video_button {
+            self.video_button_setting();
         }
         if before.shield != self.settings.shield {
             self.shield.apply(&self.settings.shield);
@@ -1468,7 +2664,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         ui.shell.set_placeholder(&placeholder);
         ui.shell.set_reduce_motion(self.settings.reduce_motion);
-        if before.theme != self.settings.theme {
+        if before.theme != self.settings.theme || before.accent != self.settings.accent || before.store_theme != self.settings.store_theme {
             ui.window.set_theme(window_theme(self.settings.theme));
             let dark = match self.settings.theme {
                 ThemeMode::Dark => true,
@@ -1477,21 +2673,62 @@ impl App {
             };
             self.set_dark(dark);
         }
+        if before.downloads != self.settings.downloads {
+            if let Some(ui) = &self.ui {
+                ui.host.set_download_rule(self.download_rule());
+            }
+        }
         let Some(ui) = &mut self.ui else { return };
         if (before.dock_size, before.dock_compact) != (self.settings.dock_size, self.settings.dock_compact) {
             ui.shell.set_dock_metrics(DockMetrics::new(self.settings.dock_size, self.settings.dock_compact));
-            ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+            ui.host.set_insets(ui.shell.top_height(), ui.shell.page_bottom());
+            self.place_overlay();
         }
         self.sync();
         self.paint(true);
     }
 
+    /// The accent colour: the one chosen in the settings, else the
+    /// system's.
+    fn accent(&self, dark: bool) -> Option<Rgba> {
+        self.settings.accent_rgb().map(Rgba::hex).or_else(|| platform::accent(dark))
+    }
+
+    /// The store theme in use (D-082). An incognito window keeps SKANPro's
+    /// own colours, so that it looks like what it is.
+    fn store_theme(&self) -> Option<&StoreTheme> {
+        self.settings.store_theme.as_ref().filter(|_| !self.incognito)
+    }
+
+    /// The shell's colours: a store theme's, else light or dark with the
+    /// accent, and a shade of it when the person chose it (D-081).
+    fn shell_theme(&self, dark: bool) -> Theme {
+        if let Some(theme) = self.store_theme().and_then(|t| Theme::from_store(t, |dark| self.accent(dark))) {
+            return theme;
+        }
+        Theme::made(dark, self.accent(dark), self.settings.accent_rgb().is_some())
+    }
+
+    /// Our pages' colours (`page`: which one): the shell's; under a store
+    /// theme a shade of it, and the new tab page on the theme's colour for
+    /// it.
+    fn pages_theme(&self, shell: &Theme, page: &str) -> Theme {
+        let pages = self.store_theme().and_then(|store| Theme::store_pages(store, |dark| self.accent(dark)).map(|pages| (store, pages)));
+        match pages {
+            Some((store, pages)) if page == "newtab" => Theme::store_new_tab(store, &pages),
+            Some((_, pages)) => pages,
+            None => shell.clone(),
+        }
+    }
+
     fn set_dark(&mut self, dark: bool) {
+        let theme = self.shell_theme(dark);
+        self.grounds = Grounds::of(&self.pages_theme(&theme, ""), &self.pages_theme(&theme, "newtab"));
         let Some(ui) = &mut self.ui else { return };
-        ui.shell.set_theme(dark, platform::accent(dark));
+        ui.shell.set_theme(theme);
         for id in ui.host.ids() {
             if let Some(tab) = self.tabs.get(id).filter(|t| omnibox::is_internal(&t.url)) {
-                ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
+                ui.host.set_background(id, page_background(&self.grounds, &tab.url));
             }
         }
     }
@@ -1508,8 +2745,10 @@ impl App {
         self.scale = scale;
         ui.shell.resize(size.width, size.height, scale as f32);
         ui.shell.set_maximized(ui.window.is_maximized());
-        ui.host.set_insets(ui.shell.top_height(), ui.shell.dock_height());
+        ui.host.set_insets(ui.shell.top_height(), ui.shell.page_bottom());
         self.remember_geometry();
+        self.place_overlay();
+        self.place_ext_popup();
         // Painted here, not on the next turn of the loop: while the user
         // drags a window edge the loop does not turn.
         self.paint(true);
@@ -1553,6 +2792,15 @@ impl App {
                 }
             }
             FrameEvent::Press => self.input(Input::Down { button: Button::Left, clicks: 1, shift: false }),
+            // A press on the bar's empty stretch, which Windows takes to move
+            // the window: the shell never hears of it, but the panel closes
+            // as it does for any press beside it.
+            FrameEvent::Caption => {
+                if ui.shell.panel_open() {
+                    ui.shell.close_panel();
+                    self.paint(false);
+                }
+            }
             FrameEvent::Release => self.input(Input::Up { button: Button::Left }),
         }
     }
@@ -1588,12 +2836,73 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::MoreFonts => self.add_more_fonts(),
             UserEvent::Shield(news) => self.on_shield(news),
             UserEvent::Open(open) => self.open_from_outside(open),
+            UserEvent::Tasks(tab, procs) => self.show_tasks(tab, &procs),
+            UserEvent::DislikesFailed(why) => trace::note(&format!("dislikes-failed\t{}", why.replace(['\t', '\n'], " "))),
+            UserEvent::Dislikes(tab, video, n) => {
+                trace::note(&format!("dislikes-answer\t{n}"));
+                self.dislikes.keep(&video, n);
+                if let Some(ui) = &self.ui {
+                    // The page checks that it still shows that video.
+                    ui.host.eval(tab, &crate::dislikes::script(&video, n));
+                }
+            }
+            UserEvent::Suggestions(typed, list) => {
+                trace::note(&format!("suggest-answer\t{}", list.len()));
+                if typed == self.typed_now && self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
+                    self.show_suggestions(&list);
+                }
+            }
+            UserEvent::Download(news) => self.on_download(news),
+            UserEvent::SavedAs(key, path) => self.saved_as(key, path),
+            UserEvent::FolderPicked(path) => self.folder_picked(path),
+            UserEvent::Cleared(ok) => self.cleared(ok),
+            UserEvent::Missing(ids) => self.found_missing(ids),
+            UserEvent::Update(news) => self.on_update(news),
+            UserEvent::Wallpaper(news) => self.on_wallpaper(news),
+            UserEvent::Video(news) => self.on_video(news),
+            UserEvent::Lens(tab, step) => self.lens_step(tab, *step),
+            UserEvent::Extensions(news) => self.on_extensions(*news),
+            UserEvent::Engine(number, answer) => self.on_engine(number, answer),
+            UserEvent::Popup(number, event) => self.on_popup(number, event),
+            UserEvent::Busy(procs) => self.judge(procs),
+            UserEvent::Frozen(id, frozen) => {
+                trace::note(&format!("tab-frozen\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), if frozen { "yes" } else { "no" }));
+                if self.naps.answered(id, frozen, Instant::now()) {
+                    // It froze as it came back: it must not stay so.
+                    if let Some(ui) = &self.ui {
+                        ui.host.wake(id);
+                    }
+                }
+                // Refused: asked again later, when what kept it awake
+                // may be over.
+                self.look_at_tabs_soon();
+            }
         }
         self.trace_address();
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(ui) = &mut self.ui else { return };
+        // The dock's own window: only the pointer matters there, and its
+        // places are the dock's places in the main window.
+        // The same for the suggestions' window, which hangs from the
+        // address bar.
+        let from_dock = ui.overlay.as_ref().is_some_and(|o| o.id() == id);
+        let from_suggestions = ui.suggest_overlay.as_ref().is_some_and(|o| o.id() == id);
+        let from_panel = ui.panel_overlay.as_ref().is_some_and(|o| o.id() == id);
+        let origin = if from_dock {
+            let scale = ui.window.scale_factor();
+            Some((0.0, ui.window.inner_size().to_logical::<f32>(scale).height - ui.shell.dock_height()))
+        } else if from_suggestions {
+            ui.shell.suggest_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
+        } else if from_panel {
+            ui.shell.panel_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
+        } else {
+            None
+        };
+        if origin.is_some() && !matches!(event, WindowEvent::CursorMoved { .. } | WindowEvent::CursorLeft { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. }) {
+            return;
+        }
         match event {
             WindowEvent::CloseRequested => self.quit(el),
             WindowEvent::RedrawRequested => self.paint(true),
@@ -1606,7 +2915,13 @@ impl ApplicationHandler<UserEvent> for App {
                 }
                 self.on_resize();
             }
-            WindowEvent::Moved(_) => self.remember_geometry(),
+            WindowEvent::Moved(_) => {
+                let screen = ui.window.current_monitor();
+                self.remember_geometry();
+                if screen != self.screen {
+                    self.screen_seen(screen);
+                }
+            }
             WindowEvent::ThemeChanged(theme) => {
                 if self.settings.theme == ThemeMode::System {
                     self.set_dark(theme == WindowTheme::Dark);
@@ -1615,17 +2930,33 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::Focused(focused) => {
                 trace::note(if focused { "window-focus\ton" } else { "window-focus\toff" });
+                self.window_focused = focused;
                 if focused {
                     // Windows gives the keyboard back to the window itself,
-                    // not to the page that had it.
-                    if !ui.shell.address_focused() {
+                    // not to the page that had it. A menu of ours keeps it
+                    // while it is up.
+                    if !ui.shell.address_focused() && !ui.shell.menu_open() {
                         self.give_keyboard();
                     }
-                } else if platform::focus_went_to_page(&ui.window) {
-                    ui.shell.blur_address();
+                } else {
+                    // Anything else that takes the keyboard (the page, another
+                    // program) closes the panel, as it does an extension's.
+                    if ui.shell.panel_open() {
+                        ui.shell.close_panel();
+                    }
+                    if platform::focus_went_to_page(&ui.window) {
+                        ui.shell.blur_address();
+                    }
                 }
             }
-            WindowEvent::ModifiersChanged(mods) => self.mods = mods.state(),
+            WindowEvent::ModifiersChanged(mods) => {
+                let ctrl_was = self.mods.control_key();
+                self.mods = mods.state();
+                // Ctrl+Tab and the like may follow (D-086).
+                if self.mods.control_key() && !ctrl_was {
+                    self.ctrl_down();
+                }
+            }
             // winit also reports, as presses, the keys that were already
             // down when the window got the keyboard: the L of a Ctrl+L
             // pressed inside a page, a key held while switching windows.
@@ -1637,9 +2968,17 @@ impl ApplicationHandler<UserEvent> for App {
                 self.input(Input::Text(text));
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let p = position.to_logical::<f32>(ui.window.scale_factor());
+                let mut p = position.to_logical::<f32>(ui.window.scale_factor());
+                let (ox, oy) = origin.unwrap_or((0.0, 0.0));
+                p.x += ox;
+                p.y += oy;
                 self.pointer = (p.x, p.y);
+                self.pointer_window = Some(id);
                 self.frame_pointer = false;
+                if from_dock && self.dock_peek {
+                    // On the dock: it stays up while the pointer is there.
+                    self.retuck_at = None;
+                }
                 ui.shell.input(Input::Move { x: p.x, y: p.y }, &mut self.clipboard);
                 let cursor = ui.shell.cursor();
                 if cursor != self.cursor {
@@ -1651,8 +2990,19 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::CursorLeft { .. } => {
-                // Not when it only went on to a part of our own frame.
-                if !platform::pointer_on_frame() {
+                // Windows says a window was left some time after the pointer
+                // has moved on: from the dock's window onto the top bar, the
+                // top bar's moves come first. Only the window the pointer
+                // was last in can say it is gone (else the next click on
+                // the top bar finds no part under the pointer). Nor when it
+                // only went on to a part of our own frame.
+                if from_dock && self.dock_peek {
+                    self.retuck_at = Some(Instant::now() + PEEK_LEFT);
+                }
+                if self.pointer_window.is_some_and(|last| last != id) {
+                    return;
+                }
+                if origin.is_some() || !platform::pointer_on_frame() {
                     self.input(Input::Leave);
                 }
             }
@@ -1669,6 +3019,23 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                     MouseButton::Other(_) => return,
                 };
+                // The press comes from another window than the last move (the
+                // pointer went from the dock's window back onto the top bar,
+                // to a place the main window had heard of before, so winit
+                // kept quiet about it): ask the system where it is.
+                if state == ElementState::Pressed || self.pointer_window != Some(id) {
+                    if let Some((x, y)) = platform::cursor_in(&ui.window) {
+                        let scale = ui.window.scale_factor();
+                        self.pointer = ((x / scale) as f32, (y / scale) as f32);
+                        self.pointer_window = Some(id);
+                        ui.shell.input(Input::Move { x: self.pointer.0, y: self.pointer.1 }, &mut self.clipboard);
+                    }
+                }
+                if trace::on() {
+                    let from = if from_dock { "dock" } else if from_suggestions { "suggest" } else if from_panel { "panel" } else { "main" };
+                    let what = if state == ElementState::Pressed { "down" } else { "up" };
+                    trace::note(&format!("shell-press\t{from}\t{button:?} {what}\t{:.0} {:.0}", self.pointer.0, self.pointer.1));
+                }
                 match state {
                     ElementState::Pressed => {
                         let clicks = self.click_count(button);
@@ -1699,19 +3066,26 @@ impl ApplicationHandler<UserEvent> for App {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         platform::pump();
         self.drain_actions(el);
+        self.menu_gone();
         self.trace_address();
         let now = Instant::now();
         let mut deadline = None;
         if self.ui.is_some() && now >= self.next_frame {
-            let dt = now.duration_since(self.last_tick).as_secs_f32();
-            self.last_tick = now;
-            self.next_frame = now + self.frame;
+            let (shown, next, paced) = self.frame_times(now);
+            let dt = shown.saturating_duration_since(self.last_tick).as_secs_f32();
+            self.last_tick = shown;
+            self.next_frame = next;
+            let first = !self.moving;
             if let Some(ui) = &mut self.ui {
                 self.moving = ui.shell.tick(dt);
             }
             self.trace_dock();
+            let painting = Instant::now();
             self.paint(false);
             self.place_ime();
+            if trace::on() {
+                self.trace_frame(paced, first, painting.elapsed());
+            }
         }
         if let Some(ui) = &self.ui {
             deadline = if self.moving || ui.shell.needs_paint() {
@@ -1726,6 +3100,39 @@ impl ApplicationHandler<UserEvent> for App {
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
+        }
+        if let Some(at) = self.retuck_at {
+            if now >= at {
+                self.retuck_at = None;
+                if std::mem::take(&mut self.dock_peek) {
+                    if let Some(ui) = &mut self.ui {
+                        ui.shell.set_dock_tucked(true);
+                        trace::note("dock-tuck\ttucked\tpeek over");
+                    }
+                    deadline = Some(self.next_frame);
+                }
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
+        if let Some(at) = self.ext_popup_deadline() {
+            if now >= at {
+                self.ext_popup_overdue();
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
+        if self.ext_stray_deadline().is_some_and(|at| now >= at) {
+            self.ext_stray_look();
+        }
+        if let Some(at) = self.ext_stray_deadline() {
+            deadline = Some(deadline.map_or(at, |d| d.min(at)));
+        }
+        if self.sleep_check_at.is_some_and(|at| now >= at) {
+            self.put_tabs_to_sleep(now);
+        }
+        if let Some(at) = self.sleep_check_at {
+            deadline = Some(deadline.map_or(at, |d| d.min(at)));
         }
         if let Some(at) = self.count_save_at {
             if now >= at {
@@ -1746,9 +3153,70 @@ impl ApplicationHandler<UserEvent> for App {
     }
 }
 
+/// How long after a refresh the next frame is begun (D-085): past the
+/// refresh for certain (the timer wakes a little late, never early), with
+/// nearly the whole refresh left for painting.
+const AFTER_BLANK: Duration = Duration::from_micros(500);
+
+/// The first refresh after `now`, when the screen refreshes every `period`
+/// from `blank` (which may lie before `now` or after it).
+fn next_blank(blank: Instant, period: Duration, now: Instant) -> Instant {
+    let step = period.as_nanos().max(1);
+    let wait = if now >= blank {
+        step - (now - blank).as_nanos() % step
+    } else {
+        match (blank - now).as_nanos() % step {
+            0 => step,
+            ahead => ahead,
+        }
+    };
+    now + Duration::from_nanos(u64::try_from(wait).unwrap_or(u64::MAX))
+}
+
 #[cfg(test)]
 mod tests {
     use winit::keyboard::KeyCode;
+
+    /// Frames are begun on the screen's beat (D-085): the refresh after
+    /// now, wherever on the beat the compositor's last word lies.
+    #[test]
+    fn the_next_refresh_is_on_the_screens_beat() {
+        use std::time::{Duration, Instant};
+        let ms = Duration::from_millis;
+        let t0 = Instant::now();
+        let period = ms(10);
+        // A refresh told of before now, a few refreshes back.
+        assert_eq!(super::next_blank(t0, period, t0 + ms(25)), t0 + ms(30));
+        // Now is a refresh itself: the next one.
+        assert_eq!(super::next_blank(t0, period, t0 + ms(30)), t0 + ms(40));
+        assert_eq!(super::next_blank(t0, period, t0), t0 + ms(10));
+        // A refresh told of ahead of now (the compositor's next).
+        assert_eq!(super::next_blank(t0 + ms(50), period, t0 + ms(25)), t0 + ms(30));
+        assert_eq!(super::next_blank(t0 + ms(50), period, t0 + ms(30)), t0 + ms(40));
+        // Just after a refresh, the whole refresh is left.
+        let just_after = t0 + ms(20) + super::AFTER_BLANK;
+        assert_eq!(super::next_blank(t0, period, just_after), t0 + ms(30));
+        // At 240 Hz, as at 60.
+        let fast = Duration::from_nanos(4_166_667);
+        let shown = super::next_blank(t0, fast, t0 + ms(9));
+        assert_eq!(shown, t0 + fast * 3);
+    }
+
+    /// A tab of one of our own pages is called by the page's name in the
+    /// person's language, never by the word in its address.
+    #[test]
+    fn every_page_of_ours_has_a_name_in_the_persons_language() {
+        use skanpro_core::tabs::{Placement, TabStrip};
+        for lang in ["vi", "en"] {
+            let i18n = super::I18n::new(lang);
+            let mut tabs = TabStrip::new();
+            for page in super::INTERNAL_PAGES {
+                let id = tabs.open(&super::omnibox::internal_url(page), "", Placement::End, true);
+                let name = super::label(&i18n, tabs.get(id).unwrap());
+                assert!(!name.trim().is_empty() && name != page, "{lang}: the page {page} is called '{name}'");
+            }
+        }
+    }
 
     /// `key_of` relies on winit printing key codes as the W3C names.
     #[test]

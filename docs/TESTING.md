@@ -147,12 +147,21 @@ created the process, elsewhere at `main`.
         key     shell | page    text <n> | edit <key> | command <name>
         frame   size-move       on | off        <left top width height of the window>
         frame   syscommand      <code>  <argument>      (Windows: what the system asked of the window)
+        beat    blank | timer   <refreshes since the frame before, "-" at the start of a run of motion>  <painting, us>  <a refresh, us>     (a frame of the shell, D-085)
         handed-over                     (this start found SKANPro running, gave it its addresses and left)
         handed  <n>                     (the running one: another start handed over n things to open)
         dock    moving | [[x,y,w,h],...]        (the tabs' tiles have somewhere else to go | have come to rest, one rectangle per tab)
         menu    main | shield | tab <n> <its lines>     (a menu was put up; n is the tab's place in the dock, from 0)
         menu-closed     <line> | -1     (the menu is gone: the line picked, from 0 with the rules counted, or nothing)
         press   Left | Middle | Other   <Ctrl: true | false>    <Shift: true | false>   (a mouse button went down over a page, by the system's word; Windows and Linux)
+        tab-back        <index> <ms>    awake | frozen | woken      (a tab came to the front: ms from the key or click to its page drawn, and how its page was then, D-086)
+        tab-cpu <index> <percent> | not-yet | unknown       (a page out of sight that may nap: its share of one processor since a look taken while out of sight; not-yet: no such look yet; unknown: the engine cannot say, WebKit always)
+        tab-frozen      <index> yes | no        (the engine's answer to freezing a page)
+        tab-woken       <index> hover | ctrl    (a napping page woken ahead: the pointer came onto its tile, Ctrl went down)
+        tab-live        <index> socket | notify | upload | title | page     (a page that will not nap until it loads another, by page.js: a WebSocket opened, notifications allowed, a body of 256 KB or more sent; or its title changing out of sight)
+        tab-slept       <index>         (a tab gave its page back after the setting's time out of sight)
+        download-started        <bytes in all, 0 if not said>
+        download-done | failed | cancelled | paused | running   <the engine's reason>
 ```
 Shield's lines:
 ```
@@ -183,6 +192,7 @@ Windows only, the engine's side of it:
         worker-stopped  <ms it had been starting>       <version>       <script>        (a worker that hung)
         worker-stop     done | failed <why>     (the engine's answer to that)
         window-asked    clicked | unasked       behind | in front       <ms since the last press, -1 without one>       (a page asked for a window, and what the browser made of it, D-062)
+        engine-failed   browser | render | render-unresponsive | gpu | utility | ...    unexpected | crashed | terminated | out-of-memory | ...  <exit code>     <the engine's word for the process>      (one of the engine's processes failed; one line per view that was told. After `browser` every view is dead and every call to the engine fails with 0x8007139f; the Windows smoke test lists these lines at the end of run.log)
 ```
 In `held` and `released`, `tab` is a journey the browser itself starts
 (it sets off when its script is confirmed), `window` a window that a page
@@ -650,6 +660,331 @@ cost run 13 its measurements on real sites:
 
 Only REST works for `gh` here (`gh api`); `gh run`, `gh pr` and GraphQL are
 refused.
+
+## Installing, updating, publishing (D-078)
+A release is the program with Shield's pack behind it; on Windows it is
+`SKANPro-Setup.exe`. The workflow makes it beside the program
+(`out/SKANPro-Setup.exe` on `dist-windows`).
+```
+python3 -I tools/pack/make-setup.py PROGRAM SHIELD_DIR OUT [--pad N]
+python3 -I tools/pack/sign-feed.py --new-key FILE      # a test's key; prints its public half
+python3 -I tools/pack/sign-feed.py --key FILE --version X.Y.Z --release OUT \
+    --url URL --os windows|linux --out latest.json
+```
+- `tools/dev/update-linux.sh` (under Xvfb, a minute): installs a debug
+  build with `--install-to`, serves a newer release (`--pad 64`) and a feed
+  signed with a throwaway key on 127.0.0.1:8019, starts the installed
+  program with `--update-feed` and `--update-key`, clicks the top bar's
+  update button where the trace says it is, checks that the new program
+  took over with the same two tabs, then removes it quietly.
+- Windows smoke test, section 8: presses Install in the installer's window
+  (the page reports where its buttons are, trace `setup-parts`), checks the
+  folder, the shortcuts and Installed apps, opens SKANPro from there,
+  removes it from its remover (with its data), installs again without a
+  window into a folder with Vietnamese letters, is refused while that copy
+  runs, updates it by a click and removes it quietly. Pictures 40 to 45.
+- The installer's trace lines: `setup-window install|uninstall`,
+  `setup-page`, `setup-parts {...}`, `setup-done ok|<why>`,
+  `setup-installed`, `setup-removed`. The updater's: `updates-on|off`,
+  `update-ready <v>`, `update-latest`, `update-failed <why>`,
+  `update-applied <v> shield-swapped|shield-later`, `update-not-applied`,
+  and in the new program `waited-for-old <ms>`, `updated <from> <to>`.
+  With `--trace FILE` the new program writes `FILE-after-update`
+  (before the extension).
+- Publishing a release (the key is in the project's files, never in a
+  repository; once others use SKANPro, only with the owner's go-ahead):
+  ```
+  tools/pack/publish-release.sh 0.4.0 SKANPro-Setup.exe KEY_FILE docs/releases/v0.4.0.md
+  ```
+  It refuses a version that is not the one built into the program, and in
+  one commit to `skan4life/skanpro-releases` puts `releases/X.Y.Z/`
+  (SKANPro-Setup.exe, NOTES.md), the signed `latest.json` and the README's
+  download link; then it reads the file back from raw.githubusercontent.com.
+  (GitHub's "releases" are refused to this environment.)
+
+## Extensions (D-079)
+Windows only (the engines of the Mac and Linux do not run them).
+- `python3 -I tools/dev/make-test-extensions.py` (needs `cryptography`)
+  makes the packages with keys thrown away afterwards, so the ids change
+  each time (`--unit`: only the unit tests' packages):
+  `crates/skanpro/src/ext/testdata/` for the unit tests (one of them signed
+  with a 1024-bit key, as old extensions are), and
+  the test store `tools/ci/www/store/` (`crx/<id>.crx` = 1.0,
+  `crx/<id>-1.1.crx`, which also asks for downloads, the update service's
+  answers `update/<id>.xml` and `update/<id>-1.1.xml`, and `id.txt`).
+  `tools/ci/serve.py` makes up the store's pages
+  (`/store/detail/NAME/ID`). The test extension has a window
+  (`popup.html`: it writes what it found, the tab it sees and its saved
+  data, into `window.__skanproTestResult`, which the smoke test reads
+  through the debugging port), an options page, a service worker that
+  counts installs and updates, and content scripts that mark every page
+  they run in (in the extension's world and in the page's own).
+- The program takes a store on this machine only when told:
+  `--extension-store http://127.0.0.1:PORT/store/`.
+- Windows smoke test, section 9: adds the test extension from the test
+  store (the offer in the top bar, the question, "Add"), checks its
+  content script on a web page and not on ours, opens its window from the
+  puzzle panel (its size, the tab it sees with two tabs at one address,
+  its saved data), closes it with Escape and with a press on the page,
+  turns it off and on from the extensions page, updates it to 1.1 (it
+  waits for a yes; its saved data stays), adds Dark Reader and Google
+  Translate from the Chrome Web Store and Dark Reader from Edge Add-ons,
+  removes the last one (its folder goes; the page it names for its
+  removal, read from the engine's preferences, opens in a SKANPro tab and
+  not in a window of the engine's), starts again (the engine's list and
+  SKANPro's agree: `again 0 unknown 0 gone 0`, the engine's own two left
+  alone as `other`), and notes page loads (a test page and vnexpress.net)
+  and memory with none and with three extensions. Pictures 50 to 60.
+- Trace lines: `ext-engine N again A unknown U gone G other O` (the start),
+  `ext-stray ID <class 'title'> closed, opened in a tab|left, no address known|none`
+  (after a removal),
+  `ext-pill offer|busy(...)|done|retry|none`, `ext-panel open {face,rows,parts}`,
+  `ext-pressed`, `ext-fetched ID VER`, `ext-added ID VER`, `ext-add-failed`,
+  `ext-failed`, `ext-enabled ID true|false`, `ext-removed ID`,
+  `ext-update-found`, `ext-update-waits ID VER`, `ext-updated ID VER`,
+  `ext-update-failed`, `ext-again ID`, and for an extension's window
+  `ext-popup open|shown W H|size W H|loaded|closed WHY|no size|failed`.
+  The top bar's `top` line names the parts `extensions` (the puzzle) and
+  `addextension` (the offer).
+
+## The new tab page's picture (D-081)
+- `--wallpaper-feed http://127.0.0.1:PORT/wallpaper/feed` puts a feed on
+  this machine in place of Bing's (only a loopback address is taken).
+  `tools/ci/serve.py` answers it like Bing does, with the picture at
+  `/wallpaper/th?id=..._1920x1080.jpg` (`tools/ci/www/wallpaper.jpg`, a
+  landscape the pages tests drew, 57 834 bytes).
+- `tools/dev/pages-e2e.sh`: the picture on the new tab page (light and
+  dark, the credit only for Bing's, the same picture not loaded twice when
+  the page is booted again, gone when turned off), the settings rows
+  (the file dialog first for "Your picture", the page's JPEG handed to the
+  app, a picture chosen before taken again without asking, the day's
+  credit), and no such choice in an incognito window. Pictures
+  `newtab-wallpaper*.png`, `settings-wallpaper-*.png`.
+- `tools/dev/smoke-linux.sh` and the Windows smoke test (before section 7,
+  picture `26i-newtab-picture`): fetched once chosen, drawn by the new tab
+  page at 1920 px, drawn at once after a restart without asking the feed
+  again; on Windows also one's own picture left in the profile.
+- Trace lines: `wallpaper-on daily uhd|1080`, `wallpaper-daily DAY BYTES`,
+  `wallpaper-same`, `wallpaper-failed WHY`, `wallpaper-shown daily|own|theme
+  BYTES`, `wallpaper-none own|theme`, `wallpaper-chosen BYTES`,
+  `wallpaper-refused WHY`, and the page's `wallpaper-drawn WIDTH` (0: it
+  could not).
+- The pictures are served at `/wallpaper/<32 hex digits>`, without an
+  extension; the type comes from the bytes (D-082).
+
+## Themes from the Chrome Web Store (D-082)
+- `tools/dev/make-test-extensions.py --theme` makes the test theme (a
+  frame picture but no frame colour, a 1200 x 360 picture for the new tab
+  page at the bottom, white words on the frame, dark ones on a light blue
+  toolbar) twice: `crates/skanpro/src/ext/testdata/theme.crx` for the unit
+  tests (id "theme" in `ids.json`) and `tools/ci/www/store/crx/<id>.crx`
+  with `tools/ci/www/store/theme-id.txt` for the test store. Without
+  `--theme` every test package is made anew.
+- Unit tests: `ext::theme` (colours, the frame from its picture, the HSL
+  shift, placement words, refused pictures), `ext::tests::a_theme_is_staged…`,
+  `wallpaper::tests::a_themes_picture_is_kept…`, the settings
+  (`a_store_theme_is_kept…`) and `skanpro-ui` (contrast, the bars' and
+  the dock's colours). Snapshots `store-*.png` (night, blue, pink, black
+  and white): look at them.
+- `tools/dev/pages-e2e.sh`: the theme's picture placed and not stretched,
+  the plates under the names on a dark and on a light theme
+  (`newtab-theme*.png`), the settings row without a theme, with one
+  (named, "Remove theme", "The theme's" chosen for the new tab page, no
+  theme colour marked; `settings-store-theme.png`), with one that has no
+  picture, without the store, and in incognito.
+- The Windows smoke test, at the end of section 9 (port 9337 and 9338):
+  the test store's theme offered on its page, the panel's face `theme`
+  with three lines, `theme-on ID #E8F0FE #1A73E8 picture`, the package's
+  folder gone and the picture kept, the top bar's colour read off the
+  screen at its empty stretch and the dock's just left of the first tab,
+  the new tab page's picture at `50% 100%` on the theme's ground, the
+  theme still on after a restart, then "Remove theme" in the settings:
+  `theme-off`, the top bar's own colour back, the picture gone. Pictures
+  `61-theme-ask` to `65-theme-removed`.
+- Trace lines: `theme-on ID TOOLBAR FRAME picture|plain`, `theme-refused
+  ID WHY`, `theme-off`; the extensions panel's `ext-panel open` line says
+  face `theme` when it asks about one.
+
+## Frames on the screen's refresh (D-085), YouTube's codec (D-084)
+
+- The Windows smoke test's section 10 starts the app four times in fresh
+  profiles with four test tabs (`--window-size 1000x660`), twice as it
+  ships and twice with `--frame-timer` (the timer before D-085), in the
+  order blank, timer, timer, blank, and sweeps the pointer along the dock
+  and back for 5 s. From the `beat` lines written during the sweep it
+  notes, per start: frames, how they were paced, how many came one
+  refresh after the one before (on time), in the same refresh (never
+  seen), two or more after (a refresh showed the old frame again), and
+  the painting time (median and 95th percentile). Two checks: the frames
+  of the starts as shipped are all paced by the screen's refresh, and
+  they are on time at least as often as the timer's (2 points of slack).
+  On a hosted machine there is no real screen: what it measures is the
+  pacing against the compositor's beat, not what a monitor shows.
+- Section 7 asks the YouTube video's page and a test page which codecs
+  they are told of (`MediaSource.isTypeSupported` for AV1, VP9, H.264),
+  asks the engine on the test page whether this machine's graphics card
+  decodes AV1 (`decodingInfo` powerEfficient), and reads the codec
+  YouTube sent from its Stats for nerds; checks that the test page is
+  told of AV1, that YouTube is told of AV1 only where the graphics card
+  decodes it, and that its video then came in another codec.
+- In Chromium, the same in seconds: `tools/dev/mini-e2e.sh` (section "the
+  video codec YouTube is offered").
+
+## Tabs that nap (D-086)
+
+- The Windows smoke test opens the same ten tabs three times in fresh
+  profiles (`--window-size 900x620`): a test page in front; a page whose
+  worker works 30 ms in every 100, on three sites; a quiet page; Wikipedia
+  and VnExpress; a chat (`www/chat.html`, a WebSocket that the test server
+  feeds every second); a timer that counts in its title (`www/timer.html`);
+  a page that sends ten pieces of 300 KB over 20 s (`www/upload.html`,
+  POST `/upload`). Once with `--freeze-after 3600` (as good as no naps), once
+  as shipped, once with `--nap-quiet` (quiet pages nap too: for measuring,
+  and for the rules that keep the chat, the timer and the upload awake,
+  which only matter there). Each time three samples of the engine's memory
+  (working set and committed) and processor time over 10 s with nine tabs
+  out of sight, the same switches (Ctrl+3; the pointer on tile 3 and a
+  click; Ctrl held, Tab; Ctrl+2; half a minute; Ctrl+5; Ctrl+1) with their
+  `tab-back` times, the pages' `tab-cpu` shares and what napped, woke and
+  was kept awake. The checks: the busy tab naps within seconds and the
+  quiet one does not; the pointer and Ctrl wake the tab that is then shown;
+  a napping tab brought back with no warning (Ctrl+5: Ctrl+2's tab was
+  woken by the Ctrl of Ctrl+3, as the first tab's neighbour, and is still
+  awake) is not loaded again and goes on; with every page napping, the
+  chat, the timer and the upload stay awake and do what they do.
+- The timer's count: Chromium wakes the timers of a page out of sight at
+  most once a second for its first minute out of sight, then once a minute
+  (intensive wake-up throttling, RESEARCH 13.6), and skips some in that
+  minute too (61 and 50 in about 100 s in runs 39 and 40), so a timer out
+  of sight is behind in any Chromium browser. The round with no naps reads
+  the timer as well, and with every page napping it must count at least
+  half as much; one that napped after five seconds would count about five.
+- In the round as shipped, the pages out of sight must be judged: at most
+  ten `tab-cpu ... not-yet` answers (run 40 had 82, a fault since fixed).
+- Downloads in parts (D-087, not shipped) were measured in runs 38 and 39
+  by a section 11 that is gone since; to measure them again, take
+  `tools/ci/serve.py`'s `/big` and the section from commit a29b86d.
+- On Linux (`tools/dev/smoke-linux.sh`): with `--nap-quiet` a tab out of
+  sight is asked to nap once (WebKitGTK refuses), the upload page and the
+  timer are kept awake.
+
+## Video downloads (D-120 to D-122)
+
+- `cargo test -p skanpro-media`: manifests (HLS master and media
+  playlists, DASH MPD with templates, lists and base URLs), the offers
+  they make, refusing DRM and encrypted HLS, MPEG-TS and ADTS to MP4,
+  joining a picture track and a sound track into one MP4 untouched.
+- `cargo test -p skanpro video`: the app's side. `video/served.rs` starts
+  a small HTTP server on 127.0.0.1 and downloads from it end to end: HLS
+  in fMP4 with its own sound, DASH, MPEG-TS, a plain MP4 with and without
+  ranges, a pause and going on, encrypted HLS refused, a 403 that fails
+  and keeps what came, the page sent as the referrer. These tests make
+  their streams with `ffmpeg` and check the result with `ffprobe`; with
+  neither on `PATH` they say so and pass without checking.
+- `node tools/dev/mini-e2e/run.mjs`: the button on a video (under the mini
+  player's button, none on short or silent looping videos, none on
+  YouTube, the setting turns it off, a press posts `video/get`) and
+  `assets/scripts/grab.js` on a test page (video tags, `<source>`, meta
+  tags, URLs in scripts, an MPD written in the page, the user agent; the
+  page is left as it was).
+- The panel's pictures: `cargo test -p skanpro-ui snapshot` writes
+  `video-{light,dark}-{bar,looking,coming,offers,protected}.png`.
+- Windows smoke test (`tools/ci/smoke-windows.ps1`, the section after the
+  downloads): `www/video.html` plays `www/video/master.m3u8` (HLS fMP4,
+  320x180 and 160x90 with a separate sound group, 3 s, made with ffmpeg).
+  Checks: the judge saw the playlist (`video-seen ... hls`), the button
+  shows, a click lists 180p, 90p and sound alone (`video-found`,
+  `video-panel`), picking the first row saves
+  `Downloads\SKANPro video test (180p).mp4` with `ftyp`, `moov`, `avc1`
+  and `mp4a` in it and leaves no `.skanpro` work folder. Shots 26v (the
+  panel) and 26w (the downloads page).
+- Trace lines: `video-seen`, `video-look`, `video-scanned`,
+  `video-cookies` (how many, never their values), `video-found`,
+  `video-panel`, `video-picked`, `video-started`, `video-failed`,
+  `video-declined`.
+- Linux and macOS have no panel windows, so the button and the panel are
+  hidden there; the download itself is the same code everywhere.
+
+## Measuring memory on Windows (RESEARCH 11)
+
+Both are `build.yml` targets, dispatched by hand like the smoke test, and
+each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
+
+- `target=measure` (`tools/ci/measure-memory.ps1`): SKANPro of the last
+  preview build beside Edge, Chrome and Servo, just opened, five tabs, a
+  YouTube page. Results on the branch `dist-measure`.
+- `target=youtube` (`tools/ci/measure-youtube.ps1`, run under PowerShell
+  7: `Invoke-RestMethod -NoProxy` does not exist in 5.1): one video
+  playing in SKANPro as built from the dispatched commit, in the engine
+  alone (`cargo build --release --example bare`), in the engine with our
+  page script, extensions and a request filter (`bare --extensions
+  --script page.js --filter`), and in Edge, at the same viewport. Per
+  browser and round: three samples (processes by kind, private working
+  set, the page's own metrics, the video's size, quality, frames and
+  dropped frames), the regions of our process and of the video's renderer
+  by kind (`tools/ci/regions.cs`: private, mapped, image; committed, in
+  the working set, private), the engine's own memory account and a
+  picture. Results on the branch `dist-youtube`: `youtube.log` (the
+  tables at its end), `youtube.csv`, `<browser>-<round>-dump.jsonl.gz`.
+  Each browser gets its own DevTools port on 127.0.0.1: SKANPro through
+  the environment and the engine's policy key (removed once it started),
+  the others by their arguments.
+- Reading an account: `python3 -I tools/dev/memory-dump.py [--depth N]
+  [--process renderer] [--min MB] FILE.jsonl.gz...` prints each process's
+  private footprint and the engine's allocators (V8, PartitionAlloc,
+  Skia, the GPU, ...), the pieces of one process merged.
+- Fetch a file: `gh api 'repos/skan4life/skanpro/contents/youtube.log?ref=dist-youtube'
+  -H 'Accept: application/vnd.github.raw'`; list the branch with
+  `gh api repos/skan4life/skanpro/git/trees/dist-youtube`.
+- Numbers to compare are medians of samples, never one sample: a
+  renderer playing a video moves by 5 to 10 MB as it buffers, and the
+  first sample of a round is often 70 MB higher.
+- From D-084 on the video plays at 1080p (`-Quality hd1080`, the
+  player's own `setPlaybackQualityRange`, asked again before the samples
+  since YouTube may fall back after an advertisement; `-Quality auto`
+  leaves it to YouTube, as in 11.2), and each sample also says the
+  processor time each kind of process took in the 10 s before it (percent
+  of one core; the machine's cores are in the log's head) and the codec
+  YouTube sent (its Stats for nerds). `bare` plays what YouTube picks for
+  the engine as it is (AV1 where the engine plays it); `parts` and
+  `skanpro` carry the page script, so they show D-084.
+
+## SKANPro's own menus and Google Lens (D-089)
+- Unit tests: `menus` (what each menu holds, a page's menu with SKANPro's
+  lines first, the mini player line standing for the engine's "Picture
+  in picture", the trace's outline without the page's words), `lens`
+  (a held picture served once, sizes, `data:` addresses, the cut out of a
+  picture of the page), `pages` (the Lens page's policy). Snapshots
+  `menu-light*.png` and `menu-dark-hidpi*.png` (the menu up and in the
+  middle of its spring): look at them.
+- `lens::tests::the_sending_page_is_written_out_for_the_pages_test` writes
+  the Lens page as the app serves it, its policy and its picture into
+  `target/lens/`; `tools/dev/pages-e2e.sh` then sends it in Chromium,
+  offline, Lens's answer (a redirect into google.com) played by the test:
+  the form's address and fields, the picture's bytes in the part
+  `encoded_image`, the redirect let through, the page gone from the
+  history, Back to the page before. Run `cargo test` first.
+- The Windows smoke test, section 6b: the main and tab menus drawn over
+  the page where the trace's `menu-parts` say, picked with the mouse and
+  with the keys; then `www/menu.html` (a picture that is a link, a word, a
+  video) in a profile of its own: a page's menu where it was clicked, with
+  the keyboard and given back, Escape, another right click in its stead,
+  the link into a tab behind, Lens for the picture (from its address)
+  and for the video's frame (cut out of a picture of the page), Back not
+  coming to the sending page, Copy, a search for the word, the mini player
+  for the video and back. Pictures `29b-page-menu`, `29c-lens` (Google's
+  answer on the test machine), `29d-page-menu-mini`.
+- Trace lines: `menu NAME OUTLINE` (a page's: `open-link-tab`,
+  `open-link-incognito`, `lens`, `search-text`, `MiniPlayer`, `more`, `up`
+  and the engine's names, `(...)` for a line that cannot be picked, `-`
+  for a rule), `menu-parts {rowN: [x,y,w,h]}`, `menu-closed ROW|-1`,
+  `page-menu-done COMMAND|-`, `keyboard menu`, and for Lens `lens asked
+  image|frame`, `lens not-fetched`, `lens captured BYTES`, `lens ready
+  TYPE BYTES`, `lens sent TYPE BYTES`, `lens nothing-held`, `lens-failed
+  WHY`.
+- The mini player's window is found as the engine's window that stays on
+  top (`[Native]::OnTop`): its title is in the engine's language since
+  D-088.
 
 ## Windows build by hand
 ```

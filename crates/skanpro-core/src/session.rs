@@ -28,7 +28,14 @@ pub struct Session {
 
 impl Session {
     pub fn load(path: &Path) -> Self {
-        std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        let mut session: Self = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        // Our pages as Windows builds before 0.4.1 spelled them (D-080).
+        for tab in &mut session.tabs {
+            if let std::borrow::Cow::Owned(url) = crate::omnibox::current_spelling(&tab.url) {
+                tab.url = url;
+            }
+        }
+        session
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -49,6 +56,16 @@ mod tests {
         let s = Session { tabs: vec![SessionTab { url: "https://a.vn/".into(), title: "A".into() }], active: 0, window: None };
         s.save(&p).unwrap();
         assert_eq!(Session::load(&p), s);
+        let _ = std::fs::remove_file(p);
+    }
+
+    #[test]
+    fn our_pages_come_back_at_their_current_address() {
+        let p = std::env::temp_dir().join(format!("skanpro-session-old-{}.json", std::process::id()));
+        std::fs::write(&p, r#"{"tabs": [{"url": "https://skanpro.localhost/settings", "title": "Cài đặt"}, {"url": "https://a.vn/", "title": "A"}]}"#).unwrap();
+        let s = Session::load(&p);
+        assert_eq!(s.tabs[0].url, "skanpro://localhost/settings");
+        assert_eq!(s.tabs[1].url, "https://a.vn/");
         let _ = std::fs::remove_file(p);
     }
 }

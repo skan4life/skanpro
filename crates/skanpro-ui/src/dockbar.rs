@@ -51,7 +51,18 @@ enum Target {
     Tile(TabId),
     Close(TabId),
     Plus,
+    /// The handle left in the dock's place while it is tucked away.
+    Handle,
 }
+
+/// The handle while the dock is tucked away (D-070): its size, and how far
+/// its middle is from the window's bottom edge.
+const HANDLE_W: f32 = 64.0;
+const HANDLE_H: f32 = 5.0;
+const HANDLE_UP: f32 = 9.0;
+/// The part around the handle that answers the pointer.
+const HANDLE_HIT_W: f32 = 160.0;
+const HANDLE_HIT_H: f32 = 22.0;
 
 struct Press {
     target: Target,
@@ -65,6 +76,9 @@ struct Press {
 pub struct Dock {
     pub metrics: DockMetrics,
     pub reduce_motion: bool,
+    /// The dock floats over the page in a window of its own: no strip, only
+    /// the pill, on a transparent background.
+    pub floating: bool,
     width: f32,
     tiles: Vec<Tile>,
     active: Option<TabId>,
@@ -74,10 +88,20 @@ pub struct Dock {
     scroll: Spring,
     plus_glow: Spring,
     plus_press: Spring,
+    /// 0 while the dock is shown, 1 while it is tucked away below the
+    /// window's edge, leaving a handle (D-070).
+    tuck: Spring,
+    handle_glow: Spring,
+    /// The pointer is over the handle (so it asks for the dock once).
+    on_handle: bool,
+    /// The tab whose tile the pointer was last said to be over (D-086).
+    hover_said: Option<TabId>,
     pointer: Option<(f32, f32)>,
     press: Option<Press>,
     spin: f32,
     fresh: bool,
+    /// The layout must be made again (a chip folded or unfolded).
+    relayout_wanted: bool,
 }
 
 fn smooth(t: f32) -> f32 {
@@ -90,6 +114,7 @@ impl Dock {
         Self {
             metrics,
             reduce_motion: false,
+            floating: false,
             width: 0.0,
             tiles: Vec::new(),
             active: None,
@@ -99,15 +124,57 @@ impl Dock {
             scroll: Spring::snappy(0.0),
             plus_glow: Spring::snappy(0.0),
             plus_press: Spring::bouncy(0.0),
+            tuck: Spring::snappy(0.0),
+            handle_glow: Spring::snappy(0.0),
+            on_handle: false,
+            hover_said: None,
             pointer: None,
             press: None,
             spin: 0.0,
             fresh: true,
+            relayout_wanted: false,
         }
     }
 
     pub fn height(&self) -> f32 {
         self.metrics.strip_h
+    }
+
+    /// Tuck the dock away below the window's edge, or bring it back. Only a
+    /// floating dock tucks: a dock in its own strip covers nothing. It goes
+    /// down without overshoot and comes back with a little bounce.
+    pub fn set_tucked(&mut self, on: bool) {
+        let on = on && self.floating;
+        let target = if on { 1.0 } else { 0.0 };
+        if self.tuck.target == target {
+            return;
+        }
+        let shape = if on { Spring::snappy(0.0) } else { Spring::with(0.0, 420.0, 24.0) };
+        self.tuck.target = target;
+        self.tuck.stiffness = shape.stiffness;
+        self.tuck.damping = shape.damping;
+        if on {
+            self.press = None;
+        }
+        self.on_handle = false;
+    }
+
+    pub fn tucked(&self) -> bool {
+        self.tuck.target > 0.5
+    }
+
+    /// How far the pill has gone down: all the way below the strip, shadow
+    /// and all, when tucked.
+    fn dy(&self) -> f32 {
+        self.tuck.value * (self.metrics.strip_h + 8.0)
+    }
+
+    fn handle_rect(&self) -> RectF {
+        RectF::new((self.width - HANDLE_W) / 2.0, self.metrics.strip_h - HANDLE_UP - HANDLE_H / 2.0, HANDLE_W, HANDLE_H)
+    }
+
+    fn handle_hit(&self) -> RectF {
+        RectF::new((self.width - HANDLE_HIT_W) / 2.0, self.metrics.strip_h - HANDLE_HIT_H, HANDLE_HIT_W, HANDLE_HIT_H)
     }
 
     pub fn set_metrics(&mut self, metrics: DockMetrics, engine: &mut TextEngine, scale: f32) {
@@ -119,6 +186,15 @@ impl Dock {
         self.width = width;
         // Follow a window resize exactly; springing here would look like lag.
         self.relayout(engine, scale, false);
+    }
+
+    /// Lay out again if a drag asked for it. Returns true if it did.
+    pub fn relayout_if_wanted(&mut self, engine: &mut TextEngine, scale: f32) -> bool {
+        if !std::mem::take(&mut self.relayout_wanted) {
+            return false;
+        }
+        self.relayout(engine, scale, true);
+        true
     }
 
     pub fn set_icon(&mut self, id: TabId, icon: Option<Rc<Pixmap>>) {
@@ -203,17 +279,21 @@ impl Dock {
         let animate = animate && !self.reduce_motion;
         let count = self.live().count();
         let active_index = self.live().position(|t| Some(t.view.id) == self.active);
+        // A tab being dragged is a plain tile, even the active one: what
+        // moves under the finger is the tab itself, not its title.
+        let dragged_id = self.press.as_ref().filter(|p| p.dragging).and_then(|p| match p.target {
+            Target::Tile(id) => Some(id),
+            _ => None,
+        });
+        let titled = self.metrics.titles && dragged_id.is_none_or(|id| Some(id) != self.active);
         let chip_want = match active_index.and_then(|i| self.live().nth(i)) {
-            Some(t) if self.metrics.titles => {
+            Some(t) if titled => {
                 self.metrics.tile + engine.width(&t.view.label, TITLE_SIZE, REGULAR, scale).ceil() + 4.0 + CLOSE + 8.0
             }
             _ => self.metrics.tile,
         };
         self.layout = dock::layout(&self.metrics, self.width, count, active_index, chip_want);
-        let dragged = self.press.as_ref().filter(|p| p.dragging).and_then(|p| match p.target {
-            Target::Tile(id) => Some(id),
-            _ => None,
-        });
+        let dragged = dragged_id;
         let (tile, chip_min) = (self.layout.tile, self.metrics.chip_min);
         let mut slot = 0;
         for t in self.tiles.iter_mut() {
@@ -221,7 +301,7 @@ impl Dock {
                 continue;
             }
             let s = self.layout.slots[slot];
-            let is_chip = Some(slot) == active_index && self.metrics.titles && s.w >= chip_min.min(tile + 40.0);
+            let is_chip = Some(slot) == active_index && titled && s.w >= chip_min.min(tile + 40.0);
             slot += 1;
             let born = t.x.value.is_nan();
             if born || !animate {
@@ -268,12 +348,12 @@ impl Dock {
     }
 
     fn pill_rect(&self) -> RectF {
-        RectF::new(self.pill_x.value, (self.metrics.strip_h - self.metrics.pill_h) / 2.0, self.pill_w.value, self.metrics.pill_h)
+        RectF::new(self.pill_x.value, (self.metrics.strip_h - self.metrics.pill_h) / 2.0 + self.dy(), self.pill_w.value, self.metrics.pill_h)
     }
 
     fn plus_rect(&self) -> RectF {
         let s = self.metrics.tile;
-        RectF::new(self.pill_x.value + self.pill_w.value - self.metrics.pad - s, (self.metrics.strip_h - s) / 2.0, s, s)
+        RectF::new(self.pill_x.value + self.pill_w.value - self.metrics.pad - s, (self.metrics.strip_h - s) / 2.0 + self.dy(), s, s)
     }
 
     /// The clipped window that tab tiles live in.
@@ -281,12 +361,12 @@ impl Dock {
         let pill = self.pill_rect();
         let x0 = pill.x + self.metrics.pad;
         let x1 = (self.plus_rect().x - self.metrics.gap).max(x0);
-        RectF::new(x0, 0.0, x1 - x0, self.metrics.strip_h)
+        RectF::new(x0, self.dy(), x1 - x0, self.metrics.strip_h)
     }
 
     fn tile_rect(&self, t: &Tile) -> RectF {
         let th = self.layout.tile;
-        RectF::new(self.origin() + t.x.value, (self.metrics.strip_h - th) / 2.0, t.w.value.max(0.0), th)
+        RectF::new(self.origin() + t.x.value, (self.metrics.strip_h - th) / 2.0 + self.dy(), t.w.value.max(0.0), th)
     }
 
     /// Where a tab's tile is, in strip coordinates (for anchoring menus).
@@ -307,6 +387,9 @@ impl Dock {
     }
 
     fn target_at(&self, x: f32, y: f32) -> Option<Target> {
+        if self.tucked() {
+            return self.handle_hit().contains(x, y).then_some(Target::Handle);
+        }
         if self.plus_rect().inset(-2.0).contains(x, y) {
             return Some(Target::Plus);
         }
@@ -317,7 +400,7 @@ impl Dock {
             // Half the gap on each side belongs to the tile, so there are no
             // dead pixels between tiles.
             let r = self.tile_rect(t);
-            let hit = RectF::new(r.x - self.metrics.gap / 2.0, 0.0, r.w + self.metrics.gap, self.metrics.strip_h);
+            let hit = RectF::new(r.x - self.metrics.gap / 2.0, self.dy(), r.w + self.metrics.gap, self.metrics.strip_h);
             if hit.contains(x, y) {
                 if t.chip.value > 0.5 && self.close_rect(r).contains(x, y) {
                     return Some(Target::Close(t.view.id));
@@ -331,6 +414,27 @@ impl Dock {
     pub fn pointer_move(&mut self, x: f32, y: f32) -> Vec<UiAction> {
         self.pointer = Some((x, y));
         let mut out = Vec::new();
+        if self.tucked() {
+            // Coming onto the handle asks for the dock, once.
+            let on = self.handle_hit().contains(x, y);
+            if on && !self.on_handle {
+                out.push(UiAction::DockPeek);
+            }
+            self.on_handle = on;
+            return out;
+        }
+        // On a tile of a tab out of sight: said once, so that the app can
+        // wake its page before the click (D-086). Not while dragging.
+        let over = match self.target_at(x, y) {
+            Some(Target::Tile(id)) if self.press.is_none() && self.active != Some(id) => Some(id),
+            _ => None,
+        };
+        if over != self.hover_said {
+            self.hover_said = over;
+            if let Some(id) = over {
+                out.push(UiAction::HoverTab(id));
+            }
+        }
         let origin = self.origin();
         let Some(press) = self.press.as_mut() else { return out };
         let Target::Tile(id) = press.target else { return out };
@@ -339,6 +443,12 @@ impl Dock {
         }
         if !press.dragging && (x - press.x0).abs() > DRAG_THRESHOLD {
             press.dragging = true;
+            if self.active == Some(id) {
+                // The chip folds into a tile; the shell lays out again.
+                self.relayout_wanted = true;
+                // Keep the grab inside the tile it becomes.
+                press.grab = press.grab.min(self.layout.tile / 2.0);
+            }
         }
         if press.dragging {
             let grab = press.grab;
@@ -359,11 +469,17 @@ impl Dock {
 
     pub fn pointer_leave(&mut self) {
         self.pointer = None;
+        self.on_handle = false;
+        self.hover_said = None;
     }
 
     pub fn pointer_down(&mut self, button: Button, x: f32, y: f32) -> Vec<UiAction> {
         let mut out = Vec::new();
         let Some(target) = self.target_at(x, y) else { return out };
+        if target == Target::Handle {
+            out.push(UiAction::DockPeek);
+            return out;
+        }
         let mut grab = 0.0;
         if let (Button::Left, Target::Tile(id)) = (button, target) {
             // Switch on press, like every desktop browser: it feels instant.
@@ -399,6 +515,9 @@ impl Dock {
                 }
             }
             (Button::Left, Target::Tile(id)) if press.dragging => {
+                if self.active == Some(id) {
+                    self.relayout_wanted = true;
+                }
                 // Let the dragged tile settle into its slot.
                 let slot = self.live().position(|t| t.view.id == id).and_then(|i| self.layout.slots.get(i).copied());
                 if let (Some(s), Some(t)) = (slot, self.tiles.iter_mut().find(|t| t.view.id == id)) {
@@ -455,7 +574,8 @@ impl Dock {
         self.tiles.retain(|t| !(t.closing && (t.pop.value < 0.05 || t.w.value < 1.0)));
         self.plus_glow.set(if hover == Some(Target::Plus) { 1.0 } else { 0.0 });
         self.plus_press.set(if pressed == Some(Target::Plus) { 1.0 } else { 0.0 });
-        for s in [&mut self.pill_x, &mut self.pill_w, &mut self.scroll, &mut self.plus_glow, &mut self.plus_press] {
+        self.handle_glow.set(if self.on_handle { 1.0 } else { 0.0 });
+        for s in [&mut self.pill_x, &mut self.pill_w, &mut self.scroll, &mut self.plus_glow, &mut self.plus_press, &mut self.tuck, &mut self.handle_glow] {
             if self.reduce_motion {
                 s.jump(s.target);
             } else {
@@ -467,14 +587,34 @@ impl Dock {
     }
 
     pub fn paint(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
-        canvas.clear_gradient(theme.bg_top, theme.bg_bottom);
-        canvas.rect(RectF::new(0.0, 0.0, self.width, 1.0), theme.hairline);
-
-        // The glass pill: soft shadow, translucent body, a bright upper lip
-        // and a hairline rim.
         let pill = self.pill_rect();
         let radius = (pill.h * 0.36).min(pill.h / 2.0);
-        canvas.shadow(pill, radius, 10.0, 3.0, theme.shadow);
+        if self.floating {
+            // Nothing but the pill: the page shows all around it.
+            canvas.clear(Rgba(0, 0, 0, 0));
+            let away = self.tuck.value.clamp(0.0, 1.0);
+            if away > 0.01 {
+                // Tucked away: a slim handle where the dock was. Around it a
+                // touch of colour no one sees, so that the dock's window
+                // answers the pointer there and not the page.
+                let glow = self.handle_glow.value.clamp(0.0, 1.0);
+                canvas.rrect(self.handle_hit(), HANDLE_HIT_H / 2.0, Rgba(0, 0, 0, 2));
+                let h = self.handle_rect().scaled(1.0 + 0.18 * glow);
+                canvas.shadow(h, h.h / 2.0, 4.0, 1.0, Rgba(0, 0, 0, (if theme.dark { 120.0 } else { 60.0 } * away) as u8));
+                canvas.rrect(h, h.h / 2.0, theme.ink2.alpha(away * (0.55 + 0.35 * glow)));
+                if pill.y >= self.metrics.strip_h {
+                    return;
+                }
+            }
+            canvas.shadow(pill, radius, 12.0, 4.0, Rgba(0, 0, 0, if theme.dark { 130 } else { 70 }));
+            canvas.rrect(pill, radius, theme.bg_top.alpha(0.94));
+        } else {
+            canvas.clear_gradient(theme.bg_top, theme.bg_bottom);
+            canvas.rect(RectF::new(0.0, 0.0, self.width, 1.0), theme.hairline);
+            canvas.shadow(pill, radius, 10.0, 3.0, theme.shadow);
+        }
+        // The glass pill: soft shadow, translucent body, a bright upper lip
+        // and a hairline rim.
         canvas.rrect(pill, radius, theme.pill);
         canvas.rrect_gradient(pill, radius, theme.pill_shine.alpha(0.55), theme.pill_shine.alpha(0.0));
         canvas.rrect_stroke(pill, radius, 1.0, theme.pill_edge);
@@ -599,5 +739,48 @@ impl Dock {
             }
             icons::draw(canvas, Icon::Close, close, 11.0, if over_close { theme.ink } else { theme.ink3 }.alpha(chip * fade));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skanpro_core::settings::DockSize;
+
+    fn tab(id: u64) -> TabView {
+        TabView { id: TabId(id), label: format!("Tab {id}"), url: "https://example.com/".into(), loading: false, asleep: false, audible: false }
+    }
+
+    fn settled_dock() -> Dock {
+        let mut engine = TextEngine::new();
+        let mut dock = Dock::new(DockMetrics::new(DockSize::Medium, false));
+        dock.resize(1200.0, &mut engine, 1.0);
+        dock.sync(&[tab(1), tab(2), tab(3)], Some(TabId(1)), &mut engine, 1.0);
+        for _ in 0..240 {
+            dock.tick(1.0 / 60.0);
+        }
+        dock
+    }
+
+    fn centre(dock: &Dock, id: u64) -> (f32, f32) {
+        let r = dock.rect_of(TabId(id)).unwrap();
+        (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    }
+
+    #[test]
+    fn coming_onto_a_tile_out_of_sight_says_so_once() {
+        let mut dock = settled_dock();
+        let hovers = |actions: Vec<UiAction>| actions.into_iter().filter(|a| matches!(a, UiAction::HoverTab(_))).collect::<Vec<_>>();
+        // The tab in front needs no waking.
+        let (x, y) = centre(&dock, 1);
+        assert!(hovers(dock.pointer_move(x, y)).is_empty());
+        let (x, y) = centre(&dock, 2);
+        assert_eq!(hovers(dock.pointer_move(x, y)), vec![UiAction::HoverTab(TabId(2))]);
+        assert!(hovers(dock.pointer_move(x + 1.0, y)).is_empty(), "once per visit");
+        let (x, y) = centre(&dock, 3);
+        assert_eq!(hovers(dock.pointer_move(x, y)), vec![UiAction::HoverTab(TabId(3))]);
+        // Out and back in: a new visit.
+        dock.pointer_leave();
+        assert_eq!(hovers(dock.pointer_move(x, y)), vec![UiAction::HoverTab(TabId(3))]);
     }
 }

@@ -23,9 +23,8 @@ SITE3="http://127.0.0.3:$PORT"
 DATA=$(mktemp -d /tmp/skanpro-smoke.XXXXXX)
 TRACE="$DATA/trace.txt"
 APP="$PWD/target/debug/skanpro"
-# Where the app is started: a machine like this one has no Downloads folder,
-# and the engine then keeps a file a page hands over in the folder the app was
-# started in.
+# Where the app is started, and where downloads go (the settings name it as
+# the folder for downloads, below).
 KEPT="$DATA/kept"
 mkdir -p "$KEPT"
 fails=0
@@ -72,13 +71,13 @@ size() { about | awk '/Width:/ { w = $NF } /Height:/ { h = $NF } END { print w, 
 # Click a point given in the window's own coordinates.
 click() { read -r ox oy < <(origin); xdotool mousemove $((ox + $1)) $((oy + $2)); sleep 0.25; xdotool click 1; sleep 0.25; }
 # The pages put their controls 20 px in, 360 x 50, the first 20 px down and
-# one every 70 px from there; the page itself starts under the 44 px top bar.
-page_button() { click 200 $((44 + 45 + 70 * $1)); }
+# one every 70 px from there; the page itself starts under the 38 px top bar.
+page_button() { click 200 $((38 + 45 + 70 * $1)); }
 # page_click CONTROL BUTTON [KEY...]: one of those controls, clicked with that
 # button of the mouse (1 the left, 2 the middle one) while the keys are held.
 page_click() {
     local control=$1 button=$2 key; shift 2
-    read -r ox oy < <(origin); xdotool mousemove $((ox + 200)) $((oy + 44 + 45 + 70 * control)); sleep 0.25
+    read -r ox oy < <(origin); xdotool mousemove $((ox + 200)) $((oy + 38 + 45 + 70 * control)); sleep 0.25
     for key in "$@"; do xdotool keydown "$key"; done; sleep 0.1
     xdotool click "$button"; sleep 0.1
     for key in "$@"; do xdotool keyup "$key"; done; sleep 0.25
@@ -168,6 +167,9 @@ check() { # check NAME SECONDS COMMAND...
     if wait_for "$seconds" "$@"; then echo "PASS  $name"; else echo "FAIL  $name   (title: $(title) | tabs: $(tabs))"; fails=$((fails + 1)); fi
 }
 
+# Downloads go to a folder of the test's own, chosen as a person chooses
+# one in the settings (this machine has no Downloads folder of its own).
+setting downloads.folder "\"$KEPT\""
 start --window-size 1000x680
 check "the window comes up" 15 grep -qs "window-shown" "$TRACE"
 check "the new tab page loads" 15 grep -qs "load-finished.*newtab" "$TRACE"
@@ -191,8 +193,13 @@ check "an address typed into the bar loads" 10 title_is "Opener - SKANPro"
 finished=$(grep -c "load-finished" "$TRACE")
 go "$SITE/download"
 check "an address that is a file to keep ends without a new page" 8 bash -c "[ \$(grep -c load-finished '$TRACE') -gt $finished ]"
-check "... the file is kept" 5 test -s "$KEPT/skanpro-download-test.txt"
+check "... the file is kept, in the folder chosen for downloads" 5 test -s "$KEPT/skanpro-download-test.txt"
+check "... and the browser follows it from start to end" 5 bash -c "grep -qP '\tdownload-started\t' '$TRACE' && grep -qP '\tdownload-done\t' '$TRACE'"
 check "... and the tab still shows the page it was on, under its name" 3 title_is "Opener - SKANPro"
+
+# The mini player (D-063): this engine has no window for it, and says so.
+over_bar; xdotool key alt+p
+check "Alt+P asks the page for the mini player, and this engine answers that it has none" 5 grep -qsP '\tmini\t0\topen\tunsupported$' "$TRACE"
 
 over_page; xdotool key ctrl+t
 check "Ctrl+T inside a page opens a tab" 5 tabs_are "2 1"
@@ -315,7 +322,7 @@ check "... while other sites are filtered" 20 shield_is "${FILTERED% frame=*}"
 # is the last of them.
 read -r count page < <(tabs)
 open_menu 1 $(part menu)
-check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | (Mở lại thẻ vừa đóng) | - | (Video thu nhỏ) | - | Khiên chặn quảng cáo | Cài đặt | - | Thoát SKANPro"
+check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
 pick Down Return
 check "... and its first line opens a tab" 5 tabs_are "$((count + 1)) $count"
 open_menu 3 $(tab_at "$page")
@@ -334,19 +341,19 @@ check "(the second tab's menu)" 3 menu_like '^tab 1: '
 pick Down Down Down Return
 check "Close tab closes the tab that was clicked" 5 tabs_are "1 0"
 open_menu 1 $(part menu)
-check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Mở lại thẻ vừa đóng | - | (Video thu nhỏ) | - | Khiên chặn quảng cáo | Cài đặt | - | Thoát SKANPro"
-pick Down Down Return
+check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+pick Down Down Down Return
 check "... and does" 5 tabs_are "2 1"
 over_bar; xdotool key ctrl+w
 check "(closed again)" 5 tabs_are "1 0"
 open_menu 1 $(part shield)
 # (How many: nothing is counted here, where the engine does not let Shield
 # keep requests out; on Windows the count is checked against the top bar's.)
-check "the shield's menu says how much it kept out and offers to pause the site" 3 menu_like '^shield: \(Đã chặn [0-9]+ trên trang này\) \| Tạm tắt Khiên trên trang này \| - \| Mở Khiên$'
+check "the shield's menu says how much it kept out and offers to pause the site" 3 menu_like '^shield: \(Đã chặn [0-9]+ trên trang này\) \| Tạm tắt SKANFkinAD trên trang này \| - \| Mở SKANFkinAD$'
 pick Down Return
 check "... which leaves the page alone at once" 20 shield_is "${UNTOUCHED% frame=*}"
 open_menu 1 $(part shield)
-check "on a paused site the menu offers the way back, and no count" 3 menu_is "shield: Bật lại Khiên cho trang này | - | Mở Khiên"
+check "on a paused site the menu offers the way back, and no count" 3 menu_is "shield: Bật lại SKANFkinAD cho trang này | - | Mở SKANFkinAD"
 pick Down Return
 check "... which filters the page again" 20 shield_is "${FILTERED% frame=*}"
 open_menu 1 $(part shield)
@@ -354,7 +361,7 @@ pick Up Return
 check "Open Shield opens the settings in a tab" 8 title_is "Cài đặt - SKANPro"
 check "... in front" 2 tabs_are "2 1"
 open_menu 1 $(part shield)
-check "on one of the browser's own pages the shield's menu has only the way in" 3 menu_is "shield: Mở Khiên"
+check "on one of the browser's own pages the shield's menu has only the way in" 3 menu_is "shield: Mở SKANFkinAD"
 pick Escape
 check "Escape closes a menu and nothing happens" 2 tabs_are "2 1"
 over_bar; xdotool key ctrl+w
@@ -365,6 +372,49 @@ setting shield.enabled false
 restart "$SITE2/shield.html"
 check "with Shield turned off nothing is touched" 20 shield_is "$UNTOUCHED"
 check "... and no engine is built" 1 bash -c "! grep -qs shield-ready '$TRACE'"
+
+# A tab out of sight naps after a few seconds (D-086; here 2), if its page
+# keeps the processor busy: the engine is asked to freeze it. WebKitGTK
+# cannot say which process serves which page, so here quiet pages are let
+# nap too (--nap-quiet), and it has no way to freeze one, and says so; the
+# app asks again only a minute later, and nothing else happens to the page.
+# Coming back to the tab is timed.
+restart --freeze-after 2 --nap-quiet "$SITE/long.html"
+check "(a page in a tab)" 15 title_is "Long - SKANPro"
+read -r count front < <(tabs)
+over_bar; xdotool key ctrl+t
+check "(another tab in front of it)" 5 tabs_are "$((count + 1)) $count"
+check "a tab out of sight is asked to nap" 8 grep -qP "\ttab-frozen\t$front\tno\$" "$TRACE"
+sleep 4
+check "... once: the engine that cannot is not asked again at once" 1 bash -c "[ \$(grep -cP '\ttab-frozen\t' '$TRACE') -eq 1 ]"
+xdotool key "ctrl+$((front + 1))"
+check "coming back to it is timed, from the press to its page drawn" 5 grep -qP "\ttab-back\t$front\t[0-9]+\tawake\$" "$TRACE"
+# Pages that would stop doing what the person counts on stay awake: one
+# that sends a file in pieces says so as it sends, and one that counts in
+# its title is seen to, once it has been out of sight a few seconds.
+go "$SITE/upload.html"
+check "a page sending a file in pieces is kept awake" 10 grep -qP "\ttab-live\t$front\tupload\$" "$TRACE"
+check "... and sends them all" 30 title_is "Upload 10 - SKANPro"
+xdotool key "ctrl+$((count + 1))"
+go "$SITE/timer.html"
+check "(a timer in the other tab)" 10 title_begins "Timer "
+xdotool key "ctrl+$((front + 1))"
+check "a timer counting in its title out of sight is kept awake" 10 grep -qP "\ttab-live\t$count\ttitle\$" "$TRACE"
+
+# The new tab page's picture (D-081): the day's, from a feed on this
+# computer that stands in for Bing's. It is asked for once chosen; after a
+# restart the kept one shows at once, and the feed is not asked again so
+# soon (every six hours).
+setting wallpaper '"daily"'
+setting restore_session false
+restart --wallpaper-feed "$SITE/wallpaper/feed"
+check "the day's picture is fetched once it is chosen" 15 grep -qP '\twallpaper-daily\t20261208\t57834$' "$TRACE"
+check "... and the new tab page draws it" 10 grep -qP '\twallpaper-drawn\t1920$' "$TRACE"
+restart --wallpaper-feed "$SITE/wallpaper/feed"
+check "after a restart the kept picture is drawn at once" 15 grep -qP '\twallpaper-drawn\t1920$' "$TRACE"
+sleep 5
+check "... and the feed is not asked again so soon" 1 bash -c "! grep -qP '\twallpaper-(daily|same|failed)\t' '$TRACE'"
+setting wallpaper '"off"'
 
 echo "$fails failed. Trace and log are in $DATA"
 exit "$fails"

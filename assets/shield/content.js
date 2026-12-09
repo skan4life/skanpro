@@ -315,8 +315,91 @@
       try { call(maps.has, none, [sign]); } catch (e) {}
       ours = false;
     };
+    // With the order YouTube also puts up its notice "Experiencing
+    // interruptions?" (in Vietnamese "Bạn đang gặp sự cố gây gián đoạn?").
+    // The wait it speaks of is undone above, so the notice is kept out of
+    // sight, for as long as it stands. It is told apart from the toasts a
+    // person asks for (saved, copied) in two ways: by its words, in the
+    // languages below, and in any language as the first toast that comes up
+    // within a minute of the order without a click or a key just before it.
+    // Each toast is judged when it comes up or changes its words, before it
+    // is drawn. (Until preview 3 the toasts were hidden for fifteen seconds
+    // from the order and shown again at the first click: a notice that
+    // stood longer, or a click on the video, brought it back.)
+    var notice = /experiencing interruptions|sự cố gây gián đoạn/i;
+    var toasts = 'snackbar-container, tp-yt-paper-toast';
+    var expect = 0, acted = 0, judged = new WeakMap(), boxes = [];
+    var mark = function (el, what) { if (el.getAttribute('data-skanpro') !== what) el.setAttribute('data-skanpro', what); };
+    var unmark = function (el) { if (el.hasAttribute('data-skanpro')) el.removeAttribute('data-skanpro'); };
+    rule('[data-skanpro="quiet"]', 'visibility:hidden!important');
+    // While the notice is awaited, every toast is out of sight until it is
+    // judged, so that none shows for a moment.
+    var awaiting = null;
+    var await_ = function (on) {
+      try {
+        if (!awaiting) {
+          awaiting = new CSSStyleSheet();
+          document.adoptedStyleSheets = document.adoptedStyleSheets.concat(awaiting);
+        }
+        awaiting.replaceSync(on ? 'snackbar-container:not([data-skanpro="shown"]), tp-yt-paper-toast:not([data-skanpro="shown"]) { visibility: hidden !important; }' : '');
+      } catch (e) {}
+    };
+    var judge = function (el) {
+      var text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      var open = text !== '' && (el.nodeName !== 'TP-YT-PAPER-TOAST' || el.hasAttribute('opened') || el.classList.contains('paper-toast-open'));
+      var key = open ? text : '';
+      if (judged.get(el) === key) return;
+      judged.set(el, key);
+      if (!open) { unmark(el); return; }
+      var now = Date.now();
+      var asked = now - acted < 1500;
+      if (notice.test(text) || (now < expect && !asked)) {
+        mark(el, 'quiet');
+        if (expect) { expect = 0; await_(false); }
+        post({ t: 'shield.quiet' });
+      } else {
+        mark(el, 'shown');
+      }
+    };
+    var watch = function () {
+      var found = document.querySelectorAll(toasts);
+      for (var n = 0; n < found.length; n++) {
+        var el = found[n];
+        if (boxes.indexOf(el) >= 0) continue;
+        boxes.push(el);
+        try {
+          new MutationObserver(judge.bind(null, el)).observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'opened'] });
+        } catch (e) {}
+        judge(el);
+      }
+    };
+    var acting = function (e) { if (e.isTrusted) acted = Date.now(); };
+    addEventListener('pointerdown', acting, true);
+    addEventListener('keydown', acting, true);
+    // YouTube makes its toast boxes once, some time after the page starts.
+    var looks = 0;
+    var look = function () { watch(); looks++; setTimeout(look, looks < 30 ? 1000 : 5000); };
+    setTimeout(look, 1000);
+    // The player gives the sign more than once for one order.
+    var opened = 0;
+    var expectNotice = function () {
+      if (Date.now() - opened < 10000) return;
+      opened = Date.now();
+      expect = opened + 60000;
+      await_(true);
+      watch();
+      var until = expect;
+      var poll = function () {
+        if (expect !== until) return;
+        if (Date.now() >= until) { expect = 0; await_(false); return; }
+        watch();
+        setTimeout(poll, 250);
+      };
+      setTimeout(poll, 250);
+    };
     listener = new Proxy(maps.has, { apply: function (has, map, args) {
       if (args[0] === sign && !ours) {
+        if (cfg.hush !== false) expectNotice();
         var now = video();
         // Whoever undoes the order needs a second or two for it. A video
         // that is still held back after five has not been helped: the app
