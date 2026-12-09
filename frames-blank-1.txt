@@ -1,0 +1,462 @@
+13.4	main
+17.5	loop-ready
+18.8	shield-started
+33.1	window-created
+35.4	colours-read
+41.1	shell-ready
+41.5	surface-ready
+41.6	host-ready
+41.7	more-fonts
+44.6	ext-pill	none
+44.7	tabs	4	active	3
+44.8	dock	[[345.0,610.0,36.0,36.0],[387.0,610.0,36.0,36.0],[429.0,610.0,36.0,36.0],[471.0,610.0,142.0,36.0]]
+44.9	laid-out
+89.6	on-screen
+101.4	top	{"height":38.0,"parts":{"close":[954.0,0.0,46.0,38.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,30.0,30.0]},"scale":1.0}
+102.7	window-shown
+111.2	engine-made	8	extensions on
+771.8	view	1
+774.0	shield-script	tab	127.0.0.1	12464	true
+774.2	held	tab	127.0.0.1
+780.2	view-created	677.4
+803.2	keyboard	page
+810.7	top	{"height":38.0,"parts":{"close":[954.0,0.0,46.0,38.0],"extensions":[730.0,4.0,30.0,30.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,30.0,30.0]},"scale":1.0}
+813.3	address	off
+822.6	window-focus	on
+831.3	keyboard	page
+836.0	shield-ready	365.4	10	0
+836.1	window-focus	off
+843.3	beat	blank	-	6003	15625
+843.4	sound-from	https://www.youtube.com	yes
+843.5	sound-from	https://m.youtube.com	yes
+843.6	sound-from	https://music.youtube.com	yes
+843.6	shield-script-ready	69.8	127.0.0.1
+843.6	released	tab	ready	69.4
+843.9	workers-watch	on
+844.0	workers	{"versions":[]}
+867.0	ext-engine	2	again 0	unknown 0	gone 0	other 2
+867.4	nav-start	new	http://127.0.0.1:8017/long.html?d	1
+872.3	beat	blank	2	4322	15625
+876.8	beat	blank	0	4410	15625
+891.6	beat	blank	1	5220	15625
+904.7	beat	blank	1	3127	15625
+924.3	beat	blank	1	6337	15625
+926.2	doc-request	tab	http://127.0.0.1:8017/long.html?d
+938.9	beat	blank	1	5735	15625
+957.3	load-started	http://127.0.0.1:8017/long.html?d
+965.4	beat	blank	2	7755	15625
+972.1	beat	blank	0	6648	15625
+977.2	dock	moving
+985.2	beat	blank	1	5304	15625
+1006.6	beat	blank	1	7658	15625
+1023.1	beat	blank	1	7670	15625
+1026.2	site-icon-look	0	0	-
+1026.3	band	3	#ffffff
+1026.4	load-finished	http://127.0.0.1:8017/long.html?d
+1032.6	beat	blank	1	6014	15625
+1039.1	site-icon	none
+1046.8	beat	blank	1	3659	15625
+1061.9	beat	blank	1	3558	15625
+1077.5	beat	blank	1	3618	15625
+1092.6	beat	blank	1	3381	15625
+1109.1	beat	blank	1	3746	15625
+1124.8	beat	blank	1	3768	15625
+1139.4	beat	blank	1	3128	15625
+1156.1	beat	blank	1	3862	15625
+1170.6	beat	blank	1	3315	15625
+1187.2	beat	blank	1	3699	15625
+1201.7	beat	blank	1	2887	15625
+1218.3	beat	blank	1	3513	15625
+1232.8	beat	blank	1	2893	15625
+1249.3	beat	blank	1	3750	15625
+1265.1	beat	blank	1	3987	15625
+1280.5	beat	blank	1	3709	15625
+1295.3	beat	blank	1	3082	15625
+1311.3	beat	blank	1	3311	15625
+1327.6	beat	blank	1	3552	15625
+1342.4	beat	blank	1	3168	15625
+1359.0	beat	blank	1	3302	15625
+1374.1	beat	blank	1	3272	15625
+1392.7	beat	blank	1	6289	15625
+1405.0	beat	blank	1	3106	15625
+1420.2	beat	blank	1	2434	15625
+1434.6	beat	blank	1	1708	15625
+1451.4	beat	blank	1	2634	15625
+1465.8	beat	blank	1	1745	15625
+1482.8	beat	blank	1	2536	15625
+1497.7	beat	blank	1	2149	15625
+1513.6	beat	blank	1	1930	15625
+1528.5	beat	blank	1	1633	15625
+1545.1	beat	blank	1	2374	15625
+1560.1	beat	blank	1	1750	15625
+1573.8	dock	[[369.0,610.0,36.0,36.0],[411.0,610.0,36.0,36.0],[453.0,610.0,36.0,36.0],[495.0,610.0,93.0,36.0]]
+1573.9	beat	blank	1	17	15625
+2090.3	beat	blank	-	2	15625
+2246.3	beat	blank	-	3	15625
+2280.4	beat	blank	-	2	15625
+2518.2	frame	syscommand	0xf012	3342559
+2518.7	frame	size-move	on	4 30 1016 668
+2598.1	frame	size-move	off	4 30 1016 668
+2598.9	beat	blank	-	3	15625
+2613.8	beat	blank	-	2	15625
+2660.5	beat	blank	-	3	15625
+6925.2	beat	blank	-	2	15625
+6947.5	beat	blank	-	2073	15625
+6959.1	beat	blank	-	2728	15625
+6966.1	beat	blank	1	1876	15625
+6982.8	beat	blank	1	2669	15625
+6998.3	beat	blank	1	2791	15625
+7013.1	beat	blank	1	2113	15625
+7030.1	beat	blank	1	3148	15625
+7045.4	beat	blank	1	3048	15625
+7061.0	beat	blank	1	2841	15625
+7075.7	beat	blank	1	1698	15625
+7092.6	beat	blank	1	2807	15625
+7107.1	beat	blank	1	2247	15625
+7124.0	beat	blank	1	2485	15625
+7139.2	beat	blank	1	3087	15625
+7155.7	beat	blank	1	1983	15625
+7170.9	beat	blank	1	3407	15625
+7188.7	beat	blank	1	3309	15625
+7202.5	beat	blank	1	2669	15625
+7216.9	beat	blank	1	2613	15625
+7233.8	beat	blank	1	3556	15625
+7248.1	beat	blank	1	2474	15625
+7264.6	beat	blank	1	2517	15625
+7279.1	beat	blank	1	2277	15625
+7295.8	beat	blank	1	3102	15625
+7312.7	beat	blank	1	3129	15625
+7325.8	beat	blank	1	2249	15625
+7342.7	beat	blank	1	2550	15625
+7358.6	beat	blank	1	2106	15625
+7374.3	beat	blank	1	3441	15625
+7388.2	beat	blank	1	2220	15625
+7405.8	beat	blank	1	3640	15625
+7419.8	beat	blank	1	2286	15625
+7436.5	beat	blank	1	1947	15625
+7451.9	beat	blank	1	2909	15625
+7466.7	beat	blank	1	2584	15625
+7483.4	beat	blank	1	2784	15625
+7498.9	beat	blank	1	2957	15625
+7513.8	beat	blank	1	2566	15625
+7530.4	beat	blank	1	2604	15625
+7545.0	beat	blank	1	2375	15625
+7561.3	beat	blank	1	2987	15625
+7577.2	beat	blank	1	2855	15625
+7591.6	beat	blank	1	2157	15625
+7608.6	beat	blank	1	2960	15625
+7623.8	beat	blank	1	2997	15625
+7638.3	beat	blank	1	2264	15625
+7655.7	beat	blank	1	2142	15625
+7669.8	beat	blank	1	2357	15625
+7686.1	beat	blank	1	3028	15625
+7702.0	beat	blank	1	3061	15625
+7716.4	beat	blank	1	2192	15625
+7733.7	beat	blank	1	3170	15625
+7747.7	beat	blank	1	2153	15625
+7764.5	beat	blank	1	3041	15625
+7778.7	beat	blank	1	2104	15625
+7795.6	beat	blank	1	2365	15625
+7811.1	beat	blank	1	2557	15625
+7825.8	beat	blank	1	2095	15625
+7842.6	beat	blank	1	2735	15625
+7857.2	beat	blank	1	2381	15625
+7873.8	beat	blank	1	3220	15625
+7889.6	beat	blank	1	2428	15625
+7904.1	beat	blank	1	2172	15625
+7920.5	beat	blank	1	3159	15625
+7936.9	beat	blank	1	1981	15625
+7951.0	beat	blank	1	2322	15625
+7967.7	beat	blank	1	2582	15625
+7983.3	beat	blank	1	3272	15625
+7997.9	beat	blank	1	2339	15625
+8014.4	beat	blank	1	3171	15625
+8030.4	beat	blank	1	3199	15625
+8045.2	beat	blank	1	2554	15625
+8061.4	beat	blank	1	3355	15625
+8077.0	beat	blank	1	2775	15625
+8091.6	beat	blank	1	2382	15625
+8107.9	beat	blank	1	2986	15625
+8123.6	beat	blank	1	3048	15625
+8139.6	beat	blank	1	3170	15625
+8155.5	beat	blank	1	3280	15625
+8169.7	beat	blank	1	2182	15625
+8186.0	beat	blank	1	3004	15625
+8201.9	beat	blank	1	2979	15625
+8216.5	beat	blank	1	2347	15625
+8232.9	beat	blank	1	3140	15625
+8248.8	beat	blank	1	3116	15625
+8263.5	beat	blank	1	2456	15625
+8280.0	beat	blank	1	3088	15625
+8294.8	beat	blank	1	2566	15625
+8311.3	beat	blank	1	3216	15625
+8327.5	beat	blank	1	3320	15625
+8341.8	beat	blank	1	2603	15625
+8358.8	beat	blank	1	2804	15625
+8373.1	beat	blank	1	2598	15625
+8389.9	beat	blank	1	3339	15625
+8403.9	beat	blank	1	2259	15625
+8421.5	beat	blank	1	2115	15625
+8435.2	beat	blank	1	2010	15625
+8452.3	beat	blank	1	3210	15625
+8467.0	beat	blank	1	2478	15625
+8483.4	beat	blank	1	3190	15625
+8497.8	beat	blank	1	2052	15625
+8515.1	beat	blank	1	3495	15625
+8530.8	beat	blank	1	3985	15625
+8545.7	beat	blank	1	2730	15625
+8559.9	beat	blank	1	1954	15625
+8576.9	beat	blank	1	3109	15625
+8592.7	beat	blank	1	2970	15625
+8607.4	beat	blank	1	2469	15625
+8623.8	beat	blank	1	3064	15625
+8638.6	beat	blank	1	2546	15625
+8655.9	beat	blank	1	3123	15625
+8670.1	beat	blank	1	2476	15625
+8686.7	beat	blank	1	3031	15625
+8702.3	beat	blank	1	3214	15625
+8717.0	beat	blank	1	2416	15625
+8733.7	beat	blank	1	3373	15625
+8748.0	beat	blank	1	2504	15625
+8764.7	beat	blank	1	3315	15625
+8780.0	beat	blank	1	3006	15625
+8796.5	beat	blank	1	3183	15625
+8810.7	beat	blank	1	2431	15625
+8827.4	beat	blank	1	3274	15625
+8841.4	beat	blank	1	2257	15625
+8858.6	beat	blank	1	2522	15625
+8874.5	beat	blank	1	2076	15625
+8888.4	beat	blank	1	2177	15625
+8905.1	beat	blank	1	2590	15625
+8920.3	beat	blank	1	2959	15625
+8936.3	beat	blank	1	3221	15625
+8952.4	beat	blank	1	2029	15625
+8967.9	beat	blank	1	2923	15625
+8983.0	beat	blank	1	2806	15625
+8997.7	beat	blank	1	1926	15625
+9014.5	beat	blank	1	2984	15625
+9029.1	beat	blank	1	2332	15625
+9045.8	beat	blank	1	3055	15625
+9061.2	beat	blank	1	3045	15625
+9077.6	beat	blank	1	3677	15625
+9091.7	beat	blank	1	2339	15625
+9108.4	beat	blank	1	2963	15625
+9122.7	beat	blank	1	2141	15625
+9139.6	beat	blank	1	3119	15625
+9155.1	beat	blank	1	2870	15625
+9169.5	beat	blank	1	2297	15625
+9186.1	beat	blank	1	2794	15625
+9200.7	beat	blank	1	1858	15625
+9217.5	beat	blank	1	2962	15625
+9233.4	beat	blank	1	2779	15625
+9248.1	beat	blank	1	2373	15625
+9264.7	beat	blank	1	2294	15625
+9279.2	beat	blank	1	2308	15625
+9295.7	beat	blank	1	3174	15625
+9309.9	beat	blank	1	2031	15625
+9326.6	beat	blank	1	2974	15625
+9341.9	beat	blank	1	2581	15625
+9357.8	beat	blank	1	2557	15625
+9372.5	beat	blank	1	1778	15625
+9388.7	beat	blank	1	2226	15625
+9404.0	beat	blank	1	2121	15625
+9419.8	beat	blank	1	2540	15625
+9434.8	beat	blank	1	1832	15625
+9451.2	beat	blank	1	2420	15625
+9466.9	beat	blank	1	1945	15625
+9482.6	beat	blank	1	2585	15625
+9498.0	beat	blank	1	2470	15625
+9513.8	beat	blank	1	2482	15625
+9529.0	beat	blank	1	1836	15625
+9544.8	beat	blank	1	2330	15625
+9560.4	beat	blank	1	2435	15625
+9575.6	beat	blank	1	1721	15625
+9591.4	beat	blank	1	2264	15625
+9606.9	beat	blank	1	1753	15625
+9622.4	beat	blank	1	1879	15625
+9638.1	beat	blank	1	1991	15625
+9654.0	beat	blank	1	2292	15625
+9669.7	beat	blank	1	2348	15625
+9684.7	beat	blank	1	1896	15625
+9701.2	beat	blank	1	2417	15625
+9716.0	beat	blank	1	1754	15625
+9733.9	beat	blank	1	3204	15625
+9748.8	beat	blank	1	2918	15625
+9764.2	beat	blank	1	2968	15625
+9780.6	beat	blank	1	2867	15625
+9796.0	beat	blank	1	3136	15625
+9811.1	beat	blank	1	2456	15625
+9825.9	beat	blank	1	1782	15625
+9841.4	beat	blank	1	2321	15625
+9856.9	beat	blank	1	1837	15625
+9873.6	beat	blank	1	3201	15625
+9889.7	beat	blank	1	3418	15625
+9904.6	beat	blank	1	3067	15625
+9920.0	beat	blank	1	2420	15625
+9935.6	beat	blank	1	2449	15625
+9950.9	beat	blank	1	1958	15625
+9966.9	beat	blank	1	2741	15625
+9982.2	beat	blank	1	2005	15625
+9997.3	beat	blank	1	1913	15625
+10012.9	beat	blank	1	1936	15625
+10029.1	beat	blank	1	2192	15625
+10044.2	beat	blank	1	1768	15625
+10059.7	beat	blank	1	1782	15625
+10077.2	beat	blank	1	3672	15625
+10091.5	beat	blank	1	1879	15625
+10106.8	beat	blank	1	1812	15625
+10123.5	beat	blank	1	3000	15625
+10139.5	beat	blank	1	3357	15625
+10155.0	beat	blank	1	3218	15625
+10170.2	beat	blank	1	2938	15625
+10187.1	beat	blank	1	2980	15625
+10202.1	beat	blank	1	3066	15625
+10216.8	beat	blank	1	2503	15625
+10233.5	beat	blank	1	3249	15625
+10249.2	beat	blank	1	3365	15625
+10264.4	beat	blank	1	2920	15625
+10279.6	beat	blank	1	2558	15625
+10295.8	beat	blank	1	3294	15625
+10311.7	beat	blank	1	3031	15625
+10327.1	beat	blank	1	2811	15625
+10342.9	beat	blank	1	3653	15625
+10360.6	beat	blank	1	5041	15625
+10375.3	beat	blank	1	3089	15625
+10389.7	beat	blank	1	3090	15625
+10404.6	beat	blank	1	2631	15625
+10421.3	beat	blank	1	2552	15625
+10435.3	beat	blank	1	2223	15625
+10451.8	beat	blank	1	2882	15625
+10468.1	beat	blank	1	2745	15625
+10482.2	beat	blank	1	2344	15625
+10499.3	beat	blank	1	1969	15625
+10513.4	beat	blank	1	2359	15625
+10530.5	beat	blank	1	1911	15625
+10546.0	beat	blank	1	3246	15625
+10560.6	beat	blank	1	2313	15625
+10576.8	beat	blank	1	2870	15625
+10592.7	beat	blank	1	3172	15625
+10607.5	beat	blank	1	2552	15625
+10624.0	beat	blank	1	3111	15625
+10638.5	beat	blank	1	2344	15625
+10655.4	beat	blank	1	3504	15625
+10670.5	beat	blank	1	2876	15625
+10686.2	beat	blank	1	2615	15625
+10702.0	beat	blank	1	2955	15625
+10716.6	beat	blank	1	2317	15625
+10733.8	beat	blank	1	3840	15625
+10749.3	beat	blank	1	3036	15625
+10763.3	beat	blank	1	2298	15625
+10780.9	beat	blank	1	2806	15625
+10795.0	beat	blank	1	2354	15625
+10811.4	beat	blank	1	3147	15625
+10826.1	beat	blank	1	2333	15625
+10842.7	beat	blank	1	3265	15625
+10857.3	beat	blank	1	2370	15625
+10873.9	beat	blank	1	3259	15625
+10888.8	beat	blank	1	2700	15625
+10905.2	beat	blank	1	2824	15625
+10919.7	beat	blank	1	2250	15625
+10936.3	beat	blank	1	2676	15625
+10950.9	beat	blank	1	2326	15625
+10968.3	beat	blank	1	3084	15625
+10982.4	beat	blank	1	2320	15625
+10998.8	beat	blank	1	3051	15625
+11013.4	beat	blank	1	2324	15625
+11029.7	beat	blank	1	2696	15625
+11044.7	beat	blank	1	1843	15625
+11060.3	beat	blank	1	2436	15625
+11075.5	beat	blank	1	1774	15625
+11091.1	beat	blank	1	1995	15625
+11107.2	beat	blank	1	2445	15625
+11122.3	beat	blank	1	1937	15625
+11138.4	beat	blank	1	1940	15625
+11153.6	beat	blank	1	1821	15625
+11169.7	beat	blank	1	2431	15625
+11185.1	beat	blank	1	1928	15625
+11201.1	beat	blank	1	2627	15625
+11216.4	beat	blank	1	2017	15625
+11232.6	beat	blank	1	2684	15625
+11248.3	beat	blank	1	2665	15625
+11263.9	beat	blank	1	2838	15625
+11279.4	beat	blank	1	2190	15625
+11295.4	beat	blank	1	2535	15625
+11311.0	beat	blank	1	2550	15625
+11326.5	beat	blank	1	2784	15625
+11341.3	beat	blank	1	1909	15625
+11357.6	beat	blank	1	2657	15625
+11373.2	beat	blank	1	2334	15625
+11389.1	beat	blank	1	1990	15625
+11404.8	beat	blank	1	2601	15625
+11421.1	beat	blank	1	2223	15625
+11436.6	beat	blank	1	2895	15625
+11451.2	beat	blank	1	2338	15625
+11467.8	beat	blank	1	3036	15625
+11482.6	beat	blank	1	2600	15625
+11499.3	beat	blank	1	3036	15625
+11513.4	beat	blank	1	2340	15625
+11530.2	beat	blank	1	2759	15625
+11545.7	beat	blank	1	3274	15625
+11560.5	beat	blank	1	2473	15625
+11577.3	beat	blank	1	2708	15625
+11593.0	beat	blank	1	3093	15625
+11608.9	beat	blank	1	1948	15625
+11623.2	beat	blank	1	2573	15625
+11640.1	beat	blank	1	2696	15625
+11654.0	beat	blank	1	2184	15625
+11672.9	beat	blank	1	4897	15625
+11685.4	beat	blank	1	2218	15625
+11701.9	beat	blank	1	2870	15625
+11716.6	beat	blank	1	2397	15625
+11732.9	beat	blank	1	2973	15625
+11748.6	beat	blank	1	2639	15625
+11764.4	beat	blank	1	2736	15625
+11778.9	beat	blank	1	2293	15625
+11796.0	beat	blank	1	3176	15625
+11810.7	beat	blank	1	2515	15625
+11827.5	beat	blank	1	2997	15625
+11841.3	beat	blank	1	2120	15625
+11858.2	beat	blank	1	2940	15625
+11872.7	beat	blank	1	2225	15625
+11889.6	beat	blank	1	2811	15625
+11904.1	beat	blank	1	2224	15625
+11920.6	beat	blank	1	3200	15625
+11936.6	beat	blank	1	3125	15625
+11951.0	beat	blank	1	2192	15625
+11967.0	beat	blank	1	2677	15625
+11981.8	beat	blank	1	1960	15625
+11998.7	beat	blank	1	2743	15625
+12014.5	beat	blank	1	2819	15625
+12028.9	beat	blank	1	2139	15625
+12045.6	beat	blank	1	2886	15625
+12061.2	beat	blank	1	2757	15625
+12076.0	beat	blank	1	2056	15625
+12091.9	beat	blank	1	2626	15625
+12108.0	beat	blank	1	2401	15625
+12123.5	beat	blank	1	2623	15625
+12139.2	beat	blank	1	2550	15625
+12153.5	beat	blank	1	1836	15625
+12170.1	beat	blank	1	2673	15625
+12186.1	beat	blank	1	2668	15625
+12201.2	beat	blank	1	2336	15625
+12217.5	beat	blank	1	2607	15625
+12233.0	beat	blank	1	2711	15625
+12247.8	beat	blank	1	2085	15625
+12264.0	beat	blank	1	2860	15625
+12278.7	beat	blank	1	1945	15625
+12295.6	beat	blank	1	2588	15625
+12311.3	beat	blank	1	2623	15625
+12325.7	beat	blank	1	2025	15625
+12342.4	beat	blank	1	2908	15625
+12358.3	beat	blank	1	3039	15625
+12372.9	beat	blank	1	2316	15625
+12389.2	beat	blank	1	2723	15625
+12404.7	beat	blank	1	2636	15625
+12419.2	beat	blank	1	1864	15625
+12435.8	beat	blank	1	2340	15625
+12450.7	beat	blank	1	2128	15625
+12467.3	beat	blank	1	2714	15625
+12482.2	beat	blank	1	2074	15625
+12498.3	beat	blank	1	2819	15625
+12514.3	beat	blank	1	2765	15625
+12527.1	beat	blank	1	2	15625

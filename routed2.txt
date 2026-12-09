@@ -1,0 +1,244 @@
+19.0	main
+25.6	loop-ready
+27.0	shield-started
+83.5	window-created
+85.9	colours-read
+92.9	shell-ready
+126.7	surface-ready
+126.9	host-ready
+127.0	more-fonts
+129.9	ext-pill	none
+130.0	tabs	2	active	1
+130.0	dock	[[337.0,570.0,36.0,36.0],[379.0,570.0,142.0,36.0]]
+130.1	laid-out
+260.4	on-screen
+269.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+310.6	window-shown
+320.0	engine-made	9	extensions on
+1255.6	view	1
+1257.3	shield-script	tab	127.0.0.2	41100	true
+1257.4	held	tab	127.0.0.2
+1257.5	view-created	946.8
+1323.5	keyboard	page
+1332.5	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+1333.2	address	off
+1343.5	window-focus	on
+1367.8	keyboard	page
+1374.3	shield-ready	449.0	10	0
+1374.6	window-focus	off
+1381.1	beat	blank	-	4836	15625
+1381.2	sound-from	https://www.youtube.com	yes
+1381.3	sound-from	https://m.youtube.com	yes
+1381.4	sound-from	https://music.youtube.com	yes
+1381.4	shield-script-ready	124.6	127.0.0.2
+1381.4	released	tab	ready	124.0
+1381.6	workers-watch	on
+1381.7	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","versionId":"0"}]}
+1425.9	ext-engine	2	again 0	unknown 0	gone 0	other 2
+1426.8	nav-start	new	http://127.0.0.2:8017/routed-start.html	1
+1427.2	doc-request	tab	http://127.0.0.2:8017/routed-start.html
+1432.4	beat	blank	3	4953	15625
+1447.5	beat	blank	1	5000	15625
+1460.7	beat	blank	1	4834	15625
+1476.2	beat	blank	1	4829	15625
+1491.8	beat	blank	1	4855	15625
+1516.2	beat	blank	1	13792	15625
+1523.3	beat	blank	1	4920	15625
+1539.2	beat	blank	1	5320	15625
+1554.5	beat	blank	1	4835	15625
+1570.1	beat	blank	1	4909	15625
+1585.7	beat	blank	1	4799	15625
+1605.8	beat	blank	1	8652	15625
+1633.1	beat	blank	2	20911	15625
+1641.4	beat	blank	0	8114	15625
+1650.8	beat	blank	1	6977	15625
+1663.9	beat	blank	1	4886	15625
+1681.6	beat	blank	1	6931	15625
+1695.9	beat	blank	1	5540	15625
+1713.3	beat	blank	1	6836	15625
+1741.7	beat	blank	2	6938	15625
+1746.3	beat	blank	0	4589	15625
+1757.3	beat	blank	1	4768	15625
+1775.4	beat	blank	1	6950	15625
+1818.1	beat	blank	3	31956	15625
+1823.3	beat	blank	0	5116	15625
+1869.3	beat	blank	3	31135	15625
+1874.3	beat	blank	0	4772	15625
+1895.7	beat	blank	2	5149	15625
+1902.8	beat	blank	0	7010	15625
+1924.2	beat	blank	2	4854	15625
+1930.4	beat	blank	0	6117	15625
+1950.7	beat	blank	1	4812	15625
+1978.2	beat	blank	2	6028	15625
+1992.1	beat	blank	1	5076	15625
+2009.4	beat	blank	1	4903	15625
+2034.8	beat	blank	2	6793	15625
+2039.6	beat	blank	0	4683	15625
+2041.0	load-started	http://127.0.0.2:8017/routed-start.html
+2054.7	beat	blank	1	5223	15625
+2071.7	beat	blank	1	6028	15625
+2086.2	beat	blank	1	4939	15625
+2096.1	dock	moving
+2103.0	beat	blank	1	5225	15625
+2121.5	beat	blank	1	5088	15625
+2121.7	band	1	#ffffff
+2121.8	load-finished	http://127.0.0.2:8017/routed-start.html
+2133.4	beat	blank	1	5135	15625
+2149.7	beat	blank	1	5225	15625
+2164.4	beat	blank	1	5117	15625
+2181.3	beat	blank	1	5137	15625
+2195.2	beat	blank	1	5110	15625
+2212.4	beat	blank	1	5009	15625
+2228.3	beat	blank	1	5017	15625
+2242.4	beat	blank	1	5310	15625
+2262.9	beat	blank	1	8685	15625
+2276.1	beat	blank	1	7170	15625
+2289.0	beat	blank	1	5076	15625
+2305.9	beat	blank	1	5094	15625
+2322.2	beat	blank	1	7263	15625
+2337.2	beat	blank	1	6181	15625
+2353.0	beat	blank	1	5031	15625
+2367.6	beat	blank	1	5848	15625
+2389.0	beat	blank	1	9657	15625
+2400.4	beat	blank	1	7121	15625
+2415.6	beat	blank	1	5055	15625
+2431.9	beat	blank	1	5377	15625
+2448.8	beat	blank	1	8684	15625
+2462.8	beat	blank	1	5301	15625
+2481.7	beat	blank	1	10393	15625
+2492.0	beat	blank	1	5017	15625
+2510.4	beat	blank	1	5057	15625
+2523.3	beat	blank	1	5109	15625
+2540.7	beat	blank	1	5163	15625
+2554.7	beat	blank	1	5227	15625
+2571.7	beat	blank	1	5236	15625
+2587.7	beat	blank	1	5233	15625
+2601.6	beat	blank	1	5112	15625
+2617.4	beat	blank	1	5212	15625
+2637.6	beat	blank	1	7179	15625
+2650.2	beat	blank	1	5423	15625
+2670.3	beat	blank	1	9538	15625
+2676.3	dock	[[323.0,570.0,36.0,36.0],[365.0,570.0,169.0,36.0]]
+2678.9	beat	blank	1	2616	15625
+2694.6	beat	blank	1	4044	15625
+2707.4	frame	syscommand	0xf012	4718849
+2709.8	frame	size-move	on	54 50 916 628
+2789.9	frame	size-move	off	54 50 916 628
+2793.0	beat	blank	6	2536	15625
+2812.1	beat	blank	1	2558	15625
+2820.3	beat	blank	1	5026	15625
+2833.1	beat	blank	1	2539	15625
+2846.5	beat	blank	1	3	15625
+3104.5	beat	blank	-	3	15625
+3136.3	beat	blank	-	2	15625
+3143.3	shield-script	tab	127.0.0.1	12464	true
+3143.4	nav-start	new	http://127.0.0.1:8017/routed/index.html	1
+3143.4	shield-script-late	sent	127.0.0.1
+3150.5	beat	blank	-	6684	15625
+3167.7	beat	blank	1	8634	15625
+3184.6	beat	blank	1	10039	15625
+3203.0	beat	blank	1	7096	15625
+3214.5	beat	blank	1	7609	15625
+3273.6	beat	blank	4	48038	15625
+3279.2	beat	blank	0	5504	15625
+3291.4	beat	blank	1	5111	15625
+3305.0	beat	blank	1	5226	15625
+3313.6	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","versionId":"0"}]}
+3314.0	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","targetId":"6E26D79C0A2CF9D91C46FA8BA6E867FE","versionId":"0"}]}
+3320.2	beat	blank	1	5115	15625
+3336.2	beat	blank	1	5112	15625
+3358.4	beat	blank	1	11539	15625
+3385.8	beat	blank	2	5327	15625
+3400.9	beat	blank	1	7308	15625
+3403.3	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","targetId":"6E26D79C0A2CF9D91C46FA8BA6E867FE","versionId":"0"}]}
+3414.5	beat	blank	1	5323	15625
+3432.0	beat	blank	1	5435	15625
+3464.1	load-started	http://127.0.0.1:8017/routed/index.html
+3464.4	dock	moving
+3464.7	shield-script-ready	321.9	127.0.0.1
+3464.8	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"starting","scriptLastModified":1796839232,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","targetId":"6E26D79C0A2CF9D91C46FA8BA6E867FE","versionId":"0"}]}
+3465.0	shield-script-late	ran	321.6	127.0.0.1
+3485.0	beat	blank	3	18494	15625
+3485.3	band	1	#ffffff
+3485.4	load-finished	http://127.0.0.1:8017/routed/index.html
+3495.3	beat	blank	1	9722	15625
+3500.4	beat	blank	0	5065	15625
+3511.4	beat	blank	1	5727	15625
+3524.7	beat	blank	1	5151	15625
+3541.4	beat	blank	1	7074	15625
+3559.2	beat	blank	1	6920	15625
+3574.1	beat	blank	1	7007	15625
+3589.0	beat	blank	1	5195	15625
+3605.6	beat	blank	1	9120	15625
+3618.7	beat	blank	1	4927	15625
+3632.8	beat	blank	1	4871	15625
+3649.6	beat	blank	1	5011	15625
+3665.3	beat	blank	1	4815	15625
+3679.9	beat	blank	1	4793	15625
+3698.8	beat	blank	1	7113	15625
+3714.3	beat	blank	1	6867	15625
+3730.6	beat	blank	1	6790	15625
+3743.5	beat	blank	1	6696	15625
+3762.7	beat	blank	1	8486	15625
+3775.0	beat	blank	1	6621	15625
+3794.2	beat	blank	1	9052	15625
+3809.8	beat	blank	1	8934	15625
+3821.9	beat	blank	1	6898	15625
+3838.4	beat	blank	1	6846	15625
+3854.6	beat	blank	1	6813	15625
+3867.2	beat	blank	1	4340	15625
+3883.6	beat	blank	1	2669	15625
+3899.6	beat	blank	1	2685	15625
+3915.7	beat	blank	1	6896	15625
+3928.6	beat	blank	1	2667	15625
+3944.0	beat	blank	1	2528	15625
+3960.1	beat	blank	1	4340	15625
+4031.3	beat	blank	4	37470	15625
+4031.4	dock	[[333.0,570.0,36.0,36.0],[375.0,570.0,149.0,36.0]]
+4031.4	beat	blank	0	3	15625
+4835.8	worker-stopped	1522	0	http://127.0.0.1:8017/routed-sw.js
+4838.5	beat	blank	-	3	15625
+4854.8	worker-stop	done
+4854.8	beat	blank	-	3	15625
+4864.7	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"stopping","scriptLastModified":1796839232,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","versionId":"0"}]}
+4864.8	beat	blank	-	2	15625
+4865.3	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"stopped","scriptLastModified":1796839232,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","versionId":"0"}]}
+4865.6	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"starting","scriptLastModified":1796839232,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","versionId":"0"}]}
+4865.8	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"starting","scriptLastModified":1796839232,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","targetId":"6E26D79C0A2CF9D91C46FA8BA6E867FE","versionId":"0"}]}
+4865.9	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"starting","scriptLastModified":1796839232,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","targetId":"6E26D79C0A2CF9D91C46FA8BA6E867FE","versionId":"0"}]}
+4866.1	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"request\":{\"destination\":\"document\",\"method\":\"GET\"},\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"127.0.0.1\",\"password\":\"*\",\"pathname\":\"/routed/*\",\"port\":\"8017\",\"protocol\":\"http\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"cache\"]}]","runningStatus":"running","scriptLastModified":1796839232,"scriptResponseTime":1796839697.829846,"scriptURL":"http://127.0.0.1:8017/routed-sw.js","status":"activated","targetId":"6E26D79C0A2CF9D91C46FA8BA6E867FE","versionId":"0"}]}
+4868.9	worker-request	4	7	let through	http://127.0.0.1:8017/routed/data?1796839704160	http://127.0.0.1:8017/routed/index.html	1
+4869.6	worker-request	4	7	let through	http://127.0.0.1:8017/favicon.ico	http://127.0.0.1:8017/routed/index.html	1
+4879.2	beat	blank	-	2	15625
+4879.9	dock	moving
+4900.9	beat	blank	-	5726	15625
+4918.7	beat	blank	1	10040	15625
+4927.1	beat	blank	1	2712	15625
+4960.4	beat	blank	2	3451	15625
+4974.1	beat	blank	1	2713	15625
+4989.9	beat	blank	1	2777	15625
+5006.7	beat	blank	1	4247	15625
+5021.0	beat	blank	1	2938	15625
+5037.1	beat	blank	1	2936	15625
+5053.1	beat	blank	1	2713	15625
+5069.7	beat	blank	1	2771	15625
+5085.7	beat	blank	1	4747	15625
+5101.4	beat	blank	1	4989	15625
+5115.2	beat	blank	1	3017	15625
+5132.1	beat	blank	1	2966	15625
+5148.1	beat	blank	1	4744	15625
+5163.8	beat	blank	1	4742	15625
+5177.1	beat	blank	1	2843	15625
+5193.3	beat	blank	1	2836	15625
+5209.1	beat	blank	1	2994	15625
+5226.5	beat	blank	1	4823	15625
+5241.9	beat	blank	1	4718	15625
+5257.3	beat	blank	1	4668	15625
+5270.8	beat	blank	1	2750	15625
+5279.5	shell-press	main	Left down	877 19
+5292.5	beat	blank	1	7286	15625
+5307.0	beat	blank	1	5387	15625
+5320.6	beat	blank	1	5320	15625
+5336.1	beat	blank	1	5263	15625
+5353.7	beat	blank	1	7116	15625
+5357.1	shell-press	main	Left up	877 19

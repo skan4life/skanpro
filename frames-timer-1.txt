@@ -1,0 +1,461 @@
+13.1	main
+16.8	loop-ready
+18.1	shield-started
+32.9	window-created
+36.4	colours-read
+42.2	shell-ready
+42.6	surface-ready
+42.8	host-ready
+42.9	more-fonts
+45.8	ext-pill	none
+45.9	tabs	4	active	3
+46.0	dock	[[345.0,610.0,36.0,36.0],[387.0,610.0,36.0,36.0],[429.0,610.0,36.0,36.0],[471.0,610.0,142.0,36.0]]
+46.1	laid-out
+93.9	on-screen
+105.3	top	{"height":38.0,"parts":{"close":[954.0,0.0,46.0,38.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,30.0,30.0]},"scale":1.0}
+106.6	window-shown
+115.5	engine-made	9	extensions on
+673.1	view	1
+673.9	shield-script	tab	127.0.0.1	12464	true
+674.0	held	tab	127.0.0.1
+676.4	view-created	569.7
+745.6	keyboard	page
+761.0	top	{"height":38.0,"parts":{"close":[954.0,0.0,46.0,38.0],"extensions":[730.0,4.0,30.0,30.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,30.0,30.0]},"scale":1.0}
+762.6	address	off
+777.2	window-focus	on
+791.1	keyboard	page
+799.1	shield-ready	387.3	10	0
+799.2	window-focus	off
+806.2	beat	timer	-	5193	15625
+806.5	sound-from	https://www.youtube.com	yes
+807.1	sound-from	https://m.youtube.com	yes
+807.2	sound-from	https://music.youtube.com	yes
+807.2	shield-script-ready	133.5	127.0.0.1
+807.2	released	tab	ready	133.3
+807.5	workers-watch	on
+824.5	workers	{"versions":[]}
+828.2	ext-engine	2	again 0	unknown 0	gone 0	other 2
+828.6	nav-start	new	http://127.0.0.1:8017/long.html?d	1
+840.4	beat	timer	2	6108	15625
+855.7	beat	timer	1	5524	15625
+871.8	beat	timer	1	5254	15625
+889.9	beat	timer	1	7324	15625
+902.7	beat	timer	1	4055	15625
+918.9	beat	timer	1	4531	15625
+936.9	beat	timer	1	6823	15625
+954.6	beat	timer	1	8428	15625
+968.0	beat	timer	1	5641	15625
+970.7	doc-request	tab	http://127.0.0.1:8017/long.html?d
+984.0	beat	timer	1	5713	15625
+1004.6	beat	timer	1	6517	15625
+1010.8	load-started	http://127.0.0.1:8017/long.html?d
+1022.5	beat	timer	1	8266	15625
+1023.7	dock	moving
+1042.7	beat	timer	2	12582	15625
+1057.0	beat	timer	1	8991	15625
+1059.3	site-icon-look	0	0	-
+1063.2	band	3	#ffffff
+1071.5	beat	timer	1	7034	15625
+1071.7	load-finished	http://127.0.0.1:8017/long.html?d
+1086.3	beat	timer	1	5462	15625
+1089.4	site-icon	none
+1102.0	beat	timer	1	5063	15625
+1115.8	beat	timer	0	2953	15625
+1131.8	beat	timer	1	3069	15625
+1147.9	beat	timer	1	3282	15625
+1163.9	beat	timer	1	3256	15625
+1179.7	beat	timer	1	3254	15625
+1195.4	beat	timer	2	3176	15625
+1211.5	beat	timer	1	3099	15625
+1227.5	beat	timer	1	3020	15625
+1243.7	beat	timer	1	3143	15625
+1259.8	beat	timer	1	3143	15625
+1275.8	beat	timer	1	3296	15625
+1291.9	beat	timer	1	3111	15625
+1307.9	beat	timer	1	3196	15625
+1324.0	beat	timer	1	3182	15625
+1340.0	beat	timer	1	3170	15625
+1355.9	beat	timer	1	3230	15625
+1372.0	beat	timer	1	3283	15625
+1387.9	beat	timer	1	3203	15625
+1403.7	beat	timer	1	3048	15625
+1419.7	beat	timer	1	3248	15625
+1435.7	beat	timer	1	3206	15625
+1451.7	beat	timer	1	3244	15625
+1466.0	beat	timer	1	1580	15625
+1482.1	beat	timer	1	1907	15625
+1498.2	beat	timer	1	2097	15625
+1514.0	beat	timer	1	2067	15625
+1529.8	beat	timer	1	2023	15625
+1545.6	beat	timer	1	1936	15625
+1561.6	beat	timer	1	2031	15625
+1577.4	beat	timer	1	2002	15625
+1593.1	beat	timer	1	1832	15625
+1609.1	beat	timer	1	1937	15625
+1623.0	dock	[[369.0,610.0,36.0,36.0],[411.0,610.0,36.0,36.0],[453.0,610.0,36.0,36.0],[495.0,610.0,93.0,36.0]]
+1623.0	beat	timer	1	3	15625
+2094.3	beat	timer	-	2	15625
+2226.2	beat	timer	-	2	15625
+2246.1	beat	timer	-	4213	15625
+2498.3	frame	syscommand	0xf012	3342559
+2498.8	frame	size-move	on	4 30 1016 668
+2578.1	frame	size-move	off	4 30 1016 668
+2578.9	beat	timer	-	2	15625
+3008.8	beat	timer	-	3	15625
+6903.7	beat	timer	-	2	15625
+6927.4	beat	timer	-	2306	15625
+6948.0	beat	timer	-	2094	15625
+6964.0	beat	timer	1	2324	15625
+6981.0	beat	timer	1	2919	15625
+6996.2	beat	timer	1	1744	15625
+7012.1	beat	timer	1	1726	15625
+7028.4	beat	timer	1	1959	15625
+7044.3	beat	timer	1	1695	15625
+7060.5	beat	timer	1	1772	15625
+7076.4	beat	timer	1	1761	15625
+7092.5	beat	timer	1	1859	15625
+7108.6	beat	timer	1	1909	15625
+7125.3	beat	timer	1	2919	15625
+7140.6	beat	timer	1	2073	15625
+7156.6	beat	timer	1	1822	15625
+7172.8	beat	timer	1	1936	15625
+7189.0	beat	timer	1	1964	15625
+7204.7	beat	timer	1	2039	15625
+7220.4	beat	timer	1	1956	15625
+7236.6	beat	timer	1	2018	15625
+7252.5	beat	timer	1	1953	15625
+7268.5	beat	timer	1	2106	15625
+7284.5	beat	timer	1	1957	15625
+7300.5	beat	timer	1	2030	15625
+7316.4	beat	timer	1	1982	15625
+7332.4	beat	timer	1	2051	15625
+7348.3	beat	timer	1	1965	15625
+7364.1	beat	timer	1	1868	15625
+7380.1	beat	timer	1	1975	15625
+7396.3	beat	timer	1	2050	15625
+7411.8	beat	timer	1	1776	15625
+7428.0	beat	timer	1	2280	15625
+7443.8	beat	timer	1	2117	15625
+7460.1	beat	timer	1	2267	15625
+7476.1	beat	timer	1	2322	15625
+7492.0	beat	timer	1	2172	15625
+7508.0	beat	timer	2	2065	15625
+7524.1	beat	timer	1	2193	15625
+7540.1	beat	timer	1	2252	15625
+7555.9	beat	timer	1	2050	15625
+7572.0	beat	timer	1	2146	15625
+7588.0	beat	timer	1	2114	15625
+7603.6	beat	timer	1	1860	15625
+7619.5	beat	timer	1	1915	15625
+7635.5	beat	timer	1	2044	15625
+7651.5	beat	timer	1	2093	15625
+7667.6	beat	timer	1	2059	15625
+7683.6	beat	timer	1	2109	15625
+7699.6	beat	timer	1	2012	15625
+7715.5	beat	timer	1	1916	15625
+7731.6	beat	timer	1	2139	15625
+7747.7	beat	timer	1	2359	15625
+7763.3	beat	timer	1	2148	15625
+7779.2	beat	timer	1	1912	15625
+7795.0	beat	timer	1	1855	15625
+7810.8	beat	timer	1	1854	15625
+7826.9	beat	timer	1	2072	15625
+7842.9	beat	timer	1	2102	15625
+7858.6	beat	timer	1	1935	15625
+7874.7	beat	timer	1	2082	15625
+7890.6	beat	timer	1	2011	15625
+7906.7	beat	timer	1	2128	15625
+7922.6	beat	timer	1	1911	15625
+7938.6	beat	timer	1	2029	15625
+7954.5	beat	timer	1	1929	15625
+7970.5	beat	timer	1	1996	15625
+7986.5	beat	timer	1	1980	15625
+8002.4	beat	timer	1	1992	15625
+8018.5	beat	timer	1	2122	15625
+8034.5	beat	timer	1	2023	15625
+8050.3	beat	timer	1	2075	15625
+8066.3	beat	timer	1	1982	15625
+8082.4	beat	timer	1	2068	15625
+8098.6	beat	timer	1	2182	15625
+8114.3	beat	timer	1	2041	15625
+8130.4	beat	timer	1	2003	15625
+8146.6	beat	timer	1	1961	15625
+8162.7	beat	timer	1	2358	15625
+8178.9	beat	timer	1	2475	15625
+8194.0	beat	timer	1	1876	15625
+8210.3	beat	timer	1	2052	15625
+8226.3	beat	timer	1	2031	15625
+8242.3	beat	timer	2	2238	15625
+8257.7	beat	timer	0	2009	15625
+8273.3	beat	timer	1	1861	15625
+8289.7	beat	timer	2	2135	15625
+8305.9	beat	timer	1	2257	15625
+8322.1	beat	timer	1	2471	15625
+8338.2	beat	timer	1	2334	15625
+8353.8	beat	timer	1	2098	15625
+8370.0	beat	timer	1	2520	15625
+8385.7	beat	timer	1	2431	15625
+8401.6	beat	timer	1	2214	15625
+8417.6	beat	timer	1	2239	15625
+8433.0	beat	timer	1	1923	15625
+8449.2	beat	timer	1	1940	15625
+8465.3	beat	timer	1	2191	15625
+8481.7	beat	timer	1	2385	15625
+8497.7	beat	timer	1	2286	15625
+8513.7	beat	timer	1	2271	15625
+8529.5	beat	timer	1	2148	15625
+8545.2	beat	timer	1	1911	15625
+8561.4	beat	timer	1	2047	15625
+8577.6	beat	timer	1	2174	15625
+8595.3	beat	timer	1	4010	15625
+8609.4	beat	timer	1	2140	15625
+8625.6	beat	timer	1	2249	15625
+8641.8	beat	timer	1	2384	15625
+8657.7	beat	timer	1	2143	15625
+8673.8	beat	timer	1	2395	15625
+8689.6	beat	timer	1	2026	15625
+8705.2	beat	timer	1	1906	15625
+8721.6	beat	timer	1	2348	15625
+8737.6	beat	timer	1	2302	15625
+8753.6	beat	timer	1	2250	15625
+8769.5	beat	timer	1	2252	15625
+8785.4	beat	timer	1	2145	15625
+8801.7	beat	timer	1	2573	15625
+8817.1	beat	timer	1	2195	15625
+8833.2	beat	timer	1	2172	15625
+8849.5	beat	timer	1	2262	15625
+8865.4	beat	timer	1	2472	15625
+8881.3	beat	timer	1	2379	15625
+8897.2	beat	timer	1	2429	15625
+8913.4	beat	timer	1	2691	15625
+8928.9	beat	timer	1	2287	15625
+8944.7	beat	timer	1	2272	15625
+8960.1	beat	timer	1	1906	15625
+8976.4	beat	timer	1	2109	15625
+8992.6	beat	timer	2	2198	15625
+9008.9	beat	timer	1	2315	15625
+9025.0	beat	timer	1	2423	15625
+9040.9	beat	timer	1	2121	15625
+9056.7	beat	timer	1	2052	15625
+9072.6	beat	timer	1	2206	15625
+9088.3	beat	timer	1	1992	15625
+9104.5	beat	timer	1	2469	15625
+9120.4	beat	timer	1	2416	15625
+9135.9	beat	timer	1	2103	15625
+9152.4	beat	timer	1	2393	15625
+9168.0	beat	timer	1	2221	15625
+9183.9	beat	timer	1	2172	15625
+9199.8	beat	timer	1	2213	15625
+9215.8	beat	timer	1	2218	15625
+9231.9	beat	timer	1	2328	15625
+9248.0	beat	timer	1	2324	15625
+9264.1	beat	timer	1	2323	15625
+9279.9	beat	timer	1	2092	15625
+9295.8	beat	timer	1	2178	15625
+9311.7	beat	timer	1	2238	15625
+9327.7	beat	timer	1	2178	15625
+9343.8	beat	timer	1	2427	15625
+9359.8	beat	timer	1	2275	15625
+9375.7	beat	timer	1	2143	15625
+9391.8	beat	timer	1	2353	15625
+9407.7	beat	timer	1	2231	15625
+9423.8	beat	timer	1	2354	15625
+9439.8	beat	timer	1	2339	15625
+9455.9	beat	timer	1	2346	15625
+9472.0	beat	timer	1	2324	15625
+9488.0	beat	timer	1	2220	15625
+9503.9	beat	timer	1	2260	15625
+9519.8	beat	timer	1	2102	15625
+9536.0	beat	timer	1	2026	15625
+9551.7	beat	timer	1	1995	15625
+9567.3	beat	timer	1	1834	15625
+9583.4	beat	timer	1	2159	15625
+9599.4	beat	timer	1	2257	15625
+9615.5	beat	timer	1	2279	15625
+9631.4	beat	timer	1	2223	15625
+9647.3	beat	timer	1	2241	15625
+9663.2	beat	timer	1	2205	15625
+9679.1	beat	timer	1	2164	15625
+9694.8	beat	timer	1	2027	15625
+9710.7	beat	timer	1	2063	15625
+9726.6	beat	timer	2	2097	15625
+9742.6	beat	timer	1	2230	15625
+9758.6	beat	timer	1	2227	15625
+9774.7	beat	timer	1	2410	15625
+9790.8	beat	timer	1	2294	15625
+9806.8	beat	timer	1	2312	15625
+9822.8	beat	timer	1	2298	15625
+9838.7	beat	timer	1	2170	15625
+9854.8	beat	timer	1	2352	15625
+9871.1	beat	timer	1	2513	15625
+9887.0	beat	timer	1	2710	15625
+9902.3	beat	timer	1	2120	15625
+9918.5	beat	timer	1	2477	15625
+9934.0	beat	timer	1	2325	15625
+9950.2	beat	timer	1	2451	15625
+9966.4	beat	timer	1	2575	15625
+9982.0	beat	timer	1	2422	15625
+9998.2	beat	timer	1	2433	15625
+10014.9	beat	timer	1	2848	15625
+10030.9	beat	timer	1	2796	15625
+10046.6	beat	timer	1	2438	15625
+10063.7	beat	timer	1	3331	15625
+10079.6	beat	timer	1	2947	15625
+10094.6	beat	timer	1	2055	15625
+10111.3	beat	timer	1	2582	15625
+10126.9	beat	timer	1	2500	15625
+10143.0	beat	timer	1	2696	15625
+10157.9	beat	timer	1	1863	15625
+10173.8	beat	timer	1	2063	15625
+10189.6	beat	timer	1	1860	15625
+10205.4	beat	timer	1	1915	15625
+10221.1	beat	timer	1	1691	15625
+10237.0	beat	timer	1	1734	15625
+10252.7	beat	timer	1	1660	15625
+10270.5	beat	timer	1	3568	15625
+10284.5	beat	timer	1	1871	15625
+10301.2	beat	timer	1	2831	15625
+10316.2	beat	timer	1	1792	15625
+10331.9	beat	timer	1	1786	15625
+10348.5	beat	timer	1	2478	15625
+10364.5	beat	timer	1	2768	15625
+10379.4	beat	timer	1	1827	15625
+10396.1	beat	timer	1	2844	15625
+10411.2	beat	timer	1	1922	15625
+10427.1	beat	timer	1	1978	15625
+10443.2	beat	timer	1	2061	15625
+10459.3	beat	timer	1	2238	15625
+10474.9	beat	timer	1	1932	15625
+10490.7	beat	timer	1	1853	15625
+10506.5	beat	timer	1	1747	15625
+10522.5	beat	timer	1	1946	15625
+10538.4	beat	timer	1	1997	15625
+10554.2	beat	timer	1	1928	15625
+10570.2	beat	timer	1	1988	15625
+10586.0	beat	timer	2	1857	15625
+10601.7	beat	timer	1	1759	15625
+10617.6	beat	timer	1	1788	15625
+10633.4	beat	timer	1	1796	15625
+10649.4	beat	timer	1	1884	15625
+10665.3	beat	timer	1	1932	15625
+10681.5	beat	timer	1	1886	15625
+10697.8	beat	timer	1	1793	15625
+10713.7	beat	timer	1	1730	15625
+10729.8	beat	timer	1	1737	15625
+10745.7	beat	timer	1	1748	15625
+10761.9	beat	timer	1	1959	15625
+10778.1	beat	timer	1	2105	15625
+10794.1	beat	timer	1	2055	15625
+10809.7	beat	timer	1	1885	15625
+10825.6	beat	timer	1	1887	15625
+10841.6	beat	timer	1	2088	15625
+10857.3	beat	timer	1	2028	15625
+10873.5	beat	timer	1	1948	15625
+10889.4	beat	timer	1	2096	15625
+10905.3	beat	timer	1	2216	15625
+10920.8	beat	timer	1	2026	15625
+10936.7	beat	timer	1	2237	15625
+10952.0	beat	timer	1	1875	15625
+10968.3	beat	timer	1	2109	15625
+10984.3	beat	timer	1	2057	15625
+11000.3	beat	timer	1	2010	15625
+11016.4	beat	timer	1	2140	15625
+11032.4	beat	timer	1	2065	15625
+11048.3	beat	timer	1	2203	15625
+11064.7	beat	timer	1	2704	15625
+11079.8	beat	timer	1	1851	15625
+11095.8	beat	timer	1	1982	15625
+11112.0	beat	timer	1	2141	15625
+11129.0	beat	timer	1	3042	15625
+11143.6	beat	timer	1	1630	15625
+11159.9	beat	timer	1	1813	15625
+11175.8	beat	timer	1	1897	15625
+11191.8	beat	timer	1	2054	15625
+11208.0	beat	timer	1	2219	15625
+11223.3	beat	timer	1	1868	15625
+11239.6	beat	timer	1	2048	15625
+11255.7	beat	timer	1	2186	15625
+11271.7	beat	timer	1	2156	15625
+11287.7	beat	timer	1	2329	15625
+11303.6	beat	timer	1	2073	15625
+11319.6	beat	timer	1	2003	15625
+11335.5	beat	timer	1	2151	15625
+11351.5	beat	timer	1	2102	15625
+11367.6	beat	timer	2	2126	15625
+11383.7	beat	timer	1	2090	15625
+11399.7	beat	timer	1	2074	15625
+11415.8	beat	timer	1	2183	15625
+11431.7	beat	timer	1	2168	15625
+11447.6	beat	timer	1	2201	15625
+11463.9	beat	timer	1	2331	15625
+11479.8	beat	timer	1	2109	15625
+11495.6	beat	timer	1	2153	15625
+11511.5	beat	timer	1	2103	15625
+11527.3	beat	timer	1	2054	15625
+11543.2	beat	timer	1	2150	15625
+11558.8	beat	timer	1	1953	15625
+11575.2	beat	timer	1	2183	15625
+11591.1	beat	timer	1	2121	15625
+11606.9	beat	timer	1	2122	15625
+11623.0	beat	timer	1	2165	15625
+11638.9	beat	timer	1	2086	15625
+11655.1	beat	timer	1	2297	15625
+11671.4	beat	timer	1	2537	15625
+11687.1	beat	timer	1	2550	15625
+11702.6	beat	timer	1	2284	15625
+11719.2	beat	timer	1	2591	15625
+11734.6	beat	timer	1	2163	15625
+11750.5	beat	timer	1	2158	15625
+11766.6	beat	timer	1	2342	15625
+11782.3	beat	timer	1	2234	15625
+11798.1	beat	timer	1	2294	15625
+11813.6	beat	timer	1	2124	15625
+11829.6	beat	timer	1	2272	15625
+11845.3	beat	timer	1	2263	15625
+11860.7	beat	timer	1	1946	15625
+11877.0	beat	timer	1	2093	15625
+11893.3	beat	timer	1	2257	15625
+11909.1	beat	timer	1	2112	15625
+11925.0	beat	timer	1	2104	15625
+11940.9	beat	timer	1	1999	15625
+11956.9	beat	timer	1	1973	15625
+11972.9	beat	timer	1	2001	15625
+11988.9	beat	timer	1	2005	15625
+12004.7	beat	timer	1	1883	15625
+12020.7	beat	timer	1	1976	15625
+12036.8	beat	timer	1	2110	15625
+12053.2	beat	timer	1	2362	15625
+12069.2	beat	timer	1	2317	15625
+12085.1	beat	timer	1	2107	15625
+12101.0	beat	timer	1	2227	15625
+12116.9	beat	timer	1	2130	15625
+12132.6	beat	timer	1	2026	15625
+12149.0	beat	timer	2	2172	15625
+12164.8	beat	timer	1	2076	15625
+12180.5	beat	timer	1	1946	15625
+12196.7	beat	timer	1	2043	15625
+12212.6	beat	timer	1	2068	15625
+12228.3	beat	timer	1	1923	15625
+12244.1	beat	timer	1	1899	15625
+12260.1	beat	timer	1	1992	15625
+12275.9	beat	timer	1	1957	15625
+12291.8	beat	timer	1	2054	15625
+12307.6	beat	timer	1	1906	15625
+12323.4	beat	timer	1	1839	15625
+12339.4	beat	timer	1	2033	15625
+12355.3	beat	timer	1	2041	15625
+12371.3	beat	timer	1	2037	15625
+12387.2	beat	timer	1	2029	15625
+12402.9	beat	timer	1	1917	15625
+12418.8	beat	timer	1	1936	15625
+12434.6	beat	timer	1	1881	15625
+12450.5	beat	timer	1	1963	15625
+12466.6	beat	timer	1	2124	15625
+12482.4	beat	timer	1	2106	15625
+12498.4	beat	timer	1	2174	15625
+12514.2	beat	timer	1	2028	15625
+12529.9	beat	timer	1	1919	15625
+12545.9	beat	timer	1	2055	15625
+12561.8	beat	timer	1	2036	15625
+12577.6	beat	timer	1	2017	15625
+12591.4	beat	timer	1	2	15625

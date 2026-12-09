@@ -1,0 +1,238 @@
+31.8	main
+36.4	loop-ready
+37.7	shield-started
+38.0	updates-on
+67.6	window-created
+70.2	colours-read
+76.4	shell-ready
+80.0	surface-ready
+80.2	host-ready
+80.3	more-fonts
+83.6	ext-pill	none
+84.0	tabs	2	active	1
+84.2	dock	[[337.0,570.0,36.0,36.0],[379.0,570.0,142.0,36.0]]
+84.2	laid-out
+128.9	on-screen
+145.1	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+147.4	window-shown
+155.8	engine-made	8	extensions on
+899.1	view	1
+903.7	shield-script	tab	127.0.0.2	41100	true
+904.4	held	tab	127.0.0.2
+904.6	view-created	757.1
+945.9	keyboard	page
+951.9	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+952.5	address	off
+965.4	window-focus	on
+976.5	keyboard	page
+983.0	shield-ready	389.1	10	0
+983.1	window-focus	off
+987.7	beat	blank	-	2837	15625
+988.1	sound-from	https://www.youtube.com	yes
+988.3	sound-from	https://m.youtube.com	yes
+988.3	sound-from	https://music.youtube.com	yes
+988.3	shield-script-ready	85.6	127.0.0.2
+988.3	released	tab	ready	83.9
+988.6	workers-watch	on
+988.7	workers	{"versions":[]}
+1024.5	ext-engine	2	again 0	unknown 0	gone 0	other 2
+1025.8	nav-start	new	http://127.0.0.2:8017/shield.html	1
+1032.2	beat	blank	3	5869	15625
+1038.4	beat	blank	0	6097	15625
+1047.1	beat	blank	1	2936	15625
+1066.9	beat	blank	1	5882	15625
+1080.8	beat	blank	1	4326	15625
+1099.0	beat	blank	1	5488	15625
+1104.2	doc-request	tab	http://127.0.0.2:8017/shield.html
+1136.4	beat	blank	2	28126	15625
+1137.1	load-started	http://127.0.0.2:8017/shield.html
+1158.2	beat	blank	2	20690	15625
+1158.7	frame-start	http://127.0.0.3:8017/shield-frame.html?name=other
+1164.0	shield-script	frame	127.0.0.3	41100	true
+1165.1	dock	moving
+1165.3	frame-start	http://127.0.0.3:8017/shield-blocked-frame.html?name=blocked
+1166.3	frame-start	about:blank
+1175.1	beat	blank	1	8465	15625
+1175.4	doc-request	frame	http://127.0.0.3:8017/shield-frame.html?name=other
+1175.5	held	frame	127.0.0.3
+1175.6	doc-request	frame	http://127.0.0.3:8017/shield-blocked-frame.html?name=blocked
+1175.6	held	frame	127.0.0.3
+1186.0	beat	blank	1	5533	15625
+1211.2	beat	blank	1	25093	15625
+1343.2	beat	blank	9	127962	15625
+1348.0	shield-script-ready	184.9	127.0.0.3
+1348.0	released	frame	ready	172.5
+1351.9	released	frame	ready	172.4
+1361.8	shield-seen	3	3	0
+1372.1	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":0,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"new","versionId":"0"}]}
+1377.0	band	1	#ffffff
+1377.4	worker-request	4	16	let through	http://127.0.0.2:8017/shield-sw.js	http://127.0.0.2:8017/shield.html	1
+1441.8	beat	blank	6	61808	15625
+1522.4	beat	blank	5	14064	15625
+1522.6	shield-seen	1	1	0
+1537.4	beat	blank	1	14581	15625
+1609.8	beat	blank	5	72122	15625
+1646.8	beat	blank	2	33589	15625
+1647.1	site-icon-look	0	0	-
+1663.8	load-finished	http://127.0.0.2:8017/shield.html
+1673.1	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"stopped","scriptLastModified":1796839232,"scriptResponseTime":1796840783.204344,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"new","versionId":"0"}]}
+1673.2	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"starting","scriptLastModified":1796839232,"scriptResponseTime":1796840783.204344,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"new","versionId":"0"}]}
+1673.3	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"starting","scriptLastModified":1796839232,"scriptResponseTime":1796840783.204344,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"new","targetId":"BBED78B8D9C34A176C86BBEDE0B58559","versionId":"0"}]}
+1673.7	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"starting","scriptLastModified":1796839232,"scriptResponseTime":1796840783.204344,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"installing","targetId":"BBED78B8D9C34A176C86BBEDE0B58559","versionId":"0"}]}
+1673.9	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"running","scriptLastModified":1796839232,"scriptResponseTime":1796840783.204344,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"installing","targetId":"BBED78B8D9C34A176C86BBEDE0B58559","versionId":"0"}]}
+1674.0	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"running","scriptLastModified":1796839232,"scriptResponseTime":1796840783.204344,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"installed","targetId":"BBED78B8D9C34A176C86BBEDE0B58559","versionId":"0"}]}
+1674.0	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"running","scriptLastModified":1796839232,"scriptResponseTime":1796840783.204344,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"activating","targetId":"BBED78B8D9C34A176C86BBEDE0B58559","versionId":"0"}]}
+1675.4	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"running","scriptLastModified":1796839232,"scriptResponseTime":1796840783.204344,"scriptURL":"http://127.0.0.2:8017/shield-sw.js","status":"activated","targetId":"BBED78B8D9C34A176C86BBEDE0B58559","versionId":"0"}]}
+1675.6	worker-request	4	7	let through	http://127.0.0.2:8017/shield-blocked.json?sw=1796840783220	http://127.0.0.2:8017/shield-sw.js	1
+1676.0	site-icon	none
+1676.2	dock	[[336.0,570.0,36.0,36.0],[378.0,570.0,143.0,36.0]]
+1690.6	beat	blank	3	14324	15625
+1692.8	beat	blank	0	1910	15625
+1699.5	worker-request	4	7	let through	http://127.0.0.2:8017/shield-blocked.json?p25=1796840783247	http://127.0.0.2:8017/shield-sw.js	1
+1703.7	beat	blank	1	2582	15625
+1718.5	beat	blank	1	2264	15625
+1730.5	worker-request	4	7	let through	http://127.0.0.2:8017/shield-blocked.json?p50=1796840783278	http://127.0.0.2:8017/shield-sw.js	1
+1734.4	beat	blank	1	2663	15625
+1749.0	beat	blank	1	1555	15625
+1765.0	beat	blank	1	1779	15625
+1777.5	worker-request	4	7	let through	http://127.0.0.2:8017/shield-blocked.json?p100=1796840783324	http://127.0.0.2:8017/shield-sw.js	1
+1781.1	beat	blank	1	2386	15625
+1795.7	beat	blank	1	1595	15625
+1811.7	beat	blank	1	1783	15625
+1827.4	beat	blank	1	1885	15625
+1842.9	beat	blank	1	1993	15625
+1858.8	beat	blank	1	1679	15625
+1874.2	beat	blank	1	1618	15625
+1889.8	beat	blank	1	1699	15625
+1890.0	worker-request	4	7	let through	http://127.0.0.2:8017/shield-blocked.json?p200=1796840783435	http://127.0.0.2:8017/shield-sw.js	1
+1905.3	beat	blank	1	1750	15625
+1921.1	beat	blank	1	1537	15625
+1936.6	beat	blank	1	1702	15625
+1952.3	beat	blank	1	2003	15625
+1967.8	beat	blank	1	1743	15625
+1983.8	beat	blank	1	1603	15625
+1984.0	worker-request	4	7	let through	http://127.0.0.2:8017/shield-blocked.json?sw2=1796840783529	http://127.0.0.2:8017/shield-sw.js	1
+1998.9	beat	blank	1	1610	15625
+2013.1	beat	blank	1	2	15625
+2129.6	beat	blank	-	2	15625
+3065.8	beat	blank	-	2	15625
+3174.2	worker-request	4	7	let through	http://127.0.0.2:8017/shield-blocked.json?sw3=1796840784721	http://127.0.0.2:8017/shield-sw.js	1
+3174.3	beat	blank	-	3	15625
+3669.1	dock	moving
+3671.1	beat	blank	-	1762	15625
+3686.7	beat	blank	1	1914	15625
+3702.2	beat	blank	1	1775	15625
+3718.9	beat	blank	1	2473	15625
+3733.5	beat	blank	1	1826	15625
+3749.2	beat	blank	1	1944	15625
+3765.0	beat	blank	1	2092	15625
+3782.1	beat	blank	1	3028	15625
+3796.5	beat	blank	1	2163	15625
+3811.9	beat	blank	1	1934	15625
+3827.5	beat	blank	1	1857	15625
+3843.1	beat	blank	1	1879	15625
+3860.0	beat	blank	1	2992	15625
+3875.2	beat	blank	1	2849	15625
+3891.7	beat	blank	1	2987	15625
+3907.4	beat	blank	1	3034	15625
+3922.6	beat	blank	1	2915	15625
+3936.9	beat	blank	1	2069	15625
+3955.3	beat	blank	1	4278	15625
+3969.1	beat	blank	1	3044	15625
+3984.0	beat	blank	1	2136	15625
+3999.5	beat	blank	1	1802	15625
+4018.0	beat	blank	1	2626	15625
+4030.7	beat	blank	1	2004	15625
+4047.6	beat	blank	1	2429	15625
+4061.7	beat	blank	1	1926	15625
+4078.1	beat	blank	1	2571	15625
+4093.8	beat	blank	1	2427	15625
+4110.5	beat	blank	1	2016	15625
+4124.0	beat	blank	1	1727	15625
+4146.1	beat	blank	1	6084	15625
+4162.0	beat	blank	1	2852	15625
+4174.0	beat	blank	1	3891	15625
+4189.5	beat	blank	1	4731	15625
+4202.9	beat	blank	1	2395	15625
+4218.5	beat	blank	1	2317	15625
+4234.3	beat	blank	1	2481	15625
+4249.8	beat	blank	1	2305	15625
+4265.2	beat	blank	1	2117	15625
+4279.0	dock	[[313.0,570.0,36.0,36.0],[355.0,570.0,190.0,36.0]]
+4279.0	beat	blank	1	3	15625
+5669.1	beat	blank	-	3	15625
+7908.0	update-ready	99.0.0
+7909.7	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[215.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0],"update":[551.0,6.0,73.0,26.0]},"scale":1.0}
+7911.5	beat	blank	-	1379	15625
+7920.8	beat	blank	1	1646	15625
+7936.9	beat	blank	1	1936	15625
+7952.6	beat	blank	1	1976	15625
+7968.0	beat	blank	1	1979	15625
+7983.8	beat	blank	1	2082	15625
+7999.9	beat	blank	1	2373	15625
+8015.6	beat	blank	1	2443	15625
+8030.8	beat	blank	1	1959	15625
+8046.6	beat	blank	1	2007	15625
+8061.5	beat	blank	1	1606	15625
+8077.4	beat	blank	1	1661	15625
+8092.9	beat	blank	1	1780	15625
+8108.7	beat	blank	1	2048	15625
+8124.4	beat	blank	1	1904	15625
+8139.6	beat	blank	1	1772	15625
+8155.8	beat	blank	1	1898	15625
+8171.8	beat	blank	1	2548	15625
+8187.0	beat	blank	1	2212	15625
+8202.7	beat	blank	1	1843	15625
+8218.7	beat	blank	1	2196	15625
+8233.8	beat	blank	1	2150	15625
+8249.6	beat	blank	1	1999	15625
+8265.6	beat	blank	1	2261	15625
+8280.7	beat	blank	1	2022	15625
+8296.6	beat	blank	1	2217	15625
+8312.4	beat	blank	1	2255	15625
+8328.0	beat	blank	1	2158	15625
+8343.5	beat	blank	1	2264	15625
+8359.3	beat	blank	1	2231	15625
+8374.6	beat	blank	1	2240	15625
+8390.3	beat	blank	1	2001	15625
+8405.5	beat	blank	1	1974	15625
+8421.2	beat	blank	1	1999	15625
+8437.0	beat	blank	1	2002	15625
+8452.7	beat	blank	1	1972	15625
+8467.8	beat	blank	1	1884	15625
+8483.6	beat	blank	1	1993	15625
+8499.5	beat	blank	1	2098	15625
+8515.3	beat	blank	1	2080	15625
+8530.6	beat	blank	1	2014	15625
+8546.2	beat	blank	1	1861	15625
+8562.1	beat	blank	1	2146	15625
+8577.5	beat	blank	1	2144	15625
+8593.5	beat	blank	1	2154	15625
+8606.7	beat	blank	1	2	15625
+8727.6	beat	blank	-	3753	15625
+8733.9	beat	blank	1	1645	15625
+8749.5	beat	blank	1	1875	15625
+8765.2	beat	blank	1	1976	15625
+8780.6	beat	blank	1	2046	15625
+8796.1	beat	blank	1	1837	15625
+8811.9	beat	blank	1	1999	15625
+8827.6	beat	blank	1	1976	15625
+8843.4	beat	blank	1	2003	15625
+8858.6	beat	blank	1	1934	15625
+8874.3	beat	blank	1	1992	15625
+8890.1	beat	blank	1	2074	15625
+8905.9	beat	blank	1	2047	15625
+8921.1	beat	blank	1	1957	15625
+8936.9	beat	blank	1	1964	15625
+8952.6	beat	blank	1	1991	15625
+8968.4	beat	blank	1	2085	15625
+8983.6	beat	blank	1	1957	15625
+8999.5	beat	blank	1	2143	15625
+9005.2	shell-press	main	Left down	588 19
+9017.1	beat	blank	1	4027	15625
+9030.7	beat	blank	1	1801	15625
+9046.4	beat	blank	1	1874	15625
+9062.2	beat	blank	1	1991	15625
+9077.3	beat	blank	1	1836	15625
+9082.2	shell-press	main	Left up	588 19
+9092.8	update-applied	99.0.0	shield-swapped
