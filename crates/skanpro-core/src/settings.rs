@@ -220,6 +220,10 @@ pub struct Settings {
     /// chose this on a card; the switch lets it be turned off (D-100).
     pub dock_tuck: bool,
     pub reduce_motion: bool,
+    /// The top bar's ground takes the colour at the top of the page, so
+    /// that the page seems to run up to the window's edge (D-092). Off: it
+    /// keeps the theme's colour. A theme from the store keeps its own.
+    pub top_follows_page: bool,
     /// Search engine id, see `omnibox::ENGINES`.
     pub search_engine: String,
     /// Reopen the previous tabs at startup.
@@ -258,6 +262,7 @@ impl Default for Settings {
             dock_compact: false,
             dock_tuck: true,
             reduce_motion: false,
+            top_follows_page: true,
             search_engine: "google".into(),
             restore_session: true,
             sleep_tabs: true,
@@ -399,6 +404,16 @@ mod tests {
         s.set("dock_tuck", json!(false)).unwrap();
         s.set("mini_button", json!(false)).unwrap();
         assert!(!s.dock_tuck && !s.mini_button);
+    }
+
+    #[test]
+    fn the_top_bar_follows_the_page_also_for_a_file_from_before() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
+        assert!(older.top_follows_page);
+        let mut s = Settings::default();
+        s.set("top_follows_page", json!(false)).unwrap();
+        assert!(!s.top_follows_page);
+        assert!(s.set("top_follows_page", json!("#fff")).is_err());
     }
 
     #[test]

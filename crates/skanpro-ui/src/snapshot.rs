@@ -50,10 +50,24 @@ impl Scene {
     }
 
     fn save(&mut self, name: &str) {
+        let page = if self.shell.theme().dark { Rgba::hex(0x121212) } else { Rgba::WHITE };
+        self.save_over(name, page, page);
+    }
+
+    /// As `save`, over a page whose header (its first 64 px) is `header`
+    /// and whose body is `body`: the top bar's ground takes the header's
+    /// colour (D-092).
+    fn save_over(&mut self, name: &str, header: Rgba, body: Rgba) {
         self.shell.paint();
         let (w, h) = ((self.width * self.scale) as u32, (self.height * self.scale) as u32);
         let mut out = Pixmap::new(w, h).unwrap();
-        out.fill(if self.shell.theme().dark { Rgba::hex(0x121212) } else { Rgba::WHITE }.skia());
+        out.fill(body.skia());
+        let top = topbar::HEIGHT * self.scale;
+        if let Some(rect) = tiny_skia::Rect::from_xywh(0.0, top, w as f32, 64.0 * self.scale) {
+            let mut paint = tiny_skia::Paint::default();
+            paint.set_color(header.skia());
+            out.fill_rect(rect, &paint, Transform::identity(), None);
+        }
         let paint = PixmapPaint::default();
         out.draw_pixmap(0, 0, self.shell.top_pixels().as_ref(), &paint, Transform::identity(), None);
         let dock = self.shell.dock_pixels();
@@ -66,7 +80,7 @@ impl Scene {
 }
 
 fn youtube_page() -> PageState {
-    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true, zoom: None }
+    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true, zoom: None, band: None }
 }
 
 #[test]
@@ -82,7 +96,7 @@ fn snapshot_light() {
 fn snapshot_dark_hidpi() {
     let mut s = scene(1100.0, 300.0, 2.0, true, DockSize::Medium, false);
     s.shell.set_tabs(&sample_tabs(), Some(TabId(1)));
-    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true, zoom: None });
+    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true, zoom: None, band: None });
     for _ in 0..20 {
         s.shell.tick(1.0 / 60.0);
     }
@@ -137,8 +151,10 @@ fn snapshot_zoom() {
     s.shell.focus_address();
     s.settle();
     assert_eq!(s.shell.top.button_at(x, y), None);
-    // The default again: it shrinks away.
+    // The default again: it shrinks away. (The pointer leaves the pill
+    // first, which swells under it since D-092.)
     s.shell.blur_address();
+    s.shell.input(Input::Leave, &mut MemoryClipboard::default());
     s.shell.set_page(youtube_page());
     s.settle();
     assert_eq!(s.shell.zoom_badge(), None);
@@ -196,6 +212,74 @@ fn snapshot_store_themes() {
         s.settle();
         s.save(&format!("store-{name}"));
     }
+}
+
+/// The top bar on a page's own colour (D-092): no strip of its own, the
+/// controls in glass pills, the caption buttons in a colour that reads on
+/// the ground, and the address pill swelling under the pointer.
+#[test]
+fn snapshot_top_follows_page() {
+    for (name, dark, header) in [
+        ("white", false, Rgba::WHITE),
+        ("youtube-dark", false, Rgba::hex(0x0F0F0F)),
+        ("green-on-dark", true, Rgba::hex(0x1E6B52)),
+    ] {
+        let mut s = scene(1100.0, 300.0, 1.0, dark, DockSize::Medium, false);
+        s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        s.shell.set_page(PageState { band: Some(header), ..youtube_page() });
+        s.settle();
+        let body = if header == Rgba::hex(0x0F0F0F) || dark { Rgba::hex(0x121212) } else { Rgba::WHITE };
+        s.save_over(&format!("topbar-band-{name}"), header, body);
+        // The ground between the controls is the page's colour.
+        s.shell.paint();
+        let top = s.shell.top_pixels();
+        let field = s.shell.top.field_rect();
+        let gap = top.pixel((field.x - 12.0) as u32, 3).unwrap();
+        assert_eq!((gap.red(), gap.green(), gap.blue()), (header.0, header.1, header.2), "{name}");
+    }
+
+    // Under the pointer the pill swells, and settles back after.
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(PageState { band: Some(Rgba::WHITE), ..youtube_page() });
+    s.settle();
+    let rest = s.shell.top.field_rect();
+    s.shell.input(Input::Move { x: rest.cx(), y: rest.cy() }, &mut MemoryClipboard::default());
+    for _ in 0..4 {
+        s.shell.tick(1.0 / 60.0);
+    }
+    s.save_over("topbar-swell-midway", Rgba::WHITE, Rgba::WHITE);
+    s.settle();
+    let swollen = s.shell.top.field_rect();
+    assert!(swollen.w > rest.w + 10.0 && swollen.h > rest.h, "{swollen:?} vs {rest:?}");
+    assert!((swollen.cx() - rest.cx()).abs() < 0.5, "it swells around its middle");
+    s.save_over("topbar-swell", Rgba::WHITE, Rgba::WHITE);
+    s.shell.input(Input::Leave, &mut MemoryClipboard::default());
+    s.settle();
+    assert!((s.shell.top.field_rect().w - rest.w).abs() < 0.5);
+
+    // Pressed, it opens wide with a bounce: past the wide size for a moment.
+    s.shell.focus_address();
+    let mut widest = 0.0f32;
+    for _ in 0..40 {
+        s.shell.tick(1.0 / 60.0);
+        widest = widest.max(s.shell.top.field_rect().w);
+    }
+    let wide = s.shell.top.field_rect().w;
+    assert!(widest > wide + 2.0, "a bounce past {wide}: {widest}");
+    s.save_over("topbar-focused-on-page", Rgba::WHITE, Rgba::WHITE);
+
+    // A theme from the store keeps its own colour: the app gives no band.
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_page(PageState { band: Some(Rgba::hex(0x0F0F0F)), ..youtube_page() });
+    s.settle();
+    s.shell.set_page(PageState { band: None, ..youtube_page() });
+    s.settle();
+    s.shell.paint();
+    let field = s.shell.top.field_rect();
+    let gap = s.shell.top_pixels().pixel((field.x - 12.0) as u32, 3).unwrap();
+    let theme = s.shell.theme().bg_top;
+    assert_eq!((gap.red(), gap.green(), gap.blue()), (theme.0, theme.1, theme.2), "back to the theme's ground");
 }
 
 #[test]

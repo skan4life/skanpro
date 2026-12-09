@@ -126,6 +126,9 @@ pub struct PageState {
     pub shield_on: bool,
     /// The page is shown at a size other than the default (D-090).
     pub zoom: Option<ZoomBadge>,
+    /// The colour at the top of the page, which the top bar's ground takes
+    /// (D-092). None: the page gave none, or the ground keeps the theme's.
+    pub band: Option<Rgba>,
 }
 
 /// A page's size while it is not the default one (D-090).
@@ -338,6 +341,7 @@ impl Shell {
     pub fn new(o: ShellOptions) -> Self {
         let mut top = TopBar::new(o.caption_buttons, o.left_inset);
         top.placeholder = o.placeholder;
+        top.set_band(o.theme.bg_top, true);
         let mut dock = Dock::new(o.metrics);
         dock.reduce_motion = o.reduce_motion;
         dock.floating = o.floating_dock;
@@ -455,6 +459,8 @@ impl Shell {
     pub fn set_theme(&mut self, theme: Theme) {
         if theme != self.theme {
             self.theme = theme;
+            // The ground changes with everything else, at once.
+            self.top.set_band(self.top.page.band.unwrap_or(self.theme.bg_top), true);
             self.dirty();
         }
     }
@@ -927,6 +933,7 @@ impl Shell {
                 let zoom = page.zoom.map(|badge| (badge, self.engine.width(&format!("{}%", badge.percent), topbar::ZOOM_TEXT, text::SEMIBOLD, self.scale)));
                 self.top.set_zoom(zoom, self.reduce_motion);
             }
+            self.top.set_band(page.band.unwrap_or(self.theme.bg_top), self.reduce_motion);
             self.top.page = page;
             self.top_dirty = true;
         }
@@ -1060,6 +1067,12 @@ impl Shell {
                     self.top.set_hover(hover);
                     self.top_dirty = true;
                 }
+                // The address pill swells under the pointer (D-092).
+                let on_field = band == Band::Top && self.top.field_rect().contains(x, y);
+                if on_field != self.top.field_hover {
+                    self.top.set_field_hover(on_field, self.reduce_motion);
+                    self.top_dirty = true;
+                }
                 if self.top.focused {
                     let area = self.top.text_area();
                     self.top.field.pointer_drag(x - area.x, &mut self.engine, topbar::TEXT_SIZE, self.scale);
@@ -1108,6 +1121,7 @@ impl Shell {
                     self.suggest_dirty = true;
                 }
                 self.top.set_hover(None);
+                self.top.set_field_hover(false, self.reduce_motion);
                 self.dock.pointer_leave();
                 self.dirty();
             }

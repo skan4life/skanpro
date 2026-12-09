@@ -346,6 +346,78 @@
       })();
     };
   })();
+  // The colour at the top of the page (D-092): the browser's top bar takes
+  // it as its ground, so that the page seems to run up to the window's
+  // edge. Read from the styles of what is drawn a few pixels down (below a
+  // thin accent line, if the page has one) at a quarter, a half and three
+  // quarters of the width; two that agree make the colour. A picture, a
+  // gradient or a video there gives none (''), and the bar keeps the
+  // theme's. Said only when it changes, and looked at again whenever the
+  // page may have changed it: loaded, scrolled, resized, clicked, back in
+  // sight, its colour scheme or the classes on its root switched.
+  (function () {
+    var said = null, timer = 0, DOWN = 6;
+    var MEDIA = /^(IMG|VIDEO|CANVAS|IFRAME|EMBED|OBJECT|PICTURE)$/;
+    var hex = function (c) {
+      var m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(c || '');
+      if (!m || (m[4] !== undefined && +m[4] < 0.95)) return null;
+      return '#' + [m[1], m[2], m[3]].map(function (v) { return ('0' + Math.min(255, Math.round(+v)).toString(16)).slice(-2); }).join('');
+    };
+    var up = function (el) { return el.parentElement || (el.parentNode && el.parentNode.host) || null; };
+    var at = function (x, y) {
+      var el = document.elementFromPoint(x, y);
+      while (el && el.shadowRoot) {
+        var inner = el.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === el) break;
+        el = inner;
+      }
+      return el;
+    };
+    var ground = function (el) {
+      for (; el && el.nodeType === 1; el = up(el)) {
+        if (MEDIA.test(el.tagName) || (window.SVGElement && el instanceof SVGElement)) return '';
+        var style = getComputedStyle(el);
+        if (style.backgroundImage !== 'none') return '';
+        var c = hex(style.backgroundColor);
+        if (c) return c;
+      }
+      // Nothing solid up to the root: the canvas, white unless the page
+      // asks for a dark one.
+      var scheme = getComputedStyle(document.documentElement).colorScheme || '';
+      var dark = /dark/.test(scheme) && (!/light/.test(scheme) || matchMedia('(prefers-color-scheme: dark)').matches);
+      return dark ? '#121212' : '#ffffff';
+    };
+    var look = function () {
+      timer = 0;
+      if (document.visibilityState !== 'visible' || !document.body) return;
+      var w = document.documentElement.clientWidth || innerWidth, y = Math.min(DOWN, innerHeight - 1);
+      if (w < 8 || y < 0) return;
+      var a = [1, 2, 3].map(function (i) { var el = at(w * i / 4, y); return el ? ground(el) : ''; });
+      var c = a[0] === a[1] || a[0] === a[2] ? a[0] : a[1] === a[2] ? a[1] : '';
+      if (c !== said) { said = c; post({ t: 'top', c: c }); }
+    };
+    // Looked at just after a frame is drawn, when the page's layout is
+    // fresh: a look never makes the engine lay the page out early.
+    var soon = function (ms) {
+      if (!timer) timer = setTimeout(function () { requestAnimationFrame(function () { setTimeout(look, 0); }); }, ms);
+    };
+    var later = function (ms) { setTimeout(function () { soon(0); }, ms); };
+    var roots = new MutationObserver(function () { soon(100); });
+    addEventListener('DOMContentLoaded', function () {
+      soon(0);
+      var watch = { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'dark'] };
+      roots.observe(document.documentElement, watch);
+      if (document.body) roots.observe(document.body, watch);
+    });
+    addEventListener('load', function () { soon(0); later(1000); });
+    addEventListener('scroll', function () { soon(200); }, { capture: true, passive: true });
+    addEventListener('resize', function () { soon(150); });
+    addEventListener('click', function () { later(350); }, true);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') soon(0); });
+    // Back from the back-forward cache: the browser has forgotten it.
+    addEventListener('pageshow', function (e) { if (e.persisted) { said = null; soon(0); } });
+    try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { soon(50); }); } catch (e) {}
+  })();
   // Video that the graphics card plays (D-084). YouTube sends AV1 wherever
   // the engine can play it, also where only the processor can decode it:
   // the video then costs a processor's work and memory, and drops frames at

@@ -380,6 +380,52 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.close();
 }
 
+// ----- the colour at the top of the page, which the top bar takes (D-092) -----
+{
+  /** What the page said of its top so far, after waiting `ms`. */
+  const tops = async (p, ms = 400) => {
+    await new Promise(done => setTimeout(done, ms));
+    return (await p.said()).filter(m => m.t === 'top').map(m => m.c);
+  };
+  const header = (style, more = '') => `<style>body{margin:0}</style><header style="height:64px;${style}">${more}</header><main style="height:3000px">text`;
+  const cases = [
+    ['a header\'s own colour', header('background:#1e6b52'), '#1e6b52'],
+    ['a page with no colours: white', '<p>text', '#ffffff'],
+    ['a page that asks for a dark canvas', '<style>:root{color-scheme:dark}</style><p>text', '#121212'],
+    ['a body colour under a see-through header', '<style>body{background:#fafafa;margin:0}</style><header style="height:64px;background:rgba(0,0,0,.4)"></header>', '#fafafa'],
+    ['below a thin accent line at the very top', '<style>body{margin:0;background:#fff}</style><div style="height:4px;background:#e00"></div><header style="height:60px;background:#f6f8fa"></header>', '#f6f8fa'],
+    ['a picture at the top gives none', '<style>body{margin:0}</style><img src="/clip.webm" style="display:block;width:100%;height:200px">', ''],
+    ['a gradient at the top gives none', header('background:linear-gradient(90deg,#123,#456)'), ''],
+    ['two of three points agreeing make the colour', '<style>body{margin:0}</style><div style="display:flex;height:64px"><div style="flex:1;background:#202124"></div><div style="width:20%;background:#ff0"></div><div style="flex:1;background:#202124"></div></div>', '#202124'],
+  ];
+  for (const [name, body, want] of cases) {
+    const p = await open(body);
+    const said = await tops(p);
+    check(`top colour: ${name}`, said.length >= 1 && said[said.length - 1] === want, said);
+    await p.close();
+  }
+  // Said once, not again while nothing changes.
+  const page = '<style>body{margin:0}header{position:sticky;top:0;height:64px;background:#fff}header.down{background:#0f0f0f}html.dark body{background:#111}</style>' +
+    '<header id="h"></header><main style="height:5000px">text</main>' +
+    '<script>addEventListener("scroll", function () { document.getElementById("h").className = scrollY > 100 ? "down" : ""; });</script>';
+  const p = await open(page);
+  let said = await tops(p);
+  check('top colour: said once at the start', said.length === 1 && said[0] === '#ffffff', said);
+  await p.value('window.scrollTo(0, 50)');
+  said = await tops(p);
+  check('... not again for a scroll that changes nothing', said.length === 1, said);
+  await p.value('window.scrollTo(0, 400)');
+  said = await tops(p);
+  check('... and again when a sticky header changes colour on scrolling', said.length === 2 && said[1] === '#0f0f0f', said);
+  await p.value('window.scrollTo(0, 0)');
+  said = await tops(p);
+  check('... and back', said.length === 3 && said[2] === '#ffffff', said);
+  await p.value("document.getElementById('h').remove(); document.documentElement.className = 'dark'");
+  said = await tops(p);
+  check('... and when the page switches a class on its root (a dark mode switch)', said.length === 4 && said[3] === '#111111', said);
+  await p.close();
+}
+
 await browser.close();
 console.log(`${failures} failed`);
 process.exit(failures ? 1 : 0);

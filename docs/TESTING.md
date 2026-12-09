@@ -22,7 +22,7 @@ After a change to anything Shield puts into pages, also run
 
 `tools/dev/mini-e2e.sh` runs the mini player's script
 (`assets/scripts/mini.js`) and the page script (`assets/scripts/page.js`)
-in a real Chromium (Playwright): 25 checks, about 10 s, no network. It
+in a real Chromium (Playwright): 87 checks, about 20 s, no network. It
 asks as the browser asks, through the DevTools protocol's
 `Runtime.evaluate` with `userGesture: true`, and checks that without it
 the engine refuses. A trap it had to step around: Playwright's own
@@ -1029,6 +1029,33 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   (a new view's size before its first page, when not 100), `zoom-asked
   in|out|reset PERCENT` (the keys while the address bar has them, the
   size in the bar), `zoom-forgot`.
+
+## The top bar on the page's colour (D-092)
+- Unit tests: `page_colour` in the app (only `#rrggbb` from a page),
+  settings (`top_follows_page` on for a file from before). Snapshot test
+  `snapshot_top_follows_page`: the ground between the controls is the
+  page's colour (white, YouTube's dark, green under the dark theme), the
+  pill swells under the pointer around its middle and settles back after,
+  a press opens it past its wide size for a moment, and with no colour the
+  ground is the theme's again. Look at `topbar-band-white.png`,
+  `topbar-band-youtube-dark.png`, `topbar-band-green-on-dark.png`,
+  `topbar-swell-midway.png`, `topbar-swell.png` and
+  `topbar-focused-on-page.png` (drawn over a page whose first 64 px have
+  the header's colour).
+- `tools/dev/mini-e2e.sh`, "top colour": a header's colour, white with no
+  colours, #121212 for a page that asks for a dark scheme, the body under
+  a see-through header, below a 4 px accent line, nothing for a picture
+  or a gradient, two of three points agreeing; said once, not again for a
+  scroll that changes nothing, again for a sticky header that changes on
+  scrolling and back, and for a class switched on the root.
+- The Windows smoke test, at the end of the zoom part, on `www/band.html`
+  (a green header; a press on the page switches its dark mode): the bar's
+  ground green (`band TAB #1e6b52`, picture `26j-top-follows-page`), dark
+  after the press (`26k-top-follows-dark`), neither on the new tab page.
+  The store theme part reads the bar on `long.html` before the theme and
+  again after "Remove theme", once the page has said its colour.
+- Trace line: `band TAB COLOUR|-` when the colour of the tab in front
+  changes (`-`: none, the theme's).
 
 ## Windows build by hand
 ```

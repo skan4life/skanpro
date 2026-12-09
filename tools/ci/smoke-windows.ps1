@@ -129,6 +129,26 @@ function ToScreen($x, $y) {
 }
 function Hover($x, $y) { $at = ToScreen $x $y; [Native]::MoveTo($at[0], $at[1]); Start-Sleep -Milliseconds 250 }
 function Click($x, $y) { Hover $x $y; [Native]::Down(); Start-Sleep -Milliseconds 70; [Native]::Up(); Start-Sleep -Milliseconds 300 }
+# The colour of a point of the window's content (logical pixels) on the screen, as #RRGGBB.
+function ColourAt($x, $y) {
+    $at = ToScreen $x $y
+    $bmp = New-Object System.Drawing.Bitmap 1, 1
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    try { $g.CopyFromScreen($at[0], $at[1], 0, 0, $bmp.Size); $c = $bmp.GetPixel(0, 0); "#{0:X2}{1:X2}{2:X2}" -f $c.R, $c.G, $c.B }
+    catch { "none ($($_.Exception.Message))" }
+    finally { $g.Dispose(); $bmp.Dispose() }
+}
+# Whether two colours (#RRGGBB) differ by at most $by in each of red, green and blue.
+function Near($colour, $want, $by) {
+    if ("$colour" -notmatch '^#[0-9A-F]{6}$') { return $false }
+    foreach ($at in 1, 3, 5) {
+        if ([math]::Abs([Convert]::ToInt32($colour.Substring($at, 2), 16) - [Convert]::ToInt32($want.Substring($at, 2), 16)) -gt $by) { return $false }
+    }
+    $true
+}
+# The top bar's empty stretch, and the dock's pill just left of the first tab.
+function BarColour { $gap = Gap; ColourAt $gap[0] 30 }
+function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; ColourAt ($t[0] - 2) ($t[1] + $t[3] / 2) }
 function DoubleClick($x, $y) {
     Hover $x $y
     foreach ($i in 1..2) { [Native]::Down(); Start-Sleep -Milliseconds 40; [Native]::Up(); Start-Sleep -Milliseconds 60 }
@@ -1670,6 +1690,24 @@ ClickPage
 Ctrl "0"
 Check "... where Ctrl+0 leaves it" (SettledAt 125) (ZoomSaid)
 Shot "26i-zoom-default-125"
+
+# ----- the top bar takes the page's colour (D-092) -----
+# The top bar has no strip of its own: its ground takes the colour at the
+# top of the page in front (page.js says it; the app traces "band <tab>
+# <colour>" when the one in front changes), and its controls float on it in
+# glass pills like the dock's. www\band.html has a green header that a
+# press on the page turns dark (a class on its root, as dark mode switches
+# do); SKANPro's own pages keep the theme's ground.
+function BandSaid { "the app: $((Lines 'band') -join '; ') | the bar: $(BarColour)" }
+Visit "$site/band.html"
+Check "the top bar takes the colour at the top of the page" ((WaitFor 5 { (Last "band") -like "* #1e6b52" }) -and (WaitFor 3 { Near (BarColour) "#1E6B52" 3 })) (BandSaid)
+Shot "26j-top-follows-page"
+ClickPage
+Check "... and follows it when the page changes it (its dark mode)" ((WaitFor 5 { (Last "band") -like "* #0f0f0f" }) -and (WaitFor 3 { Near (BarColour) "#0F0F0F" 3 })) (BandSaid)
+Shot "26k-top-follows-dark"
+Ctrl "T"
+Check "... while SKANPro's own pages keep the theme's ground" (WaitFor 5 { $b = BarColour; -not (Near $b "#0F0F0F" 24) -and -not (Near $b "#1E6B52" 24) }) (BandSaid)
+CloseExtraTab
 StopApp
 $script:folder = $data
 
@@ -2985,29 +3023,12 @@ if (Test-Path (Join-Path $PWD "tools\ci\www\store\update\$extId.xml")) { & git c
 # tab page, where the theme puts it. It stays after a restart; "Remove
 # theme" in the settings takes it off.
 $themeId = "$(Get-Content 'tools\ci\www\store\theme-id.txt' -ErrorAction Ignore)".Trim()
-# The colour of a point of the window's content (logical pixels) on the screen, as #RRGGBB.
-function ColourAt($x, $y) {
-    $at = ToScreen $x $y
-    $bmp = New-Object System.Drawing.Bitmap 1, 1
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    try { $g.CopyFromScreen($at[0], $at[1], 0, 0, $bmp.Size); $c = $bmp.GetPixel(0, 0); "#{0:X2}{1:X2}{2:X2}" -f $c.R, $c.G, $c.B }
-    catch { "none ($($_.Exception.Message))" }
-    finally { $g.Dispose(); $bmp.Dispose() }
-}
-# Whether two colours (#RRGGBB) differ by at most $by in each of red, green and blue.
-function Near($colour, $want, $by) {
-    if ("$colour" -notmatch '^#[0-9A-F]{6}$') { return $false }
-    foreach ($at in 1, 3, 5) {
-        if ([math]::Abs([Convert]::ToInt32($colour.Substring($at, 2), 16) - [Convert]::ToInt32($want.Substring($at, 2), 16)) -gt $by) { return $false }
-    }
-    $true
-}
-# The top bar's empty stretch, and the dock's pill just left of the first tab.
-function BarColour { $gap = Gap; ColourAt $gap[0] 30 }
-function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; ColourAt ($t[0] - 2) ($t[1] + $t[3] / 2) }
 function ThemeSaid { "the app said: $(@((Lines 'theme-on') + (Lines 'theme-refused') + (Lines 'theme-off') + (Lines 'ext-failed')) -join '; ')" }
 StartWatched "theme" 9337 @("--extension-store", $store, "$site/long.html")
 Start-Sleep -Seconds 1
+# The top bar's ground is the page's colour (D-092): read once the page has
+# said it, and the ground has faded to it.
+[void](WaitFor 5 { (Last "band") -ne "" }); Start-Sleep -Milliseconds 600
 $barBefore = BarColour; $dockBefore = DockColour
 Say "note: before a theme: the top bar $barBefore, the dock $dockBefore"
 GoAndWait "$($store)detail/theme/$themeId" 45
@@ -3051,7 +3072,11 @@ Check "the settings name it and offer to remove it" ($row -like "*SKANPro Test T
 Shot "64-theme-settings"
 [void](AskPage "*://localhost/settings*" "document.getElementById('store-theme-remove').click()" $true)
 Check "'Remove theme' takes it off" (WaitFor 5 { Traced "theme-off" }) (ThemeSaid)
-Start-Sleep -Milliseconds 800
+# On the page it was read on before the theme: the ground is that page's
+# colour again (D-092), not the theme's.
+$bands = @(Lines "band").Count
+GoAndWait "$site/long.html" 15
+[void](WaitFor 5 { @(Lines "band").Count -gt $bands }); Start-Sleep -Milliseconds 800
 $bar = BarColour
 Check "... the top bar has its own colour again" ((Near $bar $barBefore 6) -and -not (Near $bar "#E8F0FE" 3)) "the top bar: $bar (before the theme: $barBefore)"
 Check "... and the theme's picture goes" (WaitFor 5 { -not (Test-Path (Join-Path $script:folder "wallpaper\theme")) }) "left: $(@(Get-ChildItem (Join-Path $script:folder 'wallpaper') -Name -ErrorAction Ignore) -join ', ')"

@@ -441,6 +441,25 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: the top bar on the page's colour, ask 5)
+- D-092: the top bar has no strip of its own. Its ground takes the colour
+  at the top of the page in front (page.js reads it from the computed
+  styles 6 px down at three points, after a frame so it never forces a
+  layout; the app takes only `#rrggbb`, per tab and per site), SKANPro's
+  own pages and store themes keep the theme's. Back/forward/reload and the
+  buttons right of the address sit in glass pills like the dock's; the
+  caption buttons take dark or light ink by the ground. The address pill
+  is 30 high, swells under the pointer on a bouncy spring, and opens wide
+  with an overshoot when pressed. Setting `top_follows_page` (on), in
+  Appearance with its dot.
+- Tests: app 184 (+1), core 136 (+1), UI 50 (+1 snapshot test,
+  `snapshot_zoom` now lets the pointer leave the pill first); mini-e2e 87
+  (13 new "top colour" checks); pages-e2e all passed; clippy clean on
+  Linux, Windows and macOS. Smoke: a band part at the end of the zoom part
+  (`www/band.html`, shots 26j/26k); the store theme part reads the bar on
+  the same page before and after the theme.
+- Not yet run on Windows.
+
 ### 2026-12-09 (sixteenth session, continued: run 42, a page's size, Lens posted by the browser)
 - Windows run 42 (48347256161 at 1b346d2, the menus of D-089): 386
   passed, 8 failed. Read line by line: several page-menu checks compared

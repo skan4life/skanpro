@@ -25,7 +25,7 @@ its own.
 ## Layout (logical pixels)
 ```
 +--------------------------------------------------------------------------+
-| <  >  R            [  lock  youtube.com               ]      S 12  ...  _ # X |  top bar, 44
+| (<  >  R)          [  lock  youtube.com               ]     (S 12  ...) _ # X |  top bar, 38
 +--------------------------------------------------------------------------+
 |                                                                          |
 |                               web page                                   |
@@ -38,6 +38,24 @@ its own.
   (max width 720); Shield button with the page's blocked count and the menu
   button on the right; then the caption buttons on Windows. macOS keeps its
   traffic lights on the left, so the navigation buttons start after an inset.
+- Since D-092 the top bar (38 high) has no strip of its own and no hairline
+  under it: its ground is the colour at the top of the page in front (the
+  theme's on SKANPro's own pages, under a store theme, where the page gives
+  none, or with `top_follows_page` off), fading over about 150 ms. Back,
+  forward and reload share one glass pill, the buttons right of the
+  address another (30 high, radius 15): shadow 4 px blur 1 px down, the
+  theme's top colour at 96 %, the dock's pill colour, its shine from 45 %
+  to nothing downwards, a 1 px rim in the pill edge colour. The right pill's
+  left edge follows a spring (420/26) as buttons come and go. Hover and
+  press glows are round (2.5 px in from the button, pressed 90 %). Caption
+  buttons: ink #1B1B1F on a ground lighter than luminance 0.36, else
+  #F2F2F5; hover is that ink at 9 %, press 16 %, close red as before.
+- The address pill: 30 high, the theme's top colour under its surface, a
+  pill-edge rim and a shadow (4 px blur, 1 px down; 7 px and 2 px raised).
+  Under the pointer it swells 14 px wider and 2.8 px taller around its
+  middle on the bouncy spring (380/18), its surface halfway to the focused
+  one; pressed, it opens to its wide size on a spring (420/26) that
+  overshoots about 8 %.
 - Dock strip: a centred pill that holds one tile per tab and a "+" tile.
 - A page's size (D-090): while it is not the default, a capsule at the
   right end of the address pill, 4 px in from its edges: a 13 px

@@ -204,6 +204,10 @@ pub struct App {
     more_fonts: Option<Receiver<MoreFonts>>,
     /// Each tab's site icon, as its page last told.
     icons: HashMap<TabId, Rc<skanpro_ui::Pixmap>>,
+    /// The colour at the top of each tab's page, as page.js last told, with
+    /// the site it came from (D-092): the top bar's ground takes it while
+    /// the tab still shows that site.
+    tops: HashMap<TabId, (String, Rgba)>,
     /// Asks the search engine for suggestions, off the main thread.
     asker: crate::suggest::Asker,
     /// What is typed in the address bar now, and the rows shown for it.
@@ -283,6 +287,14 @@ fn now_secs() -> u64 {
 /// changes).
 fn mini_button_answer(on: bool) -> String {
     format!("window.__skanproMiniButton && window.__skanproMiniButton({on});")
+}
+
+/// A colour a page told (D-092): exactly `#rrggbb`, nothing else. Any page
+/// can send anything, so a name, a shorthand or anything longer is refused.
+fn page_colour(text: &str) -> Option<Rgba> {
+    let hex = text.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    Some(Rgba(byte(0)?, byte(2)?, byte(4)?, 255))
 }
 
 fn is_new_tab(url: &str) -> bool {
@@ -497,6 +509,7 @@ impl App {
             traced: (String::new(), String::new(), String::new(), String::new()),
             more_fonts: Some(more_fonts),
             icons: HashMap::new(),
+            tops: HashMap::new(),
             asker: crate::suggest::Asker::new(proxy.clone()),
             dislikes: crate::dislikes::Dislikes::new(proxy.clone()),
             naps: Naps::new(freeze_after),
@@ -946,10 +959,27 @@ impl App {
         overlay.set_visible(shown);
     }
 
+    /// The colour the top bar's ground takes from the page in front
+    /// (D-092): only a web page's, only while the tab shows the site that
+    /// told it, and not under a theme from the store (whose own colours are
+    /// the point of it) or with the setting off.
+    fn band(&self) -> Option<Rgba> {
+        if !self.settings.top_follows_page || self.store_theme().is_some() {
+            return None;
+        }
+        let tab = self.tabs.active_tab()?;
+        if !is_web(&tab.url) {
+            return None;
+        }
+        let (site, colour) = self.tops.get(&tab.id)?;
+        (omnibox::host(&tab.url).as_deref() == Some(site.as_str())).then_some(*colour)
+    }
+
     /// Bring the shell up to date with the tabs.
     fn sync(&mut self) {
         let zoom = self.tabs.active().and_then(|id| self.zoom_badge(id));
         let video_button = self.video_button_wanted();
+        let band = self.band();
         let Some(ui) = &mut self.ui else { return };
         ui.shell.set_video_button(video_button);
         let views: Vec<TabView> = self
@@ -979,6 +1009,7 @@ impl App {
             blocked: t.blocked,
             shield_on: self.shield.active_on(&t.url),
             zoom,
+            band,
         }));
         let app = if self.incognito { format!("SKANPro ({})", self.i18n.t("window.incognito")) } else { "SKANPro".to_string() };
         let title = match active {
@@ -1254,6 +1285,7 @@ impl App {
         }
         let Some(outcome) = self.tabs.close(id) else { return };
         self.icons.remove(&id);
+        self.tops.remove(&id);
         self.mini.gone(id);
         self.video_page_gone(id);
         // Its page's menu goes with it (the engine has let go of it).
@@ -2433,6 +2465,27 @@ impl App {
                 "peek" => self.peek_dock("edge"),
                 _ => {}
             },
+            // The colour at the top of the page (page.js), which the top
+            // bar's ground takes (D-092). Any page can say anything here,
+            // so only a plain #rrggbb is taken, and all it can do is tint
+            // the ground; an empty one means the page has none to give.
+            "top" => {
+                let colour = text("c").and_then(page_colour);
+                let site = omnibox::host(source).filter(|_| is_web(source));
+                let before = self.tops.get(&id).cloned();
+                match (site, colour) {
+                    (Some(site), Some(colour)) => {
+                        self.tops.insert(id, (site, colour));
+                    }
+                    _ => {
+                        self.tops.remove(&id);
+                    }
+                }
+                if self.tops.get(&id) != before.as_ref() && self.tabs.active() == Some(id) {
+                    trace::note(&format!("band\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), text("c").filter(|_| colour.is_some()).unwrap_or("-")));
+                    self.sync();
+                }
+            }
             // A page with a video worth the mini player's button asks
             // whether to show it (the setting may change while it is open).
             "mini.button" => {
@@ -3426,6 +3479,17 @@ fn next_blank(blank: Instant, period: Duration, now: Instant) -> Instant {
 #[cfg(test)]
 mod tests {
     use winit::keyboard::KeyCode;
+
+    /// A page can send anything as its top colour (D-092): only `#rrggbb`.
+    #[test]
+    fn only_a_plain_colour_from_a_page_tints_the_top_bar() {
+        use skanpro_ui::Rgba;
+        assert_eq!(super::page_colour("#1e6b52"), Some(Rgba(0x1E, 0x6B, 0x52, 255)));
+        assert_eq!(super::page_colour("#FFFFFF"), Some(Rgba(255, 255, 255, 255)));
+        for bad in ["", "#", "#fff", "1e6b52", "#1e6b5", "#1e6b520", "#1e6b5g", "red", "rgb(1,2,3)", "#+1+2+3", "#１２３４５６"] {
+            assert_eq!(super::page_colour(bad), None, "{bad}");
+        }
+    }
 
     /// Frames are begun on the screen's beat (D-085): the refresh after
     /// now, wherever on the beat the compositor's last word lies.

@@ -4,19 +4,28 @@
 //! update button (once a newer version is ready, D-078), the downloads
 //! button (once something is downloaded), the extensions button, the
 //! Shield counter, the menu button and, on Windows, the caption buttons.
+//!
+//! Since D-092 it has no strip of its own: its ground takes the colour at
+//! the top of the page (or the theme's, where the page has none to give),
+//! so that the page seems to run up to the window's edge, and the controls
+//! float on it in glass pills like the dock's. The empty ground between
+//! them is still what moves the window.
 
 use crate::canvas::{Canvas, RectF};
 use crate::field::TextField;
 use crate::icons::{self, Icon};
 use crate::text::{TextEngine, REGULAR, SEMIBOLD};
-use crate::theme::{Rgba, Theme};
+use crate::theme::{luminance, Rgba, Theme};
 use crate::{PageState, ZoomBadge};
 use skanpro_core::omnibox;
 use skanpro_core::spring::Spring;
 
 pub const HEIGHT: f32 = 38.0;
 const BUTTON: f32 = 30.0;
-const FIELD_H: f32 = 28.0;
+const FIELD_H: f32 = 30.0;
+/// How much the address pill swells under the pointer (D-092): wider by
+/// this, and taller by a fifth of it.
+const FIELD_SWELL: f32 = 14.0;
 /// The pill at rest: as wide as an address needs to be read.
 const FIELD_REST: f32 = 400.0;
 /// The pill while typing: room for long addresses and the suggestions.
@@ -36,6 +45,30 @@ pub const ZOOM_TEXT: f32 = 11.5;
 const ZOOM_ICON: f32 = 13.0;
 const ZOOM_PAD: f32 = 7.0;
 const ZOOM_INSET: f32 = 4.0;
+
+/// A glass pill like the dock's (D-092): a soft shadow, the theme's ground
+/// under it so that the page's colour does not show through, the dock's
+/// translucent body, a bright upper lip and a hairline rim.
+fn glass(canvas: &mut Canvas, theme: &Theme, r: RectF) {
+    if r.w <= 0.0 {
+        return;
+    }
+    let radius = r.h / 2.0;
+    canvas.shadow(r, radius, 4.0, 1.0, theme.shadow);
+    canvas.rrect(r, radius, theme.bg_top.alpha(0.96));
+    canvas.rrect(r, radius, theme.pill);
+    canvas.rrect_gradient(r, radius, theme.pill_shine.alpha(0.45), theme.pill_shine.alpha(0.0));
+    canvas.rrect_stroke(r, radius, 1.0, theme.pill_edge);
+}
+
+/// What reads on the ground: dark on a light one, light on a dark one.
+fn band_ink(band: Rgba) -> Rgba {
+    if luminance(band) > 0.36 {
+        Rgba::hex(0x1B1B1F)
+    } else {
+        Rgba::hex(0xF2F2F5)
+    }
+}
 
 /// Words on the accent colour: dark on a light accent (Windows' dark
 /// theme), white on a deep one.
@@ -184,6 +217,17 @@ pub struct TopBar {
     pub video: bool,
     /// Its size: it pops in.
     video_pop: Spring,
+    /// The ground's colour (D-092): the one it comes from, the one it goes
+    /// to, and how far along it is.
+    band_from: Rgba,
+    band_to: Rgba,
+    band_mix: Spring,
+    /// The pointer is on the address pill, which swells under it.
+    pub field_hover: bool,
+    field_swell: Spring,
+    /// Where the right-hand pill begins: it grows to take a button that
+    /// comes, and shrinks after one that goes.
+    group_left: Spring,
 }
 
 impl TopBar {
@@ -203,7 +247,8 @@ impl TopBar {
             glow: [Spring::snappy(0.0); COUNT],
             hover: None,
             pressed: None,
-            focus: Spring::snappy(0.0),
+            // Wide when pressed, with a bounce (D-092).
+            focus: Spring::with(0.0, 420.0, 26.0),
             loading: Spring::snappy(0.0),
             phase: 0.0,
             downloads: DownloadBadge::default(),
@@ -224,6 +269,47 @@ impl TopBar {
             zoom_pop: Spring::bouncy(0.0),
             video: false,
             video_pop: Spring::bouncy(0.0),
+            band_from: Rgba::hex(0xF4F4F6),
+            band_to: Rgba::hex(0xF4F4F6),
+            band_mix: Spring::snappy(1.0),
+            field_hover: false,
+            field_swell: Spring::bouncy(0.0),
+            group_left: Spring::with(0.0, 420.0, 26.0),
+        }
+    }
+
+    /// The ground's colour: the page's (D-092) or the theme's. A change
+    /// fades over a moment, from wherever the last one had got to.
+    pub fn set_band(&mut self, colour: Rgba, reduce_motion: bool) {
+        if colour == self.band_to {
+            return;
+        }
+        self.band_from = self.band_shown();
+        self.band_to = colour;
+        if reduce_motion {
+            self.band_mix.jump(1.0);
+        } else {
+            self.band_mix.jump(0.0);
+            self.band_mix.set(1.0);
+        }
+    }
+
+    /// The ground's colour as it shows now.
+    pub fn band_shown(&self) -> Rgba {
+        self.band_from.mix(self.band_to, self.band_mix.value.clamp(0.0, 1.0))
+    }
+
+    /// The pointer came onto the address pill or left it: it swells or
+    /// settles back, with a bounce.
+    pub fn set_field_hover(&mut self, on: bool, reduce_motion: bool) {
+        if on == self.field_hover {
+            return;
+        }
+        self.field_hover = on;
+        if reduce_motion {
+            self.field_swell.jump(if on { 1.0 } else { 0.0 });
+        } else {
+            self.field_swell.set(if on { 1.0 } else { 0.0 });
         }
     }
 
@@ -470,15 +556,17 @@ impl TopBar {
         self.field_rest = place((width * 0.36).min(FIELD_REST));
     }
 
-    /// Where the pill is now: small at rest, wide while the user types.
+    /// Where the pill is now: small at rest, wide while the user types,
+    /// a little past either while its spring bounces (D-092), and swollen
+    /// a little under the pointer.
     pub fn field_rect(&self) -> RectF {
-        let f = self.focus.value.clamp(0.0, 1.0);
-        if f <= 0.0 {
-            return self.field_rest;
-        }
+        let f = self.focus.value.clamp(-0.04, 1.08);
         let (a, b) = (self.field_rest, self.field_full);
         let lerp = |p: f32, q: f32| p + (q - p) * f;
-        RectF::new(lerp(a.x, b.x), a.y, lerp(a.w, b.w), a.h)
+        let swell = self.field_swell.value.clamp(-0.2, 1.3) * (1.0 - f.clamp(0.0, 1.0));
+        let w = lerp(a.w, b.w) + FIELD_SWELL * swell;
+        let h = a.h + FIELD_SWELL * 0.2 * swell;
+        RectF::new(lerp(a.cx(), b.cx()) - w / 2.0, (HEIGHT - h) / 2.0, w, h)
     }
 
     /// Where the pill ends up when typing, which is where the suggestions
@@ -567,6 +655,14 @@ impl TopBar {
         }
         self.focus.set(if self.focused { 1.0 } else { 0.0 });
         moving |= self.focus.step(dt);
+        moving |= self.band_mix.step(dt);
+        moving |= self.field_swell.step(dt);
+        let left = self.group_target().x;
+        if self.group_left.value <= 0.0 {
+            self.group_left.jump(left);
+        }
+        self.group_left.set(left);
+        moving |= self.group_left.step(dt);
         self.loading.set(if self.page.loading { 1.0 } else { 0.0 });
         moving |= self.loading.step(dt);
         if self.page.loading || self.loading.value > 0.02 {
@@ -613,18 +709,45 @@ impl TopBar {
     fn icon_button(&self, canvas: &mut Canvas, theme: &Theme, b: TopButton, icon: Icon, color: Rgba) {
         let r = self.rect_of(b);
         let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
         if glow > 0.01 {
             let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
-            canvas.rrect(r.inset(1.0), 9.0, fill.alpha(glow));
+            let g = r.inset(2.5).scaled(squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
         }
-        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
         icons::draw(canvas, icon, r, 16.0 * squash, color);
     }
 
+    /// The buttons right of the address pill that share one glass pill:
+    /// video, downloads, extensions, the shield and the menu, as they are
+    /// laid out now.
+    fn group_target(&self) -> RectF {
+        let menu = self.rects[TopButton::Menu as usize];
+        let left = [TopButton::Video, TopButton::Downloads, TopButton::Extensions, TopButton::Shield]
+            .into_iter()
+            .map(|b| self.rects[b as usize])
+            .filter(|r| r.w > 0.0)
+            .map(|r| r.x)
+            .fold(menu.x, f32::min);
+        RectF::new(left, menu.y, menu.right() - left, menu.h)
+    }
+
+    /// The right-hand pill as it shows, its left edge following its springs.
+    fn group_rect(&self) -> RectF {
+        let target = self.group_target();
+        let left = if self.group_left.value > 0.0 { self.group_left.value } else { target.x };
+        RectF::new(left, target.y, target.right() - left, target.h)
+    }
+
     pub fn paint(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
-        canvas.clear(theme.bg_top);
-        // One hairline separates the chrome from the page.
-        canvas.rect(RectF::new(0.0, HEIGHT - 1.0, self.width, 1.0), theme.hairline);
+        // No strip of its own (D-092): the ground is the page's colour, or
+        // the theme's, and the controls float on it in glass pills.
+        let band = self.band_shown();
+        canvas.clear(band);
+        let back = self.rects[TopButton::Back as usize];
+        let reload = self.rects[TopButton::Reload as usize];
+        glass(canvas, theme, RectF::new(back.x, back.y, reload.right() - back.x, back.h));
+        glass(canvas, theme, self.group_rect());
 
         let dim = |on: bool| if on { theme.ink } else { theme.ink3.alpha(0.55) };
         self.icon_button(canvas, theme, TopButton::Back, Icon::Back, dim(self.page.can_back));
@@ -652,6 +775,8 @@ impl TopBar {
         self.icon_button(canvas, theme, TopButton::Menu, Icon::Menu, theme.ink);
 
         if self.caption_buttons {
+            // On the ground itself, in a colour that reads on it.
+            let ink = band_ink(band);
             for (b, icon) in [
                 (TopButton::Minimize, Icon::WinMinimize),
                 (TopButton::Maximize, if self.maximized { Icon::WinRestore } else { Icon::WinMaximize }),
@@ -659,13 +784,13 @@ impl TopBar {
             ] {
                 let r = self.rects[b as usize];
                 let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
-                let mut color = theme.ink;
+                let mut color = ink;
                 if glow > 0.01 {
                     if b == TopButton::Close {
                         canvas.rect(r, Rgba::hex(0xC42B1C).alpha(glow));
-                        color = theme.ink.mix(Rgba::WHITE, glow);
+                        color = ink.mix(Rgba::WHITE, glow);
                     } else {
-                        canvas.rect(r, if self.pressed == Some(b) { theme.pressed } else { theme.hover }.alpha(glow));
+                        canvas.rect(r, ink.alpha(if self.pressed == Some(b) { 0.16 } else { 0.09 } * glow));
                     }
                 }
                 icons::draw(canvas, icon, r, 16.0, color);
@@ -682,11 +807,12 @@ impl TopBar {
             return;
         }
         let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
         if glow > 0.01 {
             let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
-            canvas.rrect(r.inset(1.0).scaled(pop.min(1.0)), 9.0, fill.alpha(glow));
+            let g = r.inset(2.5).scaled(pop.min(1.0) * squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
         }
-        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
         icons::draw(canvas, Icon::Video, r, 17.0 * squash * pop, theme.ink.alpha(pop.min(1.0)));
     }
 
@@ -704,7 +830,8 @@ impl TopBar {
         let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
         if glow > 0.01 {
             let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
-            canvas.rrect(r.inset(1.0).scaled(squash), 9.0, fill.alpha(glow));
+            let g = r.inset(2.5).scaled(squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
         }
         let (cx, cy) = (r.cx(), r.cy());
         let ring = self.dl_ring_alpha.value.clamp(0.0, 1.0);
@@ -832,7 +959,9 @@ impl TopBar {
         let glow = self.glow[TopButton::Shield as usize].value.clamp(0.0, 1.0);
         if glow > 0.01 {
             let fill = if self.pressed == Some(TopButton::Shield) { theme.pressed } else { theme.hover };
-            canvas.rrect(r.inset(1.0), 9.0, fill.alpha(glow));
+            let squash = if self.pressed == Some(TopButton::Shield) { 0.94 } else { 1.0 };
+            let g = r.inset(2.5).scaled(squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
         }
         let icon_box = RectF::new(r.x, r.y, BUTTON, r.h);
         if self.page.shield_on {
@@ -848,9 +977,16 @@ impl TopBar {
     fn paint_field(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
         let r = self.field_rect();
         let f = self.focus.value.clamp(0.0, 1.0);
+        let swell = self.field_swell.value.clamp(0.0, 1.0) * (1.0 - f);
         let radius = r.h / 2.0;
-        canvas.rrect(r, radius, theme.surface.mix(theme.surface_focus, f));
-        canvas.rrect_stroke(r, radius, 1.0, theme.hairline.alpha(1.0 - f));
+        // Raised a little more under the pointer and while typing.
+        let lift = swell.max(f);
+        canvas.shadow(r, radius, 4.0 + 3.0 * lift, 1.0 + lift, theme.shadow.alpha(0.9 + 0.4 * lift));
+        // The theme's ground under it, so that the page's colour does not
+        // show through the glass.
+        canvas.rrect(r, radius, theme.bg_top);
+        canvas.rrect(r, radius, theme.surface.mix(theme.surface_focus, f.max(0.5 * swell)));
+        canvas.rrect_stroke(r, radius, 1.0, theme.pill_edge.alpha(1.0 - f));
         if f > 0.01 {
             canvas.rrect_stroke(r, radius, 1.5, theme.accent.alpha(0.85 * f));
         }

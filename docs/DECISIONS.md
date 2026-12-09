@@ -2144,6 +2144,59 @@ tabs should be dragged to reorder and should have their sites' icons.
   line `pictureInPciture`, so the engine's line stood beside SKANPro's
   "Mini player" in a video's menu. Both spellings are known now.
 
+## D-092 The top bar has no strip of its own: its ground is the page's colour, its controls float in glass like the dock's, the address pill swells and bounces (accepted, my call; ask 5 of 2026-12-09: "làm kiểu giống thanh dockbar á, nhưng mà phải làm sao cho mượt mà và tốt nhé, bỏ cái thanh khung giữ đi")
+
+- What the owner wants gone is the frame strip: a band of the theme's grey
+  across the window, with a hairline under it, that holds the controls.
+  The page cannot run under the bar (the engine's view starts below it,
+  and the bar is drawn by SKANPro, not by the page), so the bar does the
+  next best thing: its ground takes the colour at the top of the page in
+  front, and the line where bar and page meet goes. On a page with a white
+  header the window looks white up to its edge; on YouTube in the dark,
+  dark. The controls float on that ground in glass pills made like the
+  dock's (the theme's ground under a translucent body, a bright upper lip,
+  a hairline rim and a soft shadow): back, forward and reload in one;
+  video, downloads, extensions, SKANFkinAD and the menu in another, whose
+  left edge follows a spring when a button comes or goes. The caption
+  buttons sit on the ground itself in dark or light ink, whichever reads on
+  it.
+- The colour comes from page.js (top frame only): what is drawn 6 px down
+  (below a thin accent line, which many sites put at the very top) at a
+  quarter, a half and three quarters of the width, from the computed
+  background of the element there or the nearest ancestor with a solid one
+  (alpha >= 0.95), into shadow roots; two of three that agree make the
+  colour. A picture, a gradient, a video, a canvas or an SVG there gives
+  none, and the bar keeps the theme's. Nothing solid up to the root is the
+  canvas: white, or Chromium's dark canvas (#121212, measured) where the
+  page asks for a dark colour scheme. Looked at again after load, a
+  scroll (at most every 200 ms), a resize, a click (350 ms later), back in
+  sight, back from the back-forward cache, a change of the system's colour
+  scheme or of the classes on the page's root or body (dark mode
+  switches), and said only when it changes. Each look waits for the frame
+  after it was asked for, so it reads a layout the engine has already
+  made: on a 20,000-element page a look took 1 ms (median, Chromium); read
+  at once after a change it forced a layout and took 12 ms.
+- Any page can send anything, so the app takes only `#rrggbb`, keeps it per
+  tab with the site it came from, and uses it only while the tab still
+  shows that site (a new site shows the theme's ground until it says its
+  own, never the last site's). SKANPro's own pages keep the theme's
+  ground; so does a theme from the store, whose colours are the point of
+  it. The change fades over about 150 ms; with reduce motion it is
+  immediate.
+- The address pill is a little taller (30 px) and swells under the pointer
+  (14 px wider, 3 px taller, raised by a deeper shadow) on a bouncy
+  spring, and settles back when the pointer leaves. Pressed, it opens wide
+  on a spring that overshoots about 8 % and settles, so it feels pushed
+  open rather than slid.
+- A setting, on by default: "Thanh trên lấy màu của trang"
+  (`top_follows_page`), in Appearance, with its info dot. Off: the ground
+  is always the theme's colour (the pills stay).
+- Not done: the glass does not change with the ground (light pills on a
+  dark page, as the dock does over a dark page), and the theme-color meta
+  tag is not used: it is written for phones' browser bars and may name
+  another colour than the header the person sees; what is drawn is the
+  better witness.
+
 ## D-100 The settings page made again: one column, a search, a small SKANPro that changes as you choose (accepted, my call; the owner asked for settings that are "sáng tạo mà đẹp, mà có cảm giác", ask 8 of 2026-12-09)
 
 - Layout: a side list of the parts (Appearance, Browsing, Video,
