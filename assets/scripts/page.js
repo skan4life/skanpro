@@ -23,9 +23,57 @@
   // Back in sight (a tab brought to the front): said once a frame has been
   // drawn, so the browser knows how long coming back took (D-075).
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') {
+      // Out of sight: a page that may show notifications must keep hearing
+      // what comes, so it does not nap (D-086).
+      if (window.Notification && Notification.permission === 'granted') post({ t: 'live', why: 'notify' });
+      return;
+    }
     requestAnimationFrame(function () { setTimeout(function () { post({ t: 'shown' }); }, 0); });
   });
+  // A page that keeps a line open to its site (a chat, a call, a live
+  // feed) must keep hearing it out of sight, where every other page naps
+  // after a few seconds (D-086): said once, when it opens one. The socket
+  // is the engine's own, made as the page asked.
+  var Socket = window.WebSocket;
+  if (typeof Socket === 'function' && typeof Reflect === 'object') {
+    var live = false;
+    var Live = function WebSocket(url, protocols) {
+      var socket = Reflect.construct(Socket, arguments, new.target || Live);
+      if (!live) { live = true; post({ t: 'live', why: 'socket' }); }
+      return socket;
+    };
+    Object.setPrototypeOf(Live, Socket);
+    Live.prototype = Socket.prototype;
+    Object.defineProperty(Live, 'length', { value: Socket.length });
+    window.WebSocket = Live;
+  }
+  // So must a page sending something big to its site (a video, a file for
+  // a mail): it sends it in pieces, one after the other, and shows how far
+  // it is, which takes XMLHttpRequest. Said once, when a body of 256 KB or
+  // more is sent; smaller ones are gone before a nap could come.
+  var Xhr = window.XMLHttpRequest;
+  if (typeof Xhr === 'function' && Xhr.prototype && typeof Xhr.prototype.send === 'function') {
+    var sending = false;
+    var sizeOf = function (body) {
+      if (!body) return 0;
+      if (typeof Blob === 'function' && body instanceof Blob) return body.size;
+      if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return body.byteLength;
+      if (typeof body === 'string') return body.length;
+      var size = 0;
+      if (typeof FormData === 'function' && body instanceof FormData) {
+        body.forEach(function (value) { if (typeof Blob === 'function' && value instanceof Blob) size += value.size; });
+      }
+      return size;
+    };
+    var sendIt = Xhr.prototype.send;
+    Xhr.prototype.send = function send(body) {
+      if (!sending) {
+        try { if (sizeOf(body) >= 262144) { sending = true; post({ t: 'live', why: 'upload' }); } } catch (e) {}
+      }
+      return sendIt.apply(this, arguments);
+    };
+  }
   // The dock steps aside (D-070): it goes down while the person reads on
   // (scrolls down) or types, or a field near the bottom takes the keyboard,
   // and comes back when they scroll up or bring the pointer to the bottom

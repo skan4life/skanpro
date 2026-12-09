@@ -17,6 +17,13 @@ site offers for keeping, not for showing, /store/detail/NAME/ID with
 the test store's page of an extension (its packages are files, in
 www/store), and /wallpaper/feed and /wallpaper/th with what Bing's feed
 of its picture of the day and that picture would be (www/wallpaper.jpg).
+/socket is a WebSocket that stays open, as a chat's does, and sends a
+short message every second (www/chat.html listens to it). /big?mb=N&kbps=K
+is a file of N MB to keep, the same bytes every time, served the way big
+downloads are (its size, a validator, parts of it on request) at most K KB
+a second on each connection, as many servers limit it; /big?mb=N&sum=1
+answers with the SHA-256 of those N MB. A POST to /upload is a piece of a
+file a page sends (www/upload.html): read, counted in the answer, not kept.
 
 With LOG, every request that arrives is written to that file, a line each:
 the time (milliseconds since 1970, the clock that Date.now() reads on a
@@ -24,7 +31,9 @@ page), the address it came in on, what was asked for and the answer's
 status. A request that a test page calls failed and that is not in there
 never reached this server.
 """
+import base64
 import functools
+import hashlib
 import html
 import http.server
 import json
@@ -34,6 +43,27 @@ import sys
 import threading
 import time
 import urllib.parse
+
+# The big file is made of blocks of 64 KiB, each from its own number.
+BLOCK = 64 * 1024
+SUMS = {}
+SUMS_LOCK = threading.Lock()
+
+
+def block(k):
+    return hashlib.sha256(b"skanpro %d" % k).digest() * (BLOCK // 32)
+
+
+def big_bytes(start, end):
+    """Bytes start..=end of the big file, block by block."""
+    k = start // BLOCK
+    while k * BLOCK <= end:
+        data = block(k)
+        lo = max(start - k * BLOCK, 0)
+        hi = min(end - k * BLOCK + 1, BLOCK)
+        yield data[lo:hi]
+        k += 1
+
 
 HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.5", "127.0.0.6", "127.0.0.7"]
 # The requests that arrived, when asked for.
@@ -53,8 +83,35 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         "": "application/octet-stream",
     }
 
+    def do_POST(self):
+        # A piece of a file a page sends (www/upload.html): read and
+        # counted, nothing kept.
+        parts = urllib.parse.urlsplit(self.path)
+        length = int(self.headers.get("Content-Length") or 0)
+        if parts.path != "/upload" or not 0 <= length <= 16 << 20:
+            self.send_error(404)
+            return
+        left = length
+        while left > 0:
+            chunk = self.rfile.read(min(left, 1 << 16))
+            if not chunk:
+                break
+            left -= len(chunk)
+        body = b"%d" % (length - left)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         parts = urllib.parse.urlsplit(self.path)
+        if parts.path == "/socket" and self.headers.get("Upgrade", "").lower() == "websocket":
+            self.socket_ticks()
+            return
+        if parts.path == "/big":
+            self.big(urllib.parse.parse_qs(parts.query))
+            return
         if parts.path == "/go":
             to = urllib.parse.parse_qs(parts.query).get("to", ["/"])[0]
             self.send_response(302)
@@ -116,6 +173,96 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
+    def socket_ticks(self):
+        """A line to the page that stays open, as a chat's does: one short
+        text message a second until the page goes away. What the page
+        sends is never read."""
+        key = self.headers.get("Sec-WebSocket-Key", "")
+        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()).decode("ascii")
+        # Browsers take a switch of protocols only in HTTP/1.1.
+        self.protocol_version = "HTTP/1.1"
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", accept)
+        self.end_headers()
+        self.close_connection = True
+        n = 0
+        try:
+            self.wfile.flush()
+            while True:
+                n += 1
+                data = ("tick %d" % n).encode("ascii")
+                # One unmasked text frame, short enough for a one-byte length.
+                self.wfile.write(bytes([0x81, len(data)]) + data)
+                self.wfile.flush()
+                time.sleep(1)
+        except OSError:
+            pass
+
+    def big(self, query):
+        """A big file to keep, as download servers send one: its length,
+        a validator, whole or a part of it (Range), at most kbps KB a
+        second on this connection."""
+        mb = max(1, min(int(query.get("mb", ["40"])[0]), 1024))
+        total = mb * 1024 * 1024
+        if query.get("sum"):
+            with SUMS_LOCK:
+                if mb not in SUMS:
+                    digest = hashlib.sha256()
+                    for piece in big_bytes(0, total - 1):
+                        digest.update(piece)
+                    SUMS[mb] = digest.hexdigest()
+            body = SUMS[mb].encode("ascii")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        rate = max(64, int(query.get("kbps", ["4096"])[0])) * 1024
+        start, end = 0, total - 1
+        asked = self.headers.get("Range", "")
+        ranged = asked.startswith("bytes=") and "," not in asked
+        if ranged:
+            first, _, last = asked[6:].partition("-")
+            try:
+                start = int(first)
+                end = min(int(last), total - 1) if last else total - 1
+            except ValueError:
+                ranged, start, end = False, 0, total - 1
+            if ranged and (start > end or start >= total):
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % total)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        # Browsers split a download only over HTTP/1.1.
+        self.protocol_version = "HTTP/1.1"
+        self.send_response(206 if ranged else 200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", 'attachment; filename="skanpro-big-%d.bin"' % mb)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", '"skanpro-big-%d"' % mb)
+        self.send_header("Last-Modified", "Tue, 08 Dec 2026 12:00:00 GMT")
+        if ranged:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, total))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        began = time.monotonic()
+        sent = 0
+        try:
+            for piece in big_bytes(start, end):
+                self.wfile.write(piece)
+                sent += len(piece)
+                ahead = sent / rate - (time.monotonic() - began)
+                if ahead > 0:
+                    time.sleep(ahead)
+        except OSError:
+            pass
+
     def end_headers(self):
         # Every visit is a fresh one: what a test sees must not depend on
         # what an earlier test left in the browser's cache.
@@ -125,7 +272,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_request(self, code="-", size="-"):
         if LOG is not None:
             status = getattr(code, "value", code)
-            line = "%d\t%s\t%s %s\t%s\n" % (time.time() * 1000, self.server.server_address[0], self.command, self.path, status)
+            line = "%d\t%s\t%s %s\t%s" % (time.time() * 1000, self.server.server_address[0], self.command, self.path, status)
+            # Which part of a file was asked for, when only a part was.
+            if self.headers.get("Range"):
+                line += "\t" + self.headers.get("Range")
+            line += "\n"
             with LOG_LOCK:
                 LOG.write(line)
                 LOG.flush()

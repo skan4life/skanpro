@@ -68,6 +68,16 @@ pub enum WebEvent {
     /// The page's icon, as PNG bytes; empty when it has none.
     #[cfg_attr(not(windows), allow(dead_code))]
     Favicon(Vec<u8>),
+    /// The page opened a line to its site that stays open (a WebSocket the
+    /// engine let through, where the engine tells of it): a chat, a call, a
+    /// live feed. It must keep hearing what comes, so it does not nap out
+    /// of sight (D-086). Page script says so too, for every engine.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Live,
+    /// Ctrl went down on its own while the page had the keyboard, as told
+    /// by the engine: Ctrl+Tab may follow (D-086).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Ctrl,
 }
 
 /// What happens in an extension's window (D-079).
@@ -473,6 +483,9 @@ impl Maker {
                     return shield.worker_request(url, site, kind);
                 }
                 let verdict = shield.request(&shared.shield, url, kind);
+                if kind == Kind::Websocket && verdict == Verdict::Allow {
+                    send(WebEvent::Live);
+                }
                 if verdict != Verdict::Allow {
                     // For whoever reads up afterwards why a page went wrong.
                     if trace::on() {
@@ -720,6 +733,17 @@ impl TabHost {
         match self.views.get(&id) {
             Some(view) if self.visible != Some(id) => platform::freeze(&view.webview, done),
             _ => done(false),
+        }
+    }
+
+    /// Wake a tab's frozen page: ahead of its being shown (D-086), or one
+    /// that froze just as it was shown. Nothing happens to a page awake.
+    /// Waking asks the engine for its normal memory again; a page still out
+    /// of sight keeps small, as every page out of sight does (D-066).
+    pub fn wake(&self, id: TabId) {
+        if let Some(view) = self.views.get(&id) {
+            platform::resume(&view.webview);
+            platform::set_in_front(&view.webview, self.visible == Some(id));
         }
     }
 

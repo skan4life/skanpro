@@ -16,6 +16,7 @@ use skanpro_core::dock::DockMetrics;
 use skanpro_core::history::History;
 use skanpro_core::site_icons::SiteIcons;
 use skanpro_core::i18n::{I18n, LANGUAGES};
+use skanpro_core::naps::{self, Naps};
 use skanpro_core::omnibox::{self, is_web};
 use skanpro_core::paths::DataDirs;
 use skanpro_core::session::{Session, SessionTab, WindowGeometry};
@@ -44,18 +45,6 @@ const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
 /// Session and history are written this long after the last change.
 const SAVE_DELAY: Duration = Duration::from_secs(2);
-/// How often hidden tabs are looked at for sleep.
-const SLEEP_CHECK: Duration = Duration::from_secs(30);
-/// A tab out of sight and silent this long is frozen if its page keeps the
-/// processor busy (D-077, Chrome's rule): it stops using the processor and
-/// nothing is reloaded when it is shown again. The tabs a person goes back
-/// and forth between are never out of sight this long.
-const FREEZE_AFTER: Duration = Duration::from_secs(5 * 60);
-/// Busy: at least this share of one processor over the last look. Quiet
-/// pages out of sight use a tenth of that or less (run 24: two news and
-/// encyclopedia pages, 0.5 % for the whole engine), and freezing them saved
-/// nothing; a chat page that waits for messages must keep hearing them.
-const BUSY_SHARE: f64 = 0.02;
 /// Shield's count of what it blocked moves all the time; it is written at
 /// most this often.
 const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
@@ -209,21 +198,20 @@ pub struct App {
     typed_now: String,
     suggestions: Vec<skanpro_core::suggest::Row>,
     dislikes: crate::dislikes::Dislikes,
-    /// Since when each tab with a page has been out of sight (tab sleep).
-    hidden_since: HashMap<TabId, Instant>,
-    /// Hidden tabs the engine was asked to freeze since they were last
-    /// shown: true once it has, false while it is asked or when it would
-    /// not (asked once per time out of sight).
-    frozen: HashMap<TabId, bool>,
-    /// See `FREEZE_AFTER` (tests shorten it).
-    freeze_after: Duration,
-    /// How busy each page out of sight keeps the processor (`BUSY_SHARE`).
+    /// Which tabs out of sight nap or sleep, and when (D-086).
+    naps: Naps,
+    /// How busy the pages out of sight keep the processor: a page naps
+    /// only while it is (D-086).
     busy: crate::tasks::Busy,
-    /// The tab just brought to the front, when, and whether it was frozen:
-    /// for the time until its page shows again (`tab-back` in the trace).
-    coming_back: Option<(TabId, Instant, bool)>,
-    /// When to look for tabs to put to sleep next.
-    sleep_check_at: Instant,
+    /// `--nap-quiet`: quiet pages nap too, for measuring.
+    nap_quiet: bool,
+    /// The tab just brought to the front, when, and how it was (`awake`,
+    /// `frozen`, `woken`): for the time until its page shows again
+    /// (`tab-back` in the trace).
+    coming_back: Option<(TabId, Instant, &'static str)>,
+    /// When to look at the tabs out of sight next (nap, sleep); none while
+    /// nothing is due.
+    sleep_check_at: Option<Instant>,
     /// Processor time between two looks of the task manager page.
     sampler: crate::tasks::Sampler,
     /// Whose video is in the engine's picture-in-picture window (D-063).
@@ -401,7 +389,8 @@ impl App {
             let _ = wake.send_event(UserEvent::MoreFonts);
         });
         let incognito = args.incognito;
-        let freeze_after = args.freeze_after.map_or(FREEZE_AFTER, Duration::from_secs);
+        let freeze_after = args.freeze_after.map_or(naps::FREEZE_AFTER, Duration::from_secs);
+        let nap_quiet = args.nap_quiet;
         // An incognito window borrows the person's settings, in a dark coat,
         // and keeps no history.
         let settings = match incognito {
@@ -467,12 +456,11 @@ impl App {
             icons: HashMap::new(),
             asker: crate::suggest::Asker::new(proxy.clone()),
             dislikes: crate::dislikes::Dislikes::new(proxy.clone()),
-            hidden_since: HashMap::new(),
-            frozen: HashMap::new(),
-            freeze_after,
+            naps: Naps::new(freeze_after),
             busy: crate::tasks::Busy::new(),
+            nap_quiet,
             coming_back: None,
-            sleep_check_at: Instant::now() + SLEEP_CHECK,
+            sleep_check_at: None,
             sampler: crate::tasks::Sampler::new(),
             mini: Default::default(),
             shown: None,
@@ -608,93 +596,173 @@ impl App {
 
     // ----- sleeping tabs -----
 
-    /// A tab out of sight and silent for a few minutes whose page keeps
-    /// the processor busy is frozen (D-077), once: its page keeps
-    /// everything and wakes when shown. A tab out of sight for longer than
-    /// the setting says gives its page back: the engine's process for it
-    /// ends and its memory with it. The tab stays in the dock and loads
-    /// again when it is shown. Neither happens to a tab that plays sound
-    /// (music in the background) or one whose video is in the mini player,
-    /// and the time out of sight counts from when it fell silent. With the
-    /// setting off, neither happens at all.
+    /// A tab out of sight whose page keeps the processor busy naps a few
+    /// seconds after it went (D-086): its page keeps everything and wakes
+    /// as it was, without loading again. A quiet page stays awake. A tab out
+    /// of sight longer than the setting says gives its page back: the
+    /// engine's process for it ends and its memory with it; the tab stays
+    /// in the dock and loads again when it is shown. Neither happens to a
+    /// tab that plays sound or whose video is in the mini player (`naps`
+    /// says what else keeps a page awake). With the setting off, neither
+    /// happens at all.
     fn put_tabs_to_sleep(&mut self, now: Instant) {
+        self.sleep_check_at = None;
+        let Some(ui) = &self.ui else { return };
+        let pages = self.pages(&ui.host.ids());
+        let went = self.naps.look(&pages, self.tabs.active(), now);
+        let limit = self.sleep_limit();
+        let due = self.naps.due(&pages, now, limit);
+        if self.nap_quiet {
+            for id in due.nap {
+                self.nap(id);
+            }
+        } else if limit.is_some() && (went || !due.nap.is_empty()) {
+            // Whether a page out of sight is busy takes two looks at the
+            // engine's processes: one after it went, one when it may nap
+            // (`judge`).
+            self.look_at_processes();
+        }
         let Some(ui) = &mut self.ui else { return };
-        let active = self.tabs.active();
-        let with_page = ui.host.ids();
-        self.hidden_since.retain(|id, _| with_page.contains(id) && Some(*id) != active);
-        for id in &with_page {
-            if Some(*id) == active {
-                continue;
-            }
-            let in_use = self.tabs.get(*id).is_some_and(|t| t.audible) || self.mini.holds(*id);
-            if in_use {
-                self.hidden_since.insert(*id, now);
-            } else {
-                self.hidden_since.entry(*id).or_insert(now);
-            }
-        }
-        self.frozen.retain(|id, _| self.hidden_since.contains_key(id));
-        if !self.settings.sleep_tabs {
-            return;
-        }
-        // Whether a page is busy takes two looks at the engine's processes
-        // (`freeze_busy`); they are taken while a hidden page could still
-        // be frozen.
-        if self.hidden_since.keys().any(|id| !self.frozen.contains_key(id)) {
-            let proxy = self.proxy.clone();
-            ui.host.processes(Box::new(move |procs| {
-                let _ = proxy.send_event(UserEvent::Busy(procs));
-            }));
-        }
-        let limit = Duration::from_secs(u64::from(self.settings.discard_after_minutes) * 60);
-        let tired: Vec<TabId> = self
-            .hidden_since
-            .iter()
-            .filter(|(id, since)| now.duration_since(**since) >= limit && self.tabs.get(**id).is_some_and(|t| !t.audible) && !self.mini.holds(**id))
-            .map(|(id, _)| *id)
-            .collect();
-        for id in tired {
+        let slept = !due.sleep.is_empty();
+        for id in due.sleep {
             ui.host.destroy(id);
-            self.hidden_since.remove(&id);
+            self.naps.slept(id);
             if let Some(tab) = self.tabs.get_mut(id) {
                 tab.asleep = true;
                 tab.loading = false;
             }
             trace::note(&format!("tab-slept\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
         }
-        self.sync();
+        let ids = ui.host.ids();
+        let pages = self.pages(&ids);
+        self.sleep_check_at = self.naps.next(&pages, now, limit);
+        if slept {
+            self.sync();
+        }
     }
 
-    /// The engine's processes, measured: hidden tabs that have been out of
-    /// sight and silent long enough, and whose page keeps the processor
-    /// busy, are frozen (D-077). Engines that cannot say which process
-    /// serves which page (WebKit) freeze nothing.
-    fn freeze_busy(&mut self, procs: &[crate::tasks::ProcessUse]) {
+    /// Ask the engine to freeze a tab's page; its answer comes as
+    /// `UserEvent::Frozen`.
+    fn nap(&mut self, id: TabId) {
         let Some(ui) = &self.ui else { return };
+        self.naps.asked(id);
+        let proxy = self.proxy.clone();
+        ui.host.freeze(id, Box::new(move |frozen| {
+            let _ = proxy.send_event(UserEvent::Frozen(id, frozen));
+        }));
+    }
+
+    /// Measure the engine's processes; the answer comes as `UserEvent::Busy`.
+    fn look_at_processes(&self) {
+        let Some(ui) = &self.ui else { return };
+        let proxy = self.proxy.clone();
+        ui.host.processes(Box::new(move |procs| {
+            let _ = proxy.send_event(UserEvent::Busy(procs));
+        }));
+    }
+
+    /// The engine's processes, measured (D-086): of the pages out of sight
+    /// that may nap now, those that keep the processor busy nap, the quiet
+    /// ones are looked at again later, and one whose time out of sight has
+    /// no look yet is looked at again in a moment. Every look is where the
+    /// next one counts from. Engines that cannot say which process serves
+    /// which page (WebKit) let no page nap.
+    fn judge(&mut self, procs: Vec<crate::tasks::ProcessUse>) {
+        use crate::tasks::Share;
         let now = Instant::now();
-        let frames: Vec<(TabId, u32)> = self.hidden_since.keys().filter_map(|id| ui.host.frame_id(*id).map(|frame| (*id, frame))).collect();
+        let Some(ui) = &self.ui else { return };
+        let ids = ui.host.ids();
+        let pages = self.pages(&ids);
+        let due = self.naps.due(&pages, now, self.sleep_limit());
+        let frames: Vec<(TabId, u32)> = ids.iter().filter(|id| self.naps.out_of_sight_since(**id).is_some()).filter_map(|id| ui.host.frame_id(*id).map(|frame| (*id, frame))).collect();
         let hidden: Vec<u32> = frames.iter().map(|(_, frame)| *frame).collect();
-        let shares = self.busy.shares(procs, &hidden, now);
-        let mut to_freeze = Vec::new();
-        for (id, frame) in frames {
-            let long_enough = self.hidden_since.get(&id).is_some_and(|since| now.duration_since(*since) >= self.freeze_after);
-            let quiet = self.tabs.get(id).is_some_and(|t| !t.audible && !t.loading) && !self.mini.holds(id);
-            if !long_enough || !quiet || self.frozen.contains_key(&id) {
-                continue;
+        let judged: Vec<(TabId, Share)> = due
+            .nap
+            .iter()
+            .map(|id| {
+                let frame = frames.iter().find(|(tab, _)| tab == id).map(|(_, frame)| *frame);
+                let share = match (frame, self.naps.out_of_sight_since(*id)) {
+                    (Some(frame), Some(since)) => self.busy.share(&procs, frame, &hidden, since, now),
+                    _ => Share::Unknown,
+                };
+                (*id, share)
+            })
+            .collect();
+        for (id, share) in judged {
+            if trace::on() {
+                let said = match share {
+                    Share::Of(share) => format!("{:.2}", share * 100.0),
+                    Share::NotYet => "not-yet".into(),
+                    Share::Unknown => "unknown".into(),
+                };
+                trace::note(&format!("tab-cpu\t{}\t{said}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
             }
-            let Some(share) = shares.iter().find(|(f, _)| *f == frame).map(|(_, share)| *share) else { continue };
-            trace::note(&format!("tab-cpu\t{}\t{:.2}", self.tabs.index_of(id).map_or(-1, |i| i as i64), share * 100.0));
-            if share >= BUSY_SHARE {
-                to_freeze.push(id);
+            match share {
+                Share::Of(share) if share >= naps::BUSY_SHARE => self.nap(id),
+                Share::NotYet => self.naps.not_judged(id, now),
+                _ => self.naps.quiet(id, now),
             }
         }
-        let Some(ui) = &mut self.ui else { return };
-        for id in to_freeze {
-            self.frozen.insert(id, false);
-            let proxy = self.proxy.clone();
-            ui.host.freeze(id, Box::new(move |frozen| {
-                let _ = proxy.send_event(UserEvent::Frozen(id, frozen));
-            }));
+        self.busy.note(&procs, now);
+        self.look_at_tabs_soon();
+    }
+
+    /// The tabs with a page, as the naps need to know them.
+    fn pages(&self, ids: &[TabId]) -> Vec<naps::Page> {
+        ids.iter()
+            .filter_map(|id| {
+                let tab = self.tabs.get(*id)?;
+                Some(naps::Page { id: *id, in_use: tab.audible || self.mini.holds(*id), loading: tab.loading, ours: omnibox::is_internal(&tab.url) })
+            })
+            .collect()
+    }
+
+    /// The setting's time out of sight before a tab gives its page back;
+    /// none while tab sleep is off.
+    fn sleep_limit(&self) -> Option<Duration> {
+        self.settings.sleep_tabs.then(|| Duration::from_secs(u64::from(self.settings.discard_after_minutes) * 60))
+    }
+
+    /// Something changed that may let a tab out of sight nap or sleep, or
+    /// keep it awake: look at them at the next turn of the loop.
+    fn look_at_tabs_soon(&mut self) {
+        self.sleep_check_at = Some(Instant::now());
+    }
+
+    /// The pointer came onto a napping tab's tile, or Ctrl went down for a
+    /// change of tabs: wake its page now, so that it is awake by the click
+    /// or the key (D-086); resuming takes the engine milliseconds, the hand
+    /// takes longer. Should it stay out of sight, it naps again.
+    fn wake_ahead(&mut self, id: TabId, why: &str) {
+        if self.tabs.active() == Some(id) || !self.naps.wake(id, Instant::now()) {
+            return;
+        }
+        if let Some(ui) = &self.ui {
+            ui.host.wake(id);
+        }
+        if trace::on() {
+            trace::note(&format!("tab-woken\t{}\t{why}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+        }
+        self.look_at_tabs_soon();
+    }
+
+    /// Ctrl went down, in a page or in the browser: Ctrl+Tab or
+    /// Ctrl+Shift+Tab (Ctrl+PgDn, Ctrl+PgUp) may follow, or Ctrl+W, after
+    /// which a neighbour comes to the front (D-086).
+    fn ctrl_down(&mut self) {
+        let next = self.tabs.neighbour(true);
+        let before = self.tabs.neighbour(false);
+        for id in [next, before].into_iter().flatten() {
+            self.wake_ahead(id, "ctrl");
+        }
+    }
+
+    /// A page says it keeps a line open to its site, or may show
+    /// notifications (D-086): it does not nap out of sight until it loads
+    /// another page. `why` is for the trace.
+    fn keep_awake(&mut self, id: TabId, why: &str) {
+        if self.naps.keep_awake(id) && trace::on() {
+            trace::note(&format!("tab-live\t{}\t{why}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
         }
     }
 
@@ -997,10 +1065,11 @@ impl App {
         let from = self.shown.replace(id);
         if from != Some(id) {
             // In sight again: its time out of sight starts anew next time,
-            // and the engine wakes a frozen page by itself.
-            let was_frozen = self.frozen.remove(&id) == Some(true);
-            self.hidden_since.remove(&id);
-            self.coming_back = Some((id, Instant::now(), was_frozen));
+            // and the engine wakes a napping page by itself.
+            let how = self.naps.shown(id).name();
+            self.coming_back = Some((id, Instant::now(), how));
+            // The one that went out of sight starts its time.
+            self.look_at_tabs_soon();
         }
         if let Some(ui) = &mut self.ui {
             ui.host.show(id);
@@ -1399,6 +1468,7 @@ impl App {
             UiAction::Reload => self.run(el, Command::Reload),
             UiAction::Stop => self.run(el, Command::Stop),
             UiAction::ActivateTab(id) => self.activate(id),
+            UiAction::HoverTab(id) => self.wake_ahead(id, "hover"),
             UiAction::CloseTab(id) => self.close_tab(el, id),
             UiAction::NewTab => self.new_tab(),
             UiAction::MoveTab(id, index) => {
@@ -1761,10 +1831,18 @@ impl App {
         match event {
             WebEvent::Title(title) => {
                 let Some(tab) = self.tabs.get_mut(id) else { return };
+                let mut retitled = false;
                 if !omnibox::is_internal(&tab.url) {
-                    tab.title = title.trim().chars().take(300).collect();
+                    let title: String = title.trim().chars().take(300).collect();
+                    retitled = title != tab.title && !tab.loading;
+                    tab.title = title;
                     self.history.set_title(&tab.url, &tab.title);
                     self.touch();
+                }
+                // A tab out of sight that shows something in its title (a
+                // timer counting down) must go on: it does not nap (D-086).
+                if retitled && self.tabs.active() != Some(id) && self.naps.shows_in_title(id, Instant::now()) {
+                    self.keep_awake(id, "title");
                 }
                 self.refresh(id);
             }
@@ -1782,6 +1860,9 @@ impl App {
                 if self.tabs.active() == Some(id) {
                     self.show_dock("load");
                 }
+                // A new page: whether it keeps a line open is its own say.
+                self.naps.new_page(id);
+                self.look_at_tabs_soon();
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 tab.page_started(url);
                 if let Some(ui) = &self.ui {
@@ -1792,6 +1873,10 @@ impl App {
             }
             WebEvent::LoadFinished(url) => {
                 trace::note(&format!("load-finished\t{url}"));
+                // A page that loaded out of sight counts its time out of
+                // sight from now: it has not been seen yet (D-086).
+                self.naps.loaded(id, Instant::now());
+                self.look_at_tabs_soon();
                 let kept_out = self.ui.as_ref().and_then(|ui| ui.host.shield(id)).map(|view| view.blocked());
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 if tab.journey_ended(url) {
@@ -1895,6 +1980,9 @@ impl App {
                 if let Some(tab) = self.tabs.get_mut(id) {
                     tab.audible = on;
                 }
+                // In use until now: no nap for a while (D-086).
+                self.naps.used(id, Instant::now());
+                self.look_at_tabs_soon();
                 if trace::on() {
                     trace::note(&format!("audible\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), if on { "on" } else { "off" }));
                 }
@@ -1921,6 +2009,8 @@ impl App {
                 self.sync();
             }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
+            WebEvent::Live => self.keep_awake(id, "engine"),
+            WebEvent::Ctrl => self.ctrl_down(),
             WebEvent::Mini { ask, answer } => {
                 trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
                 if let Some(next) = self.mini.answered(id, ask, &answer, self.tabs.active()) {
@@ -1995,9 +2085,9 @@ impl App {
             // The page in front has drawn itself after coming back into
             // sight (page.js): how long that took, frozen or not (D-075).
             "shown" if self.tabs.active() == Some(id) => {
-                if let Some((_, at, was_frozen)) = self.coming_back.take_if(|(tab, ..)| *tab == id) {
+                if let Some((_, at, how)) = self.coming_back.take_if(|(tab, ..)| *tab == id) {
                     let index = self.tabs.index_of(id).map_or(-1, |i| i as i64);
-                    trace::note(&format!("tab-back\t{index}\t{:.0}\t{}", at.elapsed().as_secs_f64() * 1000.0, if was_frozen { "frozen" } else { "awake" }));
+                    trace::note(&format!("tab-back\t{index}\t{:.0}\t{how}", at.elapsed().as_secs_f64() * 1000.0));
                 }
             }
             // The page in front says the person reads on, types, scrolls
@@ -2030,6 +2120,14 @@ impl App {
             }
             // Site icons arrive with the history milestone.
             "icon" => {}
+            // The page opened a line to its site that stays open, or may
+            // show notifications (page.js): it must keep hearing what comes,
+            // so it does not nap out of sight (D-086). A page that says so
+            // without cause only keeps itself awake.
+            "live" => {
+                let why = text("why").filter(|w| matches!(*w, "socket" | "notify" | "upload")).unwrap_or("page");
+                self.keep_awake(id, why);
+            }
             // Shield's script in the page. Like everything a page says,
             // these are hints: Shield itself checks that they come from the
             // page the tab shows, and nothing in them is trusted.
@@ -2412,6 +2510,8 @@ impl App {
             }
         }
         self.apply_settings(before);
+        // Tab sleep may be on or off now, or its time other.
+        self.look_at_tabs_soon();
     }
 
     fn apply_settings(&mut self, before: &Settings) {
@@ -2628,18 +2728,23 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::FolderPicked(path) => self.folder_picked(path),
             UserEvent::Cleared(ok) => self.cleared(ok),
             UserEvent::Missing(ids) => self.found_missing(ids),
-            UserEvent::Busy(procs) => self.freeze_busy(&procs),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
             UserEvent::Popup(number, event) => self.on_popup(number, event),
+            UserEvent::Busy(procs) => self.judge(procs),
             UserEvent::Frozen(id, frozen) => {
-                // (A tab shown again meanwhile is no longer in the list.)
-                if let Some(state) = self.frozen.get_mut(&id) {
-                    *state = frozen;
-                }
                 trace::note(&format!("tab-frozen\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), if frozen { "yes" } else { "no" }));
+                if self.naps.answered(id, frozen, Instant::now()) {
+                    // It froze as it came back: it must not stay so.
+                    if let Some(ui) = &self.ui {
+                        ui.host.wake(id);
+                    }
+                }
+                // Refused: asked again later, when what kept it awake
+                // may be over.
+                self.look_at_tabs_soon();
             }
         }
         self.trace_address();
@@ -2711,7 +2816,14 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                 }
             }
-            WindowEvent::ModifiersChanged(mods) => self.mods = mods.state(),
+            WindowEvent::ModifiersChanged(mods) => {
+                let ctrl_was = self.mods.control_key();
+                self.mods = mods.state();
+                // Ctrl+Tab and the like may follow (D-086).
+                if self.mods.control_key() && !ctrl_was {
+                    self.ctrl_down();
+                }
+            }
             // winit also reports, as presses, the keys that were already
             // down when the window got the keyboard: the L of a Ctrl+L
             // pressed inside a page, a key held while switching windows.
@@ -2882,11 +2994,12 @@ impl ApplicationHandler<UserEvent> for App {
         if let Some(at) = self.ext_stray_deadline() {
             deadline = Some(deadline.map_or(at, |d| d.min(at)));
         }
-        if now >= self.sleep_check_at {
-            self.sleep_check_at = now + SLEEP_CHECK.min(self.freeze_after);
+        if self.sleep_check_at.is_some_and(|at| now >= at) {
             self.put_tabs_to_sleep(now);
         }
-        deadline = Some(deadline.map_or(self.sleep_check_at, |d| d.min(self.sleep_check_at)));
+        if let Some(at) = self.sleep_check_at {
+            deadline = Some(deadline.map_or(at, |d| d.min(at)));
+        }
         if let Some(at) = self.count_save_at {
             if now >= at {
                 self.count_save_at = None;

@@ -107,47 +107,72 @@ impl Sampler {
     }
 }
 
-/// Which pages out of sight keep the processor busy, from two looks at the
-/// engine's processes some seconds apart. Chrome freezes a hidden tab only
-/// when it is busy like this (its "freezing on Energy Saver"); a quiet one
-/// costs next to nothing and may be waiting for a message to show.
+/// How busy pages out of sight keep the processor (D-086), from looks at
+/// the engine's processes. A page's share is the busiest of the processes
+/// that serve it (another site's frame inside it runs in a process of its
+/// own), over the time since a look taken while it was out of sight: what
+/// it did in sight (drawing, scrolling) says nothing of what it does out
+/// of it.
 pub struct Busy {
     last: HashMap<u32, (Instant, u64)>,
 }
 
+/// What a look says of one page out of sight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Share {
+    /// The share of one processor its processes used, the busiest of them.
+    Of(f64),
+    /// No look yet since it went out of sight, or the last one is less
+    /// than `Busy::SHORTEST` ago: this look is the start of its time.
+    NotYet,
+    /// Its processes cannot be told (an engine that does not say, a
+    /// process that also serves a page in sight).
+    Unknown,
+}
+
 impl Busy {
+    /// Shares over less time than this say little.
+    pub const SHORTEST: std::time::Duration = std::time::Duration::from_secs(1);
+
     pub fn new() -> Self {
         Self { last: HashMap::new() }
     }
 
-    /// For each page out of sight (by its main frame), the share of one
-    /// processor that its process used since the last look; the first look
-    /// at a process only notes where it stands. A process that also serves
-    /// a page in sight, or anything not named in `hidden`, says nothing
-    /// about the hidden pages and is left out.
-    pub fn shares(&mut self, procs: &[ProcessUse], hidden: &[u32], now: Instant) -> Vec<(u32, f64)> {
-        let mut out: Vec<(u32, f64)> = Vec::new();
-        for p in procs.iter().filter(|p| p.kind == Kind::Page) {
-            let before = self.last.insert(p.pid, (now, p.cpu));
-            let Some((then, used)) = before else { continue };
-            if p.frames.is_empty() || !p.frames.iter().all(|frame| hidden.contains(frame)) {
+    /// The share of `frame`'s page, out of sight since `since`, between the
+    /// last look and this one (`procs`, `now`). `hidden`: the main frames
+    /// of every page out of sight; a process that serves any other says
+    /// nothing about them.
+    pub fn share(&self, procs: &[ProcessUse], frame: u32, hidden: &[u32], since: Instant, now: Instant) -> Share {
+        let mut found = Share::Unknown;
+        for p in procs.iter().filter(|p| p.kind == Kind::Page && p.frames.contains(&frame)) {
+            if !p.frames.iter().all(|f| hidden.contains(f)) {
+                return Share::Unknown;
+            }
+            let Some(&(then, used)) = self.last.get(&p.pid) else {
+                found = Share::NotYet;
+                continue;
+            };
+            if then < since || now.saturating_duration_since(then) < Self::SHORTEST {
+                found = Share::NotYet;
                 continue;
             }
-            let wall = now.duration_since(then).as_secs_f64() * 1e7;
-            if wall <= 0.0 || p.cpu < used {
-                continue;
-            }
-            let share = (p.cpu - used) as f64 / wall;
-            for frame in &p.frames {
-                match out.iter_mut().find(|(f, _)| f == frame) {
-                    Some((_, most)) => *most = most.max(share),
-                    None => out.push((*frame, share)),
-                }
-            }
+            let share = p.cpu.saturating_sub(used) as f64 / (now.duration_since(then).as_secs_f64() * 1e7);
+            found = match found {
+                Share::Of(most) => Share::Of(most.max(share)),
+                _ if found == Share::NotYet => Share::NotYet,
+                _ => Share::Of(share),
+            };
         }
-        let alive: Vec<u32> = procs.iter().map(|p| p.pid).collect();
-        self.last.retain(|pid, _| alive.contains(pid));
-        out
+        found
+    }
+
+    /// Note where every process stands: the start of the next share. The
+    /// processes gone are forgotten.
+    pub fn note(&mut self, procs: &[ProcessUse], now: Instant) {
+        self.last.retain(|pid, _| procs.iter().any(|p| p.pid == *pid));
+        for p in procs {
+            self.last.insert(p.pid, (now, p.cpu));
+        }
     }
 }
 
@@ -216,28 +241,36 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_page_is_busy_only_by_its_own_process() {
+    fn a_page_out_of_sight_is_busy_by_its_own_processes_since_it_went() {
         let mut busy = Busy::new();
         let t0 = Instant::now();
-        let t1 = t0 + Duration::from_secs(10);
-        // 10: hidden and busy; 11: hidden and quiet; 12 shares a process
-        // with 13, which is in sight; the GPU serves everybody.
-        let first = [proc(1, Kind::Page, &[10], 0, 0), proc(2, Kind::Page, &[11], 0, 0), proc(3, Kind::Page, &[12, 13], 0, 0), proc(4, Kind::Gpu, &[10, 11], 0, 0)];
-        assert!(busy.shares(&first, &[10, 11, 12], t0).is_empty(), "the first look only notes");
-        // Over ten seconds: 3 s of processor time (30 %), 0.01 s, 5 s, 9 s.
-        let second = [
-            proc(1, Kind::Page, &[10], 0, 30_000_000),
-            proc(2, Kind::Page, &[11], 0, 100_000),
-            proc(3, Kind::Page, &[12, 13], 0, 50_000_000),
-            proc(4, Kind::Gpu, &[10, 11], 0, 90_000_000),
-        ];
-        let shares = busy.shares(&second, &[10, 11, 12], t1);
-        let of = |frame: u32| shares.iter().find(|(f, _)| *f == frame).map(|(_, s)| *s);
-        assert!((of(10).unwrap() - 0.30).abs() < 1e-9, "{shares:?}");
-        assert!((of(11).unwrap() - 0.001).abs() < 1e-9, "{shares:?}");
-        assert_eq!(of(12), None, "its process also serves a page in sight");
+        let secs = |s: u64| t0 + Duration::from_secs(s);
+        // 10: out of sight since t0 + 1 s, its page in process 1 and an ad
+        // of another site in process 5; 11: out of sight, quiet; 12 shares
+        // process 3 with 13, which is in sight; the GPU serves everybody.
+        let hidden = [10, 11, 12];
+        let look = |cpu1: u64, cpu5: u64| {
+            vec![
+                proc(1, Kind::Page, &[10], 0, cpu1),
+                proc(2, Kind::Page, &[11], 0, 0),
+                proc(3, Kind::Page, &[12, 13], 0, 0),
+                proc(4, Kind::Gpu, &[10, 11], 0, 0),
+                proc(5, Kind::Page, &[10], 0, cpu5),
+            ]
+        };
+        assert_eq!(busy.share(&look(0, 0), 10, &hidden, secs(1), secs(1)), Share::NotYet, "no look yet");
+        busy.note(&look(0, 0), t0);
+        assert_eq!(busy.share(&look(0, 0), 10, &hidden, secs(1), secs(5)), Share::NotYet, "the last look was taken in sight");
+        busy.note(&look(0, 0), secs(2));
+        assert_eq!(busy.share(&look(0, 0), 10, &hidden, secs(1), secs(2)), Share::NotYet, "too short a time");
+        // Over four seconds: process 1 used 0.04 s (1 %), the ad 1.2 s (30 %).
+        let Share::Of(share) = busy.share(&look(400_000, 12_000_000), 10, &hidden, secs(1), secs(6)) else { panic!() };
+        assert!((share - 0.30).abs() < 1e-9, "{share}");
+        assert_eq!(busy.share(&look(0, 0), 11, &hidden, secs(1), secs(6)), Share::Of(0.0));
+        assert_eq!(busy.share(&look(0, 0), 12, &hidden, secs(1), secs(6)), Share::Unknown, "its process also serves a page in sight");
+        assert_eq!(busy.share(&look(0, 0), 99, &hidden, secs(1), secs(6)), Share::Unknown, "no process says it serves it");
         // A process that went away is forgotten.
-        busy.shares(&second[..1], &[10], t1);
+        busy.note(&look(0, 0)[..1], secs(6));
         assert_eq!(busy.last.len(), 1);
     }
 

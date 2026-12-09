@@ -153,6 +153,9 @@ pub enum UiAction {
     Reload,
     Stop,
     ActivateTab(TabId),
+    /// The pointer came onto the tile of a tab out of sight: a click may
+    /// follow, so its page can be woken now (D-086).
+    HoverTab(TabId),
     CloseTab(TabId),
     NewTab,
     MoveTab(TabId, usize),

@@ -202,9 +202,10 @@ fn clicks_reach_the_right_targets() {
         shell.input(Input::Up { button }, &mut clip);
         shell.take_actions()
     };
-    // A tab tile activates on press.
+    // A tab tile activates on press. Coming onto it said so first, so that
+    // its page can wake before the click (D-086), once per visit.
     let r = s.shell.tab_rect(TabId(4)).unwrap();
-    assert_eq!(click(&mut s.shell, r.cx(), r.cy(), Button::Left), vec![UiAction::ActivateTab(TabId(4))]);
+    assert_eq!(click(&mut s.shell, r.cx(), r.cy(), Button::Left), vec![UiAction::HoverTab(TabId(4)), UiAction::ActivateTab(TabId(4))]);
     // Middle click closes, right click asks for the tab menu.
     assert_eq!(click(&mut s.shell, r.cx(), r.cy(), Button::Middle), vec![UiAction::CloseTab(TabId(4))]);
     assert_eq!(click(&mut s.shell, r.cx(), r.cy(), Button::Right), vec![UiAction::TabMenu(TabId(4))]);
@@ -247,7 +248,7 @@ fn a_tab_menu_is_asked_for_on_release() {
     let r = s.shell.tab_rect(TabId(4)).unwrap();
     s.shell.input(Input::Move { x: r.cx(), y: r.cy() }, &mut clip);
     s.shell.input(Input::Down { button: Button::Right, clicks: 1, shift: false }, &mut clip);
-    assert_eq!(s.shell.take_actions(), vec![]);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::HoverTab(TabId(4))]);
     s.shell.input(Input::Up { button: Button::Right }, &mut clip);
     assert_eq!(s.shell.take_actions(), vec![UiAction::TabMenu(TabId(4))]);
     // Pressed on the tab, let go above the dock: no menu.
@@ -544,7 +545,7 @@ fn the_shield_panel() {
         let t = shell.tab_rect(TabId(4)).unwrap();
         shell.input(Input::Move { x: t.cx(), y: t.cy() }, &mut clip);
         shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
-        assert_eq!(shell.take_actions(), vec![UiAction::ActivateTab(TabId(4))]);
+        assert_eq!(shell.take_actions(), vec![UiAction::HoverTab(TabId(4)), UiAction::ActivateTab(TabId(4))]);
         assert!(!shell.panel_open());
     }
 }

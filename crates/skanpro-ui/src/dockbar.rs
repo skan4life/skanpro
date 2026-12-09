@@ -94,6 +94,8 @@ pub struct Dock {
     handle_glow: Spring,
     /// The pointer is over the handle (so it asks for the dock once).
     on_handle: bool,
+    /// The tab whose tile the pointer was last said to be over (D-086).
+    hover_said: Option<TabId>,
     pointer: Option<(f32, f32)>,
     press: Option<Press>,
     spin: f32,
@@ -125,6 +127,7 @@ impl Dock {
             tuck: Spring::snappy(0.0),
             handle_glow: Spring::snappy(0.0),
             on_handle: false,
+            hover_said: None,
             pointer: None,
             press: None,
             spin: 0.0,
@@ -420,6 +423,18 @@ impl Dock {
             self.on_handle = on;
             return out;
         }
+        // On a tile of a tab out of sight: said once, so that the app can
+        // wake its page before the click (D-086). Not while dragging.
+        let over = match self.target_at(x, y) {
+            Some(Target::Tile(id)) if self.press.is_none() && self.active != Some(id) => Some(id),
+            _ => None,
+        };
+        if over != self.hover_said {
+            self.hover_said = over;
+            if let Some(id) = over {
+                out.push(UiAction::HoverTab(id));
+            }
+        }
         let origin = self.origin();
         let Some(press) = self.press.as_mut() else { return out };
         let Target::Tile(id) = press.target else { return out };
@@ -455,6 +470,7 @@ impl Dock {
     pub fn pointer_leave(&mut self) {
         self.pointer = None;
         self.on_handle = false;
+        self.hover_said = None;
     }
 
     pub fn pointer_down(&mut self, button: Button, x: f32, y: f32) -> Vec<UiAction> {
@@ -723,5 +739,48 @@ impl Dock {
             }
             icons::draw(canvas, Icon::Close, close, 11.0, if over_close { theme.ink } else { theme.ink3 }.alpha(chip * fade));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skanpro_core::settings::DockSize;
+
+    fn tab(id: u64) -> TabView {
+        TabView { id: TabId(id), label: format!("Tab {id}"), url: "https://example.com/".into(), loading: false, asleep: false, audible: false }
+    }
+
+    fn settled_dock() -> Dock {
+        let mut engine = TextEngine::new();
+        let mut dock = Dock::new(DockMetrics::new(DockSize::Medium, false));
+        dock.resize(1200.0, &mut engine, 1.0);
+        dock.sync(&[tab(1), tab(2), tab(3)], Some(TabId(1)), &mut engine, 1.0);
+        for _ in 0..240 {
+            dock.tick(1.0 / 60.0);
+        }
+        dock
+    }
+
+    fn centre(dock: &Dock, id: u64) -> (f32, f32) {
+        let r = dock.rect_of(TabId(id)).unwrap();
+        (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    }
+
+    #[test]
+    fn coming_onto_a_tile_out_of_sight_says_so_once() {
+        let mut dock = settled_dock();
+        let hovers = |actions: Vec<UiAction>| actions.into_iter().filter(|a| matches!(a, UiAction::HoverTab(_))).collect::<Vec<_>>();
+        // The tab in front needs no waking.
+        let (x, y) = centre(&dock, 1);
+        assert!(hovers(dock.pointer_move(x, y)).is_empty());
+        let (x, y) = centre(&dock, 2);
+        assert_eq!(hovers(dock.pointer_move(x, y)), vec![UiAction::HoverTab(TabId(2))]);
+        assert!(hovers(dock.pointer_move(x + 1.0, y)).is_empty(), "once per visit");
+        let (x, y) = centre(&dock, 3);
+        assert_eq!(hovers(dock.pointer_move(x, y)), vec![UiAction::HoverTab(TabId(3))]);
+        // Out and back in: a new visit.
+        dock.pointer_leave();
+        assert_eq!(hovers(dock.pointer_move(x, y)), vec![UiAction::HoverTab(TabId(3))]);
     }
 }

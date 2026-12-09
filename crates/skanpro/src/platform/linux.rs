@@ -428,6 +428,9 @@ pub fn freeze(_webview: &WebView, done: Box<dyn FnOnce(bool)>) {
     done(false);
 }
 
+/// (Nothing is ever frozen here, so nothing wakes.)
+pub fn resume(_webview: &WebView) {}
+
 /// The system's Downloads folder.
 pub fn downloads_folder() -> PathBuf {
     skanpro_core::paths::downloads_dir()

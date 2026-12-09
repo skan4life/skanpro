@@ -154,6 +154,15 @@ created the process, elsewhere at `main`.
         menu    main | shield | tab <n> <its lines>     (a menu was put up; n is the tab's place in the dock, from 0)
         menu-closed     <line> | -1     (the menu is gone: the line picked, from 0 with the rules counted, or nothing)
         press   Left | Middle | Other   <Ctrl: true | false>    <Shift: true | false>   (a mouse button went down over a page, by the system's word; Windows and Linux)
+        tab-back        <index> <ms>    awake | frozen | woken      (a tab came to the front: ms from the key or click to its page drawn, and how its page was then, D-086)
+        tab-cpu <index> <percent> | not-yet | unknown       (a page out of sight that may nap: its share of one processor since a look taken while out of sight; not-yet: no such look yet; unknown: the engine cannot say, WebKit always)
+        tab-frozen      <index> yes | no        (the engine's answer to freezing a page)
+        tab-woken       <index> hover | ctrl    (a napping page woken ahead: the pointer came onto its tile, Ctrl went down)
+        tab-live        <index> socket | engine | notify | upload | title | page    (a page that will not nap until it loads another: a WebSocket (page.js, or the engine's report), notifications allowed, a body of 256 KB or more sent, its title changing out of sight)
+        tab-slept       <index>         (a tab gave its page back after the setting's time out of sight)
+        download-started        <bytes in all, 0 if not said>
+        download-done | failed | cancelled | paused | running   <the engine's reason>
+        socket-request  <address>       (Windows: the engine reported a WebSocket's request to the browser)
 ```
 Shield's lines:
 ```
@@ -821,6 +830,41 @@ Windows only (the engines of the Mac and Linux do not run them).
   decodes it, and that its video then came in another codec.
 - In Chromium, the same in seconds: `tools/dev/mini-e2e.sh` (section "the
   video codec YouTube is offered").
+
+## Tabs that nap (D-086), a big file in parts (D-087)
+
+- The Windows smoke test opens the same ten tabs three times in fresh
+  profiles (`--window-size 900x620`): a test page in front; a page whose
+  worker works 30 ms in every 100, on three sites; a quiet page; Wikipedia
+  and VnExpress; a chat (`www/chat.html`, a WebSocket that the test server
+  feeds every second); a timer that counts in its title (`www/timer.html`);
+  a page that sends ten pieces of 300 KB over 20 s (`www/upload.html`,
+  POST `/upload`). Once with `--freeze-after 3600` (as good as no naps), once
+  as shipped, once with `--nap-quiet` (quiet pages nap too: for measuring,
+  and for the rules that keep the chat, the timer and the upload awake,
+  which only matter there). Each time three samples of the engine's memory
+  (working set and committed) and processor time over 10 s with nine tabs
+  out of sight, the same switches (Ctrl+3; the pointer on tile 3 and a
+  click; Ctrl held, Tab; Ctrl+2; half a minute; Ctrl+5; Ctrl+1) with their
+  `tab-back` times, the pages' `tab-cpu` shares and what napped, woke and
+  was kept awake. The checks: the busy tab naps within seconds and the
+  quiet one does not; the pointer and Ctrl wake the tab that is then shown;
+  a napping tab brought back with no warning is not loaded again and goes
+  on; with every page napping, the chat, the timer and the upload stay
+  awake and do what they do.
+- Section 11 downloads `/big?mb=40&kbps=4096` (each connection held to
+  4 MB/s) and `/big?mb=400` (as fast as the machine serves it), each as
+  shipped and with the machine's policy for the engine saying
+  `--disable-features=ParallelDownloading` (written for `skanpro.exe`,
+  taken away once the engine is up; needs an administrator). It notes the
+  seconds from `download-started` to `download-done`, the requests the
+  server had for the file and the ranges asked for (`served.txt`), and
+  compares the file's SHA-256 with the server's (`/big?mb=N&sum=1`).
+  Checks: in parts (2 requests or more), byte for byte the server's, and at
+  40 MB faster than in one piece by at least 30 %.
+- On Linux (`tools/dev/smoke-linux.sh`): with `--nap-quiet` a tab out of
+  sight is asked to nap once (WebKitGTK refuses), the upload page and the
+  timer are kept awake.
 
 ## Measuring memory on Windows (RESEARCH 11)
 

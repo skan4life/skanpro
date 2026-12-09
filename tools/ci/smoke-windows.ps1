@@ -1435,70 +1435,167 @@ Check "... and it goes down again a moment after the pointer has left" (WaitFor 
 StopApp
 $script:folder = $data
 
-# ----- busy tabs out of sight are frozen (D-077) -----
-# A person's tabs are looked at after five minutes out of sight and silent;
-# this start says 20 seconds. Only a page that keeps the processor busy is
-# frozen (Chrome's rule): a quiet one costs next to nothing and may be
-# waiting for a message. Behind a test page: a busy page (a worker that
-# works 30 ms in every 100), a quiet page on another site, and two real
-# sites whose share is only noted. What freezing saves, whether the page
-# comes back without loading again and goes on where it was, and how long
-# coming back takes.
+# ----- busy tabs out of sight nap, and wake before they are wanted (D-086) -----
+# A tab out of sight whose page keeps the processor busy naps after five
+# seconds: the engine freezes its page, which keeps everything and uses no
+# processor. A quiet page stays awake: it costs next to nothing out of
+# sight, and it may be waiting to ring or to show what comes. A napping tab
+# wakes before it is wanted: when the pointer comes onto its tile in the
+# dock, or when Ctrl goes down for Ctrl+Tab. And a page that would stop
+# doing what the person counts on never naps: one that keeps a line open to
+# its site (a chat), one that counts in its title (a timer), one that sends
+# a file in pieces.
+# The same ten tabs three times: with naps put off for an hour (as good as
+# none), as shipped, and with quiet pages napping too (--nap-quiet, for
+# measuring; there the chat, the timer and the file must stay awake by
+# their own rules). Each time the engine's memory and processor time with
+# nine tabs out of sight, and how long coming back to a tab takes, the same
+# ways: Ctrl+3 with no warning, the pointer on a tile and a click, Ctrl+Tab
+# with Ctrl held a moment as fingers do, Ctrl+2, and after half a minute
+# Ctrl+5 and Ctrl+1 with no warning.
 # The engine's processes: the private working set (what Task Manager
-# shows) in MB, and processor time used so far in ms.
+# shows) in MB, processor time used so far in ms, and the private memory
+# committed in MB. A page that naps is asked to use less memory, and the
+# engine may then only page some of it out: the working set falls, the
+# committed memory does not. Both are noted, so that paging out is not
+# taken for memory given back.
 function EngineUse {
     $ids = @(Get-Process -ErrorAction Ignore | Where-Object { $_.ProcessName -match "^(skanpro|msedgewebview2)$" } | ForEach-Object { $_.Id })
     $set = 0.0
     foreach ($row in @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -ErrorAction Ignore)) {
         if ($ids -contains [int]$row.IDProcess) { $set += [double]$row.WorkingSetPrivate }
     }
-    $cpu = 0.0
-    foreach ($id in $ids) { $one = Get-Process -Id $id -ErrorAction Ignore; if ($one) { $cpu += $one.TotalProcessorTime.TotalMilliseconds } }
-    @([math]::Round($set / 1MB, 1), $cpu)
+    $cpu = 0.0; $committed = 0.0
+    foreach ($id in $ids) { $one = Get-Process -Id $id -ErrorAction Ignore; if ($one) { $cpu += $one.TotalProcessorTime.TotalMilliseconds; $committed += $one.PrivateMemorySize64 } }
+    @([math]::Round($set / 1MB, 1), $cpu, [math]::Round($committed / 1MB, 1))
 }
 # Memory now, and processor time over the next ten seconds.
 function UseOverTen {
     $a = EngineUse; Start-Sleep -Seconds 10; $b = EngineUse
-    "$($b[0]) MB, $([math]::Round($b[1] - $a[1])) ms of processor time in 10 s"
+    "$($b[0]) MB in memory ($($b[2]) MB committed), $([math]::Round($b[1] - $a[1])) ms of processor time in 10 s"
 }
-# The rounds the busy page's worker has done, by the title, while it is in front.
+# The rounds a busy page's worker has done, by the title, while it is in front.
 function BusyRounds { if ((Title) -match '^Busy (\d+)') { [int]$Matches[1] } else { -1 } }
-$script:folder = Join-Path $PWD "ci-data-freeze"
-New-Item -ItemType Directory -Force $script:folder | Out-Null
-StartApp "freeze" @("--window-size", "900x620", "--freeze-after", "20", "$site/long.html")
-Check "(a test page in the first tab)" (WaitFor 15 { (Title) -like "Long*" }) (State)
-$busySite = $site.Replace("127.0.0.1", "127.0.0.4"); $quietSite = $site.Replace("127.0.0.1", "127.0.0.3")
-Ctrl "T"; Go "$busySite/busy.html"
-[void](WaitFor 15 { (BusyRounds) -ge 10 })
-$rounds = BusyRounds
-Ctrl "T"; Go "$quietSite/long.html"
-[void](WaitFor 15 { (Title) -like "Long*" })
-Ctrl "T"; Go "https://en.wikipedia.org/wiki/Web_browser"
-[void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*wikipedia*" }).Count -ge 1 })
-Ctrl "T"; Go "https://vnexpress.net"
-[void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*vnexpress*" }).Count -ge 1 })
-Start-Sleep -Seconds 3
-Ctrl "1"
-[void](WaitFor 5 { (Tabs) -eq "5 0" })
-Say "note: five tabs, four out of sight and none frozen yet: $(UseOverTen)"
-Check "a busy tab out of sight is frozen by the engine" (WaitFor 75 { @(Lines "tab-frozen" | Where-Object { $_ -eq "tab-frozen 1 yes" }).Count -ge 1 }) "the app said: $((Lines 'tab-frozen') -join '; '); shares: $((Lines 'tab-cpu') -join '; ')"
-Start-Sleep -Seconds 25
-Check "... and a quiet one is not" (@(Lines "tab-frozen" | Where-Object { $_ -like "tab-frozen 2 *" }).Count -eq 0 -and @(Lines "tab-cpu" | Where-Object { $_ -like "tab-cpu 2 *" }).Count -ge 1) "frozen: $((Lines 'tab-frozen') -join '; '); shares (index, % of one processor): $((Lines 'tab-cpu') -join '; ')"
-Say "note: the real sites out of sight (3 wikipedia, 4 vnexpress), frozen if busy: $((Lines 'tab-frozen') -join '; ')"
-Say "note: ... with the busy one frozen: $(UseOverTen)"
-$busyLoads = @(Lines "load-started" | Where-Object { $_ -like "*busy.html*" }).Count
-Ctrl "2"
-Check "a frozen tab comes back without loading its page again" ((WaitFor 8 { (Last "tab-back") -like "1 * frozen" }) -and (@(Lines "load-started" | Where-Object { $_ -like "*busy.html*" }).Count -eq $busyLoads)) "back: $((Lines 'tab-back') -join '; '); loads of the page since: $(@(Lines 'load-started' | Where-Object { $_ -like '*busy.html*' }).Count - $busyLoads)"
-$back = BusyRounds
-Check "... and its page goes on where it was" ($back -gt $rounds -and (WaitFor 5 { (BusyRounds) -gt $back })) "rounds of its worker when it was last in front: $rounds, when it came back: $back, now: $(BusyRounds)"
-Shot "26h-frozen-tab-back"
-Ctrl "1"
-[void](WaitFor 5 { (Last "tab-back") -like "0 *" })
-Ctrl "3"
-[void](WaitFor 8 { (Last "tab-back") -like "2 *" })
-Ctrl "1"
-[void](WaitFor 5 { @(Lines "tab-back" | Where-Object { $_ -like "tab-back 0 *" }).Count -ge 2 })
-Say "note: coming back to a tab (index, ms from the key to its page drawn, frozen or not): $((Lines 'tab-back') -join '; ')"
+# The chat page's longest wait between two messages, in seconds, by the
+# title, while it is in front.
+function ChatWait { if ((Title) -match '^Chat (\d+) ([\d.]+)') { [double]$Matches[2] } else { -1 } }
+function LoadsOf($like) { @(Lines "load-started" | Where-Object { $_ -like $like }).Count }
+function Back($index) { Last "tab-back" | Where-Object { $_ -like "$index *" } }
+function BackLike($pattern) { @(Lines "tab-back" | Where-Object { $_ -like "tab-back $pattern" }).Count -ge 1 }
+function FrozenAt($index) { @(Lines "tab-frozen" | Where-Object { $_ -like "tab-frozen $index *" }).Count }
+function SaidOf($kind, $index) { (@(Lines $kind | Where-Object { $_ -like "$kind $index *" }) -join "; ") }
+# The ticks the timer page has counted, by the title, while it is in front.
+function TimerTicks { if ((Title) -match '^Timer (\d+)$') { [int]$Matches[1] } else { -1 } }
+# The pieces of a file the upload page sent that reached the server.
+function UploadParts { @(Get-Content "out\served.txt" -ErrorAction Ignore | Select-Object -Skip $script:uploadFrom | Where-Object { $_ -like "*POST /upload?part=*`t200*" }).Count }
+# Ten tabs, the first in front: 0 a test page; 1 a busy page (a worker
+# that works 30 ms in every 100); 2 a quiet page on another site; 3 and 4
+# busy pages on two more sites; 5 and 6 two real sites; 7 a chat; 8 a timer
+# that counts in its title; 9 a page sending a file in ten pieces over
+# 20 s, on the first tab's site. Then the first in front for 20 s.
+function NapTabs($label, $more) {
+    $script:folder = Join-Path $PWD "ci-data-naps-$label"
+    New-Item -ItemType Directory -Force $script:folder | Out-Null
+    StartApp "naps-$label" (@("--window-size", "900x620") + $more + @("$site/long.html"))
+    Check "(naps ${label}: a test page in the first tab)" (WaitFor 15 { (Title) -like "Long*" }) (State)
+    foreach ($busySite in @($site4, $site3, $site2, $site5)) {
+        Ctrl "T"
+        if ($busySite -eq $site3) {
+            Go "$site3/long.html"
+            [void](WaitFor 15 { (Title) -like "Long*" })
+        } else {
+            Go "$busySite/busy.html"
+            [void](WaitFor 15 { (BusyRounds) -ge 10 })
+        }
+    }
+    Ctrl "T"; Go "https://en.wikipedia.org/wiki/Web_browser"
+    [void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*wikipedia*" }).Count -ge 1 })
+    Ctrl "T"; Go "https://vnexpress.net"
+    [void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*vnexpress*" }).Count -ge 1 })
+    Ctrl "T"; Go "$site6/chat.html"
+    [void](WaitFor 15 { (Title) -like "Chat *" })
+    Ctrl "T"; Go "$site7/timer.html"
+    [void](WaitFor 15 { (TimerTicks) -ge 1 })
+    $script:timerFrom = (Get-Date).AddSeconds(-(TimerTicks))
+    $script:uploadFrom = @(Get-Content "out\served.txt" -ErrorAction Ignore).Count
+    Ctrl "T"; Go "$site/upload.html"
+    [void](WaitFor 15 { (Title) -like "Upload *" })
+    Ctrl "1"
+    [void](WaitFor 5 { (Tabs) -eq "10 0" })
+    Start-Sleep -Seconds 20
+}
+# The ways back to a tab, the same in every round.
+function SwitchAround($label) {
+    $script:quietLoads = LoadsOf "*127.0.0.3*long.html*"; $script:busyLoads = LoadsOf "*busy.html*"
+    Ctrl "3"
+    [void](WaitFor 8 { Back 2 })
+    $script:quietBack = Back 2
+    $t = TabRect 3
+    if ($t) {
+        $c = Center $t
+        Hover $c[0] $c[1]; Start-Sleep -Milliseconds 300; Click $c[0] $c[1]
+        [void](WaitFor 8 { Back 3 })
+    } else { Say "note: the tabs never came to rest in the dock ($(Last 'dock'))" }
+    [Native]::Hold($Control); Start-Sleep -Milliseconds 150
+    [Native]::Press([byte[]]@(), 0x09); Start-Sleep -Milliseconds 50
+    [Native]::Release($Control); Start-Sleep -Milliseconds 300
+    [void](WaitFor 8 { Back 4 })
+    Ctrl "2"
+    [void](WaitFor 8 { Back 1 })
+    $script:busyBack = BusyRounds
+    Start-Sleep -Seconds 35
+    Ctrl "5"
+    [void](WaitFor 8 { @(Lines "tab-back" | Where-Object { $_ -like "tab-back 4 *" }).Count -ge 2 })
+    Ctrl "1"
+    [void](WaitFor 8 { Back 0 })
+    Say "note: coming back to a tab, naps ${label} (index, ms from the key or click to its page drawn, how it was): $((Lines 'tab-back') -join '; ')"
+    Say "note: naps ${label}, the pages' share of one processor out of sight when they could nap (index, %): $((Lines 'tab-cpu') -join '; ')"
+    Say "note: naps ${label}, napped: $((Lines 'tab-frozen') -join '; '); woken ahead: $((Lines 'tab-woken') -join '; '); kept awake: $((Lines 'tab-live') -join '; ')"
+}
+# After a round with naps: the busy page in tab 1 came back as it was, and
+# goes on (it is brought to the front again to be read).
+function BusyWentOn {
+    Ctrl "2"
+    Check "... and its page goes on where it was, not loaded again" (($script:busyBack -gt 10) -and (WaitFor 5 { (BusyRounds) -gt $script:busyBack }) -and ((LoadsOf "*busy.html*") -eq $script:busyLoads)) "rounds when it came back: $($script:busyBack), now: $(BusyRounds); loads since: $((LoadsOf '*busy.html*') - $script:busyLoads)"
+}
+
+NapTabs "off" @("--freeze-after", "3600")
+foreach ($i in 1..3) { Say "note: naps off, nine tabs out of sight, sample ${i} of 3: $(UseOverTen)" }
+SwitchAround "off"
+Check "(naps off: no tab napped)" (@(Lines "tab-frozen").Count -eq 0) "frozen: $((Lines 'tab-frozen') -join '; ')"
+StopApp
+
+NapTabs "busy" @()
+Check "a busy tab out of sight naps within seconds" (@(Lines "tab-frozen" | Where-Object { $_ -eq "tab-frozen 1 yes" }).Count -ge 1) "its share: $(SaidOf 'tab-cpu' 1); napped: $((Lines 'tab-frozen') -join '; ')"
+Check "... and a quiet one stays awake, looked at" (((FrozenAt 2) -eq 0) -and (@(Lines "tab-cpu" | Where-Object { $_ -like "tab-cpu 2 *" }).Count -ge 1)) "its share: $(SaidOf 'tab-cpu' 2); napped: $(SaidOf 'tab-frozen' 2)"
+foreach ($i in 1..3) { Say "note: naps as shipped, nine tabs out of sight, sample ${i} of 3: $(UseOverTen)" }
+SwitchAround "busy"
+Check "the pointer on a napping tab's tile wakes it before the click" ((@(Lines "tab-woken" | Where-Object { $_ -eq "tab-woken 3 hover" }).Count -ge 1) -and (BackLike "3 * woken")) "woken: $((Lines 'tab-woken') -join '; '); back: $((Lines 'tab-back') -join '; ')"
+Check "Ctrl going down wakes the tab that Ctrl+Tab brings" ((@(Lines "tab-woken" | Where-Object { $_ -eq "tab-woken 4 ctrl" }).Count -ge 1) -and (BackLike "4 * woken")) "woken: $((Lines 'tab-woken') -join '; '); back: $((Lines 'tab-back') -join '; ')"
+Check "a napping tab brought back with no warning comes back without loading its page again" ((BackLike "1 * frozen") -and ((LoadsOf "*busy.html*") -eq $script:busyLoads)) "back: $((Lines 'tab-back') -join '; ')"
+BusyWentOn
+Shot "26h-napped-tab-back"
+StopApp
+
+NapTabs "all" @("--nap-quiet")
+Check "(every page napping: a quiet tab out of sight naps as well)" (@(Lines "tab-frozen" | Where-Object { $_ -eq "tab-frozen 2 yes" }).Count -ge 1) "napped: $((Lines 'tab-frozen') -join '; ')"
+Check "a chat (a page with a line open to its site) does not nap" ((@(Lines "tab-live" | Where-Object { $_ -match '^tab-live 7 (socket|engine)$' }).Count -ge 1) -and ((FrozenAt 7) -eq 0)) "live: $((Lines 'tab-live') -join '; '); frozen: $((Lines 'tab-frozen') -join '; ')"
+Check "a timer counting in its title does not nap" ((@(Lines "tab-live" | Where-Object { $_ -eq "tab-live 8 title" }).Count -ge 1) -and ((FrozenAt 8) -eq 0)) "live: $((Lines 'tab-live') -join '; '); frozen: $((Lines 'tab-frozen') -join '; ')"
+Check "a page sending a file in pieces does not nap, and every piece arrives" ((@(Lines "tab-live" | Where-Object { $_ -eq "tab-live 9 upload" }).Count -ge 1) -and ((FrozenAt 9) -eq 0) -and (WaitFor 15 { (UploadParts) -ge 10 })) "live: $((Lines 'tab-live') -join '; '); frozen: $((Lines 'tab-frozen') -join '; '); pieces arrived: $(UploadParts) of 10"
+foreach ($i in 1..3) { Say "note: every page napping, nine tabs out of sight, sample ${i} of 3: $(UseOverTen)" }
+SwitchAround "all"
+Check "(every page napping: the quiet tab came back without loading again)" (($script:quietBack -like "2 * frozen") -and ((LoadsOf "*127.0.0.3*long.html*") -eq $script:quietLoads)) "back: $($script:quietBack); loads of the page since: $((LoadsOf '*127.0.0.3*long.html*') - $script:quietLoads)"
+BusyWentOn
+Ctrl "8"
+[void](WaitFor 5 { (Title) -like "Chat *" })
+Start-Sleep -Milliseconds 500
+Check "... and the chat out of sight heard its site all along" (((ChatWait) -ge 0) -and ((ChatWait) -lt 2.5)) "title '$(Title)' (messages, the longest wait between two in s)"
+[Native]::Press([byte[]]@(0x11), 0x09); Start-Sleep -Milliseconds 300
+[void](WaitFor 5 { (TimerTicks) -ge 0 })
+$timerOn = [math]::Round(((Get-Date) - $script:timerFrom).TotalSeconds)
+Check "... and the timer out of sight counted all along" ((TimerTicks) -ge ($timerOn - 3)) "ticks: $(TimerTicks), seconds since it started: $timerOn"
+Ctrl "9"
+Check "... and the file's pieces all went, the page says so" (WaitFor 5 { (Title) -eq "Upload 10" }) "title '$(Title)'"
 StopApp
 $script:folder = $data
 
@@ -2615,6 +2712,77 @@ if ($blankRows.Count -gt 0 -and $timerRows.Count -gt 0) {
     Check "... and come on time at least as often as by the timer" ($blankShare -ge $timerShare - 2) ("on time: {0:n1} percent on the screen's beat, {1:n1} percent by the timer" -f $blankShare, $timerShare)
 } else {
     Say "note: frames: too few runs to compare ($($frameRows.Count))"
+}
+
+# ===== 11. A big file in parts (D-087) =====
+# Many servers let each connection have only so much; a big file then comes
+# faster over a few connections at once, each fetching its own part:
+# Chromium's parallel downloading, which SKANPro asks the engine for. The
+# test server's file (tools\ci\serve.py, /big): 40 MB at most 4 MB a second
+# on each connection, and 400 MB as fast as this machine serves it. Each
+# twice: as shipped, and with the engine told from outside (the machine's
+# policy) to fetch in one piece. Each time: the seconds from the engine's
+# word that the file starts to its word that it is there, how many requests
+# the server had for it, and whether the file is the server's, byte for byte.
+$bigFolder = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads"
+function TraceAt($kind) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
+    if ($line) { [double](($line -split "`t")[0]) } else { -1 }
+}
+function BigFile($label, $mb, $kbps, $inOnePiece) {
+    $file = Join-Path $bigFolder "skanpro-big-$mb.bin"
+    Get-ChildItem $bigFolder -Filter "skanpro-big-$mb*" -ErrorAction Ignore | Remove-Item -Force -ErrorAction Ignore
+    $made = $false; $told = $false
+    if ($inOnePiece) {
+        if (-not $script:admin) { Say "note: big file ${label}: the engine cannot be told from outside here (not an administrator)"; return $null }
+        $mark = $Error.Count
+        try {
+            if (-not (Test-Path $EnginePolicy)) { New-Item -Path $EnginePolicy -Force -ErrorAction Stop | Out-Null; $made = $true }
+            New-ItemProperty -Path $EnginePolicy -Name "skanpro.exe" -Value "--disable-features=ParallelDownloading" -PropertyType String -Force -ErrorAction Stop | Out-Null
+            $told = $true
+        } catch {
+            Say "note: big file ${label}: the machine's policy for the engine could not be written: $($_.Exception.Message)"
+            while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
+            return $null
+        }
+    }
+    $script:folder = Join-Path $PWD "ci-data-big-$label"
+    New-Item -ItemType Directory -Force $script:folder | Out-Null
+    StartApp "big-$label" @("--window-size", "900x620", "$site/long.html")
+    [void](WaitFor 20 { (Loads) -ge 1 })
+    $engine = EngineSaid
+    if ($told) { Remove-ItemProperty -Path $EnginePolicy -Name "skanpro.exe" -ErrorAction Ignore }
+    if ($made) { Remove-Item -Path $EnginePolicy -ErrorAction Ignore }
+    $before = @(Get-Content "out\served.txt" -ErrorAction Ignore).Count
+    Go "$site/big?mb=$mb&kbps=$kbps"
+    $ended = WaitFor 240 { (@(Lines "download-done").Count -ge 1) -or (@(Lines "download-failed").Count -ge 1) -or (@(Lines "download-cancelled").Count -ge 1) }
+    $seconds = -1
+    $from = TraceAt "download-started"; $to = TraceAt "download-done"
+    if ($from -ge 0 -and $to -ge $from) { $seconds = [math]::Round(($to - $from) / 1000, 2) }
+    Start-Sleep -Milliseconds 500
+    $asked = @(Get-Content "out\served.txt" -ErrorAction Ignore | Select-Object -Skip $before | Where-Object { $_ -like "*GET /big?mb=$mb&kbps=$kbps*" })
+    $parts = @($asked | ForEach-Object { $f = $_ -split "`t"; if ($f.Count -ge 5) { $f[4] } else { "whole" } })
+    $same = "no file"
+    if (Test-Path $file) {
+        $want = "$(Invoke-RestMethod "$site/big?mb=$mb&sum=1" -TimeoutSec 60 -NoProxy)".Trim()
+        $got = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+        $same = if ($got -eq $want) { "the same" } else { "NOT the same ($got, the server's $want)" }
+    }
+    StopApp
+    Get-ChildItem $bigFolder -Filter "skanpro-big-$mb*" -ErrorAction Ignore | Remove-Item -Force -ErrorAction Ignore
+    Say "note: big file ${label}: ended $ended ($((Lines 'download-done') + (Lines 'download-failed') -join '; ')), $seconds s, $($asked.Count) requests ($($parts -join ', ')), the file and the server's are $same"
+    if ($label -like "*shipped*") { Say "note: big file ${label}: $engine" }
+    [pscustomobject]@{ Seconds = $seconds; Requests = $asked.Count; Same = $same }
+}
+$slowParts = BigFile "40mb-shipped" 40 4096 $false
+$slowWhole = BigFile "40mb-one-piece" 40 4096 $true
+$fastParts = BigFile "400mb-shipped" 400 1048576 $false
+$fastWhole = BigFile "400mb-one-piece" 400 1048576 $true
+Check "a big file comes down in parts at once, from a server that allows it (D-087)" ($slowParts -and $slowParts.Requests -ge 2) "requests: $(if ($slowParts) { $slowParts.Requests } else { 'none' })"
+Check "... byte for byte the server's file" ($slowParts -and $slowParts.Same -eq "the same" -and $fastParts -and $fastParts.Same -eq "the same") "40 MB: $(if ($slowParts) { $slowParts.Same }); 400 MB: $(if ($fastParts) { $fastParts.Same })"
+if ($slowWhole -and $fastWhole) {
+    Check "... faster than in one piece where each connection is held back" ($slowParts.Seconds -gt 0 -and $slowWhole.Seconds -gt 0 -and $slowParts.Seconds -lt $slowWhole.Seconds * 0.7) "in parts $($slowParts.Seconds) s, in one piece $($slowWhole.Seconds) s"
+    Say "note: 400 MB as fast as this machine serves it: in parts $($fastParts.Seconds) s, in one piece $($fastWhole.Seconds) s"
 }
 
 # The engine's processes that failed, in every start (the app traces the

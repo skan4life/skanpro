@@ -72,10 +72,10 @@ pub enum UserEvent {
     /// Finished downloads whose files are no longer where they were saved
     /// (looked for away from the main thread: a disk may be asleep).
     Missing(Vec<u64>),
-    /// The engine's processes, measured, to see which hidden pages keep the
-    /// processor busy (D-077).
+    /// The engine's processes, measured, to see which pages out of sight
+    /// keep the processor busy (D-086).
     Busy(Vec<tasks::ProcessUse>),
-    /// The engine froze a hidden tab's page (true), or would not (D-077).
+    /// The engine froze a hidden tab's page (true), or would not (D-086).
     Frozen(TabId, bool),
     /// The updater has news (D-078).
     Update(update::News),
@@ -129,9 +129,13 @@ pub struct Args {
     /// InPrivate mode, no history, no session. `data_dir` then names the
     /// person's profile, whose settings it borrows without writing them.
     pub incognito: bool,
-    /// Freeze a hidden tab after so many seconds instead of minutes
-    /// (D-075). For tests, which cannot wait that long.
+    /// Let a hidden tab nap (its page frozen) after so many seconds
+    /// instead of five (D-086). For tests, which compare.
     pub freeze_after: Option<u64>,
+    /// Let quiet pages out of sight nap as well as busy ones (D-086). For
+    /// measuring what that would save, and that the pages kept awake for
+    /// what they do stay awake.
+    pub nap_quiet: bool,
     /// Look for updates in this feed instead of SKANPro's own (D-078). For
     /// tests: a feed named here is looked at three seconds after the start,
     /// `--no-updates` or not.
@@ -234,6 +238,7 @@ impl Args {
                 "--extension-store" => out.extension_store = Some(value.clone()),
                 "--wallpaper-feed" => out.wallpaper_feed = Some(value.clone()),
                 "--frame-timer" => out.frame_timer = true,
+                "--nap-quiet" => out.nap_quiet = true,
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
                 _ => {
                     out.open.push(arg);
@@ -383,6 +388,8 @@ mod tests {
     fn tests_can_freeze_hidden_tabs_sooner() {
         assert_eq!(parse(&["--freeze-after", "15", "a.vn"]).unwrap().freeze_after, Some(15));
         assert_eq!(parse(&["a.vn"]).unwrap().freeze_after, None);
+        assert!(parse(&["--nap-quiet"]).unwrap().nap_quiet);
+        assert!(!parse(&["a.vn"]).unwrap().nap_quiet);
         assert!(parse(&["--freeze-after", "soon"]).is_err());
     }
 

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Upload 0</title>
+<style>body { font: 16px system-ui, sans-serif; margin: 40px; }</style>
+</head>
+<body>
+<h1>A file sent to the site in pieces</h1>
+<p>As a video sent to a site that stores videos: ten pieces of 300 KB, one
+every two seconds, each sent once the one before has arrived
+(tools/ci/serve.py, /upload). The title says how many have arrived; it
+changes only in sight, so that a title changing out of sight does not keep
+the tab awake for that reason alone. A page that napped out of sight would
+stop sending.</p>
+<script>
+(function () {
+  var parts = 10, sent = 0;
+  var title = function () { document.title = 'Upload ' + sent; };
+  var next = function () {
+    if (sent >= parts) return;
+    var request = new XMLHttpRequest();
+    request.open('POST', '/upload?part=' + sent);
+    request.onload = function () {
+      sent++;
+      if (document.visibilityState === 'visible') title();
+      setTimeout(next, 2000);
+    };
+    request.send(new Blob([new Uint8Array(300 * 1024)]));
+  };
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') title(); });
+  next();
+})();
+</script>
+</body>
+</html>

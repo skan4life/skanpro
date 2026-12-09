@@ -63,7 +63,7 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFr
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RCONTROL, VK_SHIFT};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowRect, KillTimer, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, MSG,
@@ -366,7 +366,13 @@ fn pressed(event: u32) {
 /// - msWebOOUI, msPdfOOUI: Edge's floating text and PDF toolbars.
 /// - msSmartScreenProtection: a cloud lookup on every navigation
 ///   (DECISIONS.md, D-021).
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+///
+/// And one of Chromium's own, off on computers unless asked for:
+/// - ParallelDownloading: a big file from a server that allows it comes
+///   down over three connections at once, each fetching a part (D-087).
+///   The engine merges these lists with its own and with any it is given
+///   from outside.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=ParallelDownloading";
 
 /// How long ago the system started this program. What happens before
 /// `main` (loading the program and its libraries) counts as start-up too.
@@ -928,13 +934,18 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                 let mut uri = PWSTR::null();
                 request.Uri(&mut uri)?;
                 let uri = take_pwstr(uri);
+                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+                args.ResourceContext(&mut context)?;
+                // Whether the engine tells of a page's WebSockets at all,
+                // and at which address, is not written anywhere (D-086).
+                if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET && trace::on() {
+                    trace::note(&format!("socket-request\t{uri}"));
+                }
                 // Not from the web. The browser's own pages are not
                 // either: wry serves them from this same event.
                 if !omnibox::is_web(&uri) {
                     return Ok(());
                 }
-                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
-                args.ResourceContext(&mut context)?;
                 let mut source = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT;
                 if let Ok(args) = args.cast::<ICoreWebView2WebResourceRequestedEventArgs2>() {
                     let mut kinds = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS::default();
@@ -1094,6 +1105,16 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                 }
                 let mut key = 0u32;
                 args.VirtualKey(&mut key)?;
+                // Ctrl on its own: a change of tabs may follow (D-086). The
+                // page has it too.
+                if [VK_CONTROL, VK_LCONTROL, VK_RCONTROL].iter().any(|vk| u32::from(vk.0) == key) {
+                    let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
+                    args.PhysicalKeyStatus(&mut status)?;
+                    if !status.WasKeyDown.as_bool() {
+                        on_key(WebEvent::Ctrl);
+                    }
+                    return Ok(());
+                }
                 let Some(command) = Key::from_virtual_key(key).and_then(|key| keys::command_for(key, held())) else {
                     return Ok(());
                 };
@@ -1284,6 +1305,17 @@ pub fn freeze(webview: &WebView, done: Box<dyn FnOnce(bool)>) {
     if asked.is_err() {
         if let Some(done) = done.borrow_mut().take() {
             done(false);
+        }
+    }
+}
+
+/// Wake a page that `freeze` froze while it is still out of sight (D-086),
+/// so that it is awake by the time it is shown. The engine sets its memory
+/// target to normal again: `set_in_front` says what it should be.
+pub fn resume(webview: &WebView) {
+    unsafe {
+        if let Ok(core) = webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_3>()) {
+            let _ = core.Resume();
         }
     }
 }

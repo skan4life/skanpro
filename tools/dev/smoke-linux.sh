@@ -373,21 +373,33 @@ restart "$SITE2/shield.html"
 check "with Shield turned off nothing is touched" 20 shield_is "$UNTOUCHED"
 check "... and no engine is built" 1 bash -c "! grep -qs shield-ready '$TRACE'"
 
-# A tab out of sight is frozen after a while if its page keeps the processor
-# busy (D-077; here after 2 seconds instead of 5 minutes). Coming back to
-# the tab is timed.
-restart --freeze-after 2 "$SITE/long.html"
+# A tab out of sight naps after a few seconds (D-086; here 2), if its page
+# keeps the processor busy: the engine is asked to freeze it. WebKitGTK
+# cannot say which process serves which page, so here quiet pages are let
+# nap too (--nap-quiet), and it has no way to freeze one, and says so; the
+# app asks again only a minute later, and nothing else happens to the page.
+# Coming back to the tab is timed.
+restart --freeze-after 2 --nap-quiet "$SITE/long.html"
 check "(a page in a tab)" 15 title_is "Long - SKANPro"
 read -r count front < <(tabs)
 over_bar; xdotool key ctrl+t
 check "(another tab in front of it)" 5 tabs_are "$((count + 1)) $count"
-# Only a page that keeps the processor busy is frozen (D-077), and WebKit
-# cannot say which of its processes serves which page: nothing is frozen
-# here, and the app keeps asking only while a hidden tab could be.
-sleep 8
-check "a quiet tab out of sight is not frozen" 1 bash -c "! grep -qP '\ttab-(frozen|cpu)\t' '$TRACE'"
+check "a tab out of sight is asked to nap" 8 grep -qP "\ttab-frozen\t$front\tno\$" "$TRACE"
+sleep 4
+check "... once: the engine that cannot is not asked again at once" 1 bash -c "[ \$(grep -cP '\ttab-frozen\t' '$TRACE') -eq 1 ]"
 xdotool key "ctrl+$((front + 1))"
 check "coming back to it is timed, from the press to its page drawn" 5 grep -qP "\ttab-back\t$front\t[0-9]+\tawake\$" "$TRACE"
+# Pages that would stop doing what the person counts on stay awake: one
+# that sends a file in pieces says so as it sends, and one that counts in
+# its title is seen to, once it has been out of sight a few seconds.
+go "$SITE/upload.html"
+check "a page sending a file in pieces is kept awake" 10 grep -qP "\ttab-live\t$front\tupload\$" "$TRACE"
+check "... and sends them all" 30 title_is "Upload 10 - SKANPro"
+xdotool key "ctrl+$((count + 1))"
+go "$SITE/timer.html"
+check "(a timer in the other tab)" 10 title_begins "Timer "
+xdotool key "ctrl+$((front + 1))"
+check "a timer counting in its title out of sight is kept awake" 10 grep -qP "\ttab-live\t$count\ttitle\$" "$TRACE"
 
 # The new tab page's picture (D-081): the day's, from a feed on this
 # computer that stands in for Bing's. It is asked for once chosen; after a
