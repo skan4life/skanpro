@@ -118,10 +118,11 @@
   }, true);
   // Keys the page has the first say on (keys.rs, `page_first`): Chrome's
   // Ctrl+K and Ctrl+E go to the address bar unless the page used them (a
-  // web app's own search box, say).
+  // web app's own search box, say); Ctrl+0 puts the page's default size
+  // back (D-090) unless the page has a use for it (an editor's own).
   addEventListener('keydown', function (e) {
     if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return;
-    if (e.code === 'KeyK' || e.code === 'KeyE') post({ t: 'pagekey', code: e.code, ctrl: e.ctrlKey, meta: e.metaKey });
+    if (/^(KeyK|KeyE|Digit0|Numpad0)$/.test(e.code)) post({ t: 'pagekey', code: e.code, ctrl: e.ctrlKey, meta: e.metaKey });
   });
   var edge = false;
   addEventListener('mousemove', function (e) {
@@ -146,20 +147,47 @@
   // (This part and the next keep their names in functions of their own: a
   // `var` belongs to the whole script, and the dislike count's `button` once
   // overwrote this one's, so the button never came on YouTube.)
-  var labels = /*LABELS*/null || { open: 'Mini player', back: 'Back to the page' };
-  if (document.pictureInPictureEnabled) (function () {
+  var labels = /*LABELS*/null || { open: 'Mini player', back: 'Back to the page', video: 'Download video', video_on: true, youtube: false };
+  // Beside it, the video download button (D-120): a press asks the browser
+  // to look for the qualities this page's video comes in. Not on a video
+  // under DRM (it cannot be downloaded), nor on YouTube while SKANPro does
+  // not download from there. The browser can turn it off and on again
+  // (the setting) through __skanproVideoButton.
+  (function () {
+    var pip = !!document.pictureInPictureEnabled;
+    var youtube = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtubekids\.com|youtu\.be)$/.test(location.hostname);
+    var videoOn = !!labels.video && labels.video_on !== false && (labels.youtube !== false || !youtube);
     var videos = document.getElementsByTagName('video');
-    var holder = null, button = null, words = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0;
-    var worth = function (v, r) {
-      if (r.width < 240 || r.height < 135 || v.disablePictureInPicture) return false;
+    var holder = null, button = null, words = null, grab = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0, told = false;
+    // Whether the person wants the mini player's button (a setting, D-100):
+    // asked of the browser the first time there is a video for it, told
+    // again when it changes. Until the answer, no such button.
+    var allowed = null, asked = false;
+    window.__skanproMiniButton = function (yes) {
+      allowed = yes === true;
+      soon();
+    };
+    var big = function (r) { return r.width >= 240 && r.height >= 135; };
+    var worthMini = function (v, r) {
+      if (!pip || !big(r) || v.disablePictureInPicture) return false;
       return document.pictureInPictureElement === v || v.duration >= 30 || v.duration === Infinity;
+    };
+    // A background loop that plays without sound or controls is part of
+    // the page's look, not a video to keep.
+    var worthVideo = function (v, r) {
+      if (!videoOn || !big(r) || v.mediaKeys || !(v.readyState >= 1 || v.currentSrc)) return false;
+      if (v.loop && v.muted && !v.controls) return false;
+      return v.duration >= 3 || v.duration === Infinity;
     };
     var under = function (x, y) {
       for (var i = 0; i < videos.length; i++) {
         var v = videos[i], r = v.getBoundingClientRect();
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && worth(v, r)) return v;
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && (worthMini(v, r) || worthVideo(v, r))) return v;
       }
       return null;
+    };
+    var pill = function (icon) {
+      return '<button type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + icon + '</svg><span></span></button>';
     };
     var build = function () {
       holder = document.createElement('div');
@@ -172,18 +200,27 @@
         'box-shadow:0 6px 20px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.16);opacity:0;transform:translateX(10px) scale(.9);pointer-events:none;' +
         'transition:opacity .16s ease,transform .38s cubic-bezier(.34,1.56,.64,1),background-color .15s ease}' +
         'button.on{opacity:1;transform:none;pointer-events:auto}' +
+        'button.on+button.on{transition-delay:.04s}' +
         'button:hover{background:rgba(16,16,20,.74)}' +
-        'button.on:active{transform:scale(.92);transition-duration:.07s}' +
+        'button.on:active{transform:scale(.92);transition-duration:.07s;transition-delay:0s}' +
         'button:focus-visible{outline:2px solid #5aa2ff;outline-offset:2px}' +
         'svg{width:18px;height:18px;flex:none;display:block}' +
         'span{max-width:0;overflow:hidden;white-space:nowrap;margin-left:0;transition:max-width .36s cubic-bezier(.34,1.56,.64,1),margin-left .36s cubic-bezier(.34,1.56,.64,1)}' +
         'button:hover span,button:focus-visible span{max-width:180px;margin-left:8px}' +
-        '</style><button type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">' +
-        '<rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.3" fill="currentColor" stroke="none"/></svg><span></span></button>';
-      button = root.querySelector('button');
-      words = root.querySelector('span');
+        '@media (prefers-reduced-motion:reduce){button,span{transition-duration:0s!important;transition-delay:0s!important}button{transform:none}}' +
+        '</style>' +
+        pill('<rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.3" fill="currentColor" stroke="none"/>') +
+        pill('<rect x="3" y="3.5" width="18" height="13" rx="2.6"/><path d="M12 6.8v6.2M9.2 10.4l2.8 2.8 2.8-2.8M7 20.5h10"/>');
+      var all = root.querySelectorAll('button');
+      button = all[0];
+      words = button.querySelector('span');
+      grab = all[1];
+      grab.querySelector('span').textContent = labels.video || '';
+      grab.setAttribute('aria-label', labels.video || '');
       var stop = function (e) { e.stopPropagation(); };
-      ['pointerdown', 'mousedown', 'mouseup', 'dblclick'].forEach(function (name) { button.addEventListener(name, stop); });
+      [button, grab].forEach(function (b) {
+        ['pointerdown', 'mousedown', 'mouseup', 'dblclick'].forEach(function (name) { b.addEventListener(name, stop); });
+      });
       button.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -193,38 +230,71 @@
         if (document.pictureInPictureElement === v) document.exitPictureInPicture().then(done, done);
         else v.requestPictureInPicture().then(done, done);
       });
+      grab.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        post({ t: 'video', a: 'get' });
+      });
     };
+    var on = function (b) { return b && b.classList.contains('on') && (function () {
+      var r = b.getBoundingClientRect();
+      return mx >= r.left && mx <= r.right && my >= r.top && my <= r.bottom;
+    })(); };
     var place = function () {
       queued = false;
       var v = under(mx, my);
-      var onButton = button && button.classList.contains('on') && (function () {
-        var b = button.getBoundingClientRect();
-        return mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
-      })();
+      var onButton = on(button) || on(grab);
       if (v) { target = v; leaveAt = 0; } else if (!onButton && target) {
-        // Off the video: the button waits a moment before it goes.
+        // Off the video: the buttons wait a moment before they go.
         if (!leaveAt) leaveAt = Date.now() + 900;
         if (Date.now() >= leaveAt) { target = null; leaveAt = 0; }
         else if (!leaveTimer) leaveTimer = setTimeout(function () { leaveTimer = 0; soon(); }, leaveAt - Date.now() + 20);
       }
       if (!target || document.fullscreenElement || !target.isConnected) {
-        if (button) button.classList.remove('on');
+        if (button) { button.classList.remove('on'); grab.classList.remove('on'); }
+        return;
+      }
+      var r = target.getBoundingClientRect();
+      var mini = worthMini(target, r) && allowed === true, down = worthVideo(target, r);
+      if (worthMini(target, r) && allowed === null && !asked) { asked = true; post({ t: 'mini.button' }); }
+      if (!mini && !down) {
+        if (button) { button.classList.remove('on'); grab.classList.remove('on'); }
         return;
       }
       if (!holder) build();
       if (!holder.isConnected) document.documentElement.appendChild(holder);
-      var r = target.getBoundingClientRect();
+      var right = Math.max(8, innerWidth - r.right + 14) + 'px';
+      // The mini player's button keeps its place at the middle; the
+      // download button goes under it, or there when it is alone.
+      var top = Math.round(r.top + r.height / 2 - 18);
       words.textContent = document.pictureInPictureElement === target ? labels.back : labels.open;
       button.setAttribute('aria-label', words.textContent);
-      button.style.right = Math.max(8, innerWidth - r.right + 14) + 'px';
-      button.style.top = Math.round(r.top + r.height / 2 - 18) + 'px';
-      button.classList.add('on');
+      button.style.right = right;
+      button.style.top = top + 'px';
+      button.classList.toggle('on', mini);
+      grab.style.right = right;
+      grab.style.top = (mini ? top + 44 : top) + 'px';
+      grab.classList.toggle('on', down);
     };
     var soon = function () { if (!queued) { queued = true; requestAnimationFrame(place); } };
     addEventListener('mousemove', function (e) { mx = e.clientX; my = e.clientY; soon(); }, { capture: true, passive: true });
     addEventListener('scroll', function () { if (target) soon(); }, { capture: true, passive: true });
     addEventListener('enterpictureinpicture', function () { if (target) soon(); }, true);
     addEventListener('leavepictureinpicture', function () { if (target) soon(); }, true);
+    // The browser hears once that the page plays a video worth a look, so
+    // that its own video button can show in the top bar.
+    addEventListener('loadedmetadata', function (e) {
+      var v = e.target;
+      if (told || !v || v.tagName !== 'VIDEO' || v.mediaKeys || v.videoWidth < 160) return;
+      if (v.loop && v.muted && !v.controls) return;
+      if (!(v.duration >= 3 || v.duration === Infinity)) return;
+      told = true;
+      post({ t: 'video', a: 'seen' });
+    }, true);
+    window.__skanproVideoButton = function (yes) {
+      videoOn = !!yes && !!labels.video && (labels.youtube !== false || !youtube);
+      if (target) soon();
+    };
   })();
   // YouTube's dislike count, which YouTube itself no longer shows. The
   // browser asks the Return YouTube Dislike service for the video's number
@@ -275,6 +345,78 @@
         box(b, true).textContent = compact(n);
       })();
     };
+  })();
+  // The colour at the top of the page (D-092): the browser's top bar takes
+  // it as its ground, so that the page seems to run up to the window's
+  // edge. Read from the styles of what is drawn a few pixels down (below a
+  // thin accent line, if the page has one) at a quarter, a half and three
+  // quarters of the width; two that agree make the colour. A picture, a
+  // gradient or a video there gives none (''), and the bar keeps the
+  // theme's. Said only when it changes, and looked at again whenever the
+  // page may have changed it: loaded, scrolled, resized, clicked, back in
+  // sight, its colour scheme or the classes on its root switched.
+  (function () {
+    var said = null, timer = 0, DOWN = 6;
+    var MEDIA = /^(IMG|VIDEO|CANVAS|IFRAME|EMBED|OBJECT|PICTURE)$/;
+    var hex = function (c) {
+      var m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(c || '');
+      if (!m || (m[4] !== undefined && +m[4] < 0.95)) return null;
+      return '#' + [m[1], m[2], m[3]].map(function (v) { return ('0' + Math.min(255, Math.round(+v)).toString(16)).slice(-2); }).join('');
+    };
+    var up = function (el) { return el.parentElement || (el.parentNode && el.parentNode.host) || null; };
+    var at = function (x, y) {
+      var el = document.elementFromPoint(x, y);
+      while (el && el.shadowRoot) {
+        var inner = el.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === el) break;
+        el = inner;
+      }
+      return el;
+    };
+    var ground = function (el) {
+      for (; el && el.nodeType === 1; el = up(el)) {
+        if (MEDIA.test(el.tagName) || (window.SVGElement && el instanceof SVGElement)) return '';
+        var style = getComputedStyle(el);
+        if (style.backgroundImage !== 'none') return '';
+        var c = hex(style.backgroundColor);
+        if (c) return c;
+      }
+      // Nothing solid up to the root: the canvas, white unless the page
+      // asks for a dark one.
+      var scheme = getComputedStyle(document.documentElement).colorScheme || '';
+      var dark = /dark/.test(scheme) && (!/light/.test(scheme) || matchMedia('(prefers-color-scheme: dark)').matches);
+      return dark ? '#121212' : '#ffffff';
+    };
+    var look = function () {
+      timer = 0;
+      if (document.visibilityState !== 'visible' || !document.body) return;
+      var w = document.documentElement.clientWidth || innerWidth, y = Math.min(DOWN, innerHeight - 1);
+      if (w < 8 || y < 0) return;
+      var a = [1, 2, 3].map(function (i) { var el = at(w * i / 4, y); return el ? ground(el) : ''; });
+      var c = a[0] === a[1] || a[0] === a[2] ? a[0] : a[1] === a[2] ? a[1] : '';
+      if (c !== said) { said = c; post({ t: 'top', c: c }); }
+    };
+    // Looked at just after a frame is drawn, when the page's layout is
+    // fresh: a look never makes the engine lay the page out early.
+    var soon = function (ms) {
+      if (!timer) timer = setTimeout(function () { requestAnimationFrame(function () { setTimeout(look, 0); }); }, ms);
+    };
+    var later = function (ms) { setTimeout(function () { soon(0); }, ms); };
+    var roots = new MutationObserver(function () { soon(100); });
+    addEventListener('DOMContentLoaded', function () {
+      soon(0);
+      var watch = { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'dark'] };
+      roots.observe(document.documentElement, watch);
+      if (document.body) roots.observe(document.body, watch);
+    });
+    addEventListener('load', function () { soon(0); later(1000); });
+    addEventListener('scroll', function () { soon(200); }, { capture: true, passive: true });
+    addEventListener('resize', function () { soon(150); });
+    addEventListener('click', function () { later(350); }, true);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') soon(0); });
+    // Back from the back-forward cache: the browser has forgotten it.
+    addEventListener('pageshow', function (e) { if (e.persisted) { said = null; soon(0); } });
+    try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { soon(50); }); } catch (e) {}
   })();
   // Video that the graphics card plays (D-084). YouTube sends AV1 wherever
   // the engine can play it, also where only the processor can decode it:

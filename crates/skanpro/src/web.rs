@@ -28,10 +28,15 @@ use wry::{NewWindowFeatures, NewWindowResponse, PageLoadEvent, Rect, WebContext,
 #[derive(Debug)]
 pub enum WebEvent {
     Title(String),
-    /// The tab set off for another page (nothing has arrived yet). Not
-    /// every engine says so.
+    /// The tab set off for another page, at this address (nothing has
+    /// arrived yet). Not every engine says so.
     #[cfg_attr(not(windows), allow(dead_code))]
-    Navigating,
+    Navigating(String),
+    /// The page's size changed (D-090). `by_person`: Ctrl was held, so the
+    /// person zoomed (the wheel, the keys); otherwise SKANPro did, or the
+    /// engine went back to the view's own size on a new page.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Zoom { factor: f64, by_person: bool },
     LoadStarted(String),
     LoadFinished(String),
     /// One of the browser's own pages links to another page in a new tab,
@@ -72,6 +77,10 @@ pub enum WebEvent {
     /// by the engine: Ctrl+Tab may follow (D-086).
     #[cfg_attr(not(windows), allow(dead_code))]
     Ctrl,
+    /// The page (or a frame in it) fetched a video's playlist, manifest
+    /// or file (D-120): where the engine tells of every request.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Media { url: String, seen: skanpro_media::Seen },
     /// The page was right-clicked: the engine waits while SKANPro shows its
     /// own menu (D-089), until `TabHost::finish_menu`.
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -197,6 +206,9 @@ struct Shared {
     on_internal: Cell<bool>,
     /// What Shield has registered and counted for this view.
     shield: ViewShield<platform::ScriptId>,
+    /// The video addresses told of since the page came (D-120), so that
+    /// each is told once; YouTube's once in all.
+    media: RefCell<Vec<String>>,
     platform: Rc<platform::ViewState>,
 }
 
@@ -244,6 +256,25 @@ impl Shared {
             id
         };
         shield.navigating(&self.shield, url, top, &add, &|id| platform::remove_script(&self.platform, id));
+    }
+
+    /// A video's address went by (D-120): told to the app once per page.
+    /// Never one of the browser's own pages'.
+    fn saw_media(&self, url: &str, seen: skanpro_media::Seen, send: &Send) {
+        if self.on_internal.get() || url.len() > 4096 {
+            return;
+        }
+        let key = if seen == skanpro_media::Seen::YouTube { "youtube" } else { url };
+        let mut told = self.media.borrow_mut();
+        if told.iter().any(|t| t == key) {
+            return;
+        }
+        if told.len() >= 64 {
+            told.remove(0);
+        }
+        told.push(key.to_string());
+        drop(told);
+        send(WebEvent::Media { url: url.to_string(), seen });
     }
 
     /// Take back the scripts Shield registered under settings or lists
@@ -299,6 +330,17 @@ impl View {
         });
     }
 
+    /// Send the view to `url` with a form the browser itself posts there.
+    fn post(&self, shield: &Runtime, url: &str, post: Post) {
+        self.shared.expect(url);
+        let to = url.to_string();
+        self.set_off(shield, url, "tab", move |webview| {
+            if let Err(e) = platform::navigate_post(webview, &to, &post) {
+                trace::note(&format!("post-failed\t{e}"));
+            }
+        });
+    }
+
     /// Load the view's page again. The view may no longer hold the site's
     /// script (Shield was paused there until now, or its lists changed
     /// since the page came), and a script handed over once the page is on
@@ -343,10 +385,21 @@ const KEY_SCRIPT: &str = r#"(function () {
   }, true);
 })();"#;
 
+/// A form the browser itself sends, as a tab's first page (D-091): what
+/// it holds and how it is written. (Only WebView2 posts it: SKANPro's own
+/// page menus, which send one, are Windows'.)
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct Post {
+    /// The `Content-Type` header, with the boundary of a multipart form.
+    pub content_type: String,
+    pub body: Vec<u8>,
+}
+
 /// How a view starts life.
 enum Start<'a> {
-    /// A tab of ours: load this address. The colour shows until it paints.
-    Address { url: &'a str, background: (u8, u8, u8) },
+    /// A tab of ours: load this address, or post this form to it. The
+    /// colour shows until it paints; the page comes at this size (D-090).
+    Address { url: &'a str, background: (u8, u8, u8), zoom: f64, post: Option<Post> },
     /// A window a page asked for: the engine fills it.
     Popup(&'a NewWindowFeatures),
 }
@@ -414,6 +467,7 @@ impl Maker {
                 on_load(match event {
                     PageLoadEvent::Started => {
                         load_shared.shield.committed(&url);
+                        load_shared.media.borrow_mut().clear();
                         WebEvent::LoadStarted(url)
                     }
                     PageLoadEvent::Finished => WebEvent::LoadFinished(url),
@@ -455,7 +509,7 @@ impl Maker {
         #[cfg(target_os = "linux")]
         let builder = builder.with_initialization_script(KEY_SCRIPT);
         let builder = match start {
-            Start::Address { url, background } => {
+            Start::Address { url, background, .. } => {
                 // A web page is sent for once the view is there
                 // (`View::load`); the browser's own pages need no script.
                 let builder = if omnibox::is_web(url) {
@@ -497,6 +551,8 @@ impl Maker {
                     if shared.shield.tell() {
                         send(WebEvent::Blocked);
                     }
+                } else if let Some(seen) = skanpro_media::classify(url, kind == Kind::Media) {
+                    shared.saw_media(url, seen, &send);
                 }
                 verdict
             }
@@ -508,10 +564,16 @@ impl Maker {
         platform::webview_created(&webview, &self.engine, &send, &shared.platform, on_frame);
         let mut view = View { webview, shared, judge: None };
         match start {
-            Start::Address { url, .. } => {
+            Start::Address { url, zoom, post, .. } => {
+                // Before the first page sets off: it comes at its size.
+                if (zoom - 1.0).abs() >= 0.005 {
+                    let _ = view.webview.zoom(zoom);
+                }
                 platform::watch_requests(&view.webview, &view.shared.platform, judge);
-                if omnibox::is_web(url) {
-                    view.load(&self.shield, url);
+                match post {
+                    Some(post) if url.starts_with("https://") => view.post(&self.shield, url, post),
+                    _ if omnibox::is_web(url) => view.load(&self.shield, url),
+                    _ => {}
                 }
             }
             Start::Popup(_) => view.judge = Some(judge),
@@ -615,6 +677,14 @@ impl TabHost {
         self.insets.0
     }
 
+    /// How big a page is shown, in logical pixels.
+    pub fn page_size(&self) -> (u32, u32) {
+        let window = &self.maker.window;
+        let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+        let height = size.height - f64::from(self.insets.0) - f64::from(self.insets.1);
+        (size.width.max(1.0).round() as u32, height.max(1.0).round() as u32)
+    }
+
     /// Tell the host how much room the shell takes; the visible page fills the rest.
     pub fn set_insets(&mut self, top: f32, bottom: f32) {
         self.insets = (top, bottom);
@@ -671,11 +741,12 @@ impl TabHost {
         self.views.contains_key(&id)
     }
 
-    /// Create the webview for a tab, hidden, and start loading `url`.
-    /// `background` is what shows until the page paints (see
-    /// `set_background`).
-    pub fn create(&mut self, id: TabId, url: &str, background: (u8, u8, u8)) -> Result<(), String> {
-        let view = self.maker.make(Some(id), Start::Address { url, background }, self.bounds())?;
+    /// Create the webview for a tab, hidden, and start loading `url`, or
+    /// posting `post` to it (D-091). `background` is what shows until the
+    /// page paints (see `set_background`); `zoom`: the size the page comes
+    /// at (D-090).
+    pub fn create(&mut self, id: TabId, url: &str, background: (u8, u8, u8), zoom: f64, post: Option<Post>) -> Result<(), String> {
+        let view = self.maker.make(Some(id), Start::Address { url, background, zoom, post }, self.bounds())?;
         // Born hidden: the engine may keep it small until it is shown.
         platform::set_in_front(&view.webview, false);
         self.views.insert(id, view);
@@ -906,9 +977,47 @@ impl TabHost {
         true
     }
 
+    /// Show the tab's page at `factor` (1.0 is 100 %). It becomes the
+    /// view's own size, which the engine keeps from page to page (D-090).
+    pub fn set_zoom(&self, id: TabId, factor: f64) {
+        if let Some(view) = self.views.get(&id) {
+            if let Err(e) = view.webview.zoom(factor) {
+                eprintln!("skanpro: the page's size could not be set: {e}");
+            }
+        }
+    }
+
     pub fn eval(&self, id: TabId, js: &str) {
         if let Some(view) = self.views.get(&id) {
             let _ = view.webview.evaluate_script(js);
+        }
+    }
+
+    /// Run `js` in a tab's page and hand its value, as JSON, to `done`
+    /// (D-120). `None` when the tab has no page, or the page gave nothing.
+    /// Never for one of the browser's own pages.
+    pub fn look_in_page(&self, id: TabId, js: &str, done: Box<dyn FnOnce(Option<String>) + std::marker::Send>) {
+        let Some(view) = self.views.get(&id).filter(|view| !view.shared.on_internal.get()) else { return done(None) };
+        let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
+        let answer_to = done.clone();
+        let asked = view.webview.evaluate_script_with_callback(js, move |said| {
+            if let Some(done) = answer_to.lock().ok().and_then(|mut d| d.take()) {
+                done((!said.is_empty() && said != "null").then_some(said));
+            }
+        });
+        if asked.is_err() {
+            if let Some(done) = done.lock().ok().and_then(|mut d| d.take()) {
+                done(None);
+            }
+        }
+    }
+
+    /// The engine's cookies for each of `urls` (D-120): what a request to
+    /// it from the page would carry, `name=value; ...`.
+    pub fn cookies(&self, id: TabId, urls: Vec<String>, done: platform::CookiesDone) {
+        match self.views.get(&id) {
+            Some(view) if !urls.is_empty() => platform::cookies(&view.webview, urls, done),
+            _ => done(Vec::new()),
         }
     }
 

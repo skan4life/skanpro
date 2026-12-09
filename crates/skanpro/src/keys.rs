@@ -37,6 +37,11 @@ pub enum Command {
     /// The address bar, to search: Chrome's Ctrl+K and Ctrl+E. Many web
     /// apps use these keys, so the page has the first say (`page_first`).
     Search,
+    /// The page one size bigger or smaller, or back to the default size
+    /// (D-090).
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
     Quit,
 }
 
@@ -46,14 +51,16 @@ impl Command {
     /// Stepping in from the accelerator hook would take that away.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn engine_does_it(self) -> bool {
-        matches!(self, Command::Reload | Command::DevTools)
+        matches!(self, Command::Reload | Command::DevTools | Command::ZoomIn | Command::ZoomOut)
     }
 
     /// The page in front gets these keys first, as in Chrome: a web app
     /// that uses them for itself keeps them, and when it does not, the
     /// page's script (page.js) reports the press and the browser acts.
+    /// The engine's own Ctrl+0 goes back to the size SKANPro last put,
+    /// which may be the site's, not the default (D-090).
     pub fn page_first(self) -> bool {
-        matches!(self, Command::Search)
+        matches!(self, Command::Search | Command::ZoomReset)
     }
 }
 
@@ -80,6 +87,11 @@ pub enum Key {
     Comma,
     BracketLeft,
     BracketRight,
+    /// `=` and `+` share a key on most keyboards.
+    Equal,
+    Minus,
+    NumpadAdd,
+    NumpadSubtract,
 }
 
 impl Key {
@@ -93,8 +105,11 @@ impl Key {
                 _ => None,
             };
         }
-        if let Some(rest) = code.strip_prefix("Digit") {
-            return rest.parse::<u8>().ok().filter(|n| *n <= 9).map(Key::Digit);
+        // The number pad's digits do what the others do, as in Chrome.
+        if let Some(rest) = code.strip_prefix("Digit").or_else(|| code.strip_prefix("Numpad")) {
+            if let Ok(n) = rest.parse::<u8>() {
+                return (n <= 9).then_some(Key::Digit(n));
+            }
         }
         Some(match code {
             "Tab" => Key::Tab,
@@ -114,6 +129,10 @@ impl Key {
             "Comma" => Key::Comma,
             "BracketLeft" => Key::BracketLeft,
             "BracketRight" => Key::BracketRight,
+            "Equal" => Key::Equal,
+            "Minus" => Key::Minus,
+            "NumpadAdd" => Key::NumpadAdd,
+            "NumpadSubtract" => Key::NumpadSubtract,
             _ => return None,
         })
     }
@@ -144,6 +163,11 @@ impl Key {
             0xBC => Key::Comma,
             0xDB => Key::BracketLeft,
             0xDD => Key::BracketRight,
+            // VK_OEM_PLUS is the key of `=` and `+`, whatever the layout.
+            0xBB => Key::Equal,
+            0xBD => Key::Minus,
+            0x6B => Key::NumpadAdd,
+            0x6D => Key::NumpadSubtract,
             _ => return None,
         })
     }
@@ -224,6 +248,10 @@ pub fn command_for(key: Key, m: Chord) -> Option<Command> {
         Key::Letter('P') if m.alt && !m.primary && !mac => MiniPlayer,
         // As in Chrome and Edge.
         Key::Escape if m.shift && plain => TaskManager,
+        // With or without Shift: `+` is Shift+`=` on many keyboards.
+        Key::Equal | Key::NumpadAdd if primary => ZoomIn,
+        Key::Minus | Key::NumpadSubtract if primary => ZoomOut,
+        Key::Digit(0) if primary && !m.shift => ZoomReset,
         _ => return None,
     })
 }
@@ -276,6 +304,28 @@ mod tests {
         assert_eq!(command_for(Key::Delete, NONE), None);
         assert_eq!(command_for(Key::Home, NONE), None);
         assert_eq!(command_for(Key::Home, P), None);
+    }
+
+    #[test]
+    fn zoom_keys_as_in_every_browser() {
+        assert_eq!(command_for(Key::Equal, P), Some(Command::ZoomIn));
+        assert_eq!(command_for(Key::Equal, PS), Some(Command::ZoomIn), "Ctrl and +, which is Shift and =");
+        assert_eq!(command_for(Key::NumpadAdd, P), Some(Command::ZoomIn));
+        assert_eq!(command_for(Key::Minus, P), Some(Command::ZoomOut));
+        assert_eq!(command_for(Key::NumpadSubtract, P), Some(Command::ZoomOut));
+        assert_eq!(command_for(Key::Digit(0), P), Some(Command::ZoomReset));
+        assert_eq!(Key::from_code("Numpad0"), Some(Key::Digit(0)));
+        assert_eq!(Key::from_virtual_key(0x60), Some(Key::Digit(0)));
+        assert_eq!(Key::from_virtual_key(0xBB), Some(Key::Equal));
+        assert_eq!(Key::from_code("Minus"), Some(Key::Minus));
+        // Typing them is typing.
+        assert_eq!(command_for(Key::Equal, NONE), None);
+        assert_eq!(command_for(Key::Minus, Chord { shift: true, ..NONE }), None);
+        assert_eq!(command_for(Key::Digit(0), NONE), None);
+        // The engine zooms by itself while a page has the keyboard, after
+        // the page; Ctrl+0 is ours once the page leaves it alone.
+        assert!(Command::ZoomIn.engine_does_it() && Command::ZoomOut.engine_does_it());
+        assert!(Command::ZoomReset.page_first() && !Command::ZoomReset.engine_does_it());
     }
 
     #[test]

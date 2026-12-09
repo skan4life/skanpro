@@ -22,7 +22,7 @@ After a change to anything Shield puts into pages, also run
 
 `tools/dev/mini-e2e.sh` runs the mini player's script
 (`assets/scripts/mini.js`) and the page script (`assets/scripts/page.js`)
-in a real Chromium (Playwright): 25 checks, about 10 s, no network. It
+in a real Chromium (Playwright): 87 checks, about 20 s, no network. It
 asks as the browser asks, through the DevTools protocol's
 `Runtime.evaluate` with `userGesture: true`, and checks that without it
 the engine refuses. A trap it had to step around: Playwright's own
@@ -868,6 +868,43 @@ Windows only (the engines of the Mac and Linux do not run them).
   sight is asked to nap once (WebKitGTK refuses), the upload page and the
   timer are kept awake.
 
+## Video downloads (D-120 to D-122)
+
+- `cargo test -p skanpro-media`: manifests (HLS master and media
+  playlists, DASH MPD with templates, lists and base URLs), the offers
+  they make, refusing DRM and encrypted HLS, MPEG-TS and ADTS to MP4,
+  joining a picture track and a sound track into one MP4 untouched.
+- `cargo test -p skanpro video`: the app's side. `video/served.rs` starts
+  a small HTTP server on 127.0.0.1 and downloads from it end to end: HLS
+  in fMP4 with its own sound, DASH, MPEG-TS, a plain MP4 with and without
+  ranges, a pause and going on, encrypted HLS refused, a 403 that fails
+  and keeps what came, the page sent as the referrer. These tests make
+  their streams with `ffmpeg` and check the result with `ffprobe`; with
+  neither on `PATH` they say so and pass without checking.
+- `node tools/dev/mini-e2e/run.mjs`: the button on a video (under the mini
+  player's button, none on short or silent looping videos, none on
+  YouTube, the setting turns it off, a press posts `video/get`) and
+  `assets/scripts/grab.js` on a test page (video tags, `<source>`, meta
+  tags, URLs in scripts, an MPD written in the page, the user agent; the
+  page is left as it was).
+- The panel's pictures: `cargo test -p skanpro-ui snapshot` writes
+  `video-{light,dark}-{bar,looking,coming,offers,protected}.png`.
+- Windows smoke test (`tools/ci/smoke-windows.ps1`, the section after the
+  downloads): `www/video.html` plays `www/video/master.m3u8` (HLS fMP4,
+  320x180 and 160x90 with a separate sound group, 3 s, made with ffmpeg).
+  Checks: the judge saw the playlist (`video-seen ... hls`), the button
+  shows, a click lists 180p, 90p and sound alone (`video-found`,
+  `video-panel`), picking the first row saves
+  `Downloads\SKANPro video test (180p).mp4` with `ftyp`, `moov`, `avc1`
+  and `mp4a` in it and leaves no `.skanpro` work folder. Shots 26v (the
+  panel) and 26w (the downloads page).
+- Trace lines: `video-seen`, `video-look`, `video-scanned`,
+  `video-cookies` (how many, never their values), `video-found`,
+  `video-panel`, `video-picked`, `video-started`, `video-failed`,
+  `video-declined`.
+- Linux and macOS have no panel windows, so the button and the panel are
+  hidden there; the download itself is the same code everywhere.
+
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and
@@ -915,40 +952,110 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
 ## SKANPro's own menus and Google Lens (D-089)
 - Unit tests: `menus` (what each menu holds, a page's menu with SKANPro's
   lines first, the mini player line standing for the engine's "Picture
-  in picture", the trace's outline without the page's words), `lens`
-  (a held picture served once, sizes, `data:` addresses, the cut out of a
-  picture of the page), `pages` (the Lens page's policy). Snapshots
+  in picture" under both of its names, the trace's outline without the
+  page's words), `lens` (the form the browser posts, byte for byte, and
+  its address; sizes, `data:` addresses, the cut out of a picture of the
+  page), `pages` (no page of ours sends a form). Snapshots
   `menu-light*.png` and `menu-dark-hidpi*.png` (the menu up and in the
-  middle of its spring): look at them.
-- `lens::tests::the_sending_page_is_written_out_for_the_pages_test` writes
-  the Lens page as the app serves it, its policy and its picture into
-  `target/lens/`; `tools/dev/pages-e2e.sh` then sends it in Chromium,
-  offline, Lens's answer (a redirect into google.com) played by the test:
-  the form's address and fields, the picture's bytes in the part
-  `encoded_image`, the redirect let through, the page gone from the
-  history, Back to the page before. Run `cargo test` first.
+  middle of its spring), `menu-video-*.png` (a video's menu with "Tải
+  video" and its icon): look at them.
+- Since D-091 no page of SKANPro's sends the picture (the browser posts
+  it: WebView2 `NavigateWithWebResourceRequest`), so pages-e2e has no Lens
+  part any more; only Windows shows the post and Google's answer.
 - The Windows smoke test, section 6b: the main and tab menus drawn over
   the page where the trace's `menu-parts` say, picked with the mouse and
   with the keys; then `www/menu.html` (a picture that is a link, a word, a
   video) in a profile of its own: a page's menu where it was clicked, with
   the keyboard and given back, Escape, another right click in its stead,
   the link into a tab behind, Lens for the picture (from its address)
-  and for the video's frame (cut out of a picture of the page), Back not
-  coming to the sending page, Copy, a search for the word, the mini player
-  for the video and back. Pictures `29b-page-menu`, `29c-lens` (Google's
-  answer on the test machine), `29d-page-menu-mini`.
+  and for the video's frame (cut out of a picture of the page), Google's
+  answer not an error, Back in Lens's tab not posting again, Copy, a
+  search for the word, one mini player line in a video's menu (not the
+  engine's beside ours), the mini player for the video and back, "Tải
+  video" in the video's menu opening the video panel, which looks at the
+  page (`video-look`, `video-found`; D-120). The main menu has "Tải
+  video" after the mini player where the window has panels over the page.
+  Pictures `29b-page-menu`, `29c-lens` (Google's answer on the test
+  machine), `29d-page-menu-mini`, `29e-page-menu-video`. (`Told KIND` reads trace lines without
+  their kind: `Lines` keeps it, which run 42's first page-menu checks
+  forgot.)
 - Trace lines: `menu NAME OUTLINE` (a page's: `open-link-tab`,
-  `open-link-incognito`, `lens`, `search-text`, `MiniPlayer`, `more`, `up`
+  `open-link-incognito`, `lens`, `search-text`, `download-video`,
+  `MiniPlayer`, `more`, `up`
   and the engine's names, `(...)` for a line that cannot be picked, `-`
   for a rule), `menu-parts {rowN: [x,y,w,h]}`, `menu-closed ROW|-1`,
-  `page-menu-done COMMAND|-`, `keyboard menu`, and for Lens `lens asked
-  image|frame`, `lens not-fetched`, `lens captured BYTES`, `lens ready
-  TYPE BYTES`, `lens sent TYPE BYTES`, `lens nothing-held`, `lens-failed
-  WHY`.
+  `page-menu-done COMMAND|-`, `keyboard menu`, `page-menu-target KIND
+  link SCHEME source SCHEME (has-source|no-source|source-unknown)` (what
+  the engine said the menu is about: schemes only), and for Lens `lens
+  asked image|frame`, `lens not-fetched`, `lens captured BYTES`, `lens
+  ready TYPE BYTES`, `lens sent TYPE BYTES` (handed to the engine with
+  its tab's view), `lens-failed WHY`, `post-failed WHY`; with `--trace`
+  only, `doc-response METHOD STATUS DEST URL LOCATION` for every form a
+  document sent and every document answer that was not a plain one
+  (redirects, errors).
 - The mini player's window is found as the engine's window that stays on
   top (`[Native]::OnTop`): its title is in the engine's language since
   D-088.
 
+## A page's size (D-090)
+- Unit tests: `zoom` in skanpro-core (Chromium's steps, sites by host,
+  the bookkeeping of what the engine says against what was put, a size
+  taken to the next page of a site, other tabs of the site, settings,
+  forgetting, the file), `keys` (Ctrl+plus, Ctrl+minus, Ctrl+0, the
+  keypad's too), settings (the default normalised). Snapshot test
+  `snapshot_zoom` (the size in the address field: placement, press,
+  wheel, gone while typing, gone at the default): look at
+  `topbar-zoom-out-light.png` and `topbar-zoom-in-dark-2x.png`.
+- pages-e2e: the settings page's "Cỡ trang" select, the switch, the list
+  of sites with their own size and "Quên" (`settings-zoom.png`,
+  `settings-zoom-sites.png`).
+- The Windows smoke test, its own profile (`ci-data-zoom`), on
+  `www/zoom.html`, which says in its title how big the engine shows it
+  (devicePixelRatio times 100, so the page's own word, not the app's):
+  Ctrl and the wheel over the page (110 %, said to be the person's, the
+  size in the address bar, picture `26h-zoom-in-the-bar`), the wheel over
+  that size (125, back to 110), another page of the site and a reload
+  keep it (notes say what the engine reported meanwhile), another site at
+  100 with nothing in the bar, back to the first site at 110, a press on
+  the size (100, the address bar not taking the keyboard), Ctrl+plus
+  twice in the page, Ctrl+0, Ctrl+0 after the size was taken to another
+  page (the view's own size is the site's then), Ctrl+minus (90), the
+  file written; then a second start with a default of 125 % in the
+  settings: the site at 90 from its first picture on (`zoom-view`, no 100
+  in between), another site at 125 with nothing in the bar, Ctrl+0
+  leaving it there (picture `26i-zoom-default-125`).
+- Trace lines: `zoom TAB PERCENT person|engine` (the engine's word),
+  `zoom-put TAB PERCENT` (a size SKANPro put), `zoom-view TAB PERCENT`
+  (a new view's size before its first page, when not 100), `zoom-asked
+  in|out|reset PERCENT` (the keys while the address bar has them, the
+  size in the bar), `zoom-forgot`.
+
+## The top bar on the page's colour (D-092)
+- Unit tests: `page_colour` in the app (only `#rrggbb` from a page),
+  settings (`top_follows_page` on for a file from before). Snapshot test
+  `snapshot_top_follows_page`: the ground between the controls is the
+  page's colour (white, YouTube's dark, green under the dark theme), the
+  pill swells under the pointer around its middle and settles back after,
+  a press opens it past its wide size for a moment, and with no colour the
+  ground is the theme's again. Look at `topbar-band-white.png`,
+  `topbar-band-youtube-dark.png`, `topbar-band-green-on-dark.png`,
+  `topbar-swell-midway.png`, `topbar-swell.png` and
+  `topbar-focused-on-page.png` (drawn over a page whose first 64 px have
+  the header's colour).
+- `tools/dev/mini-e2e.sh`, "top colour": a header's colour, white with no
+  colours, #121212 for a page that asks for a dark scheme, the body under
+  a see-through header, below a 4 px accent line, nothing for a picture
+  or a gradient, two of three points agreeing; said once, not again for a
+  scroll that changes nothing, again for a sticky header that changes on
+  scrolling and back, and for a class switched on the root.
+- The Windows smoke test, at the end of the zoom part, on `www/band.html`
+  (a green header; a press on the page switches its dark mode): the bar's
+  ground green (`band TAB #1e6b52`, picture `26j-top-follows-page`), dark
+  after the press (`26k-top-follows-dark`), neither on the new tab page.
+  The store theme part reads the bar on `long.html` before the theme and
+  again after "Remove theme", once the page has said its colour.
+- Trace line: `band TAB COLOUR|-` when the colour of the tab in front
+  changes (`-`: none, the theme's).
 ## Saved passwords (D-110 to D-112)
 - Unit tests: `vault` (sealing and opening, which sign-ins a page is
   offered by site, what to ask after a sign-in, merging what comes in,

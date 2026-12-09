@@ -58,6 +58,10 @@ impl DataDirs {
     pub fn passwords_key(&self) -> PathBuf {
         self.root.join("passwords.key")
     }
+    /// The sizes chosen for sites (D-090).
+    pub fn zoom(&self) -> PathBuf {
+        self.root.join("zoom.json")
+    }
 }
 
 fn default_root() -> PathBuf {

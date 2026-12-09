@@ -50,10 +50,24 @@ impl Scene {
     }
 
     fn save(&mut self, name: &str) {
+        let page = if self.shell.theme().dark { Rgba::hex(0x121212) } else { Rgba::WHITE };
+        self.save_over(name, page, page);
+    }
+
+    /// As `save`, over a page whose header (its first 64 px) is `header`
+    /// and whose body is `body`: the top bar's ground takes the header's
+    /// colour (D-092).
+    fn save_over(&mut self, name: &str, header: Rgba, body: Rgba) {
         self.shell.paint();
         let (w, h) = ((self.width * self.scale) as u32, (self.height * self.scale) as u32);
         let mut out = Pixmap::new(w, h).unwrap();
-        out.fill(if self.shell.theme().dark { Rgba::hex(0x121212) } else { Rgba::WHITE }.skia());
+        out.fill(body.skia());
+        let top = topbar::HEIGHT * self.scale;
+        if let Some(rect) = tiny_skia::Rect::from_xywh(0.0, top, w as f32, 64.0 * self.scale) {
+            let mut paint = tiny_skia::Paint::default();
+            paint.set_color(header.skia());
+            out.fill_rect(rect, &paint, Transform::identity(), None);
+        }
         let paint = PixmapPaint::default();
         out.draw_pixmap(0, 0, self.shell.top_pixels().as_ref(), &paint, Transform::identity(), None);
         let dock = self.shell.dock_pixels();
@@ -66,7 +80,7 @@ impl Scene {
 }
 
 fn youtube_page() -> PageState {
-    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true }
+    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true, zoom: None, band: None }
 }
 
 #[test]
@@ -82,11 +96,69 @@ fn snapshot_light() {
 fn snapshot_dark_hidpi() {
     let mut s = scene(1100.0, 300.0, 2.0, true, DockSize::Medium, false);
     s.shell.set_tabs(&sample_tabs(), Some(TabId(1)));
-    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true });
+    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true, zoom: None, band: None });
     for _ in 0..20 {
         s.shell.tick(1.0 / 60.0);
     }
     s.save("dark-medium-2x");
+}
+
+/// A page shown smaller or bigger than the default: its size at the end of
+/// the address pill (D-090), which a press puts back and the wheel steps.
+#[test]
+fn snapshot_zoom() {
+    for (name, dark, scale, badge) in [
+        ("zoom-out-light", false, 1.0, ZoomBadge { percent: 90, bigger: false }),
+        ("zoom-in-dark-2x", true, 2.0, ZoomBadge { percent: 125, bigger: true }),
+    ] {
+        let mut s = scene(1100.0, 300.0, scale, dark, DockSize::Medium, false);
+        s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        s.shell.set_page(PageState { zoom: Some(badge), ..youtube_page() });
+        s.settle();
+        s.save(&format!("topbar-{name}"));
+    }
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(youtube_page());
+    s.settle();
+    let whole = s.shell.top.text_area();
+    assert_eq!(s.shell.zoom_badge(), None, "nothing at the default size");
+    s.shell.set_page(PageState { zoom: Some(ZoomBadge { percent: 80, bigger: false }), ..youtube_page() });
+    s.settle();
+    let badge = s.shell.zoom_badge().expect("the size shows");
+    let field = s.shell.top.field_rect();
+    assert!(badge.right() <= field.right() && badge.x > field.cx(), "at the pill's end: {badge:?} in {field:?}");
+    assert!(s.shell.top.text_area().right() <= badge.x, "the address keeps clear of it");
+    assert!(s.shell.top.text_area().w < whole.w);
+    // A press puts the default back; the field is not focused by it.
+    let (x, y) = (badge.cx(), badge.cy());
+    s.shell.input(Input::Move { x, y }, &mut MemoryClipboard::default());
+    s.shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut MemoryClipboard::default());
+    s.shell.input(Input::Up { button: Button::Left }, &mut MemoryClipboard::default());
+    assert_eq!(s.shell.take_actions(), vec![UiAction::ZoomReset]);
+    assert!(!s.shell.address_focused());
+    // The wheel: a step for each notch, up is bigger; a touchpad's small
+    // moves add up first.
+    s.shell.input(Input::Wheel { dx: 0.0, dy: 40.0 }, &mut MemoryClipboard::default());
+    s.shell.input(Input::Wheel { dx: 0.0, dy: -40.0 }, &mut MemoryClipboard::default());
+    for _ in 0..3 {
+        s.shell.input(Input::Wheel { dx: 0.0, dy: -10.0 }, &mut MemoryClipboard::default());
+    }
+    assert_eq!(s.shell.take_actions(), vec![UiAction::ZoomStep(true), UiAction::ZoomStep(false)]);
+    s.shell.input(Input::Wheel { dx: 0.0, dy: -10.0 }, &mut MemoryClipboard::default());
+    assert_eq!(s.shell.take_actions(), vec![UiAction::ZoomStep(false)]);
+    // While typing the size steps aside.
+    s.shell.focus_address();
+    s.settle();
+    assert_eq!(s.shell.top.button_at(x, y), None);
+    // The default again: it shrinks away. (The pointer leaves the pill
+    // first, which swells under it since D-092.)
+    s.shell.blur_address();
+    s.shell.input(Input::Leave, &mut MemoryClipboard::default());
+    s.shell.set_page(youtube_page());
+    s.settle();
+    assert_eq!(s.shell.zoom_badge(), None);
+    assert!((s.shell.top.text_area().w - whole.w).abs() < 0.5);
 }
 
 /// A colour of the person's choosing tints the bars and the dock (D-081).
@@ -140,6 +212,74 @@ fn snapshot_store_themes() {
         s.settle();
         s.save(&format!("store-{name}"));
     }
+}
+
+/// The top bar on a page's own colour (D-092): no strip of its own, the
+/// controls in glass pills, the caption buttons in a colour that reads on
+/// the ground, and the address pill swelling under the pointer.
+#[test]
+fn snapshot_top_follows_page() {
+    for (name, dark, header) in [
+        ("white", false, Rgba::WHITE),
+        ("youtube-dark", false, Rgba::hex(0x0F0F0F)),
+        ("green-on-dark", true, Rgba::hex(0x1E6B52)),
+    ] {
+        let mut s = scene(1100.0, 300.0, 1.0, dark, DockSize::Medium, false);
+        s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        s.shell.set_page(PageState { band: Some(header), ..youtube_page() });
+        s.settle();
+        let body = if header == Rgba::hex(0x0F0F0F) || dark { Rgba::hex(0x121212) } else { Rgba::WHITE };
+        s.save_over(&format!("topbar-band-{name}"), header, body);
+        // The ground between the controls is the page's colour.
+        s.shell.paint();
+        let top = s.shell.top_pixels();
+        let field = s.shell.top.field_rect();
+        let gap = top.pixel((field.x - 12.0) as u32, 3).unwrap();
+        assert_eq!((gap.red(), gap.green(), gap.blue()), (header.0, header.1, header.2), "{name}");
+    }
+
+    // Under the pointer the pill swells, and settles back after.
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(PageState { band: Some(Rgba::WHITE), ..youtube_page() });
+    s.settle();
+    let rest = s.shell.top.field_rect();
+    s.shell.input(Input::Move { x: rest.cx(), y: rest.cy() }, &mut MemoryClipboard::default());
+    for _ in 0..4 {
+        s.shell.tick(1.0 / 60.0);
+    }
+    s.save_over("topbar-swell-midway", Rgba::WHITE, Rgba::WHITE);
+    s.settle();
+    let swollen = s.shell.top.field_rect();
+    assert!(swollen.w > rest.w + 10.0 && swollen.h > rest.h, "{swollen:?} vs {rest:?}");
+    assert!((swollen.cx() - rest.cx()).abs() < 0.5, "it swells around its middle");
+    s.save_over("topbar-swell", Rgba::WHITE, Rgba::WHITE);
+    s.shell.input(Input::Leave, &mut MemoryClipboard::default());
+    s.settle();
+    assert!((s.shell.top.field_rect().w - rest.w).abs() < 0.5);
+
+    // Pressed, it opens wide with a bounce: past the wide size for a moment.
+    s.shell.focus_address();
+    let mut widest = 0.0f32;
+    for _ in 0..40 {
+        s.shell.tick(1.0 / 60.0);
+        widest = widest.max(s.shell.top.field_rect().w);
+    }
+    let wide = s.shell.top.field_rect().w;
+    assert!(widest > wide + 2.0, "a bounce past {wide}: {widest}");
+    s.save_over("topbar-focused-on-page", Rgba::WHITE, Rgba::WHITE);
+
+    // A theme from the store keeps its own colour: the app gives no band.
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_page(PageState { band: Some(Rgba::hex(0x0F0F0F)), ..youtube_page() });
+    s.settle();
+    s.shell.set_page(PageState { band: None, ..youtube_page() });
+    s.settle();
+    s.shell.paint();
+    let field = s.shell.top.field_rect();
+    let gap = s.shell.top_pixels().pixel((field.x - 12.0) as u32, 3).unwrap();
+    let theme = s.shell.theme().bg_top;
+    assert_eq!((gap.red(), gap.green(), gap.blue()), (theme.0, theme.1, theme.2), "back to the theme's ground");
 }
 
 #[test]
@@ -461,7 +601,13 @@ fn suggestions_under_the_address_bar() {
     assert_eq!(shell.take_actions(), vec![]);
 }
 
+fn panel_switch(id: &str, name: &str, on: bool, on_words: &str, off_words: &str) -> ShieldSwitch {
+    let hint = if id == "youtube_guard" { "Tự bỏ qua quảng cáo lọt qua bộ lọc." } else { "" };
+    ShieldSwitch { id: id.into(), name: name.into(), on, hint: hint.into(), on_words: on_words.into(), off_words: off_words.into() }
+}
+
 fn panel_info(on: bool) -> ShieldInfo {
+    let group = |id: &str, name: &str, on: bool| panel_switch(&format!("group:{id}"), name, on, "Các thứ đó bị chặn hoặc ẩn đi.", "Các thứ đó hiện như bình thường.");
     ShieldInfo {
         title: "SKANFkinAD".into(),
         site: Some("youtube.com".into()),
@@ -471,6 +617,33 @@ fn panel_info(on: bool) -> ShieldInfo {
         state: if on { "Đang chặn trên trang này".into() } else { "Đã tắt trên trang này".into() },
         settings: "Cài đặt SKANFkinAD".into(),
         log: "Nhật ký lỗi".into(),
+        switches: vec![
+            panel_switch("enabled", "Chặn quảng cáo và trình theo dõi", true, "Quảng cáo, trình theo dõi và trang độc hại bị chặn trên mọi trang, trừ trang bạn đã tạm tắt. Nút khiên cho biết đã chặn bao nhiêu.", "Không chặn gì ở bất kỳ trang nào; trang có thể chậm hơn và nhiều quảng cáo hơn."),
+            panel_switch("youtube_guard", "Bảo vệ thêm cho YouTube", true, "Khi một quảng cáo YouTube lọt qua bộ lọc, SKANFkinAD tắt tiếng nó, tua tới cuối, bấm Bỏ qua và lấy bộ lọc mới.", "Quảng cáo lọt qua bộ lọc sẽ phát như bình thường."),
+        ],
+        lists_title: "Bộ lọc".into(),
+        lists: vec![
+            group("ads", "Quảng cáo", true),
+            group("privacy", "Trình theo dõi", true),
+            group("malware", "Trang độc hại", true),
+            group("vietnamese", "Trang tiếng Việt", true),
+            group("youtube-cookies", "Câu hỏi cookie của YouTube", true),
+            group("cookies", "Thông báo cookie", false),
+            group("annoyances", "Phiền toái khác", false),
+        ],
+        refresh: Some(ShieldRefresh {
+            name: "Cập nhật bộ lọc".into(),
+            state: "Kiểm tra 12 phút trước".into(),
+            button: "Cập nhật".into(),
+            busy: false,
+            hint: "SKANFkinAD tự lấy bộ lọc mới: bản sửa nhanh mỗi 6 giờ, phần lớn mỗi ngày, và ngay khi một quảng cáo YouTube lọt qua. Nút bên phải lấy ngay bây giờ.".into(),
+        }),
+        more: "Mở trong trang Cài đặt".into(),
+        on_word: "Bật".into(),
+        off_word: "Tắt".into(),
+        log_switch: panel_switch("diagnostics", "Ghi lại các lỗi chặn", true, "Khi SKANFkinAD làm hỏng một trang hay không tải được bộ lọc, nó ghi lại ở đây để dễ sửa.", "Không ghi thêm gì; nhật ký cũ vẫn còn đến khi bạn xoá."),
+        log_empty: "Chưa có lỗi nào.".into(),
+        log_clear: "Xoá nhật ký".into(),
     }
 }
 
@@ -527,6 +700,14 @@ fn the_shield_panel() {
         shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
         shell.input(Input::Up { button: Button::Left }, &mut clip);
         assert_eq!(shell.take_actions(), vec![UiAction::Panel(PanelPart::Settings)]);
+        // ... which opens the settings inside the panel, not a page.
+        assert_eq!(shell.shield_view(), Some((PanelView::Settings, None)));
+        let back = shell.panel_parts().into_iter().find(|(n, _)| n == "back").unwrap().1;
+        shell.input(Input::Move { x: back.cx(), y: back.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::Panel(PanelPart::Back)]);
+        assert_eq!(shell.shield_view(), Some((PanelView::Main, None)));
         // A press on the shield button closes it and does not open it again.
         shell.input(Input::Move { x: button.cx(), y: button.cy() }, &mut clip);
         shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
@@ -548,6 +729,121 @@ fn the_shield_panel() {
         assert_eq!(shell.take_actions(), vec![UiAction::HoverTab(TabId(4)), UiAction::ActivateTab(TabId(4))]);
         assert!(!shell.panel_open());
     }
+}
+
+/// Shell with a floating dock and SKANFkinAD's panel open, `height` tall.
+fn panel_shell(dark: bool, height: f32) -> Shell {
+    let mut shell = Shell::new(ShellOptions {
+        caption_buttons: true,
+        left_inset: 8.0,
+        theme: Theme::made(dark, None, false),
+        metrics: DockMetrics::new(DockSize::Medium, false),
+        reduce_motion: false,
+        placeholder: String::new(),
+        floating_dock: true,
+    });
+    shell.resize(1100.0, height, 2.0);
+    shell.set_page(youtube_page());
+    shell.open_panel(panel_info(true));
+    for _ in 0..60 {
+        shell.tick(1.0 / 60.0);
+    }
+    shell
+}
+
+fn press(shell: &mut Shell, name: &str) {
+    let mut clip = MemoryClipboard::default();
+    let parts = shell.panel_parts();
+    let r = parts.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no part {name} in {parts:?}")).1;
+    shell.input(Input::Move { x: r.cx(), y: r.cy() }, &mut clip);
+    shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+    shell.input(Input::Up { button: Button::Left }, &mut clip);
+}
+
+fn settle(shell: &mut Shell) {
+    for _ in 0..90 {
+        shell.tick(1.0 / 60.0);
+    }
+    shell.paint();
+}
+
+/// The panel's settings (D-102): every setting of SKANFkinAD with its
+/// info dot, the lists, the refresh; the log with its switch; all without
+/// leaving the panel. A short window scrolls the middle.
+#[test]
+fn the_shield_panel_settings() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let mut shell = panel_shell(dark, 900.0);
+        press(&mut shell, "settings");
+        assert_eq!(shell.take_actions(), vec![UiAction::Panel(PanelPart::Settings)]);
+        settle(&mut shell);
+        assert!(shell.take_panel_fresh());
+        let px = shell.panel_pixels();
+        assert_eq!(px.width(), ((shieldpanel::WIDE + 2.0 * shieldpanel::MARGIN) * 2.0).round() as u32, "the settings face is wider");
+        px.save_png(dir.join(format!("panel-settings-{name}.png"))).unwrap();
+        // Everything fits a tall window: each switch can be pressed.
+        let parts = shell.panel_parts();
+        for i in 0..9 {
+            assert!(parts.iter().any(|(n, _)| *n == format!("switch({i})")), "switch {i} in {parts:?}");
+            assert!(parts.iter().any(|(n, _)| *n == format!("info({i})")), "dot {i}");
+        }
+        assert!(!parts.iter().any(|(n, _)| n == "switch(9)"), "the log's switch is on the log's face");
+        assert!(parts.iter().any(|(n, _)| n == "refresh") && parts.iter().any(|(n, _)| n == "more"));
+        // A row turns its setting: the app is told which.
+        press(&mut shell, "switch(7)");
+        assert_eq!(shell.take_actions(), vec![UiAction::Panel(PanelPart::Switch(7))]);
+        assert_eq!(shell.panel.info.switch_at(7).map(|s| s.id.as_str()), Some("group:cookies"));
+        // Its dot says what on and off do, and does not turn it.
+        let before = shell.panel_size();
+        press(&mut shell, "info(1)");
+        assert_eq!(shell.take_actions(), vec![UiAction::Panel(PanelPart::Info(1))]);
+        assert_eq!(shell.shield_view(), Some((PanelView::Settings, Some(PanelPart::Info(1)))));
+        assert!(shell.panel_size().1 > before.1, "the box makes room");
+        settle(&mut shell);
+        shell.panel_pixels().save_png(dir.join(format!("panel-settings-dot-{name}.png"))).unwrap();
+        press(&mut shell, "info(1)");
+        assert_eq!(shell.shield_view(), Some((PanelView::Settings, None)), "a second press closes it");
+        let _ = shell.take_actions();
+        // Back, then the log.
+        press(&mut shell, "back");
+        press(&mut shell, "log");
+        assert_eq!(shell.take_actions(), vec![UiAction::Panel(PanelPart::Back), UiAction::Panel(PanelPart::Log)]);
+        shell.set_panel_log(vec![
+            ShieldLogLine { what: "Quảng cáo lọt qua trên YouTube (youtube.com)".into(), when: "5 phút trước".into() },
+            ShieldLogLine { what: "Không cập nhật được bộ lọc".into(), when: "2 giờ trước".into() },
+        ]);
+        settle(&mut shell);
+        let parts = shell.panel_parts();
+        assert!(parts.iter().any(|(n, _)| n == "switch(9)") && parts.iter().any(|(n, _)| n == "clearlog"), "{parts:?}");
+        shell.panel_pixels().save_png(dir.join(format!("panel-log-{name}.png"))).unwrap();
+        shell.set_panel_log(Vec::new());
+        settle(&mut shell);
+        assert!(!shell.panel_parts().iter().any(|(n, _)| n == "clearlog"), "nothing to clear");
+        shell.panel_pixels().save_png(dir.join(format!("panel-log-empty-{name}.png"))).unwrap();
+    }
+    // A short window: the panel stops above the dock and its middle scrolls.
+    let mut shell = panel_shell(false, 560.0);
+    press(&mut shell, "settings");
+    settle(&mut shell);
+    let r = shell.panel_rect().unwrap();
+    assert!(r.bottom() - shieldpanel::MARGIN <= 560.0 - shell.dock_height(), "above the dock: {r:?}");
+    let last = |shell: &Shell| shell.panel_parts().iter().any(|(n, _)| n == "refresh");
+    assert!(!last(&shell), "the last row is out of sight");
+    shell.panel_pixels().save_png(dir.join("panel-settings-short.png")).unwrap();
+    let mut clip = MemoryClipboard::default();
+    shell.input(Input::Move { x: r.cx(), y: r.cy() }, &mut clip);
+    for _ in 0..20 {
+        shell.input(Input::Wheel { dx: 0.0, dy: -60.0 }, &mut clip);
+    }
+    settle(&mut shell);
+    assert!(last(&shell), "the wheel brings it in");
+    shell.panel_pixels().save_png(dir.join("panel-settings-short-scrolled.png")).unwrap();
+    // The panel opens on its first face again.
+    shell.close_panel();
+    shell.open_panel(panel_info(true));
+    assert_eq!(shell.shield_view(), Some((PanelView::Main, None)));
 }
 
 fn downloads_info() -> DownloadsInfo {
@@ -881,7 +1177,20 @@ fn snapshot_menus() {
             MenuRow::Item { icon: None, label: "Công cụ khác".into(), keys: String::new(), enabled: true, more: true, checked: false },
         ]
     };
-    for (name, dark, scale) in [("menu-light", false, 1.0), ("menu-dark-hidpi", true, 1.5)] {
+    // A video's menu: its frame to Lens, the mini player, its file (D-120).
+    let video = || {
+        vec![
+            MenuRow::Item { icon: Some(Icon::Search), label: "Tìm khung hình này với Google Lens".into(), keys: String::new(), enabled: true, more: false, checked: false },
+            item("Video thu nhỏ", "Alt+P"),
+            MenuRow::Item { icon: Some(Icon::Video), label: "Tải video".into(), keys: String::new(), enabled: true, more: false, checked: false },
+            MenuRow::Rule,
+            MenuRow::Item { icon: None, label: "Lặp lại".into(), keys: String::new(), enabled: true, more: false, checked: true },
+            item("Hiện các nút điều khiển", ""),
+            MenuRow::Rule,
+            item("Lưu video thành...", ""),
+        ]
+    };
+    for (name, dark, scale, rows) in [("menu-light", false, 1.0, rows()), ("menu-dark-hidpi", true, 1.5, rows()), ("menu-video-light", false, 1.0, video()), ("menu-video-dark", true, 1.0, video())] {
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: true,
             left_inset: 8.0,
@@ -894,7 +1203,7 @@ fn snapshot_menus() {
         shell.resize(900.0, 560.0, scale);
         shell.set_tabs(&sample_tabs(), Some(TabId(2)));
         shell.set_page(youtube_page());
-        shell.open_menu(rows(), MenuAnchor::Point { x: 320.0, y: 150.0 }, None);
+        shell.open_menu(rows, MenuAnchor::Point { x: 320.0, y: 150.0 }, None);
         let picture = |shell: &mut Shell, file: &str| {
             shell.paint();
             let (w, h) = ((900.0 * scale) as u32, (560.0 * scale) as u32);
@@ -923,7 +1232,7 @@ fn snapshot_menus() {
         for _ in 0..120 {
             shell.tick(1.0 / 60.0);
         }
-        // The pointer on the Lens row.
+        // The pointer on the third row (Lens; the video's file).
         let (_, lens) = shell.panel_parts().into_iter().find(|(part, _)| part == "row2").unwrap();
         shell.input(Input::Move { x: lens.cx(), y: lens.cy() }, &mut MemoryClipboard::default());
         for _ in 0..60 {
@@ -931,6 +1240,113 @@ fn snapshot_menus() {
         }
         picture(&mut shell, name);
         assert!(shell.menu_open());
+    }
+}
+
+fn video_rows() -> Vec<VideoRow> {
+    let row = |label: &str, badge: &str, detail: &str, best: bool, sound: bool| VideoRow { label: label.into(), badge: badge.into(), detail: detail.into(), best, sound };
+    vec![
+        row("2160p60", "4K", "60 hình/giây · HDR · AV1 · khoảng 1,8 GB", true, false),
+        row("1440p60", "2K", "60 hình/giây · VP9 · khoảng 920 MB", false, false),
+        row("1080p", "Full HD", "30 hình/giây · H.264 · khoảng 410 MB", false, false),
+        row("720p", "HD", "30 hình/giây · H.264 · khoảng 190 MB", false, false),
+        row("480p", "", "H.264 · khoảng 85 MB", false, false),
+        row("Chỉ tiếng", "", "AAC · khoảng 9,6 MB", false, true),
+    ]
+}
+
+fn video_info(state: VideoState) -> VideoInfo {
+    VideoInfo {
+        title: "Tải video".into(),
+        subtitle: "Hà Nội về đêm - thước phim 4K từ trên cao".into(),
+        state,
+        looking: "Đang tìm video trên trang…".into(),
+        best_mark: "Gốc".into(),
+    }
+}
+
+#[test]
+fn the_video_button_and_its_panel() {
+    for (name, dark) in [("video-light", false), ("video-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            theme: Theme::made(dark, None, false),
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 640.0, 2.0);
+        shell.set_page(youtube_page());
+        let mut clip = MemoryClipboard::default();
+        assert!(shell.video_button().is_none(), "no button on a page without a video");
+        assert!(!shell.open_video(video_info(VideoState::Looking)), "nor a panel");
+        shell.set_downloads(DownloadBadge { shown: true, active: 0, fraction: None });
+        shell.set_video_button(true);
+        let button = shell.video_button().unwrap();
+        let downloads = shell.downloads_button().unwrap();
+        assert!(button.right() <= downloads.x, "left of the downloads button");
+        assert!(shell.top.field_rect().right() < button.x, "the pill keeps clear of it");
+        for _ in 0..90 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        shell.top_pixels().save_png(dir.join(format!("{name}-bar.png"))).unwrap();
+        // The button asks for the panel, which looks first.
+        shell.input(Input::Move { x: button.cx(), y: button.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::VideoButton]);
+        assert!(shell.open_video(video_info(VideoState::Looking)));
+        assert!(shell.video_open() && !shell.downloads_open());
+        for _ in 0..40 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-looking.png"))).unwrap();
+        // What was found comes in, row after row.
+        shell.update_video(video_info(VideoState::Offers(video_rows())));
+        for _ in 0..8 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-coming.png"))).unwrap();
+        for _ in 0..90 {
+            shell.tick(1.0 / 60.0);
+        }
+        let parts = shell.panel_parts();
+        assert_eq!(parts.len(), 6, "{parts:?}");
+        let third = parts.iter().find(|(n, _)| n == "pick(2)").unwrap().1;
+        shell.input(Input::Move { x: third.cx(), y: third.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        for _ in 0..20 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-offers.png"))).unwrap();
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::Video(VideoPart::Pick(2))]);
+        // Why nothing can be downloaded.
+        shell.update_video(video_info(VideoState::Message {
+            why: VideoWhy::Protected,
+            headline: "Video này được bảo vệ".into(),
+            detail: "Trang khoá video bằng DRM hoặc mã hoá. SKANPro không phá khoá, nên không tải được.".into(),
+        }));
+        for _ in 0..30 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-protected.png"))).unwrap();
+        assert!(shell.panel_parts().is_empty());
+        // Another panel takes its place; the button going takes the panel.
+        shell.open_downloads(downloads_info());
+        assert!(!shell.video_open());
+        assert!(shell.open_video(video_info(VideoState::Looking)));
+        shell.set_video_button(false);
+        assert!(!shell.video_open() && shell.video_button().is_none());
     }
 }
 

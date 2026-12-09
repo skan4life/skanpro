@@ -2071,6 +2071,329 @@ tabs should be dragged to reorder and should have their sites' icons.
   the page's link, words or picture. A picture goes to Google only when
   the person picks the line.
 
+## D-090 A page's size: Ctrl and the wheel or the keys, shown in the address bar, kept for each site, a default in the settings (accepted, my call; the owner asked to see somewhere that a page is zoomed, to set it back, and a setting for it)
+
+- His ask 2 of 2026-12-09 (16:04 Berlin): "phóng trang thu to nhỏ, ví dụ
+  nhấn ctrl + chuột giữa thu nhỏ các thứ thì hiện trên chỗ nào để thấy có
+  gì chỉnh lại, với thêm trong setting luôn!"
+- As in Chrome: Ctrl+wheel over a page, Ctrl+plus and Ctrl+minus step
+  through Chromium's sizes (25 to 500 %); Ctrl+0 goes back to the
+  default. A size the person makes is kept for the page's host (the port
+  left out, as Chrome does; SKANPro's own pages are kept as
+  `skanpro://<page>`), in every tab of that site at once and at the next
+  start, in `zoom.json` beside the settings (at most 500 sites; written 2 s
+  after the last change, and at shut). A private window reads the sizes
+  and keeps none. A file page or `about:` page keeps its size while it is
+  shown, reloads too.
+- While a page is not at the default size, the address field shows it at
+  its right end: a small accent capsule with a magnifier (plus or minus)
+  and "110%". It pops in with a bounce, bounces again on every change,
+  shrinks away at the default, and is not there while the person types.
+  Pressed, the page goes back to the default (and the site's size is
+  forgotten); the wheel over it steps the size, as Ctrl and the wheel do
+  over the page.
+- Settings, Appearance: "Cỡ trang" (the default size, 50 to 300 %, the
+  sizes Chrome offers), "Nhớ cỡ của từng trang web" (on; off: a size
+  lasts while its page is shown) and the sites that have a size of their
+  own, each with "Quên".
+- How it is done with WebView2 (RESEARCH 16): a size the program puts
+  (`ZoomFactor`) becomes the view's own; the engine keeps it from page to
+  page and goes back to it under its own Ctrl+0. A size the person makes
+  with Ctrl and the wheel or the keys lasts for that page only and is
+  dropped at the next one. So: when a tab sets off for a page that keeps
+  the size (the same site, or the same page again), the person's size is
+  made the view's own first (it changes nothing on the screen); every new
+  page gets its site's size as it starts loading; a new view gets it
+  before its first page. The engine's word on a size is the person's when
+  Ctrl is held then or a zoom key was just pressed in the page, and the
+  echo of a size SKANPro put is known as such (a queue of the sizes put).
+  Ctrl+0 in a page is the page's first (a web app may use it, as for
+  Ctrl+K); when the page leaves it alone the browser sets the default
+  itself, since the engine's own Ctrl+0 goes back to the view's size.
+- Not done: Chrome's zoom bubble with its own + and − (the capsule and
+  the wheel over it do that work); a size per tab rather than per site
+  (the switch gives that).
+
+## D-091 Google Lens gets the picture from the browser itself, as Chrome's own menu sends it (accepted, my call; amends D-089)
+
+- Windows run 42 (48347256161, at 1b346d2): the picture went, and Google
+  answered with its "403. That's an error. We're sorry, but you do not
+  have access to this page." page, for a picture and for a video's frame
+  alike. The form was posted by SKANPro's own page
+  (`skanpro://localhost/lens/<token>`), so Google heard from the origin
+  `skanpro://localhost`, as a form one site sends to another. Chrome's own
+  menu does not send it that way: the browser posts the form itself, no
+  page behind it (`CoreTabHelper::PostContentToURL`, `OpenURLParams` with
+  `post_data`).
+- So SKANPro does the same: the picture goes as the one part of a
+  `multipart/form-data` form (`encoded_image`, named and typed) that the
+  browser posts as the first page of a new tab beside the page, in front
+  (WebView2 `NavigateWithWebResourceRequest`). No page of SKANPro's holds
+  the picture or sends anything; the tab's history starts at Lens's
+  answer, so Back never sends the picture again.
+- The address names no other browser's menu: Chrome's entry point
+  (`ep=ccm`) and its `re`/`s` values were Chrome's to send, and SKANPro
+  has no word with Google about its own. Left: `hl` (the answer's
+  language), `st` (when the search began) and `vpw`/`vph` (how big the
+  answer is shown).
+- Whether Google answers this from the Windows test machine (a cloud
+  address) is for the next run to say; the trace now says what came back
+  for a form or a document that was not a plain answer (`doc-response`).
+  If Google still refuses there, the owner's own PC decides.
+- Also from run 42: the WebView2 runtime (158) names its picture-in-picture
+  line `pictureInPciture`, so the engine's line stood beside SKANPro's
+  "Mini player" in a video's menu. Both spellings are known now.
+
+## D-092 The top bar has no strip of its own: its ground is the page's colour, its controls float in glass like the dock's, the address pill swells and bounces (accepted, my call; ask 5 of 2026-12-09: "làm kiểu giống thanh dockbar á, nhưng mà phải làm sao cho mượt mà và tốt nhé, bỏ cái thanh khung giữ đi")
+
+- What the owner wants gone is the frame strip: a band of the theme's grey
+  across the window, with a hairline under it, that holds the controls.
+  The page cannot run under the bar (the engine's view starts below it,
+  and the bar is drawn by SKANPro, not by the page), so the bar does the
+  next best thing: its ground takes the colour at the top of the page in
+  front, and the line where bar and page meet goes. On a page with a white
+  header the window looks white up to its edge; on YouTube in the dark,
+  dark. The controls float on that ground in glass pills made like the
+  dock's (the theme's ground under a translucent body, a bright upper lip,
+  a hairline rim and a soft shadow): back, forward and reload in one;
+  video, downloads, extensions, SKANFkinAD and the menu in another, whose
+  left edge follows a spring when a button comes or goes. The caption
+  buttons sit on the ground itself in dark or light ink, whichever reads on
+  it.
+- The colour comes from page.js (top frame only): what is drawn 6 px down
+  (below a thin accent line, which many sites put at the very top) at a
+  quarter, a half and three quarters of the width, from the computed
+  background of the element there or the nearest ancestor with a solid one
+  (alpha >= 0.95), into shadow roots; two of three that agree make the
+  colour. A picture, a gradient, a video, a canvas or an SVG there gives
+  none, and the bar keeps the theme's. Nothing solid up to the root is the
+  canvas: white, or Chromium's dark canvas (#121212, measured) where the
+  page asks for a dark colour scheme. Looked at again after load, a
+  scroll (at most every 200 ms), a resize, a click (350 ms later), back in
+  sight, back from the back-forward cache, a change of the system's colour
+  scheme or of the classes on the page's root or body (dark mode
+  switches), and said only when it changes. Each look waits for the frame
+  after it was asked for, so it reads a layout the engine has already
+  made: on a 20,000-element page a look took 1 ms (median, Chromium); read
+  at once after a change it forced a layout and took 12 ms.
+- Any page can send anything, so the app takes only `#rrggbb`, keeps it per
+  tab with the site it came from, and uses it only while the tab still
+  shows that site (a new site shows the theme's ground until it says its
+  own, never the last site's). SKANPro's own pages keep the theme's
+  ground; so does a theme from the store, whose colours are the point of
+  it. The change fades over about 150 ms; with reduce motion it is
+  immediate.
+- The address pill is a little taller (30 px) and swells under the pointer
+  (14 px wider, 3 px taller, raised by a deeper shadow) on a bouncy
+  spring, and settles back when the pointer leaves. Pressed, it opens wide
+  on a spring that overshoots about 8 % and settles, so it feels pushed
+  open rather than slid.
+- A setting, on by default: "Thanh trên lấy màu của trang"
+  (`top_follows_page`), in Appearance, with its info dot. Off: the ground
+  is always the theme's colour (the pills stay).
+- Not done: the glass does not change with the ground (light pills on a
+  dark page, as the dock does over a dark page), and the theme-color meta
+  tag is not used: it is written for phones' browser bars and may name
+  another colour than the header the person sees; what is drawn is the
+  better witness.
+
+## D-100 The settings page made again: one column, a search, a small SKANPro that changes as you choose (accepted, my call; the owner asked for settings that are "sáng tạo mà đẹp, mà có cảm giác", ask 8 of 2026-12-09)
+
+- Layout: a side list of the parts (Appearance, Browsing, Video,
+  SKANFkinAD, Privacy, Downloads, Performance, Shortcuts, About) beside one
+  centred column of groups; under 860 px the list becomes a row of icons
+  over the column. A search field stays at the top while the parts go by
+  under it: it hides every row that does not match, the words of the
+  setting and of its explanation, without Vietnamese marks ("giam chuyen
+  dong" finds "Giảm chuyển động"), and says so when nothing matches.
+- The one memorable thing: at the top of Appearance a small SKANPro window
+  (top bar, the new tab page with the owner's logo, the dock with four
+  tabs) that takes the theme, the colour, the new tab picture, the dock's
+  size and compactness as they are chosen. Its tabs can be pressed. The
+  rest stays quiet: rows of name, info dot and control.
+- Choices with more than three options (search engine, language, sleep
+  after, clear-from) open a menu of ours in the page's look instead of the
+  system's drop-down, which on Windows ignored the theme. Keys work as in
+  a list box (arrows, Home, End, Enter or Space, Esc). The real `select`
+  stays in the page for the value and for screen readers.
+- Pressable everywhere (the owner's standing rule of 2026-12-09): a row
+  that toggles a switch squashes its knob while held; buttons, segments,
+  swatches and the menu's options scale down on press and spring back;
+  "Reduce motion" stills all of it.
+- Rows that other threads add keep working: `data-info`, a `.name`, and
+  the control; nothing else is needed.
+
+## D-101 Every setting has an info dot that says what on and off do (accepted, my call; ask 15 of 2026-12-09: "ở mỗi setting nhớ để chấm thang hay cái gì đó gọn tiện dễ nhìn, để giải thích tắt bật có tác dụng gì")
+
+- A small round "i" after each setting's name. Pressed (not hovered: a
+  hover bubble jumps out while the pointer only passes), it opens a bubble
+  with what the setting is (`<key>.hint`, when there is one) and two
+  lines, "Bật" with what on does (`<key>.on`) and "Tắt" with what off does
+  (`<key>.off`); the line that is true now is ringed. A choice of several
+  says what each choice does (`<key>.<choice>.info`). A second press, Esc
+  or a press elsewhere closes it; it follows the page when it scrolls.
+- The dot is a `span` with `role="button"`, not a `button`: inside a
+  `label` the first labelable element becomes the label's control, and a
+  press on the row would open the bubble instead of turning the switch.
+- The same dot, drawn natively, stands after every setting in
+  SKANFkinAD's panel (D-102); there the words open in a box under the row.
+- Every switch on the page has its `.on` and `.off` words in both
+  languages; `pages::every_switch_of_the_shield_has_a_row_in_settings`
+  checks that each group of lists has its row, its dot and its words.
+- Rows that other work still writes the old way (a name and a `.hint`
+  side by side) are taken into the new look when the page boots: the name
+  gets the dot and the hint moves behind it. A hint written as one
+  sentence with "Bật: ..." and "Tắt: ..." in it (either first) gives the
+  two cases, ringed as above (`splitHint` in pages.js,
+  `i18n::split_on_off` for the panel). So a new setting needs no work
+  beyond its row and its hint to have its dot.
+
+## D-102 SKANFkinAD's settings and its log live in its panel (accepted, my call; ask 7 of 2026-12-09: "cứ mỗi lần nhấn cài đặt là vô trang cài đặt của web rất phiền")
+
+- The panel under the shield button keeps its first face (the count, the
+  switch for this site). Its two lines now turn the panel, with a short
+  slide, to:
+  - Settings: blocking on everywhere, the extra protection on YouTube, the
+    seven groups of filter lists, and the lists' freshness with a button
+    that fetches newer ones now ("Kiểm tra 12 phút trước"; while fetching
+    the button waits; a failure says so). Each with its info dot (D-101).
+    Its last line, "Mở trong trang Cài đặt", opens the page for what the
+    panel leaves out (the sites it is paused on).
+  - Log: the switch that keeps the log, the twelve newest lines in words
+    ("Quảng cáo lọt qua trên YouTube (youtube.com)", "5 phút trước"), and
+    "Xoá nhật ký".
+  A back arrow returns to the first face; the panel always opens on it.
+- The two inner faces are 320 px wide (the first stays 280). When the
+  window is short the panel stops above the dock and its middle scrolls
+  with the wheel under a fixed header and foot.
+- A switch in the panel changes the setting exactly as the page does (the
+  same `change_setting` and group code), so an open settings page shows
+  the change at once. While blocking is off only its own switch shows, as
+  on the page. Any other switch of Shield's settings that has words
+  (`settings.shield.<field>`) shows after the YouTube one by itself, so
+  one added by other work (answering cookie boxes) is not missed.
+- When the lists were last checked is read from Shield's state file once
+  and kept until news or other settings (`Runtime::checked`): the panel
+  asks for it on every refresh of the chrome.
+- Trace: `panel open {...}` now also says `view`, `explain`, `switches`
+  (`[id, on]` by place, the parts `switch(i)` and `info(i)`) and
+  `refresh`. The Windows smoke test walks the faces, a dot, the log's
+  switch off and on (settings.json follows), and the page's line.
+
+## D-103 Two behaviours become settings: the dock stepping aside, the mini player's button (accepted, my call; ask 15: "cái nào setting được thì cứ để trong phần setting nhé")
+
+- "Dock tự ẩn khi gõ hoặc cuộn" (`dock_tuck`, on): D-070's tuck while
+  typing or scrolling down. Off, the dock stays where it is, as the owner
+  first chose on 2026-12-08 15:44; turning it off shows a tucked dock at
+  once. Only where the dock floats (Windows).
+- "Nút thu nhỏ trên video" (`mini_button`, on): D-071's button over a
+  playing video. A page asks once whether to show it (`mini.button`), and
+  a change reaches every open page at once.
+- Both default on, so nothing changes for anyone until they choose; an
+  older settings file keeps both on (test
+  `a_file_from_before_the_two_new_switches_keeps_both_on`).
+- Not made settings, after looking: things that are fixed by the owner's
+  own choices (the dock at the bottom, Google first, Vietnamese first) or
+  that only a test needs.
+
+## D-120 Video downloads: the qualities the site really has, fetched as the page fetches them, joined into one file untouched (owner's ask 14 of 2026-12-09; how it is built is my call)
+
+- Asked: a small download button on pages with a video, like Cốc Cốc but
+  better; pressing it shows the qualities the video really comes in, up
+  to 4K and the original, never a lowered one; research how sites send
+  video, since many will not let it be taken simply.
+- How a video is found (RESEARCH 15): three ways together. (1) The
+  addresses the engine sees the page and its frames fetch (WebView2's
+  `WebResourceRequested`, which Shield already judges): `.m3u8`, `.mpd`,
+  and video files fetched as media (`skanpro_media::classify`, which
+  looks only at the host and the end of the path), each told once per
+  page (`WebEvent::Media`). (2) When the person asks, `grab.js` in the
+  page: its `<video>` elements (size, length, playing, DRM), what the
+  page fetched (`performance` entries), what it says of its video
+  (`og:video`, schema.org), and playlists or whole manifests written into
+  its scripts. It changes nothing in the page and its answer is not
+  trusted (bounds in `Scan::parse`; the tab's own address counts, not the
+  page's say). (3) The engine's cookies for those addresses
+  (`ICoreWebView2CookieManager::GetCookies`), the page as the referrer and
+  the engine's user agent, so that a server sees what the page's own
+  player would send. Never anything the page could not fetch itself.
+- Qualities: an HLS master playlist gives each variant with its own sound
+  group; DASH gives each picture representation with the best sound (the
+  longest period of a multi-period manifest, as an ad break is short); a
+  single playlist or a file gives itself. Same size and frame rate twice:
+  the one every system plays (H.264, then AV1, VP9, HEVC). Shown largest
+  first, at most eight, then the sound alone (`.m4a`). The largest is
+  marked "Gốc" (original).
+- Downloading (`video/job.rs`): pieces four at a time (what players do
+  and servers are used to) into a hidden folder beside where the file
+  goes (`.<name>.skanpro`); each piece is written beside itself first, so
+  a piece cut short is never taken for a whole one. A plain file is
+  fetched in 8 MB parts, four at a time, where the server sends parts,
+  in one go where it does not. Pause keeps what came; going on, or
+  "Retry" after a failure, fetches only what is missing. Cancel and
+  removing a failed one from the list delete the hidden folder.
+- Joining (`skanpro-media`): SKANPro's own MP4 reader and writer, no
+  ffmpeg (nothing to license, nothing re-encoded): fragmented MP4 (HLS
+  fMP4, DASH), MPEG-TS (H.264 and AAC moved into MP4 boxes), HLS packed
+  audio (ADTS with its ID3 timestamp), become one non-fragmented MP4 with
+  its index at the front, picture and sound placed by their own
+  timestamps (edit list, DASH presentation time offset). A TS of codecs it
+  does not know is kept as `.ts`. Checked with ffprobe: every picture and
+  every frame of sound there, in sync within a frame, decoding cleanly.
+- Where it shows: a button in the top bar (a screen with an arrow, it pops
+  in) while the page in front has played a video or fetched one; its
+  panel ("Tải video") pops open under it like the downloads panel, says
+  it is looking, then lists the rows one after another; a press on a row
+  gives under the finger and downloads it. The download joins the
+  downloads list like the engine's (key above `video::KEY_BASE`), with
+  pause, resume, cancel and retry everywhere (also where the engine's own
+  cannot pause). The integration thread's new right-click menu adds
+  "Tải video" (`Pick::DownloadVideo` → `App::video_button`).
+- The file is named after the page's title and the quality:
+  `Title (1080p).mp4`, in the downloads folder, numbered if taken; where
+  the person asked to be asked (`downloads.ask`), the system's Save box
+  asks first.
+- Not yet elsewhere: macOS and Linux have no windows over the page for
+  panels (`Overlay`), so the button and the button on videos do not show
+  there; cookies are asked of WebView2 only.
+
+## D-121 What is never downloaded: YouTube (owner's choice), DRM and encrypted video (my call)
+
+- YouTube: the owner picked "Không tải YouTube" on a decision card
+  (2026-12-09 17:08 Berlin) over "Vẫn tải YouTube như Cốc Cốc". What he
+  was shown: YouTube's terms forbid downloading unless YouTube offers it;
+  the Hanseatisches OLG Hamburg (5 U 54/23, 21 November 2024) held that
+  YouTube's "rolling cipher" is an effective technical measure (§ 95a
+  UrhG) and that offering software made to get around it is unlawful; he
+  publishes SKANPro from Germany. So on youtube.com, m.youtube.com,
+  music.youtube.com, youtube-nocookie.com and googlevideo.com nothing is
+  looked for: the button is not shown, the button on videos is not shown,
+  and the panel (from the menu) says "SKANPro không tải video YouTube".
+  A YouTube player embedded in another site is not downloaded either.
+- DRM, never: a page whose video holds media keys (EME), a DASH
+  representation with `ContentProtection`, HLS with `SAMPLE-AES` or
+  FairPlay, an MP4 whose samples are encrypted (`encv`, `enca`, `tenc`).
+  The panel says the video is protected and why nothing can be done.
+- HLS encrypted with AES-128 is a key the site hands any player, but
+  given the court's low bar for an "effective" measure it is treated the
+  same: not downloaded.
+- Live broadcasts are not recorded (no end to download); the panel says
+  to try again once the recording is offered.
+
+## D-122 A download button on the video itself, under the mini player's, on by default with a setting (my call, after the owner's standing rule that everything that can be a setting is one)
+
+- page.js puts a second glass pill ("Tải video") at the video's right
+  edge while the pointer is on it, under the mini player's button (that
+  one keeps its place in the middle), or in the middle when it is alone.
+  It bounces in and gives under a press like the mini player's, and
+  keeps still for reduced motion. A press asks the browser to look
+  (`{t:'video', a:'get'}`), only for the tab in front.
+- Not on: small videos (under 240 by 135 on the screen), under 3 s, DRM
+  videos, silent background loops without controls (part of the page's
+  look), YouTube (D-121).
+- Setting `downloads.video_button` ("Nút tải trên video", on): off leaves
+  only the top bar's button. Open pages hear of a change at once
+  (`__skanproVideoButton`).
 ## D-110 SKANPro keeps the passwords itself, sealed with a key Windows keeps; it offers them under the field and asks to save after a sign-in (accepted, my call; the owner asked for passwords, keys and security keys, "làm kĩ", smooth, premium, simple and never in the way)
 
 - Where they live: `passwords.vault` in the profile, the whole list sealed
@@ -2141,7 +2464,7 @@ tabs should be dragged to reorder and should have their sites' icons.
 
 - Google's sync cannot be had: since 15 March 2021 Google lets only
   Chrome sign in to its sync and other private APIs (Chromium blog,
-  RESEARCH 15.1). Any browser that did so would be breaking Google's terms,
+  RESEARCH 17.1). Any browser that did so would be breaking Google's terms,
   and the keys for it are Chrome's. So SKANPro brings in what is on the PC
   instead, and the page says in one line why there is no Google sign-in.
 - From the browsers on this PC, one profile at a time and only on a press:

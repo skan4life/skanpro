@@ -160,7 +160,7 @@ impl StoreTheme {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct DownloadSettings {
     /// Where downloads are saved: an absolute path, or empty for the
@@ -168,6 +168,34 @@ pub struct DownloadSettings {
     pub folder: String,
     /// Ask where to save each file, as Chrome and Edge can.
     pub ask: bool,
+    /// The small "Download video" button on a video in a page (D-120).
+    /// The top bar's button and the right-click menu stay either way.
+    pub video_button: bool,
+}
+
+impl Default for DownloadSettings {
+    fn default() -> Self {
+        Self { folder: String::new(), ask: false, video_button: true }
+    }
+}
+
+/// Page zoom (D-090).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct ZoomSettings {
+    /// The size every page starts at, in percent (one of
+    /// `zoom::DEFAULTS`).
+    pub default: u32,
+    /// A size the person makes on a page is kept for its whole site, in
+    /// every tab and next time, as in Chrome; otherwise it lasts while the
+    /// page is shown.
+    pub per_site: bool,
+}
+
+impl Default for ZoomSettings {
+    fn default() -> Self {
+        Self { default: 100, per_site: true }
+    }
 }
 
 /// Saved passwords (D-110).
@@ -204,7 +232,15 @@ pub struct Settings {
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
+    /// Where the dock floats (Windows): it slides down out of the way
+    /// while the person types in a page or scrolls down (D-070). The owner
+    /// chose this on a card; the switch lets it be turned off (D-100).
+    pub dock_tuck: bool,
     pub reduce_motion: bool,
+    /// The top bar's ground takes the colour at the top of the page, so
+    /// that the page seems to run up to the window's edge (D-092). Off: it
+    /// keeps the theme's colour. A theme from the store keeps its own.
+    pub top_follows_page: bool,
     /// Search engine id, see `omnibox::ENGINES`.
     pub search_engine: String,
     /// Reopen the previous tabs at startup.
@@ -219,6 +255,9 @@ pub struct Settings {
     /// the video is how a video goes there. A new name, so that a file that
     /// still holds the old switch (`auto_mini_player`, on) does not keep it.
     pub mini_on_tab_switch: bool,
+    /// The mini player's button on a video (D-071). Off: no button; Alt+P
+    /// and the menu still do it (D-100).
+    pub mini_button: bool,
     /// Show the dislike count on YouTube, from the Return YouTube Dislike
     /// service (the owner asked for it; the video's id goes to that
     /// service, which the switch's hint says).
@@ -226,6 +265,7 @@ pub struct Settings {
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
     pub passwords: PasswordSettings,
+    pub zoom: ZoomSettings,
 }
 
 impl Default for Settings {
@@ -238,16 +278,20 @@ impl Default for Settings {
             store_theme: None,
             dock_size: DockSize::Medium,
             dock_compact: false,
+            dock_tuck: true,
             reduce_motion: false,
+            top_follows_page: true,
             search_engine: "google".into(),
             restore_session: true,
             sleep_tabs: true,
             discard_after_minutes: 30,
             mini_on_tab_switch: false,
+            mini_button: true,
             youtube_dislikes: true,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
             passwords: PasswordSettings::default(),
+            zoom: ZoomSettings::default(),
         }
     }
 }
@@ -310,6 +354,7 @@ impl Settings {
             self.search_engine = Self::default().search_engine;
         }
         self.discard_after_minutes = self.discard_after_minutes.clamp(5, 24 * 60);
+        self.zoom.default = crate::zoom::normal_default(self.zoom.default);
         self.accent = match parse_hex(self.accent.trim()) {
             Some(rgb) => format!("#{rgb:06X}"),
             None => String::new(),
@@ -370,6 +415,27 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_the_two_new_switches_keeps_both_on() {
+        // Both did their thing before they had a switch (D-100).
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small","dock_compact":true}"#).unwrap();
+        assert!(older.dock_tuck && older.mini_button);
+        let mut s = Settings::default();
+        s.set("dock_tuck", json!(false)).unwrap();
+        s.set("mini_button", json!(false)).unwrap();
+        assert!(!s.dock_tuck && !s.mini_button);
+    }
+
+    #[test]
+    fn the_top_bar_follows_the_page_also_for_a_file_from_before() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
+        assert!(older.top_follows_page);
+        let mut s = Settings::default();
+        s.set("top_follows_page", json!(false)).unwrap();
+        assert!(!s.top_follows_page);
+        assert!(s.set("top_follows_page", json!("#fff")).is_err());
+    }
+
+    #[test]
     fn partial_file_keeps_other_defaults() {
         let s: Settings = serde_json::from_str(r#"{"dock_size":"large","unknown":1}"#).unwrap();
         assert_eq!(s.dock_size, DockSize::Large);
@@ -399,6 +465,23 @@ mod tests {
         assert_eq!(s.search_engine, "google");
         s.set("discard_after_minutes", json!(0)).unwrap();
         assert_eq!(s.discard_after_minutes, 5);
+    }
+
+    #[test]
+    fn the_default_zoom_is_one_the_settings_offer() {
+        let mut s = Settings::default();
+        assert_eq!(s.zoom, ZoomSettings { default: 100, per_site: true });
+        s.set("zoom.default", json!(125)).unwrap();
+        assert_eq!(s.zoom.default, 125);
+        s.set("zoom.default", json!(123)).unwrap();
+        assert_eq!(s.zoom.default, 125, "pulled to the nearest offered");
+        s.set("zoom.default", json!(0)).unwrap();
+        assert_eq!(s.zoom.default, 50);
+        assert!(s.set("zoom.default", json!("big")).is_err());
+        s.set("zoom.per_site", json!(false)).unwrap();
+        assert!(!s.zoom.per_site);
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"large"}"#).unwrap();
+        assert_eq!(older.zoom, ZoomSettings::default(), "a file from before keeps the defaults");
     }
 
     #[test]
@@ -477,6 +560,9 @@ mod tests {
         assert_eq!(s.downloads, DownloadSettings::default());
         s.set("downloads.ask", json!(true)).unwrap();
         assert!(s.downloads.ask);
+        assert!(s.downloads.video_button, "on by default");
+        s.set("downloads.video_button", json!(false)).unwrap();
+        assert!(!s.downloads.video_button);
         s.set("downloads.folder", json!("relative/dir")).unwrap();
         assert_eq!(s.downloads.folder, "");
         let absolute = if cfg!(windows) { r"E:\Downloads" } else { "/data/downloads" };

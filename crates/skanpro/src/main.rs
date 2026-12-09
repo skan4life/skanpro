@@ -22,6 +22,7 @@ mod suggest;
 mod tasks;
 mod trace;
 mod update;
+mod video;
 // (Only WebView2 makes anything wait for a script; the tests run everywhere.)
 #[cfg(any(windows, test))]
 mod waits;
@@ -92,6 +93,8 @@ pub enum UserEvent {
     /// Saved passwords: Windows Hello's answer, other browsers found or
     /// read, where to write the passwords out (D-110, D-111).
     Passwords(app::PwNews),
+    /// Looking for a page's video, and downloading it (D-120).
+    Video(video::News),
     /// A search with Google Lens from a tab's page went a step further (D-089).
     Lens(TabId, Box<lens::Step>),
 }

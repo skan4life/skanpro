@@ -424,6 +424,13 @@ impl Overlay {
 /// (Only WebView2 can be asked to keep a hidden page small.)
 pub fn set_in_front(_webview: &WebView, _front: bool) {}
 
+/// A form the browser posts itself (D-091). Only SKANPro's own page menus
+/// send one (Google Lens), and those are Windows' (D-089); here the address
+/// is only opened.
+pub fn navigate_post(webview: &WebView, url: &str, _post: &crate::web::Post) -> Result<(), String> {
+    webview.load_url(url).map_err(|e| e.to_string())
+}
+
 /// (For development: WebKitGTK through wry clears everything or nothing,
 /// so only "all time" clears.)
 pub fn clear_data(webview: &WebView, what: Clear, since: u64, done: Box<dyn FnOnce(bool)>) {
@@ -435,6 +442,12 @@ pub fn clear_data(webview: &WebView, what: Clear, since: u64, done: Box<dyn FnOn
 
 pub fn has_file_dialogs() -> bool {
     false
+}
+
+/// The engine's cookies for addresses (D-120): not asked of this engine
+/// yet, so video downloads go without them here.
+pub fn cookies(_webview: &WebView, _urls: Vec<String>, done: crate::platform::CookiesDone) {
+    done(Vec::new())
 }
 
 /// Freezing a hidden page (D-075): WebKitGTK has no such call; the page goes on as it is.

@@ -1732,9 +1732,155 @@ right in the test.
   are refused by its proxy): Lens's real answer is seen only on the
   Windows test machine (picture `29c-lens`) and on the owner's PC.
 
-## 15. Saved passwords, passkeys, and bringing things in from other browsers (D-110 to D-112, 2026-12-09)
+### 14.3 Run 42: Google refused the form from SKANPro's page (D-091)
+- Windows run 42 (48347256161, 1b346d2): the menu, the picture and its
+  cutting all worked; both posts (a picture and a video's frame) were
+  answered with Google's "403. That's an error. We're sorry, but you do
+  not have access to this page." (picture `29c-lens`). In the same run a
+  search on google.com from the same machine was answered as usual, so
+  the machine's address alone is not the whole story (not proven either
+  way: Lens may treat a cloud address more strictly than Search does).
+- What differed from Chrome's own menu: the form came from a page, so it
+  carried that page's origin (`skanpro://localhost`) and was a form one
+  site sends to another (`Sec-Fetch-Site: cross-site`), with Chrome's own
+  entry point (`ep=ccm`) in the address. Chrome's menu has the browser
+  post it: `CoreTabHelper::SearchWithLens` builds the multipart body and
+  `PostContentToURL` opens it with `OpenURLParams::post_data`, a
+  navigation no page started.
+- WebView2 does the same with
+  [`NavigateWithWebResourceRequest`](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_2#navigatewithwebresourcerequest)
+  and a request from `CreateWebResourceRequest(uri, "POST", body,
+  "Content-Type: ...")`: "Method can only be either GET or POST. Provided
+  post data will only be sent only if the method is POST and the uri
+  scheme is HTTP(S)"; the request's headers replace the runtime's, Cookie
+  excepted.
+- Also seen in run 42: WebView2 runtime 158 names its picture-in-picture
+  line `pictureInPciture` (sic) in `ContextMenuItem.Name`; and for the
+  test page's picture, which is a link, the menu came without the
+  picture's address (`lens asked image` went straight to `lens captured`,
+  no `not-fetched`): the trace now says what the engine reported
+  (`page-menu-target <kind> link <scheme> source <scheme> (has-source|
+  no-source|source-unknown)`).
 
-### 15.1 Google's sync is Chrome's alone
+## 15. How sites send video, and taking it whole (D-120, D-121, 2026-12-09)
+
+### 15.1 The ways a video reaches a page
+- A plain file (`<video src="clip.mp4">`): MP4, WebM, MOV. The browser
+  asks for parts of it (`Range`); servers that allow parts answer 206 with
+  `Content-Range: bytes a-b/total`. Downloading it is fetching it.
+- HLS (Apple, [RFC 8216](https://www.rfc-editor.org/rfc/rfc8216) and its
+  [second edition draft](https://datatracker.ietf.org/doc/draft-pantos-hls-rfc8216bis/)):
+  a master playlist lists the variants (`#EXT-X-STREAM-INF` with
+  `BANDWIDTH`, `RESOLUTION`, `FRAME-RATE`, `CODECS`, `VIDEO-RANGE`) and
+  their sound or pictures apart (`#EXT-X-MEDIA` groups); each media
+  playlist lists its pieces (`#EXTINF`), in MPEG-TS, in fragmented MP4
+  after an `#EXT-X-MAP` init piece, or as packed audio (ADTS AAC with an
+  ID3 `PRIV` frame `com.apple.streaming.transportStreamTimestamp` that
+  says where it starts). Pieces can be byte ranges of one file
+  (`#EXT-X-BYTERANGE`), marked missing (`#EXT-X-GAP`), or come after a
+  discontinuity with another init piece (inserted ads do this). No
+  `#EXT-X-ENDLIST`: live. `#EXT-X-KEY` with `METHOD=AES-128` encrypts each
+  piece with a key the site hands any player; `SAMPLE-AES` and FairPlay
+  (`KEYFORMAT="com.apple.streamingkeydelivery"`) are DRM.
+- MPEG-DASH (ISO/IEC 23009-1; [DASH-IF guidelines](https://dashif.org/guidelines/)):
+  an XML manifest (MPD) of periods, adaptation sets and representations.
+  Pieces come from `SegmentTemplate` (`$Number$`, `$Time$`, with
+  `%0Nd` widths, a `SegmentTimeline` whose `r="-1"` repeats to the end of
+  the period), `SegmentList`, or one file indexed by `SegmentBase` (the
+  `sidx` box), with `BaseURL` at every level. `presentationTimeOffset`
+  shifts a representation's times. `ContentProtection` marks DRM (Widevine,
+  PlayReady); `type="dynamic"` is live. Several periods are usually an ad
+  break and the programme: the longest is the programme.
+- Media Source Extensions ([MSE](https://www.w3.org/TR/media-source-2/)):
+  the page's own player (hls.js, dash.js, Shaka, Video.js, JW Player...)
+  fetches the pieces above with `fetch`/XHR and feeds them to the
+  `<video>`, whose `src` is then a `blob:` address that says nothing. So
+  the manifest has to be seen on the network or found in the page, never
+  read from the element.
+- Encrypted Media Extensions ([EME](https://www.w3.org/TR/encrypted-media-2/)):
+  `video.mediaKeys` set means the picture is decrypted inside the
+  engine's content decryption module. Netflix, Disney+, Prime Video,
+  Spotify's video, most paid TV. Never taken apart (D-121).
+- YouTube: its own player on MSE, pieces from `googlevideo.com` whose
+  addresses are signed with a cipher that changes with the player
+  ("rolling cipher") and, since 2024 and 2025, need proof-of-origin tokens
+  and its own protocol (SABR) for many formats
+  ([yt-dlp PO token guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide)).
+  [YouTube's terms](https://www.youtube.com/t/terms) forbid downloading
+  unless YouTube shows a way. Hanseatisches OLG Hamburg, 5 U 54/23 of
+  21 November 2024 ([openJur](https://openjur.de/u/2498326.html)): the
+  rolling cipher is an effective technical measure under § 95a UrhG, and
+  a service made to get around it breaks § 95a (3). Cốc Cốc (Vietnam)
+  downloads YouTube on the desktop. The owner chose not to (D-121).
+
+### 15.2 What a downloaded video is made of
+- Fragmented MP4 (ISO/IEC 14496-12): an init piece (`ftyp`, `moov` with
+  each track's `stsd` and `trex` defaults) and pieces of `moof`
+  (`tfhd`, `tfdt` start time, `trun` sizes, durations, composition
+  offsets) and `mdat`. Base offsets may be the `moof` itself
+  (`default-base-is-moof`), or the end of the previous run.
+- MPEG-TS (ISO/IEC 13818-1): 188-byte packets, PAT and PMT name the
+  streams; H.264 comes as Annex B (start codes), AAC as ADTS. In MP4,
+  H.264 needs length-prefixed NAL units and an `avcC` box built from the
+  stream's SPS and PPS (ISO/IEC 14496-15); AAC needs an `esds` with its
+  AudioSpecificConfig, which the ADTS header gives.
+- Joining picture and sound untouched: one MP4 with a sample table per
+  track (`stts`, `ctts`, `stss`, `stsc`, `stsz`, `stco`/`co64`), the
+  pieces' data placed in time order in chunks of at most a second, the
+  `moov` first so that players start at once. A track that starts later
+  than the other gets an empty edit for the gap; the first composition
+  time, a single edit of the source, and DASH's presentation time offset
+  give where each starts. Checked against ffprobe for HLS TS, HLS fMP4
+  with its sound apart, DASH, packed audio, AV1 with Opus
+  (`crates/skanpro-media/tests/join.rs`) and end to end through a local
+  server (`crates/skanpro/src/video/served.rs`).
+- ffmpeg would do the joining, but it is LGPL or GPL, a large library to
+  ship, and SKANPro needs only the copying of boxes; the XML of DASH is
+  read with roxmltree (MIT or Apache-2.0).
+
+### 15.3 WebView2 for this
+- `WebResourceRequested` with `COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL` and
+  every source kind (Shield's, 9.2) tells of the playlists a page's
+  player fetches (context `FETCH` or `XML_HTTP_REQUEST`) and of files
+  played directly (`MEDIA`), in frames too.
+- `ICoreWebView2_2::CookieManager` → `GetCookies(uri)` gives the cookies a
+  request to that address would carry (domain, path, secure), HttpOnly
+  ones too
+  ([docs](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2cookiemanager)).
+  wry's own `cookies_for_url` waits for the answer by pumping messages on
+  the main thread; SKANPro asks without waiting instead.
+- `ExecuteScript` (wry's `evaluate_script_with_callback`) returns the
+  script's value as JSON: `grab.js` returns its findings that way.
+
+## 16. A page's size (D-090, 2026-12-09)
+
+### 16.1 WebView2's zoom
+- [`CoreWebView2Controller.ZoomFactor`](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2controller.zoomfactor):
+  the size the host puts lasts across navigations ("the zoom factor is
+  persisted across navigations"); `ZoomFactorChanged` is raised when it
+  changes, by the host or by the person (Ctrl and the wheel, Ctrl+plus,
+  Ctrl+minus, while `IsZoomControlEnabled`); a value out of range is
+  brought into it.
+- A size the person makes applies to the page only and is dropped at the
+  next navigation, back to the host's size; the engine's Ctrl+0 goes to
+  the host's size too, not to 100 %
+  ([WebView2Feedback #3459](https://github.com/MicrosoftEdge/WebView2Feedback/issues/3459)).
+  So a size meant to stay for a site has to be put by the host, and the
+  person's own has to be made the host's before the page changes.
+- Chromium's sizes for the keys and the wheel
+  (`components/zoom/page_zoom_constants.cc`, `kPresetZoomFactors`): 25,
+  33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400,
+  500 %. Chrome keeps a person's size per host (`HostZoomMap`, the port
+  not part of it) and a private window starts from the normal window's
+  sizes without writing any.
+- Not settled here (the Windows run says): whether putting the size the
+  view already shows makes it the view's own without an event; and when
+  the engine's reset at a new page arrives against `ContentLoading`. The
+  trace says each step: `zoom <tab> <percent> person|engine`, `zoom-put`,
+  `zoom-view`, `zoom-asked`.
+## 17. Saved passwords, passkeys, and bringing things in from other browsers (D-110 to D-112, 2026-12-09)
+
+### 17.1 Google's sync is Chrome's alone
 - Google's Chromium blog, 15 January 2021, "Limiting Private API
   availability in Chromium"
   (https://blog.chromium.org/2021/01/limiting-private-api-availability-in.html):
@@ -1748,7 +1894,7 @@ right in the test.
   (chrome://password-manager/settings), Edge's (edge://wallet/passwords),
   Firefox's (about:logins): all CSV with at least url, username, password.
 
-### 15.2 Reading other browsers' passwords on the same PC
+### 17.2 Reading other browsers' passwords on the same PC
 - Chromium on Windows: `Local State` holds `os_crypt.encrypted_key`,
   "DPAPI" + a DPAPI blob for the account; each password in `Login Data`
   (SQLite, table `logins`) is `v10` + 12-byte nonce + AES-256-GCM.
@@ -1771,7 +1917,7 @@ right in the test.
   Rust; pages still in `-wal` of a browser that is open are read from
   there.
 
-### 15.3 WebView2's own password saving
+### 17.3 WebView2's own password saving
 - `ICoreWebView2Settings4::IsPasswordAutosaveEnabled`, off by default
   (https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2settings4).
   When on, the engine shows its own save prompt and keeps the passwords in
@@ -1780,7 +1926,7 @@ right in the test.
   `IsGeneralAutofillEnabled` is about addresses and form words, not
   passwords.
 
-### 15.4 Windows Hello and DPAPI
+### 17.4 Windows Hello and DPAPI
 - `CryptProtectData` / `CryptUnprotectData` with an entropy (extra words):
   only the same Windows account, on that PC (or its roaming profile),
   with the same words opens the blob
@@ -1795,7 +1941,7 @@ right in the test.
   `IAsyncOperation` and completion handler live in the `windows-future`
   crate.
 
-### 15.5 Passkeys and security keys
+### 17.5 Passkeys and security keys
 - WebAuthn in WebView2 goes to Windows' WebAuthn API, as in Edge: Windows
   Hello, a phone by QR code, a USB or NFC security key. Windows keeps the
   passkeys made with Hello.
