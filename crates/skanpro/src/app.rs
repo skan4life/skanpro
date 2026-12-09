@@ -2165,7 +2165,7 @@ impl App {
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
             WebEvent::Ctrl => self.ctrl_down(),
             WebEvent::Menu(menu) => self.page_menu(id, *menu),
-            WebEvent::Refused { url, status } => self.refused(id, url, status),
+            WebEvent::Refused { url, status, said } => self.refused(id, url, status, said),
             WebEvent::Mini { ask, answer } => {
                 trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
                 if let Some(next) = self.mini.answered(id, ask, &answer, self.tabs.active()) {

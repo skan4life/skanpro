@@ -77,9 +77,10 @@ pub enum WebEvent {
     #[cfg_attr(not(windows), allow(dead_code))]
     Menu(Box<crate::menus::PageMenu>),
     /// The server answered the page with 400 or 431, which may mean that
-    /// the cookies sent with it grew too big (D-145). `url` is the page's.
+    /// the cookies sent with it grew too big (D-145). `url` is the page's;
+    /// `said`: the answer itself speaks of headers or cookies.
     #[cfg_attr(not(windows), allow(dead_code))]
-    Refused { url: String, status: u16 },
+    Refused { url: String, status: u16, said: bool },
 }
 
 /// What happens in an extension's window (D-079).
@@ -744,9 +745,9 @@ impl TabHost {
     /// What a tab's page shows now, as a PNG in its view's pixels; empty
     /// when it cannot be had (D-089).
     /// Drop the cookies of a tab's page that `step` calls for (D-145).
-    pub fn trim_cookies(&self, id: TabId, url: &str, step: skanpro_core::cookie_fix::Step, done: Box<dyn FnOnce(Option<skanpro_core::cookie_fix::Trimmed>)>) {
+    pub fn trim_cookies(&self, id: TabId, url: &str, step: skanpro_core::cookie_fix::Step, said: bool, done: Box<dyn FnOnce(Option<skanpro_core::cookie_fix::Trimmed>)>) {
         match self.views.get(&id) {
-            Some(view) => platform::trim_cookies(&view.webview, url, step, done),
+            Some(view) => platform::trim_cookies(&view.webview, url, step, said, done),
             None => done(None),
         }
     }

@@ -10,17 +10,18 @@ use webview2_com::{take_pwstr, GetCookiesCompletedHandler};
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 use wry::{WebView, WebViewExtWindows};
 
-/// Drop the cookies the engine sends with `url` that `step` calls for.
-/// `done` runs on this thread with the account, or None when the engine
-/// could not say which cookies it sends.
-pub fn trim_cookies(webview: &WebView, url: &str, step: Step, done: Box<dyn FnOnce(Option<Trimmed>)>) {
+/// Drop the cookies the engine sends with `url` that `step` calls for
+/// (`said`: the server's answer spoke of headers or cookies). `done` runs
+/// on this thread with the account, or None when the engine could not say
+/// which cookies it sends.
+pub fn trim_cookies(webview: &WebView, url: &str, step: Step, said: bool, done: Box<dyn FnOnce(Option<Trimmed>)>) {
     let done = Rc::new(RefCell::new(Some(done)));
     let answer_to = done.clone();
     let manager = unsafe { webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_2>()).and_then(|core| core.CookieManager()) };
     let asked = manager.and_then(|manager| {
         let deleting = manager.clone();
         let handler = GetCookiesCompletedHandler::create(Box::new(move |result, list| {
-            let account = result.ok().and(list).and_then(|list| unsafe { drop_from(&deleting, &list, step) });
+            let account = result.ok().and(list).and_then(|list| unsafe { drop_from(&deleting, &list, step, said) });
             if let Some(done) = answer_to.borrow_mut().take() {
                 done(account);
             }
@@ -36,7 +37,7 @@ pub fn trim_cookies(webview: &WebView, url: &str, step: Step, done: Box<dyn FnOn
     }
 }
 
-unsafe fn drop_from(manager: &ICoreWebView2CookieManager, list: &ICoreWebView2CookieList, step: Step) -> Option<Trimmed> {
+unsafe fn drop_from(manager: &ICoreWebView2CookieManager, list: &ICoreWebView2CookieList, step: Step, said: bool) -> Option<Trimmed> {
     unsafe {
         let mut count = 0u32;
         list.Count(&mut count).ok()?;
@@ -51,7 +52,7 @@ unsafe fn drop_from(manager: &ICoreWebView2CookieManager, list: &ICoreWebView2Co
             crumbs.push(Crumb::new(&take_pwstr(name), &take_pwstr(value), server_only.as_bool()));
             cookies.push(cookie);
         }
-        let (drop, mut account) = cookie_fix::trim(&crumbs, step);
+        let (drop, mut account) = cookie_fix::trim(&crumbs, step, said);
         let mut failed = 0;
         for i in drop {
             if manager.DeleteCookie(&cookies[i]).is_err() {

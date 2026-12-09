@@ -2203,7 +2203,16 @@ tabs should be dragged to reorder and should have their sites' icons.
   431 (`ICoreWebView2NavigationCompletedEventArgs2::HttpStatusCode`), the
   cookies it sends with that page are looked at
   (`ICoreWebView2CookieManager::GetCookies`). A Cookie line of 4 KB or less
-  is not why the page was refused: nothing happens. Otherwise the cookies
+  is not why the page was refused: nothing happens. Nor does anything
+  happen for a 400 whose page (its title and first 600 characters) says
+  nothing of cookies or headers while the line is under 8000 bytes: a
+  page refused for another reason (a bad address, say, on Google, whose
+  sign-in cookies are not all `HttpOnly`) must not cost a sign-in. 431,
+  or a page that says "Request Header Or Cookie Too Large" (nginx), "Size
+  of a request header field exceeds server limit" (Apache), "The size of
+  the request headers is too long" (IIS), or a line past 8000 bytes, is
+  enough (Google's own answer to too many cookies says only "malformed or
+  illegal request"). Otherwise the cookies
   the site's scripts set (not `HttpOnly`: measurement and test cookies,
   which are what grows) go, biggest first, until the line is 4 KB or less,
   and the page loads again. Sign-ins usually live in `HttpOnly` cookies,

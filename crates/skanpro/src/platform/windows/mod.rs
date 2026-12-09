@@ -1197,7 +1197,19 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                 }
                 let mut uri = PWSTR::null();
                 core.Source(&mut uri)?;
-                on_refused(WebEvent::Refused { url: take_pwstr(uri), status: status as u16 });
+                let (url, status) = (take_pwstr(uri), status as u16);
+                // 431 says it itself; a 400 may, in the server's page.
+                if status == 431 {
+                    on_refused(WebEvent::Refused { url, status, said: true });
+                    return Ok(());
+                }
+                let telling = on_refused.clone();
+                let read = ExecuteScriptCompletedHandler::create(Box::new(move |result, text| {
+                    let said = result.is_ok() && skanpro_core::cookie_fix::speaks_of_headers(&text);
+                    telling(WebEvent::Refused { url, status, said });
+                    Ok(())
+                }));
+                core.ExecuteScript(&HSTRING::from("(document.title + ' ' + (document.body ? document.body.innerText.slice(0, 600) : ''))"), &read)?;
                 Ok(())
             })),
             &mut token,

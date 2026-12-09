@@ -937,7 +937,7 @@ Check "... and a page without one does not get the engine" (@(Lines "consent-eng
 # sign-in (a cookie only the server sees) stays (D-145).
 Go "$site4/cookies/signin"
 Check "a page refused for its piled-up cookies loads again by itself" (WaitFor 15 { (Title) -eq "Cookies: fine, signed in - SKANPro" }) "$(State); refused: $((Lines 'refused') -join '; '); trimmed: $((Lines 'cookie-fix') -join '; ')"
-Check "... with as few cookies dropped as it took, the sign-in kept" (((Lines 'refused') -contains "refused 400") -and ((Last "cookie-fix") -match '^1 \d+ (\d+) ([1-9]\d*) 0$') -and ([int]$Matches[1] -le 4096)) "refused: $((Lines 'refused') -join '; '); trimmed: $((Lines 'cookie-fix') -join '; ')"
+Check "... with as few cookies dropped as it took, the sign-in kept" (((Lines 'refused') -contains "refused 400 says why") -and ((Last "cookie-fix") -match '^1 \d+ (\d+) ([1-9]\d*) 0$') -and ([int]$Matches[1] -le 4096)) "refused: $((Lines 'refused') -join '; '); trimmed: $((Lines 'cookie-fix') -join '; ')"
 StopApp
 
 # A tab's very first journey that ends somewhere else than it set off for.

@@ -380,7 +380,7 @@ pub fn has_file_dialogs() -> bool {
 /// The engine here does not say how the server answered a page, so no
 /// page is ever reported refused and nothing is trimmed (D-145).
 #[allow(dead_code)]
-pub fn trim_cookies(_webview: &WebView, _url: &str, _step: skanpro_core::cookie_fix::Step, done: Box<dyn FnOnce(Option<skanpro_core::cookie_fix::Trimmed>)>) {
+pub fn trim_cookies(_webview: &WebView, _url: &str, _step: skanpro_core::cookie_fix::Step, _said: bool, done: Box<dyn FnOnce(Option<skanpro_core::cookie_fix::Trimmed>)>) {
     done(None);
 }
 

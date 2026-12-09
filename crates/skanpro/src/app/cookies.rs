@@ -18,10 +18,11 @@ pub struct Asked {
     pub step: Step,
 }
 
+
 impl App {
     /// The server answered a tab's page with 400 or 431.
-    pub(super) fn refused(&mut self, id: TabId, url: String, status: u16) {
-        trace::note(&format!("refused\t{status}"));
+    pub(super) fn refused(&mut self, id: TabId, url: String, status: u16, said: bool) {
+        trace::note(&format!("refused\t{status}\t{}", if said { "says why" } else { "says nothing" }));
         if !self.settings.fix_big_cookies || !is_web(&url) {
             return;
         }
@@ -39,7 +40,7 @@ impl App {
         let Some(ui) = &self.ui else { return };
         let proxy = self.proxy.clone();
         let asked = Asked { url: url.clone(), step };
-        ui.host.trim_cookies(id, &url, step, Box::new(move |account| {
+        ui.host.trim_cookies(id, &url, step, said, Box::new(move |account| {
             let _ = proxy.send_event(UserEvent::CookiesTrimmed(id, asked, account));
         }));
     }
