@@ -1422,6 +1422,8 @@ function pw(more = {}) {
   check('passwords: followed, its row says so', (await page.locator('.pw-source').nth(1).locator('.following').count()) === 1 && (await page.locator('.following').count()) === 1);
   const followHint = await page.locator('#pw-follow-hint').textContent();
   check('passwords: ... and the last look says what came', followHint.includes('Microsoft Edge') && followHint.includes('41') && followHint.includes(STRINGS.vi['passwords.import.n_bookmarks'].replace('{n}', '2')), followHint);
+  // (The switch slides on: the picture once it is there.)
+  await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(out, 'passwords-follow-dark.png') });
   await page.selectOption('#pw-follow-from', 'chrome/Default');
   check('passwords: another browser chosen is followed instead', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === 'chrome/Default');
