@@ -471,6 +471,64 @@ and takes a few minutes; those runs are not counted here.
   Shield, 44 UI); clippy clean on Linux, Windows and macOS; pages-e2e
   passed (the eyes' reduced-motion check failed once, a known flake the
   new tab thread fixed); `check-ps.py` clean. Not yet run on Windows.
+### 2026-12-09 (settings thread: SKANFkinAD's settings in its panel, the settings page made again, info dots; asks 7, 8, 15)
+- Branch `claude/project-thread-2p8mco`, from d1b2027. For the integration
+  thread to merge, check on Windows and release.
+- The settings page made again (D-100): side list and one column, a search
+  that ignores Vietnamese marks, a small SKANPro at the top of Appearance
+  that changes with the theme, colour, picture and dock, menus of ours for
+  long choices, a pressed feel on every control.
+- An info dot after every setting (D-101): what it is, what on does, what
+  off does, the current one ringed. Every switch has `.on` and `.off`
+  words in en and vi.
+- SKANFkinAD's panel holds its settings and its log (D-102): the panel's
+  two lines turn it to them; only its last line opens the page. Snapshots
+  `panel-settings-*`, `panel-log-*`, `panel-settings-short*`.
+- Two new settings (D-103): `dock_tuck` and `mini_button`, both on.
+- The new tab page's eyes no longer follow the pointer before the page is
+  booted (`look()` waits for `state`): the engine's own pointer move at the
+  first layout made the reduced-motion check flaky.
+- Rows other threads add the old way get their dot by themselves, and a
+  hint "Bật: ... Tắt: ..." splits into the two cases (D-101); any other
+  Shield switch with words shows in the panel (D-102).
+- Windows smoke test: the panel section walks the new faces (31 to 31d).
+  Run 54 (48350941716) at 022aff9, merged with 0.4.7 (1b346d2).
+- Tests after the merge with 0.4.7: `cargo test --workspace` passed (166
+  app, 122 core, 38 Shield, 44 UI); clippy clean on Linux, Windows and
+  macOS; `tools/dev/pages-e2e.sh` all passed; `tools/dev/mini-e2e.sh` 0
+  failed; `tools/dev/smoke-linux.sh` 90 of 90.
+### 2026-12-09 (video download thread, "Thêm tải video chất lượng gốc": ask 14)
+- The owner asked for a small download button on pages with a video, the
+  qualities the video really has up to 4K and the original, picked from a
+  menu. Built (D-120): a top bar button while the page in front has a
+  video, its panel of qualities (largest first, the original marked, then
+  the sound alone), a button on the video itself under the mini player's
+  (D-122, setting `downloads.video_button`), and the download in the
+  downloads list with pause, resume, cancel and retry.
+- New crate `skanpro-media`: HLS and DASH read into qualities, and
+  fragmented MP4, MPEG-TS and packed audio joined into one MP4 without
+  re-encoding. App side `crates/skanpro/src/video/` (finding, fetching four
+  pieces at a time, resuming), `app/video.rs`, `assets/scripts/grab.js`,
+  `skanpro-ui/src/videopanel.rs`, `Icon::Video`, `TopButton::Video`.
+- Never downloaded (D-121): YouTube (the owner's choice on a card, 17:08
+  Berlin), DRM, encrypted HLS, live broadcasts; the panel says why.
+- Tested: `cargo test --workspace` (the joining against ffprobe; nine end
+  to end downloads through a local server in `video/served.rs`: HLS fMP4
+  with its sound apart, DASH, TS, a plain MP4 with and without parts,
+  pause and go on, AES-128 refused, a server saying no, the referrer);
+  `tools/dev/mini-e2e.sh` (the button on the video, `grab.js` in
+  Chromium); `tools/dev/pages-e2e.sh` (one known flaky check on the new
+  tab page's eyes, not touched here); UI snapshots `video-*.png`; clippy
+  on Linux, Windows and macOS. Windows smoke: a section with
+  `tools/ci/www/video.html` and a three-second HLS stream in
+  `tools/ci/www/video/`.
+- Not yet: macOS and Linux have no panels over the page, so the button
+  does not show there; cookies are only asked of WebView2.
+- Windows run 50 (48348233637) at 5c6e4c0, merged with 1b346d2 (0.4.7):
+  all 7 video checks passed (the engine saw the playlist, the button,
+  180p/90p/sound alone, one MP4 with avc1 and mp4a, no pieces left);
+  shots 26v and 26w. 7 failed, all in the page menu and Google Lens part
+  (D-089), the same 7 as run 49 at 1b346d2 on the integration branch.
 ### 2026-12-09 (sixteenth session, continued: his 18 asks; the menus and Google Lens)
 - He sent 18 asks at 16:04 Berlin and asked for them to be shared out
   over several threads and put together after. Five threads took asks 3,
@@ -972,36 +1030,3 @@ and takes a few minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
-
-### 2026-12-09 Video download thread ("Thêm tải video chất lượng gốc", ask 14)
-- The owner asked for a small download button on pages with a video, the
-  qualities the video really has up to 4K and the original, picked from a
-  menu. Built (D-120): a top bar button while the page in front has a
-  video, its panel of qualities (largest first, the original marked, then
-  the sound alone), a button on the video itself under the mini player's
-  (D-122, setting `downloads.video_button`), and the download in the
-  downloads list with pause, resume, cancel and retry.
-- New crate `skanpro-media`: HLS and DASH read into qualities, and
-  fragmented MP4, MPEG-TS and packed audio joined into one MP4 without
-  re-encoding. App side `crates/skanpro/src/video/` (finding, fetching four
-  pieces at a time, resuming), `app/video.rs`, `assets/scripts/grab.js`,
-  `skanpro-ui/src/videopanel.rs`, `Icon::Video`, `TopButton::Video`.
-- Never downloaded (D-121): YouTube (the owner's choice on a card, 17:08
-  Berlin), DRM, encrypted HLS, live broadcasts; the panel says why.
-- Tested: `cargo test --workspace` (the joining against ffprobe; nine end
-  to end downloads through a local server in `video/served.rs`: HLS fMP4
-  with its sound apart, DASH, TS, a plain MP4 with and without parts,
-  pause and go on, AES-128 refused, a server saying no, the referrer);
-  `tools/dev/mini-e2e.sh` (the button on the video, `grab.js` in
-  Chromium); `tools/dev/pages-e2e.sh` (one known flaky check on the new
-  tab page's eyes, not touched here); UI snapshots `video-*.png`; clippy
-  on Linux, Windows and macOS. Windows smoke: a section with
-  `tools/ci/www/video.html` and a three-second HLS stream in
-  `tools/ci/www/video/`.
-- Not yet: macOS and Linux have no panels over the page, so the button
-  does not show there; cookies are only asked of WebView2.
-- Windows run 50 (48348233637) at 5c6e4c0, merged with 1b346d2 (0.4.7):
-  all 7 video checks passed (the engine saw the playlist, the button,
-  180p/90p/sound alone, one MP4 with avc1 and mp4a, no pieces left);
-  shots 26v and 26w. 7 failed, all in the page menu and Google Lens part
-  (D-089), the same 7 as run 49 at 1b346d2 on the integration branch.

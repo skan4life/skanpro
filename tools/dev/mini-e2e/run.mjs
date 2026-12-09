@@ -39,14 +39,16 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
  * frame (`/frame.html`); `at`: the page's address (nothing goes out to
  * the network: every request is answered here). Waits until its videos
  * are where `ready` says. */
-async function open(body, { frame = '', ready = 'true', at = 'http://site.test/' } = {}) {
+async function open(body, { frame = '', ready = 'true', at = 'http://site.test/', button = true } = {}) {
   const context = await browser.newContext();
   const page = await context.newPage();
   // The message channel the web view library defines before any script of
   // ours. What is sent stays in the page until it is read: a binding of
   // Playwright's would answer each message with a script run as a click
   // would run it, and the page would count as clicked.
-  await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(s); } }) });");
+  // The browser's one answer here: whether the person wants the mini
+  // player's button (D-100), as app.rs gives it, a moment later.
+  await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(s); if (JSON.parse(s).t === 'mini.button') setTimeout(function () { window.__skanproMiniButton && window.__skanproMiniButton(" + button + "); }, 5); } }) });");
   await context.addInitScript(PAGE);
   await context.route('**/*', route => {
     const address = new URL(route.request().url());
@@ -221,6 +223,28 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.page.mouse.move((left + right) / 2, middle + 10);
   await p.page.waitForTimeout(500);
   check('turned off in the settings, it is gone and the mini player\'s stays', !(await ours(right - 30, middle + 44)) && (await ours(right - 30, middle)));
+  await p.close();
+}
+{
+  // The person turned the button off (D-100): the page asks, hears no,
+  // shows nothing; told yes later (the setting changed), it shows.
+  const p = await open(video('main', { size: 640 }), { ready: playing(['main']), button: false });
+  await p.value("Object.defineProperty(document.getElementById('main'), 'duration', { get: () => 120 }), true");
+  // (The download button, D-120, off: it would take the middle alone.)
+  await p.value('window.__skanproVideoButton(false), true');
+  const r = await p.value("(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left, r.right, (r.top + r.bottom) / 2]; })()");
+  const ours = () => p.value(`(() => { const el = document.elementFromPoint(${r[1] - 30}, ${r[2]}); return !!el && el === document.documentElement.lastElementChild && el.style.zIndex === '2147483647'; })()`);
+  await p.page.mouse.move((r[0] + r[1]) / 2, r[2]);
+  await p.page.waitForTimeout(500);
+  check('the page asks once whether the button is wanted', (await p.said()).filter(m => m.t === 'mini.button').length === 1);
+  check('... and, told no, shows none', !(await ours()));
+  await p.value('window.__skanproMiniButton(true), true');
+  await p.page.mouse.move((r[0] + r[1]) / 2 + 5, r[2]);
+  await p.page.waitForTimeout(500);
+  check('told yes after all, it shows the button', await ours());
+  await p.value('window.__skanproMiniButton(false), true');
+  await p.page.waitForTimeout(300);
+  check('told no again, the button goes at once', !(await ours()));
   await p.close();
 }
 {

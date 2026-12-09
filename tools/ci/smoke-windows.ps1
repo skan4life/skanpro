@@ -1362,12 +1362,48 @@ OpenPanel
 $c = Center (Part "shield"); Click $c[0] $c[1]
 Start-Sleep -Milliseconds 500
 Check "a click on the shield button while the panel is open closes it, and does not open it again" ((PanelClosed)) "the app last said: '$(Last 'panel')'"
+# SKANFkinAD's settings and its log are inside the panel (D-102): its two
+# lines turn the panel to them, and only its last line opens the page.
 OpenPanel
 PanelClick "settings"
-Check "its settings line opens the settings in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'settings.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+[void](WaitFor 3 { (PanelSaid).view -eq "settings" })
+$said = PanelSaid
+Check "its settings line shows SKANFkinAD's settings inside the panel, with no page opened" ($said -and $said.view -eq "settings" -and $said.parts.'switch(0)' -and $said.parts.'info(0)' -and $said.parts.more -and ((Tabs) -eq "1 0")) "the panel: $($said | ConvertTo-Json -Compress -Depth 4); $(State)"
+Check "... every one of them, with the groups of lists" ($said -and @($said.switches | Where-Object { "$($_[0])" -like "group:*" }).Count -eq 7) "the switches: $($said.switches | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 500
+Shot "31-shield-panel-settings"
+PanelClick "info(0)"
+[void](WaitFor 3 { (PanelSaid).explain -eq "info(0)" })
+$said = PanelSaid
+Check "... a setting's dot says what on and off do, there, and turns nothing" ($said -and $said.explain -eq "info(0)" -and $said.switches[0][1] -eq $true -and $said.on -eq $true) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 400
+Shot "31b-shield-panel-dot"
+PanelClick "info(0)"
+[void](WaitFor 3 { $null -eq (PanelSaid).explain })
+PanelClick "back"
+Check "... its back arrow shows the first face again" (WaitFor 3 { (PanelSaid).view -eq "main" }) "the app last said: '$(Last 'panel')'"
+PanelClick "log"
+[void](WaitFor 3 { (PanelSaid).view -eq "log" })
+$said = PanelSaid
+$logSwitch = if ($said) { "switch($(@($said.switches).Count - 1))" } else { "" }
+Check "its log line shows the log inside the panel, with the switch that keeps it" ($said -and $said.view -eq "log" -and $said.parts.$logSwitch -and "$($said.switches[-1][0])" -eq "diagnostics") "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 400
+Shot "31c-shield-panel-log"
+PanelClick $logSwitch
+Check "... a press on that switch turns the log off, and the browser remembers" (WaitFor 10 { "$(Get-Content $remembered -Raw -ErrorAction Ignore)" -match '"diagnostics"\s*:\s*false' }) "settings.json: $(Get-Content $remembered -Raw -ErrorAction Ignore)"
+[void](WaitFor 3 { (PanelSaid).switches[-1][1] -eq $false })
+PanelClick $logSwitch
+Check "... and a second press on again" (WaitFor 10 { "$(Get-Content $remembered -Raw -ErrorAction Ignore)" -match '"diagnostics"\s*:\s*true' }) "settings.json: $(Get-Content $remembered -Raw -ErrorAction Ignore)"
+Check "... with the panel still open on the log" ((PanelSaid).view -eq "log") "the app last said: '$(Last 'panel')'"
+PanelClick "back"
+[void](WaitFor 3 { (PanelSaid).view -eq "main" })
+PanelClick "settings"
+[void](WaitFor 3 { (PanelSaid).view -eq "settings" })
+PanelClick "more"
+Check "the settings' last line opens the settings page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'settings.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
 Check "... and the panel has gone" (PanelClosed) "the app last said: '$(Last 'panel')'"
 Start-Sleep -Seconds 1
-Shot "31-shield-settings"
+Shot "31d-shield-settings"
 OpenPanel
 $said = PanelSaid
 Check "on one of the browser's own pages the panel has no switch" ($said -and -not $said.parts.toggle -and $null -eq $said.site) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"

@@ -159,6 +159,14 @@
     var videoOn = !!labels.video && labels.video_on !== false && (labels.youtube !== false || !youtube);
     var videos = document.getElementsByTagName('video');
     var holder = null, button = null, words = null, grab = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0, told = false;
+    // Whether the person wants the mini player's button (a setting, D-100):
+    // asked of the browser the first time there is a video for it, told
+    // again when it changes. Until the answer, no such button.
+    var allowed = null, asked = false;
+    window.__skanproMiniButton = function (yes) {
+      allowed = yes === true;
+      soon();
+    };
     var big = function (r) { return r.width >= 240 && r.height >= 135; };
     var worthMini = function (v, r) {
       if (!pip || !big(r) || v.disablePictureInPicture) return false;
@@ -246,10 +254,15 @@
         if (button) { button.classList.remove('on'); grab.classList.remove('on'); }
         return;
       }
+      var r = target.getBoundingClientRect();
+      var mini = worthMini(target, r) && allowed === true, down = worthVideo(target, r);
+      if (worthMini(target, r) && allowed === null && !asked) { asked = true; post({ t: 'mini.button' }); }
+      if (!mini && !down) {
+        if (button) { button.classList.remove('on'); grab.classList.remove('on'); }
+        return;
+      }
       if (!holder) build();
       if (!holder.isConnected) document.documentElement.appendChild(holder);
-      var r = target.getBoundingClientRect();
-      var mini = worthMini(target, r), down = worthVideo(target, r);
       var right = Math.max(8, innerWidth - r.right + 14) + 'px';
       // The mini player's button keeps its place at the middle; the
       // download button goes under it, or there when it is alone.

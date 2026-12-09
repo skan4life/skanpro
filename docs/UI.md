@@ -97,7 +97,9 @@ Where the shell has no window over the page, the system's menus stay.
 - The shield: how much was kept out of the page in front (a line that only
   says so), Pause on this site or the way back, a rule, Open SKANFkinAD.
   Where the dock floats, the shield button opens SKANFkinAD's panel
-  instead.
+  instead: the count and the switch for this site, then two lines that
+  turn the panel to its settings and to its log, with a back arrow; only
+  the settings' last line opens the settings page (D-102).
 - A page, by a right click: SKANPro's lines for what was clicked first (a
   link: Open in new tab, Open in incognito window; a picture: Search image
   with Google Lens, with the search icon; a video: Search this frame with
@@ -110,6 +112,17 @@ that keeps it inside the window. The button's menus hang under the button
 with their right edges in line, a tab's menu above the tab with their left
 edges in line. A click on a menu's own button closes it. macOS has no
 menus yet.
+
+## Settings
+One centred column of groups beside a side list of the parts (a row of
+icons under 860 px), a search at the top, and one memorable thing: a small
+SKANPro at the top of Appearance that shows the theme, colour, new tab
+picture and dock as they are chosen (D-100). Every setting has an info dot
+after its name (D-101): pressed, it says what the setting is, what on does
+and what off does, the current one ringed. A new row needs `data-info`
+with its key, a `.name`, its control, and the words `<key>.on`,
+`<key>.off` (and `<key>.hint` when it needs a sentence of what it is) in
+both languages. Long choices open a menu of ours, never the system's.
 
 ## Motion
 All motion is a damped spring integrated per frame; nothing uses fixed-time

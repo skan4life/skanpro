@@ -68,6 +68,22 @@ impl I18n {
     }
 }
 
+/// A setting's hint written as one sentence, "What it is. On: what on
+/// does. Off: what off does." (either case first), split into what it is,
+/// what on does and what off does. `on` and `off` are the words of the
+/// language ("Bật", "Tắt"); each must start a word. None when either is
+/// missing.
+pub fn split_on_off(text: &str, on: &str, off: &str) -> Option<(String, String, String)> {
+    let find = |word: &str| {
+        let mark = format!("{word}:");
+        text.match_indices(&mark).map(|(i, _)| i).find(|&i| i == 0 || text[..i].ends_with(char::is_whitespace)).map(|i| (i, mark.len()))
+    };
+    let (on_at, on_len) = find(on)?;
+    let (off_at, off_len) = find(off)?;
+    let part = |at: usize, len: usize, other: usize| text[at + len..if other > at { other } else { text.len() }].trim().to_string();
+    Some((text[..on_at.min(off_at)].trim().to_string(), part(on_at, on_len, off_at), part(off_at, off_len, on_at)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,6 +122,17 @@ mod tests {
         assert_eq!(engine_tag("en"), "en-US");
         // An unknown code is Vietnamese, as for the catalogs.
         assert_eq!(engine_tag("tlh"), "vi-VN");
+    }
+
+    #[test]
+    fn a_hint_with_on_and_off_in_it_splits() {
+        let (what, on, off) = split_on_off("Thử. Tắt: như cũ. Bật: có thêm.", "Bật", "Tắt").unwrap();
+        assert_eq!((what.as_str(), on.as_str(), off.as_str()), ("Thử.", "có thêm.", "như cũ."));
+        let (what, on, off) = split_on_off("On: more. Off: as before.", "On", "Off").unwrap();
+        assert_eq!((what.as_str(), on.as_str(), off.as_str()), ("", "more.", "as before."));
+        // Only where a word starts, and only with both.
+        assert_eq!(split_on_off("ReOn: never. Off: x", "On", "Off"), None);
+        assert_eq!(split_on_off("Bật: chỉ một.", "Bật", "Tắt"), None);
     }
 
     #[test]

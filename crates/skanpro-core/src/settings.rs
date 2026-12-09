@@ -215,6 +215,10 @@ pub struct Settings {
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
+    /// Where the dock floats (Windows): it slides down out of the way
+    /// while the person types in a page or scrolls down (D-070). The owner
+    /// chose this on a card; the switch lets it be turned off (D-100).
+    pub dock_tuck: bool,
     pub reduce_motion: bool,
     /// Search engine id, see `omnibox::ENGINES`.
     pub search_engine: String,
@@ -230,6 +234,9 @@ pub struct Settings {
     /// the video is how a video goes there. A new name, so that a file that
     /// still holds the old switch (`auto_mini_player`, on) does not keep it.
     pub mini_on_tab_switch: bool,
+    /// The mini player's button on a video (D-071). Off: no button; Alt+P
+    /// and the menu still do it (D-100).
+    pub mini_button: bool,
     /// Show the dislike count on YouTube, from the Return YouTube Dislike
     /// service (the owner asked for it; the video's id goes to that
     /// service, which the switch's hint says).
@@ -249,12 +256,14 @@ impl Default for Settings {
             store_theme: None,
             dock_size: DockSize::Medium,
             dock_compact: false,
+            dock_tuck: true,
             reduce_motion: false,
             search_engine: "google".into(),
             restore_session: true,
             sleep_tabs: true,
             discard_after_minutes: 30,
             mini_on_tab_switch: false,
+            mini_button: true,
             youtube_dislikes: true,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
@@ -379,6 +388,17 @@ mod tests {
         assert!(s.set("mini_on_tab_switch", json!("sometimes")).is_err());
         let older: Settings = serde_json::from_str(r#"{"dock_size":"small","auto_mini_player":true}"#).unwrap();
         assert!(!older.mini_on_tab_switch);
+    }
+
+    #[test]
+    fn a_file_from_before_the_two_new_switches_keeps_both_on() {
+        // Both did their thing before they had a switch (D-100).
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small","dock_compact":true}"#).unwrap();
+        assert!(older.dock_tuck && older.mini_button);
+        let mut s = Settings::default();
+        s.set("dock_tuck", json!(false)).unwrap();
+        s.set("mini_button", json!(false)).unwrap();
+        assert!(!s.dock_tuck && !s.mini_button);
     }
 
     #[test]
