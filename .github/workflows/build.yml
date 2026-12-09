@@ -37,9 +37,13 @@ on:
         type: string
         default: "45"
       minutes:
-        description: "youtube: minutes each of SKANPro, the engine alone and Edge keep a YouTube video playing (0: the short measurement)"
+        description: "youtube: minutes each browser keeps a YouTube video playing (0: the short measurement)"
         type: string
         default: "0"
+      browsers:
+        description: "youtube with minutes: who takes part, of skanpro, bare, parts, edge"
+        type: string
+        default: "skanpro,bare,edge"
 
 permissions:
   contents: write
@@ -217,7 +221,8 @@ jobs:
         shell: pwsh
         env:
           LONG_MINUTES: ${{ inputs.minutes }}
-        run: ./tools/ci/measure-youtube.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Rounds 2 -Long ([int]$env:LONG_MINUTES)
+          LONG_BROWSERS: ${{ inputs.browsers }}
+        run: ./tools/ci/measure-youtube.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Rounds 2 -Long ([int]$env:LONG_MINUTES) -Browsers $env:LONG_BROWSERS
       - name: Publish to dist-youtube
         if: always()
         shell: bash

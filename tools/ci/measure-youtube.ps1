@@ -38,7 +38,12 @@
 # (run 48358448329), so that is for a person's own connection. Each sample
 # adds how soon the page answers (a message to itself, 50 times: what a
 # click waits for) and the page's long tasks (50 ms or more) in that
-# minute; SKANPro keeps its trace (out\skanpro-long.trace).
+# minute; SKANPro keeps its trace (out\skanpro-long.trace). -Browsers
+# picks who takes part (skanpro, bare, parts, edge). At the end of each,
+# where the page's processor time went (the engine's sampling profiler,
+# -ProfileSeconds, out\<browser>-<round>-profile.json.gz, read with
+# tools/dev/profile-top.py) and the engine's other workers (service
+# workers running or not, and whether anything is attached to them).
 #
 # Runs in PowerShell 7 (build.yml). Never fails the job. Writes
 # out\youtube.log (a table at the end), out\youtube.csv (a row per process
@@ -52,7 +57,9 @@ param(
     [int]$Warm = 25,
     [string]$Quality = "hd1080",
     [int]$Long = 0,
-    [int]$NextEvery = 0
+    [int]$NextEvery = 0,
+    [string]$Browsers = "skanpro,bare,edge",
+    [int]$ProfileSeconds = 30
 )
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
@@ -255,6 +262,79 @@ function Dump($port, $file) {
     } finally {
         if ($socket) { $socket.Dispose() }
     }
+}
+
+# One call on an open socket, and its answer.
+function Send($socket, $limit, $id, $method, $params = @{}) {
+    $out = [System.Text.Encoding]::UTF8.GetBytes((@{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 8 -Compress))
+    [void]$socket.SendAsync([System.ArraySegment[byte]]::new($out, 0, $out.Length), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $limit.Token).GetAwaiter().GetResult()
+    Receive $socket $limit $id
+}
+# Where the video page's processor time goes: the engine's own sampling
+# profiler (a look every millisecond) for $seconds, the profile kept in
+# $file (squeezed). Only the page's main thread: what its workers do is
+# not in it.
+function Profile($port, $seconds, $file) {
+    $url = PageSocket $port
+    if (-not $url) { return "no video page" }
+    $socket = $null
+    try {
+        $socket = [System.Net.WebSockets.ClientWebSocket]::new()
+        $limit = [System.Threading.CancellationTokenSource]::new(($seconds + 60) * 1000)
+        [void]$socket.ConnectAsync([Uri]$url, $limit.Token).GetAwaiter().GetResult()
+        [void](Send $socket $limit 1 "Profiler.enable")
+        [void](Send $socket $limit 2 "Profiler.setSamplingInterval" @{ interval = 1000 })
+        [void](Send $socket $limit 3 "Profiler.start")
+        Start-Sleep -Seconds $seconds
+        $answer = Send $socket $limit 4 "Profiler.stop"
+        [System.IO.File]::WriteAllText($file, $answer, $utf8)
+        $size = [math]::Round((Get-Item $file).Length / 1KB)
+        Squeeze $file
+        "$seconds s, $size KB, kept as $(Split-Path $file -Leaf).gz"
+    } catch {
+        $why = "could not: $($_.Exception.Message)"
+        $Error.RemoveAt(0)
+        $why
+    } finally {
+        if ($socket) { $socket.Dispose() }
+    }
+}
+# The engine's targets other than pages (workers, frames), with whether a
+# client is attached to each, and how each service worker stands (running
+# or stopped) as the engine tells its page.
+function Workers($port) {
+    $said = @()
+    try {
+        $browser = (Invoke-RestMethod "http://127.0.0.1:$port/json/version" -TimeoutSec 3 -NoProxy).webSocketDebuggerUrl
+        $answer = (Cdp $browser @(@{ method = "Target.getTargets"; params = @{} }))[-1]
+        if ("$answer".StartsWith("{")) {
+            foreach ($t in @(($answer | ConvertFrom-Json).result.targetInfos)) {
+                if ($t.type -ne "page") { $said += "$($t.type) attached=$($t.attached) $($t.url)" }
+            }
+        } else { $said += "targets: $answer" }
+    } catch { $said += "targets: $($_.Exception.Message)"; $Error.RemoveAt(0) }
+    $url = PageSocket $port
+    if ($url) {
+        $socket = $null
+        try {
+            $socket = [System.Net.WebSockets.ClientWebSocket]::new()
+            $limit = [System.Threading.CancellationTokenSource]::new(4000)
+            [void]$socket.ConnectAsync([Uri]$url, $limit.Token).GetAwaiter().GetResult()
+            $out = [System.Text.Encoding]::UTF8.GetBytes('{"id":1,"method":"ServiceWorker.enable","params":{}}')
+            [void]$socket.SendAsync([System.ArraySegment[byte]]::new($out, 0, $out.Length), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $limit.Token).GetAwaiter().GetResult()
+            for ($n = 0; $n -lt 4; $n++) {
+                $note = Receive $socket $limit 0 "ServiceWorker.workerVersionUpdated"
+                foreach ($v in @(($note | ConvertFrom-Json).params.versions)) { $said += "service worker $($v.scriptURL): $($v.runningStatus), $($v.status)" }
+            }
+        } catch {
+            # The engine says no more within the time: all it had is above.
+            $Error.RemoveAt(0)
+        } finally {
+            if ($socket) { $socket.Dispose() }
+        }
+    }
+    if ($said.Count -eq 0) { return "none" }
+    $said -join "; "
 }
 
 # What YouTube's player is doing, as one line of JSON.
@@ -628,6 +708,10 @@ function Run($browser, $round, $port) {
     if ($browser -ne "edge") { Say "  the program, by kind: $([Regions]::Of([int]$launched.Id))" }
     if ($renderer) { Say "  the video's renderer, by kind: $([Regions]::Of([int]$renderer.ProcessId))" }
     Say "  the engine's own account: $(Dump $port (Join-Path $PWD "out\$browser-$round-dump.jsonl"))"
+    if ($Long -gt 0 -and $ProfileSeconds -gt 0) {
+        Say "  where the page's processor time went: $(Profile $port $ProfileSeconds (Join-Path $PWD "out\$browser-$round-profile.json"))"
+        Say "  the engine's workers: $(Workers $port)"
+    }
     Say "  after it: $(Ask $port $VideoState)"
     Say "  the engine's pages: $(@(Targets $port | ForEach-Object { "$($_.type) $($_.url)" }) -join '; ')"
     Shot $h "$browser-$round"
@@ -640,7 +724,7 @@ $port = 9400
 if ($Long -gt 0) {
     Say "Long: $Long minutes each, $(if ($NextEvery -gt 0) { "the next video every $NextEvery minutes" } else { 'the same video kept playing' })"
     $Rounds = 0
-    foreach ($browser in @("skanpro", "bare", "edge")) {
+    foreach ($browser in @($Browsers -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
         $port++
         Run $browser 1 $port
         if ($browser -eq "skanpro" -and -not $script:view) { $script:view = "984x600" }

@@ -1928,3 +1928,39 @@ lags and pages break, so they have to be cleared. What the engine (WebView2
   own).
 - What else SKANPro keeps is bounded: site icons 96 sites, downloads list
   300, Shield's own log 256 KB.
+
+### 17.1 YouTube kept open 20 minutes (ask 16, 2026-12-09)
+
+GitHub's Windows runner (as in 12.4), `target=youtube minutes=20`, one
+video each at hd1080, a sample a minute.
+
+- Run 48358448329 (e82b1be's parent, the next video every 3 minutes):
+  YouTube asked the runner to sign in "to prove you're not a robot" from
+  the second video on, in Edge too, so only the first 3 minutes were a
+  video. In minute 20 SKANPro's video renderer went from 141 to 731 MB,
+  and to 1278 MB of private working set seconds later, with the page's
+  JavaScript heap flat at 55 MB, no long task and 3 % of a core. The
+  engine's dump: malloc 3.1 GB, of it 1.34 GB V8's own malloc
+  (`v8/main/malloc`) and 1.68 GB in 40 KB pieces (V8 zone segments are
+  up to 32 KB: my guess, a compiler or parser zone that ran away). Edge
+  on the same sign-in page did not. Seen once; cause unknown.
+- Run 48369143656 at e82b1be (one video looped, skanpro / bare engine /
+  Edge, 20 minutes each): no growth in any. Private working set in all,
+  minutes 4 to 20: SKANPro 219-313 MB, bare 205-244, Edge 238-260;
+  renderer SKANPro 188-265, bare 177-205, Edge 188-205. Page answers in
+  0.1-0.2 ms, no long task, in all three. Dropped frames: SKANPro 4 of
+  30587, the others 0.
+- What differs, steadily: processor time while the video plays, minutes
+  3 to 20: SKANPro 5-8 % of one core in all (its renderer 4-6), bare 2-3
+  (renderer 2), Edge 3 (renderer 2). SKANPro's own process: 0.
+- SKANPro's renderer holds a worker heap of 34 MB (`v8/workers`; bare
+  and Edge 2-3 MB) and 104 MB in `partition_alloc/buffer` (bare and Edge
+  29-30). The trace shows YouTube's service worker (sw.js) running from
+  11.8 s and never stopped in 20 minutes; Chromium stops an idle one after
+  30 s unless DevTools is attached to it (my guess: what WebView2 does to
+  see a worker's requests, `worker-request` in the trace, keeps it alive;
+  not checked).
+- Next (needs a Windows run): measure-youtube.ps1 now profiles the page
+  (`Profiler`, 30 s, read with tools/dev/profile-top.py) and lists the
+  engine's workers with `attached` and `runningStatus`; `browsers=
+  skanpro,parts,bare` separates Shield from the rest of SKANPro.
