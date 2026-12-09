@@ -15,6 +15,16 @@ change as the work it describes. Newest log entry first.
 
 ## Waiting on the owner
 Nothing blocks the work right now.
+- Preview 4 went out on 2026-12-09 about 03:30 Berlin as SKANPro 0.4.0:
+  run 28's build (f597ad1, 285 of 285 checks), published as
+  `releases/0.4.0/` of `skan4life/skanpro-releases` (commit 9fd4518; the
+  README links the download), with `latest.json` signed by the update key.
+  The feed and the installer were read back from GitHub's file server and
+  checked against the key built into the program. A copy is in the
+  project files (`preview/0.4.0/SKANPro-Setup.exe`, sha256 57f5484a...).
+  Asked of him: install it into the folder he wants. From the next
+  release on he gets the update button. His 14 asks after preview 3: all
+  built except extensions (8) and themes (12).
 - A third preview went to him on 2026-12-08 after run 22 (commit a58727b,
   `preview/SKANPro-ban-thu-3-windows.zip`, folder `SKANPro-ban-thu-3/`):
   his feedback on preview 2 built in (D-063 to D-068). Asked of him:
@@ -354,7 +364,7 @@ that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 25 Windows runs used so far (18 to 23 minutes each now,
+CI budget: 28 Windows runs used so far (18 to 23 minutes each now,
 billed double) and 2 macOS runs (the first window spike, a minute each,
 billed tenfold), one memory measurement (`target=measure`, run
 48172337969). The next Windows run should carry a whole batch. Trying the
@@ -379,8 +389,14 @@ and takes a few minutes; those runs are not counted here.
   checked, the new program with the same two tabs, nothing left, quiet
   removal), but the installer's window was blank: its view served our
   pages at http://skanpro.localhost/, which the navigation handler does
-  not take as ours (the browser's views use https). Mended in 34749bc,
-  run 26.
+  not take as ours (the browser's views use https). Run 26 (34749bc):
+  284 of 285, the remover's copy stayed in the temporary folder (the
+  command removing it stood in it). Run 27 (4552cc2): 285 of 285, and
+  updates looked for hourly. Publishing as a GitHub release was refused
+  to this environment, so releases became folders of
+  `skan4life/skanpro-releases` read from raw.githubusercontent.com (the
+  feed address changed before any SKANPro went out with the old one).
+  Run 28 (f597ad1): 285 of 285, published as 0.4.0 (preview 4).
 - Found by the tests on the way: the remover, called in-process by a unit
   test, took the test program's own folder (`target/debug/deps`) with it;
   it now removes only a folder it made in the temporary folder.

@@ -25,7 +25,9 @@ set -euo pipefail
 REPO=skan4life/skanpro-releases
 RAW=https://raw.githubusercontent.com/$REPO/main
 [ $# -eq 4 ] || { sed -n '2,23p' "$0"; exit 2; }
-version=$1 setup=$2 key=$3 notes=$4
+version=$1
+# Whole paths: the work happens in a clone elsewhere.
+setup=$(realpath "$2") key=$(realpath "$3") notes=$(realpath "$4")
 here=$(cd "$(dirname "$0")" && pwd)
 
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $version" >&2; exit 2; }
