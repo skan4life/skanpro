@@ -362,6 +362,32 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-08 to 2026-12-09 (fifteenth session: the owner's asks after preview 3, then preview 4)
+- His 14 asks after preview 3 (2026-12-08 22:05 Berlin, with six
+  screenshots and his logo): YouTube's notice of interruptions judged
+  toast by toast (D-069), the dock steps aside while he types or reads on
+  (D-070, his card), a mini player button on the video and no pop-out by
+  itself (D-071), the new tab page (D-072), downloads (D-073), incognito
+  windows (D-074), his logo everywhere, the pages made again, Chrome's
+  shortcuts. D-076: what the checks for them found.
+- The engine: SKANPro, Edge, Chrome and Servo measured on one hosted
+  machine (RESEARCH.md 11, run 48172337969). He keeps WebView2 (D-075),
+  with RAM cut only where nothing gets worse. Freezing tabs out of sight
+  (D-075) was measured in run 24 and narrowed to busy tabs (D-077).
+- Installer and updates (D-078), version 0.4.0. Run 25 (2ce41e1): the
+  update went through on real Windows by a click (found, fetched,
+  checked, the new program with the same two tabs, nothing left, quiet
+  removal), but the installer's window was blank: its view served our
+  pages at http://skanpro.localhost/, which the navigation handler does
+  not take as ours (the browser's views use https). Mended in 34749bc,
+  run 26.
+- Found by the tests on the way: the remover, called in-process by a unit
+  test, took the test program's own folder (`target/debug/deps`) with it;
+  it now removes only a folder it made in the temporary folder.
+- Tests: `cargo test --workspace` 266 passed (100 app, 101 core, 38
+  Shield, 27 UI); clippy clean on Linux, Windows and macOS;
+  `tools/dev/update-linux.sh` 14 of 14; `tools/dev/pages-e2e.sh` all
+  passed. Run 24 (9799a39): 246 passed, 1 failed (Next steps, 5).
 ### 2026-12-08 (fourteenth session, a new chat; owner's feedback on preview 2)
 - The owner's Word file (15:02 Berlin) and his card: the dock floats over
   the page, always shown. Built: D-064 (floating dock in a layered child

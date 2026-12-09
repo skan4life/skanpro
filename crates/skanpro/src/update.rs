@@ -19,7 +19,7 @@
 //! older than the running one, or the same, is never taken: an old feed
 //! sent again takes nobody back.
 //!
-//! A worker looks 20 s after the start and every six hours after; a newer
+//! A worker looks 20 s after the start and every hour after; a newer
 //! release is fetched to `update/` beside the program, checked, and
 //! unpacked into `update/next` (`pack.rs`). Only then does the button show.
 //! The press (`apply`) renames the running program (Windows lets a running
@@ -54,7 +54,8 @@ const PURPOSE: &str = "skanpro-update";
 const FIRST_LOOK: Duration = Duration::from_secs(20);
 /// The first look when the feed was named on the command line (tests).
 const FIRST_LOOK_NAMED: Duration = Duration::from_secs(3);
-const LOOK_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Then: a new version reaches everybody the day it is published.
+const LOOK_EVERY: Duration = Duration::from_secs(3600);
 const MOST_FEED: u64 = 64 * 1024;
 const MOST_RELEASE: u64 = 400 * 1024 * 1024;
 /// The folder beside the program where updates are made ready.

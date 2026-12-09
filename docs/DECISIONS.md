@@ -1519,3 +1519,9 @@ tabs should be dragged to reorder and should have their sites' icons.
   Open, removal from the remover, quiet install into a folder with
   Vietnamese letters, refusal over a running copy, update by a click, quiet
   removal).
+- Changed before the first release (2026-12-09): the program looks every
+  hour, not every six, so that a new version shows in every SKANPro the
+  day it is published, as the owner asked. Run 26 found the remover's copy
+  left in the temporary folder: the command that removes it ran in that
+  very folder (a program's current folder cannot be removed); it now runs
+  in the Windows folder.

@@ -244,6 +244,10 @@ pub fn delete_when_gone(folder: &Path) {
     let system = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
     let _ = std::process::Command::new(system.join("System32").join("cmd.exe"))
         .raw_arg(format!("/d /c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{path}\""))
+        // Not in the folder it removes: a folder that is some program's
+        // current folder cannot be removed, and the caller may stand in it
+        // (run 26 left the remover's copy behind so).
+        .current_dir(&system)
         .creation_flags(NO_WINDOW)
         .spawn();
 }

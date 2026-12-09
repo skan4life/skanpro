@@ -2002,6 +2002,7 @@ if (Test-Path $setup) {
     Shot "41-setup-done"
     PressSetup "open"
     Check "Open SKANPro starts the browser just installed, and the installer leaves" ((WaitFor 25 { (RunningFrom $default).Count -gt 0 }) -and $script:p.WaitForExit(15000))
+    if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
     Start-Sleep -Seconds 4
     Shot "42-installed-first-start"
     foreach ($q in (RunningFrom $default)) { [void]$q.CloseMainWindow() }
