@@ -183,6 +183,7 @@ Windows only, the engine's side of it:
         worker-stopped  <ms it had been starting>       <version>       <script>        (a worker that hung)
         worker-stop     done | failed <why>     (the engine's answer to that)
         window-asked    clicked | unasked       behind | in front       <ms since the last press, -1 without one>       (a page asked for a window, and what the browser made of it, D-062)
+        engine-failed   browser | render | render-unresponsive | gpu | utility | ...    unexpected | crashed | terminated | out-of-memory | ...  <exit code>     <the engine's word for the process>      (one of the engine's processes failed; one line per view that was told. After `browser` every view is dead and every call to the engine fails with 0x8007139f; the Windows smoke test lists these lines at the end of run.log)
 ```
 In `held` and `released`, `tab` is a journey the browser itself starts
 (it sets off when its script is confirmed), `window` a window that a page

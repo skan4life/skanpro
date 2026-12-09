@@ -2501,6 +2501,11 @@ Check "... and the theme's picture goes" (WaitFor 5 { -not (Test-Path (Join-Path
 Shot "65-theme-removed"
 StopApp
 
+# The engine's processes that failed, in every start (the app traces the
+# engine's ProcessFailed): a browser process that went takes every view
+# with it, and every check after that fails for that one reason.
+$engineFailed = @(Select-String -Path (Join-Path $PWD "out\*.txt") -Pattern "`tengine-failed`t" -ErrorAction Ignore | ForEach-Object { "$($_.Filename): $($_.Line -replace "`t", ' ')" })
+Say "note: the engine's processes that failed: $(if ($engineFailed.Count -gt 0) { $engineFailed -join '; ' } else { 'none' })"
 Say "$($script:fails) failed"
 # What went wrong in this script itself belongs in the log too: a check
 # that could not run looks just like a check that failed. (Errors that are

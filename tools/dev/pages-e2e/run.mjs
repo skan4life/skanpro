@@ -353,6 +353,9 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.waitForFunction(() => document.documentElement.dataset.wallpaper === 'placed');
   const words = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.site .name')); return { color: s.color, plate: s.backgroundColor }; });
   check('theme picture: on a light theme the names stay dark, on light plates', words.color === 'rgb(74, 29, 44)' && words.plate === 'rgb(255, 255, 255)', words);
+  // Nothing blocked yet: no line, and so no empty plate where it would be.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'blossom', blocked: 0, mode: 'theme', wallpaper: middle, store: { ...STORE, ntp: '#FBE3EA', ntp_text: '#4A1D2C', picture: middle.place } }));
+  check('theme picture: no empty plate where the blocked count would be', !(await page.locator('#status').isVisible()), await page.locator('#status').textContent());
   await page.waitForTimeout(450);
   await page.screenshot({ path: path.join(out, 'newtab-theme-light.png') });
   await close();

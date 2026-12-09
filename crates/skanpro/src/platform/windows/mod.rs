@@ -47,11 +47,15 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
     COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
 };
-use webview2_com::Microsoft::Web::WebView2::Win32::{CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2EnvironmentOptions};
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2EnvironmentOptions, ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PROCESS_FAILED_KIND,
+    COREWEBVIEW2_PROCESS_FAILED_REASON,
+};
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, CoreWebView2CustomSchemeRegistration, CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
     ContentLoadingEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler, SetPermissionStateCompletedHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
+    NewWindowRequestedEventHandler, ProcessFailedEventHandler, SetPermissionStateCompletedHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
+    WindowCloseRequestedEventHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{FILETIME, HWND, POINT, RECT};
@@ -1041,6 +1045,35 @@ fn held() -> Chord {
     Chord { primary: ctrl, ctrl, shift: down(VK_SHIFT), alt: down(VK_MENU) }
 }
 
+/// The engine's names for a failed process, as words for the trace.
+fn failed_kind(kind: COREWEBVIEW2_PROCESS_FAILED_KIND) -> String {
+    match kind.0 {
+        0 => "browser".into(),
+        1 => "render".into(),
+        2 => "render-unresponsive".into(),
+        3 => "frame-render".into(),
+        4 => "utility".into(),
+        5 => "sandbox-helper".into(),
+        6 => "gpu".into(),
+        7 => "ppapi-plugin".into(),
+        8 => "ppapi-broker".into(),
+        9 => "unknown".into(),
+        n => format!("kind {n}"),
+    }
+}
+fn failed_reason(reason: COREWEBVIEW2_PROCESS_FAILED_REASON) -> String {
+    match reason.0 {
+        0 => "unexpected".into(),
+        1 => "unresponsive".into(),
+        2 => "terminated".into(),
+        3 => "crashed".into(),
+        4 => "launch-failed".into(),
+        5 => "out-of-memory".into(),
+        6 => "profile-deleted".into(),
+        n => format!("reason {n}"),
+    }
+}
+
 /// What wry does not report: shortcuts pressed inside a page, the start of
 /// a navigation, who asked for a new window, fullscreen, sound, and a page
 /// closing itself.
@@ -1135,6 +1168,29 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
         core.add_WindowCloseRequested(
             &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
                 on_close(WebEvent::Close);
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        // For the trace: a process of the engine that failed, and why. When
+        // its browser process goes, every view is dead and every call to
+        // the engine fails (run 32 lost one so, with nothing to say why).
+        core.add_ProcessFailed(
+            &ProcessFailedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                args.ProcessFailedKind(&mut kind)?;
+                let (mut reason, mut code, mut what) = (COREWEBVIEW2_PROCESS_FAILED_REASON::default(), 0i32, String::new());
+                if let Ok(more) = args.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+                    let _ = more.Reason(&mut reason);
+                    let _ = more.ExitCode(&mut code);
+                    let mut text = PWSTR::null();
+                    if more.ProcessDescription(&mut text).is_ok() {
+                        what = take_pwstr(text);
+                    }
+                }
+                trace::note(&format!("engine-failed\t{}\t{}\t{code:#x}\t{what}", failed_kind(kind), failed_reason(reason)));
                 Ok(())
             })),
             &mut token,

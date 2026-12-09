@@ -296,6 +296,13 @@ Shield, Windows:
   compiled (`WKContentRuleList`) and the page script as a `WKUserScript`.
 
 Windows:
+- If the engine's browser process goes (a crash, or something ending it),
+  every view is dead: pages stop, and every call to the engine fails
+  (0x8007139f, "not in the correct state"). SKANPro does not start the
+  engine again yet; it only writes `engine-failed` into the trace. Run 32
+  lost its engine so a second after the start of section 9, on a fresh
+  profile, and no other start of that run did; why is not known (the
+  trace had no line for it yet).
 - While a menu is up the shell stands still, and Windows draws our menus
   light also on a dark system (D-056).
 - A file that a site offers for keeping lands in the Downloads folder and
@@ -366,17 +373,20 @@ Everywhere:
 5. Run 24 failed one check once: with SKANFkinAD paused on the test site,
    the page's picture came to `onerror` although its request was never
    sent (no `kept-out` line, nothing in the test server's log). Watch it.
-6. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
+6. When the engine's browser process goes, start it again and bring the
+   tabs back (a new environment, each tab's view made again as a slept
+   tab is woken), instead of leaving dead views.
+7. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
    menus, the installer and updates), then one macOS CI run. Nobody on
    the project has a Mac.
-7. Code signing (SmartScreen warns on every new download of an unsigned
+8. Code signing (SmartScreen warns on every new download of an unsigned
    SKANPro-Setup.exe) needs a certificate, which costs money: his call.
 Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 31 Windows runs used so far (18 to 23 minutes each now,
+CI budget: 32 Windows runs used so far (18 to 23 minutes each now,
 billed double) and 2 macOS runs (the first window spike, a minute each,
 billed tenfold), one memory measurement (`target=measure`, run
 48172337969). The next Windows run should carry a whole batch. Trying the
@@ -388,6 +398,14 @@ and takes a few minutes; those runs are not counted here.
 - Run 31 (83617ef): 337 of 337, about 21 minutes; the day's picture
   fetched and drawn, drawn at once after a restart without asking the feed
   again, one's own drawn. Released as 0.4.2.
+- Run 32 (c60d590): 320 passed, 8 failed. Every check of the store theme
+  passed (offered, asked, `theme-on` with #E8F0FE and #1A73E8, the top
+  bar and the dock read off the screen, the picture at `50% 100%`, kept
+  over a restart, removed). The 8 failures were the four extensions of
+  section 9 refused with 0x8007139f: the engine's processes had gone
+  about a second after that start (no engine process at rest, its
+  debugging port closed). Now traced as `engine-failed`; the new tab
+  page's empty blocked-count plate (nothing blocked yet) is hidden.
 - Chrome Web Store themes (D-082): `ext/theme.rs` reads a theme's manifest
   (colours, the frame's colour from its picture or its tint, the new tab
   page's picture and where it goes), `Theme::from_store` puts the colours
