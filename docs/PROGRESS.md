@@ -967,6 +967,13 @@ and takes a few minutes; those runs are not counted here.
   menu / Google Lens ones of 0.4.7 (the same on the integration branch's
   own run), and one of this thread, fixed in 3384829: letters typed while
   a new tab's view was made (82 to 94 ms) went to the page left behind.
+- Windows run 48358894009 (3384829): 392 passed, 8 failed: the same 7,
+  and the in-page Ctrl+T check with 2 of 3 letters in the box. Those
+  letters went 16 to 31 ms behind Ctrl+T (Start-Sleep 30 sleeps in 15.6
+  ms ticks), racing the press on its way through the engine to the app;
+  one was lost in the switch. Now timed to 60 ms by a stopwatch, inside
+  the view's 90 ms, and the app writes `newtab-hold` when it takes the
+  keyboard (RESEARCH 15.2). The address bar variant passed.
 - Tests, after merging the integration branch at 1b346d2: `cargo test
   --workspace` 385 passed (175 app, 129 core, 38 Shield, 43 UI); clippy
   clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh` 260 of 260

@@ -1783,6 +1783,21 @@ right in the test.
   unless the window takes it first (D-130). Letters sent within a
   millisecond of Ctrl+T, as a macro tool sends them, are handed to the
   page by the engine before the app hears of Ctrl+T at all.
+- Run 48358894009 (`trace4`): with the window taking the keyboard first,
+  Ctrl+T inside a page was the app's command at 4901.8 ms, sent no
+  earlier than 4880 (the test's last check before it), and the window
+  held the keyboard at about 4907.6: 6 to 28 ms after the press. Letters
+  sent "30 ms" behind it went 16 to 31 ms behind, since Windows sleeps
+  in clock ticks (15.6 ms here): "If dwMilliseconds is greater than one
+  tick but less than two, the wait can be anywhere between one and two
+  ticks" ([Sleep function](https://learn.microsoft.com/windows/win32/api/synchapi/nf-synchapi-sleep)).
+  Two of three reached the box; the first, caught by the engine as the
+  keyboard left it, reached neither the box nor the page. Letters sent
+  60 ms behind by a stopwatch come after the hold and still inside the
+  view's making. Taking the keyboard inside the engine's accelerator
+  event itself would be sooner, but that event holds the engine's
+  thread while it runs, and moving focus sends that same thread a
+  message: not tried.
 - Focus and keys reach the page from the window by two roads (the
   window's script call and the engine's input), whose order is not
   promised: so the box puts the text from the address bar before any key

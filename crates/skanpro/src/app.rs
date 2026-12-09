@@ -1084,6 +1084,7 @@ impl App {
         if self.shown != Some(id) && self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
             if let Some(ui) = &self.ui {
                 ui.host.focus_shell();
+                trace::note("newtab-hold");
             }
         }
         self.ensure_view(id);
