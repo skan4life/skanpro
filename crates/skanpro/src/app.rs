@@ -36,6 +36,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
 
+pub(crate) mod archive;
+pub(crate) mod cookies;
 mod downloads;
 mod extensions;
 mod ownmenu;
@@ -211,6 +213,9 @@ pub struct App {
     /// Writes the session, history, site icons, downloads and Shield's
     /// count on a thread of its own (D-142).
     writer: skanpro_core::writer::Writer,
+    /// Sites whose cookies were trimmed because a server refused them, the
+    /// step taken and when (D-145).
+    cookie_fixes: HashMap<String, (skanpro_core::cookie_fix::Step, Instant)>,
     /// Which tabs out of sight nap or sleep, and when (D-086).
     naps: Naps,
     /// How busy the pages out of sight keep the processor: a page naps
@@ -477,6 +482,7 @@ impl App {
                     trace::note(&format!("file-written\t{name}\t{bytes}\t{:.1}\t{}", took.as_secs_f64() * 1000.0, if failed.is_some() { "failed" } else { "ok" }));
                 }
             })),
+            cookie_fixes: HashMap::new(),
             naps: Naps::new(freeze_after),
             busy: crate::tasks::Busy::new(),
             nap_quiet,
@@ -1005,6 +1011,11 @@ impl App {
         // disk, is done by the writer's thread (D-142).
         let began = Instant::now();
         self.writer.write(self.dirs.session(), session.bytes());
+        // What fell out of the history goes into its archive before the
+        // history is written without it (D-146).
+        if let Some(lines) = self.history.take_retired() {
+            self.writer.append(self.dirs.history_archive(), lines);
+        }
         if let Some(bytes) = self.history.to_save() {
             self.writer.write(self.dirs.history(), bytes);
         }
@@ -2148,6 +2159,7 @@ impl App {
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
             WebEvent::Ctrl => self.ctrl_down(),
             WebEvent::Menu(menu) => self.page_menu(id, *menu),
+            WebEvent::Refused { url, status } => self.refused(id, url, status),
             WebEvent::Mini { ask, answer } => {
                 trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
                 if let Some(next) = self.mini.answered(id, ask, &answer, self.tabs.active()) {
@@ -2441,15 +2453,15 @@ impl App {
                     // The history page asks for what matches its search box,
                     // or for the next visits further down.
                     "history.search" => {
-                        let Some(ui) = &self.ui else { return };
                         let query: String = text("q").unwrap_or("").chars().take(200).collect();
-                        let offset = message.get("offset").and_then(Value::as_u64).map_or(0, |n| (n as usize).min(skanpro_core::history::CAP));
-                        let data = self.history_view(ui.shell.theme(), &query, offset);
-                        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproHistory && window.__skanproHistory({data});"));
+                        let offset = message.get("offset").and_then(Value::as_u64).map_or(0, |n| (n as usize).min(10_000_000));
+                        self.history_search(id, query, offset);
                     }
                     "history.remove" => {
                         if let Some(url) = text("url") {
                             self.history.remove(url);
+                            let url = url.to_string();
+                            self.edit_history_archive(move |visit| visit.url != url);
                             self.touch();
                         }
                     }
@@ -2611,12 +2623,19 @@ impl App {
     /// the icon of each site among them, once.
     fn history_view(&self, theme: &Theme, query: &str, offset: usize) -> Value {
         let found = self.history.recent(query, offset + HISTORY_PAGE + 1);
-        let more = found.len() > offset + HISTORY_PAGE;
+        // Further back is the archive's (D-146), which the page reaches
+        // through "more".
+        let more = found.len() > offset + HISTORY_PAGE || self.dirs.history_archive().exists();
+        let visits: Vec<&skanpro_core::history::Visit> = found.into_iter().skip(offset).take(HISTORY_PAGE).collect();
+        self.history_page(theme, query, offset, &visits, more)
+    }
+
+    /// What the history page is sent: `visits`, and the icon of each site
+    /// among them, once.
+    fn history_page(&self, theme: &Theme, query: &str, offset: usize, visits: &[&skanpro_core::history::Visit], more: bool) -> Value {
         let mut icons = serde_json::Map::new();
-        let items: Vec<Value> = found
-            .into_iter()
-            .skip(offset)
-            .take(HISTORY_PAGE)
+        let items: Vec<Value> = visits
+            .iter()
             .map(|visit| {
                 let site = skanpro_core::history::site_of(&visit.url).unwrap_or_default();
                 if !icons.contains_key(&site) {
@@ -2892,6 +2911,8 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::SavedAs(key, path) => self.saved_as(key, path),
             UserEvent::FolderPicked(path) => self.folder_picked(path),
             UserEvent::Cleared(ok) => self.cleared(ok),
+            UserEvent::CookiesTrimmed(id, asked, account) => self.cookies_trimmed(id, asked, account),
+            UserEvent::HistoryFound(id, found) => self.history_found(id, found),
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),

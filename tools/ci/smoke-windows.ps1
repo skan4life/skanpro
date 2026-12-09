@@ -925,6 +925,13 @@ Shot "15b-cookie-box-answered"
 $before = @(Lines "consent-engine").Count
 ShieldVisit "$site3/shield.html"
 Check "... and a page without one does not get the engine" (@(Lines "consent-engine").Count -eq $before) "engine: $((Lines 'consent-engine') -join '; ')"
+# A site whose own script piles up cookies until its server turns the page
+# away, as nginx does past 8 KB (tools\ci\serve.py): SKANPro drops the
+# biggest of the cookies the script set, loads the page again, and the
+# sign-in (a cookie only the server sees) stays (D-145).
+Go "$site4/cookies/signin"
+Check "a page refused for its piled-up cookies loads again by itself" (WaitFor 15 { (Title) -eq "Cookies: fine, signed in - SKANPro" }) "$(State); refused: $((Lines 'refused') -join '; '); trimmed: $((Lines 'cookie-fix') -join '; ')"
+Check "... with as few cookies dropped as it took, the sign-in kept" (((Lines 'refused') -contains "refused 400") -and ((Last "cookie-fix") -match '^1 \d+ (\d+) ([1-9]\d*) 0$') -and ([int]$Matches[1] -le 4096)) "refused: $((Lines 'refused') -join '; '); trimmed: $((Lines 'cookie-fix') -join '; ')"
 StopApp
 
 # A tab's very first journey that ends somewhere else than it set off for.
@@ -2337,7 +2344,19 @@ if ($handed.Count) { Say "note: saves $($handed.Count); the window's part (ms): 
 if ($histories.Count) { Say "note: history.json written $($histories.Count) times by the writer, (ms): median $($histories[[int]($histories.Count / 2)]), most $($histories[-1]); this is what the window waited for before" }
 Check "the writer wrote every file it was given" ($failedWrites.Count -eq 0) "failed: $($failedWrites -join '; ')"
 Check "... and the full history is still there" ((Get-Item (Join-Path $script:folder "history.json")).Length -gt 500000) "history.json: $((Get-Item (Join-Path $script:folder 'history.json')).Length) bytes"
+# The real sites pushed the oldest tenth of the 5000 seeded pages out of the
+# history at hand, into its archive, which is only added to (D-146). The
+# history page's search still finds them ("number 3" is one), looked up
+# away from the window.
+Go "skanpro://history"
+[void](WaitFor 10 { (AskPage "skanpro://history*" "document.readyState") -eq "complete" })
+$asked = AskPage "skanpro://history*" "(function () { var box = document.getElementById('history-q'); box.value = 'number 3 - Example'; box.dispatchEvent(new Event('input')); return 'asked'; })()"
+$FoundOld = { (AskPage "skanpro://history*" "document.querySelectorAll('#history-days a[href*=`"article-3?ref`"]').length") -eq "1" }
+Check "a page that fell out of the full history is found by the history page's search" (WaitFor 10 $FoundOld) "asked: $asked; looked up in the archive (pages, ms): $((Lines 'history-archive') -join '; ')"
+Shot "27b-history-archive"
 StopApp
+$archive = @(Get-Content (Join-Path $script:folder "history-archive.jsonl") -ErrorAction Ignore)
+Check "... and it is in the archive, the oldest first, with the rest of that tenth" (($archive.Count -ge 500) -and ($archive[0] -like '*article-0`?ref=front*')) "archive: $($archive.Count) lines; the first: $(if ($archive.Count) { $archive[0] })"
 $shieldLog = Join-Path $script:folder "shield\log.jsonl"
 if (Test-Path $shieldLog) {
     Say "--- Shield's own log after the real sites (last 40 lines) ---"

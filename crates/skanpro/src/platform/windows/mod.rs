@@ -1,5 +1,6 @@
 //! Windows (WebView2).
 
+mod cookies;
 mod extensions;
 mod files;
 mod frame;
@@ -10,6 +11,7 @@ mod procs;
 mod single;
 mod workers;
 
+pub use cookies::trim_cookies;
 pub use extensions::{add_extension, close_engine_window, enable_extension, engine_windows, list_extensions, remove_extension, watch_popup};
 pub use files::{clear_data, downloads_folder, has_file_dialogs, open_file, pick_folder, save_as, show_in_folder};
 pub use install::{
@@ -48,7 +50,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2EnvironmentOptions, ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PROCESS_FAILED_KIND,
+    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2EnvironmentOptions, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PROCESS_FAILED_KIND,
     COREWEBVIEW2_PROCESS_FAILED_REASON,
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -1163,6 +1165,26 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                 if !status.WasKeyDown.as_bool() {
                     on_key(WebEvent::Command(command));
                 }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        // A page the server turned away in a way that may mean that the
+        // cookies sent with it grew too big (D-145).
+        let on_refused = send.clone();
+        core.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |core, args| {
+                let (Some(core), Some(args)) = (core, args) else { return Ok(()) };
+                let Ok(args) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() else { return Ok(()) };
+                let mut status = 0i32;
+                args.HttpStatusCode(&mut status)?;
+                if !u16::try_from(status).is_ok_and(skanpro_core::cookie_fix::may_be_too_big) {
+                    return Ok(());
+                }
+                let mut uri = PWSTR::null();
+                core.Source(&mut uri)?;
+                on_refused(WebEvent::Refused { url: take_pwstr(uri), status: status as u16 });
                 Ok(())
             })),
             &mut token,

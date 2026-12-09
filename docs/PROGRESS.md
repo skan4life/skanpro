@@ -966,6 +966,16 @@ and takes a few minutes; those runs are not counted here.
   seven code CMPs); switch `shield.accept_cookies`, on, in settings. Not
   yet: boxes in frames of their own (Sourcepoint), the SKANFkinAD panel's
   switch (the settings thread owns the panel).
-- Still to do in this thread: 4 (data that never needs clearing: what in
-  a long-used profile really slows pages), the long YouTube measurement
-  beside Edge, more of 18.
+- 4, data that never needs clearing: what really slows or breaks a
+  long-used profile is in RESEARCH 15 (the engine bounds cookies, cache
+  and site storage itself; what breaks pages is a Cookie line too long
+  for the server; what lagged was our own history, D-142). Built: pages a
+  server refuses with 400/431 for piled-up cookies are mended by
+  themselves, the fewest cookies dropped and sign-ins kept where they can
+  be (D-145, Windows only, switch `fix_big_cookies`, on); the history
+  forgets nothing, pages past the 5000 at hand go to an archive that is
+  only added to and that the history page searches on a thread of its own
+  (D-146). Windows smoke: `/cookies/signin` in section 6, the archive in
+  the live section (shot `27b-history-archive`).
+- Still to do in this thread: the long YouTube measurement beside Edge,
+  more of 18.

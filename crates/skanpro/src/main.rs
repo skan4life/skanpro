@@ -70,6 +70,12 @@ pub enum UserEvent {
     SavedAs(u64, Option<PathBuf>),
     /// The engine is done clearing its data, and whether it could.
     Cleared(bool),
+    /// The engine dropped a refused page's cookies, or could not say which
+    /// it sends (D-145).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    CookiesTrimmed(TabId, app::cookies::Asked, Option<skanpro_core::cookie_fix::Trimmed>),
+    /// The history page's search, looked up in the archive too (D-146).
+    HistoryFound(TabId, app::archive::Found),
     /// Finished downloads whose files are no longer where they were saved
     /// (looked for away from the main thread: a disk may be asleep).
     Missing(Vec<u64>),

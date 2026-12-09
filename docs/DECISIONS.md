@@ -2188,3 +2188,65 @@ tabs should be dragged to reorder and should have their sites' icons.
   The engine's main process then always has this SKANPro as its parent;
   the Windows smoke test checks the parent and takes a picture of Task
   Manager.
+
+## D-145 A page a server refuses for its piled-up cookies is mended by itself: the fewest cookies dropped, sign-ins kept where they can be (ask 4; my call)
+
+- His words (ask 4): data piles up, pages lag and break, and he wants never
+  to have to clear it. What really breaks a page over months is this
+  (RESEARCH 15): the engine keeps up to 180 cookies of up to 4 KB for each
+  site and sends all of them with every request, while servers refuse a
+  Cookie line longer than about 8 KB (nginx's default; Apache 8190 bytes):
+  "400 Bad Request: Request Header Or Cookie Too Large", or 431 (RFC 6585).
+  The page stays broken until that site's cookies go, which every other
+  browser leaves to the person ("clear your cookies").
+- What SKANPro does: when the engine reports that a page came back 400 or
+  431 (`ICoreWebView2NavigationCompletedEventArgs2::HttpStatusCode`), the
+  cookies it sends with that page are looked at
+  (`ICoreWebView2CookieManager::GetCookies`). A Cookie line of 4 KB or less
+  is not why the page was refused: nothing happens. Otherwise the cookies
+  the site's scripts set (not `HttpOnly`: measurement and test cookies,
+  which are what grows) go, biggest first, until the line is 4 KB or less,
+  and the page loads again. Sign-ins usually live in `HttpOnly` cookies,
+  which stay. If the server refuses the page again within a minute, all of
+  that page's cookies go (he may have to sign in to that one site again)
+  and the page loads again. After that the site is left alone for an hour.
+  Logic: `skanpro_core::cookie_fix` (tested); the engine's part:
+  `platform/windows/cookies.rs`; the app's: `app/cookies.rs`. Traced as
+  `refused` and `cookie-fix`.
+- A setting, on: "Mend pages refused for too many cookies"
+  (`fix_big_cookies`), under Privacy, "Looked after by itself", with a hint
+  that says a sign-in may go. (The owner: everything that can be a setting
+  is one, with what on and off do.)
+- Only on Windows: WebKitGTK and WKWebView do not tell wry how the server
+  answered, so there nothing is reported refused.
+- Tested: `tools/ci/serve.py` `/cookies/signin` signs in with an
+  `HttpOnly` cookie and piles up 14 cookies of 700 bytes from the page's
+  script; `/cookies/fat` answers as nginx does. The Windows smoke test
+  checks that the page loads by itself, signed in, with the line at 4 KB
+  or less.
+
+## D-146 The history forgets nothing: pages that fall out of the 5000 at hand go into an archive that is only added to (ask 4; my call)
+
+- Found while answering ask 4: the history kept 5000 pages and silently
+  forgot the stalest tenth whenever it went over. A person who watches
+  YouTube reaches 5000 pages in weeks, so SKANPro was clearing his history
+  for him, which he asked it never to do.
+- Now the 5000 at hand stay as they were (address-bar completion, the new
+  tab page's tiles and the history page's first pages read only them, so
+  nothing there gets slower), and what falls out is added, a JSON line per
+  page, oldest first, to `history-archive.jsonl` beside `history.json`, by
+  the writer thread (D-142), which adds before it writes the history
+  without those pages. The archive is never rewritten except when the
+  person removes a page or clears a time ("Clear browsing data" reaches it
+  too, and what waits for the writer is written first so that nothing
+  cleared comes back).
+- The history page reads the archive only when its search or "More" goes
+  past the pages at hand, on a thread of its own (`app/archive.rs`): an
+  archive of 100 000 pages is about 18 MB, read in 14.5 ms and searched in
+  0.05 to 12 ms (no match at all: the whole file); 300 000 pages, 55 MB:
+  43 ms and up to 35 ms (`examples/history_cost.rs`, release build, this
+  container). A page that is both at hand and in the archive shows once,
+  with its newest visit.
+- Tested: `history::archive` unit tests; the Windows smoke test's live
+  section seeds 5000 pages, so the real sites push 501 into the archive,
+  and the history page's search finds one of them ("number 3").

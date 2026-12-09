@@ -76,6 +76,10 @@ pub enum WebEvent {
     /// own menu (D-089), until `TabHost::finish_menu`.
     #[cfg_attr(not(windows), allow(dead_code))]
     Menu(Box<crate::menus::PageMenu>),
+    /// The server answered the page with 400 or 431, which may mean that
+    /// the cookies sent with it grew too big (D-145). `url` is the page's.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Refused { url: String, status: u16 },
 }
 
 /// What happens in an extension's window (D-079).
@@ -739,6 +743,14 @@ impl TabHost {
 
     /// What a tab's page shows now, as a PNG in its view's pixels; empty
     /// when it cannot be had (D-089).
+    /// Drop the cookies of a tab's page that `step` calls for (D-145).
+    pub fn trim_cookies(&self, id: TabId, url: &str, step: skanpro_core::cookie_fix::Step, done: Box<dyn FnOnce(Option<skanpro_core::cookie_fix::Trimmed>)>) {
+        match self.views.get(&id) {
+            Some(view) => platform::trim_cookies(&view.webview, url, step, done),
+            None => done(None),
+        }
+    }
+
     pub fn capture(&self, id: TabId, done: Box<dyn FnOnce(Vec<u8>)>) {
         match self.views.get(&id) {
             Some(view) => platform::capture(&view.webview, done),

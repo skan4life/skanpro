@@ -47,7 +47,7 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
     search_engine: 'google', reopen_tabs: false, sleep_tabs: true, discard_after_minutes: 30,
-    mini_on_tab_switch: false, youtube_dislikes: true,
+    mini_on_tab_switch: false, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
   };
@@ -386,6 +386,11 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.locator('label.row', { has: cookies }).click();
   check('settings: ... and turning it off asks for that', (await said()).some(m => m.t === 'settings.set' && m.key === 'shield.accept_cookies' && m.value === false));
   await page.screenshot({ path: path.join(out, 'settings-cookies.png') });
+  // Pages refused for piled-up cookies (D-145).
+  const mend = page.locator('[data-setting="fix_big_cookies"]');
+  await mend.scrollIntoViewIfNeeded();
+  check('settings: "Mend pages refused for too many cookies" is there, on, and says a sign-in may go', (await mend.isChecked()) && (await page.locator('[data-i18n="settings.privacy.fix_cookies.hint"]').textContent()).includes('đăng nhập lại'));
+  await page.screenshot({ path: path.join(out, 'settings-fix-cookies.png') });
 
   // Clearing browsing data.
   await page.locator('#privacy').scrollIntoViewIfNeeded();

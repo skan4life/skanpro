@@ -28,6 +28,14 @@
 # Also where the program's own memory is, and the video renderer's, by
 # kind (tools/ci/regions.cs).
 #
+# With -Long MINUTES (the owner's ask 16: YouTube lags more the longer it
+# is open), only SKANPro and Edge, each for that long: a sample every
+# minute, and every -NextEvery minutes the next video, picked from the
+# page's own list as a person would (YouTube stays one page all along).
+# Each sample adds how soon the page answers (a message to itself, 50
+# times: what a click waits for) and the page's long tasks (50 ms or more)
+# in that minute; SKANPro keeps its trace (out\skanpro-long.trace).
+#
 # Runs in PowerShell 7 (build.yml). Never fails the job. Writes
 # out\youtube.log (a table at the end), out\youtube.csv (a row per process
 # per sample) and a picture per window.
@@ -38,7 +46,9 @@ param(
     [string]$Video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     [int]$Rounds = 2,
     [int]$Warm = 25,
-    [string]$Quality = "hd1080"
+    [string]$Quality = "hd1080",
+    [int]$Long = 0,
+    [int]$NextEvery = 3
 )
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
@@ -307,6 +317,50 @@ $ForceQuality = @'
 })
 '@
 
+# How soon the page answers: a message to itself, 50 times, as a click
+# waits for the page's thread (ms, the mean and the worst).
+$Lag = @'
+new Promise(function (done) {
+  var ch = new MessageChannel(), n = 0, worst = 0, sum = 0, t = 0;
+  ch.port1.onmessage = function () {
+    var d = performance.now() - t;
+    sum += d; if (d > worst) worst = d;
+    if (++n < 50) { t = performance.now(); ch.port2.postMessage(0); return; }
+    done((Math.round(sum / n * 10) / 10) + ' ' + (Math.round(worst * 10) / 10));
+  };
+  t = performance.now(); ch.port2.postMessage(0);
+})
+'@
+# The page's long tasks (50 ms or more) since it was last asked: how many,
+# and their time in all (ms). Watched from the first time it is asked.
+$LongTasks = @'
+(function () {
+  var w = window.__skanproMeasureLong;
+  if (!w) {
+    w = window.__skanproMeasureLong = { n: 0, ms: 0 };
+    try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { w.n++; w.ms += e.duration; }); }).observe({ entryTypes: ['longtask'] }); } catch (e) { return 'cannot watch'; }
+  }
+  var said = w.n + ' ' + Math.round(w.ms);
+  w.n = 0; w.ms = 0;
+  return said;
+})()
+'@
+# The next video, from the page's own list of what to watch next, as a
+# person would click it (not a playlist, not a short).
+$NextVideo = @'
+(function () {
+  var here = new URL(location.href).searchParams.get('v');
+  var links = Array.prototype.slice.call(document.querySelectorAll('#secondary a[href*="/watch?v="], #related a[href*="/watch?v="], ytd-watch-next-secondary-results-renderer a[href*="/watch?v="]'));
+  var next = links.find(function (a) {
+    var u = new URL(a.href, location.href);
+    return u.searchParams.get('v') && u.searchParams.get('v') !== here && !u.searchParams.get('list');
+  });
+  if (!next) return 'no next video in the page (' + links.length + ' links)';
+  next.click();
+  return new URL(next.href, location.href).searchParams.get('v');
+})()
+'@
+
 # ----- windows -----
 function MainWindow($rootId, $folder) {
     for ($i = 0; $i -lt 40; $i++) {
@@ -344,6 +398,105 @@ function WaitFor($seconds, $test) {
     $false
 }
 
+# One sample of one browser: memory by kind of process, processor time
+# since the sample before, the video and the page's own numbers.
+function Sample($browser, $round, $s, $rootId, $folder, $port) {
+    $family = Family $rootId $folder
+    $sizes = Sizes
+    $cpuNow = CpuTimes; $cpuSpan = ((Get-Date) - $script:cpuAt).TotalSeconds
+    $cpu = @{ all = 0.0; renderer = 0.0; "gpu-process" = 0.0; main = 0.0; program = 0.0; other = 0.0 }
+    $sum = 0.0; $count = 0; $renderers = @(); $own = 0.0; $main = 0.0; $gpu = 0.0
+    foreach ($one in $family) {
+        $kind = Kind $one.CommandLine
+        $id = [int]$one.ProcessId
+        if ($cpuNow.ContainsKey($id) -and $cpuSpan -gt 0) {
+            $was = 0.0
+            if ($script:cpuBefore.ContainsKey($id)) { $was = $script:cpuBefore[$id] }
+            $share = 100.0 * ($cpuNow[$id] - $was) / $cpuSpan
+            $cpu.all += $share
+            if ($cpu.ContainsKey($kind)) { $cpu[$kind] += $share } else { $cpu.other += $share }
+        }
+        $size = $sizes[$id]
+        if (-not $size) { continue }
+        $mb = [math]::Round($size[0] / 1MB, 1); $ws = [math]::Round($size[1] / 1MB, 1)
+        $sum += $size[0]; $count++
+        switch ($kind) {
+            "renderer" { $renderers += $mb }
+            "program" { $own += $mb }
+            "main" { $main += $mb }
+            "gpu-process" { $gpu += $mb }
+        }
+        Add-Content -Path $csv -Value ("{0},{1},{2},{3},{4},{5},{6},{7}" -f $browser, $round, $s, $one.Name, $one.ProcessId, $kind, $mb, $ws) -Encoding utf8
+    }
+    $script:cpuBefore = $cpuNow; $script:cpuAt = Get-Date
+    $page = ($renderers | Measure-Object -Maximum).Maximum
+    $state = Ask $port $VideoState
+    $metrics = Metrics $port
+    Say ("  sample {0}: {1:n1} MB in {2} processes; the video's renderer {3} MB (renderers: {4}); engine main {5} MB; gpu {6} MB; the program itself {7} MB" -f $s, ($sum / 1MB), $count, $page, ($renderers -join ", "), $main, $gpu, $own)
+    Say ("    processor, percent of one core over the last {0:n1} s: all {1:n0}; renderers {2:n0}; gpu {3:n0}; engine main {4:n0}; the program itself {5:n0}; the rest {6:n0}" -f $cpuSpan, $cpu.all, $cpu.renderer, $cpu["gpu-process"], $cpu.main, $cpu.program, $cpu.other)
+    Say "    video: $state"
+    Say "    page: $metrics"
+    # (Not $lag or $long: PowerShell's names know no case, and those are
+    # the script and the parameter.)
+    $answered = ""; $slow = ""
+    if ($Long -gt 0) {
+        $answered = Ask $port $Lag
+        $slow = Ask $port $LongTasks
+        Say "    the page answers within (ms, mean and worst of 50): $answered; its long tasks this minute (count, ms): $slow"
+    }
+    $parsed = $null
+    if ($state.StartsWith("{")) { $parsed = $state | ConvertFrom-Json }
+    $script:rows += [pscustomobject]@{
+        Browser = $browser; Round = $round; Sample = $s; Total = [math]::Round($sum / 1MB, 1); Renderer = $page; Main = $main; Gpu = $gpu; Program = $own
+        Cpu = [math]::Round($cpu.all); CpuRenderer = [math]::Round($cpu.renderer); CpuGpu = [math]::Round($cpu["gpu-process"])
+        Processes = $count; Quality = $(if ($parsed) { $parsed.quality } else { "" }); Size = $(if ($parsed) { $parsed.size } else { "" })
+        Codec = $(if ($parsed -and $parsed.codec) { ("$($parsed.codec)" -split '[ .]')[0] } else { "" })
+        Frames = $(if ($parsed) { $parsed.frames } else { -1 }); Dropped = $(if ($parsed) { $parsed.dropped } else { -1 }); Error = $(if ($parsed) { $parsed.error } else { "no answer" })
+        Heap = $(if ($metrics -match 'JSHeapTotalSize=([0-9.,]+)MB') { $Matches[1] } else { "" })
+        Nodes = $(if ($metrics -match 'Nodes=([0-9]+)') { $Matches[1] } else { "" })
+        Listeners = $(if ($metrics -match 'JSEventListeners=([0-9]+)') { $Matches[1] } else { "" })
+        Lag = $(if ($answered -match '^([0-9.]+) ([0-9.]+)$') { $Matches[1] } else { "" })
+        LagWorst = $(if ($answered -match '^([0-9.]+) ([0-9.]+)$') { $Matches[2] } else { "" })
+        LongMs = $(if ($slow -match '^[0-9]+ ([0-9]+)$') { $Matches[1] } else { "" })
+    }
+}
+
+# -Long: a sample a minute, the next video every -NextEvery minutes.
+function LongRun($browser, $round, $rootId, $folder, $port) {
+    [void](Ask $port $LongTasks)
+    $began = Get-Date
+    $nextAt = $began.AddMinutes($NextEvery)
+    $minute = 0
+    $videos = 1
+    while ($minute -lt $Long) {
+        $minute++
+        $due = $began.AddMinutes($minute)
+        $wait = ($due - (Get-Date)).TotalSeconds
+        if ($wait -gt 0) { Start-Sleep -Seconds $wait }
+        Say "  minute $minute (video $videos)"
+        Sample $browser $round $minute $rootId $folder $port
+        if ((Get-Date) -ge $nextAt -and $minute -lt $Long) {
+            $to = Ask $port $NextVideo $true
+            Say "  the next video, picked from the page: $to"
+            [void](WaitFor 20 { (Ask $port "new URL(location.href).searchParams.get('v')") -eq $to })
+            Start-Sleep -Seconds 3
+            Say "  asked to play: $(Ask $port $VideoPlay $true)"
+            [void](WaitFor 45 {
+                $state = Ask $port $VideoState
+                if ($state.StartsWith("{") -and ($state | ConvertFrom-Json).ad) {
+                    $script:adsSeen++
+                    [void](Ask $port $SkipAd $true)
+                    return $false
+                }
+                $true
+            })
+            if ($Quality -ne "auto") { [void](Ask $port "$ForceQuality('$Quality')" $true) }
+            $nextAt = (Get-Date).AddMinutes($NextEvery)
+            $videos++
+        }
+    }
+}
+
 # ----- one start of one browser -----
 $script:rows = @()
 $script:view = ""
@@ -354,7 +507,9 @@ function Run($browser, $round, $port) {
     switch ($browser) {
         "skanpro" {
             $exe = $skanpro
-            $arguments = @("--data-dir", "`"$folder`"", "--window-size", "1000x660", "--no-updates", $Video)
+            $arguments = @("--data-dir", "`"$folder`"", "--window-size", "1000x660", "--no-updates")
+            if ($Long -gt 0) { $arguments += @("--trace", "`"$(Join-Path $PWD 'out\skanpro-long.trace')`"") }
+            $arguments += $Video
             # The engine hears of its port through the environment, and
             # through the machine's policy when this runs as an
             # administrator (RESEARCH.md 9.6).
@@ -436,55 +591,15 @@ function Run($browser, $round, $port) {
         # YouTube may go back to its own choice after an advertisement.
         [void](Ask $port "$ForceQuality('$Quality')" $true)
     }
-    $cpuBefore = CpuTimes; $cpuAt = Get-Date
+    $script:cpuBefore = CpuTimes; $script:cpuAt = Get-Date
     Start-Sleep -Seconds 10
-    for ($s = 1; $s -le 3; $s++) {
-        $family = Family $launched.Id $folder
-        $sizes = Sizes
-        $cpuNow = CpuTimes; $cpuSpan = ((Get-Date) - $cpuAt).TotalSeconds
-        $cpu = @{ all = 0.0; renderer = 0.0; "gpu-process" = 0.0; main = 0.0; program = 0.0; other = 0.0 }
-        $sum = 0.0; $count = 0; $renderers = @(); $own = 0.0; $main = 0.0; $gpu = 0.0
-        foreach ($one in $family) {
-            $kind = Kind $one.CommandLine
-            $id = [int]$one.ProcessId
-            if ($cpuNow.ContainsKey($id) -and $cpuSpan -gt 0) {
-                $was = 0.0
-                if ($cpuBefore.ContainsKey($id)) { $was = $cpuBefore[$id] }
-                $share = 100.0 * ($cpuNow[$id] - $was) / $cpuSpan
-                $cpu.all += $share
-                if ($cpu.ContainsKey($kind)) { $cpu[$kind] += $share } else { $cpu.other += $share }
-            }
-            $size = $sizes[$id]
-            if (-not $size) { continue }
-            $mb = [math]::Round($size[0] / 1MB, 1); $ws = [math]::Round($size[1] / 1MB, 1)
-            $sum += $size[0]; $count++
-            switch ($kind) {
-                "renderer" { $renderers += $mb }
-                "program" { $own += $mb }
-                "main" { $main += $mb }
-                "gpu-process" { $gpu += $mb }
-            }
-            Add-Content -Path $csv -Value ("{0},{1},{2},{3},{4},{5},{6},{7}" -f $browser, $round, $s, $one.Name, $one.ProcessId, $kind, $mb, $ws) -Encoding utf8
+    if ($Long -gt 0) {
+        LongRun $browser $round $launched.Id $folder $port
+    } else {
+        for ($s = 1; $s -le 3; $s++) {
+            Sample $browser $round $s $launched.Id $folder $port
+            if ($s -lt 3) { Start-Sleep -Seconds 10 }
         }
-        $cpuBefore = $cpuNow; $cpuAt = Get-Date
-        $page = ($renderers | Measure-Object -Maximum).Maximum
-        $state = Ask $port $VideoState
-        $metrics = Metrics $port
-        Say ("  sample {0}: {1:n1} MB in {2} processes; the video's renderer {3} MB (renderers: {4}); engine main {5} MB; gpu {6} MB; the program itself {7} MB" -f $s, ($sum / 1MB), $count, $page, ($renderers -join ", "), $main, $gpu, $own)
-        Say ("    processor, percent of one core over the last {0:n1} s: all {1:n0}; renderers {2:n0}; gpu {3:n0}; engine main {4:n0}; the program itself {5:n0}; the rest {6:n0}" -f $cpuSpan, $cpu.all, $cpu.renderer, $cpu["gpu-process"], $cpu.main, $cpu.program, $cpu.other)
-        Say "    video: $state"
-        Say "    page: $metrics"
-        $parsed = $null
-        if ($state.StartsWith("{")) { $parsed = $state | ConvertFrom-Json }
-        $script:rows += [pscustomobject]@{
-            Browser = $browser; Round = $round; Sample = $s; Total = [math]::Round($sum / 1MB, 1); Renderer = $page; Main = $main; Gpu = $gpu; Program = $own
-            Cpu = [math]::Round($cpu.all); CpuRenderer = [math]::Round($cpu.renderer); CpuGpu = [math]::Round($cpu["gpu-process"])
-            Processes = $count; Quality = $(if ($parsed) { $parsed.quality } else { "" }); Size = $(if ($parsed) { $parsed.size } else { "" })
-            Codec = $(if ($parsed -and $parsed.codec) { ("$($parsed.codec)" -split '[ .]')[0] } else { "" })
-            Frames = $(if ($parsed) { $parsed.frames } else { -1 }); Dropped = $(if ($parsed) { $parsed.dropped } else { -1 }); Error = $(if ($parsed) { $parsed.error } else { "no answer" })
-            Heap = $(if ($metrics -match 'JSHeapTotalSize=([0-9.,]+)MB') { $Matches[1] } else { "" })
-        }
-        if ($s -lt 3) { Start-Sleep -Seconds 10 }
     }
     # Where the program's own memory is, and the video renderer's, by kind.
     $family = Family $launched.Id $folder
@@ -502,6 +617,15 @@ function Run($browser, $round, $port) {
 
 $script:adsSeen = 0
 $port = 9400
+if ($Long -gt 0) {
+    Say "Long: $Long minutes each, the next video every $NextEvery minutes"
+    $Rounds = 0
+    foreach ($browser in @("skanpro", "edge")) {
+        $port++
+        Run $browser 1 $port
+        if ($browser -eq "skanpro" -and -not $script:view) { $script:view = "984x600" }
+    }
+}
 for ($round = 1; $round -le $Rounds; $round++) {
     # SKANPro first, whose page size the others take; the others in turn
     # one way, then the other.
@@ -544,3 +668,22 @@ $summary = foreach ($group in ($script:rows | Group-Object Browser)) {
     }
 }
 Say (($summary | Format-Table -AutoSize | Out-String).TrimEnd())
+if ($Long -gt 0) {
+    Say ""
+    Say "Long: the first minute beside the last, for each (MB; page answers in ms; long tasks ms in that minute):"
+    foreach ($group in ($script:rows | Group-Object Browser)) {
+        $sorted = @($group.Group | Sort-Object Sample)
+        $first = $sorted[0]; $last = $sorted[-1]
+        foreach ($name in @("Total", "Renderer", "Main", "Gpu", "Program", "Heap", "Nodes", "Listeners", "Cpu", "Lag", "LagWorst", "LongMs")) {
+            Say ("  {0,-8} {1,-10} minute {2}: {3,-8} minute {4}: {5}" -f $group.Name, $name, $first.Sample, $first.$name, $last.Sample, $last.$name)
+        }
+        Say ("  {0,-8} dropped frames, last video: {1} of {2}" -f $group.Name, $last.Dropped, $last.Frames)
+    }
+    $trace = Join-Path $PWD "out\skanpro-long.trace"
+    if (Test-Path $trace) {
+        $lines = @(Get-Content $trace)
+        $shown = @($lines | Where-Object { ($_ -split "`t")[1] -eq "dislikes-shown" }).Count
+        $handed = @($lines | Where-Object { ($_ -split "`t")[1] -eq "save-handed" } | ForEach-Object { [double](($_ -split "`t")[2]) } | Sort-Object)
+        Say "  SKANPro's trace: dislike counts shown $shown times; saves $($handed.Count), the window's part (ms) median $(if ($handed.Count) { $handed[[int]($handed.Count / 2)] }) most $(if ($handed.Count) { $handed[-1] })"
+    }
+}

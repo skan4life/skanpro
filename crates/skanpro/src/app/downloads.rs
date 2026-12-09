@@ -451,6 +451,7 @@ impl App {
         trace::note(&format!("privacy-clear\t{}{}{}{}\t{range}", what.history as u8, what.cookies as u8, what.cache as u8, what.downloads as u8));
         if what.history {
             self.history.clear_since(since);
+            self.edit_history_archive(|visit| visit.last < since);
             let sites = self.history.sites();
             self.site_icons.retain(|host| sites.contains(host));
         }

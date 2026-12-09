@@ -215,6 +215,11 @@ pub struct Settings {
     /// service (the owner asked for it; the video's id goes to that
     /// service, which the switch's hint says).
     pub youtube_dislikes: bool,
+    /// When a server turns a page away because the cookies sent with it
+    /// grew too big (400 or 431), drop as few of that site's cookies as
+    /// it takes and load the page again (D-145): the cookies its scripts
+    /// set, biggest first; all of them only if the server still refuses.
+    pub fix_big_cookies: bool,
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
 }
@@ -236,6 +241,7 @@ impl Default for Settings {
             discard_after_minutes: 30,
             mini_on_tab_switch: false,
             youtube_dislikes: true,
+            fix_big_cookies: true,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
         }

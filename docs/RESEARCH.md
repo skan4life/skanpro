@@ -1731,3 +1731,53 @@ right in the test.
 - Not reachable from the cloud container (lens.google.com and google.com
   are refused by its proxy): Lens's real answer is seen only on the
   Windows test machine (picture `29c-lens`) and on the owner's PC.
+
+## 15. What slows or breaks a long-used profile (ask 4, 2026-12-09)
+
+The owner's belief: cookies, site data and history pile up, the browser
+lags and pages break, so they have to be cleared. What the engine (WebView2
+= Chromium) actually does with each, and what SKANPro did:
+
+- Cookies are bounded by the engine itself: 180 per site (eTLD+1), purged
+  down by 30; 3300 in all, purged down by 300, keeping those used in the
+  last 30 days (`kDomainMaxCookies`, `kDomainPurgeCookies`, `kMaxCookies`,
+  `kPurgeCookies`, `kSafeFromGlobalPurgeDays` in
+  https://chromium.googlesource.com/chromium/src/+/master/net/cookies/cookie_monster.cc).
+  The engine looks up only the site's own part of its map for each
+  request (https://www.chromium.org/developers/design-documents/network-stack/cookiemonster/),
+  so their number does not slow pages down.
+- But what is SENT is not bounded: every cookie of a site, up to 180 x
+  4 KB, goes with every request, and servers refuse a long Cookie line:
+  nginx's default `large_client_header_buffers 4 8k` takes no header line
+  over 8 KB and answers "400 Bad Request: Request Header Or Cookie Too
+  Large" (https://linuxize.com/post/fix-nginx-request-header-or-cookie-too-large/);
+  431 is the standard answer (RFC 6585 section 5;
+  https://developer.mozilla.org/docs/Web/HTTP/Reference/Status/431, which
+  names "too many cookies" as the common cause and clearing cookies as the
+  remedy). This is the breakage that "clear your cookies" fixes, and the
+  one SKANPro now mends by itself (D-145).
+  `HttpStatusCode` on WebView2's NavigationCompleted is the server's status
+  for any navigation that got an answer (0 only when none came):
+  https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2navigationcompletedeventargs2
+- The disk cache is bounded by the engine: from the free space, 80 % of
+  it below 100 MB, 80 MB up to 800 MB, 10 % up to 2 GB, 200 MB up to
+  20 GB, 1 % above, and never more than 4 times the default, which on
+  Windows is 320 MB: so 320 MB on any disk with 32 GB free
+  (`PreferredCacheSize` in
+  https://chromium.googlesource.com/chromium/src/+/main/net/disk_cache/cache_util.cc);
+  the least recently used entries go first. Clearing it makes the next
+  visits slower, not faster.
+- Site storage (IndexedDB, Cache Storage, service workers) may use up to
+  60 % of the disk per site, and is evicted, least recently used site
+  first, only when the disk runs short or the browser passes 80 % of it
+  (https://developer.mozilla.org/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
+  It does not slow other sites; it only takes disk space. Left to the
+  engine.
+- History: the engine's own is not what the history page, address bar and
+  new tab page read; SKANPro's is. It was capped at 5000 pages, silently
+  forgetting the rest (D-146 keeps them in an archive), and it was written
+  whole, about 850 KB, on the window's thread after every title change,
+  which is the lag that grew with use (D-142 moved it to a thread of its
+  own).
+- What else SKANPro keeps is bounded: site icons 96 sites, downloads list
+  300, Shield's own log 256 KB.
