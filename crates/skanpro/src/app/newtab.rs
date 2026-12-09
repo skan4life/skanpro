@@ -158,7 +158,10 @@ impl App {
         if trace::on() {
             trace::note(&format!("newtab-suggestions\t{}\t{}", typed.chars().count(), rows.len()));
         }
-        let data = json!({ "q": typed, "rows": rows });
+        // The face the eyes make for it (D-150): read here, with the rows,
+        // so the page asks nothing more for it.
+        let mood = (self.settings.eyes_lively && self.settings.eyes_feelings).then(|| skanpro_core::mascot::mood_of(typed)).flatten().map(skanpro_core::mascot::Mood::name);
+        let data = json!({ "q": typed, "rows": rows, "mood": mood });
         if let Some(ui) = &self.ui {
             ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproSuggest && window.__skanproSuggest({data});"));
         }

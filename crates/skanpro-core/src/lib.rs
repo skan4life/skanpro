@@ -12,6 +12,7 @@ pub mod downloads;
 pub mod history;
 pub mod i18n;
 pub mod import;
+pub mod mascot;
 pub mod mini;
 pub mod naps;
 pub mod omnibox;

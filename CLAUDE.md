@@ -27,7 +27,7 @@ Read these before changing anything, in this order:
 ## Layout
 
 ```
-crates/skanpro-core    platform-independent logic (settings, i18n, omnibox, tabs, dock layout, springs, history, session)
+crates/skanpro-core    platform-independent logic (settings, i18n, omnibox, tabs, dock layout, springs, history, session, the eyes' moods)
 crates/skanpro-shield  ad-block engine wrapper (adblock-rust), list updates, YouTube guard, stats, diagnostics
 crates/skanpro-ui      shell rendering (tiny-skia + cosmic-text), widgets, theme, icons; renders offscreen for tests
 crates/skanpro         the app: winit event loop, wry webviews, platform glue, IPC, internal pages

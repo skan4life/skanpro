@@ -26,6 +26,12 @@ function check(name, ok, detail) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || detail === undefined ? '' : '  ' + JSON.stringify(detail)}`);
 }
 
+// The picture of a logo and what is around it (brows, hats, marks).
+async function clipOf(page, selector = '#mascot', pad = 0.45) {
+  const b = await page.locator(selector).boundingBox();
+  return { x: Math.max(0, b.x - b.width * pad), y: Math.max(0, b.y - b.height * pad * 1.6), width: b.width * (1 + 2 * pad), height: b.height * (1 + 3.2 * pad) };
+}
+
 // The shell's two themes (crates/skanpro-ui/src/theme.rs), as page_data sends them.
 const THEMES = {
   light: { dark: false, bg: '#F4F4F6', surface: '#FFFFFF', ink: '#1B1B1F', ink2: '#62626B', ink3: '#9898A1', hairline: 'rgba(27,27,31,0.09)', hover: 'rgba(27,27,31,0.06)', accent: '#0067C0', danger: '#D93025', on_accent: '#FFFFFF' },
@@ -46,7 +52,7 @@ const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 't
 function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null, lively = true, shortcuts = true } = {}) {
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, dock_tuck: true, reduce_motion: reduce,
-    eyes_lively: lively, sharp_site_icons: true, newtab_shortcuts: shortcuts,
+    eyes_lively: lively, eyes_feelings: true, sharp_site_icons: true, newtab_shortcuts: shortcuts,
     search_engine: 'google', reopen_tabs: false, pins_always: false, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
@@ -208,7 +214,8 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   // A clock of the test's own (the eyes' moods take minutes): the page is
   // booted without waiting on its frames, which this clock holds.
   if (clock) {
-    await page.clock.install();
+    // (At noon: at night the lids hang a little lower.)
+    await page.clock.install({ time: new Date(2026, 11, 9, 12, 0, 0) });
     await page.goto(`http://skanpro.localhost/${name}`);
     await page.evaluate(d => window.__skanproBoot(d), data);
     return { page, said: () => page.evaluate(() => window.__said), errors: [], close: () => context.close() };
@@ -331,10 +338,11 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   const shut = await lidAt();
   await page.mouse.up();
   check('a press on the logo makes it blink', shut > 0, shut);
-  // (A blink of their own may come along: they open again within a moment.)
-  await page.waitForFunction(() => Number((document.querySelector('.lid.upper.right').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) < -200, null, { timeout: 1500 }).catch(() => {});
+  // (A blink of their own may come along: they open again within a moment;
+  // at night they stay a little lower.)
+  await page.waitForFunction(() => Number((document.querySelector('.lid.upper.right').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) < -150, null, { timeout: 1500 }).catch(() => {});
   const open_ = await lidAt();
-  check('and the eyes open again', open_ < -200, open_);
+  check('and the eyes open again', open_ < -150, open_);
 
   // Pulled, the glasses stretch toward the pointer, but not far; let go, they spring back.
   const bodyAt = () => page.evaluate(() => { const m = document.getElementById('mascot').style.transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)\s*scale\(([-\d.]+),\s*([-\d.]+)\)/); return m ? m.slice(1).map(Number) : null; });
@@ -369,10 +377,12 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   for (let i = 0; i < 4; i++) { await page.mouse.click(box.x + 20, box.y + box.height / 2); await page.waitForTimeout(120); }
   await page.waitForTimeout(250);
   const dizzy = await page.evaluate(() => ['left', 'right'].map(s => document.querySelector('.pupil.' + s).style.transform));
-  check('four presses running make them dizzy', dizzy[0] !== dizzy[1], dizzy);
+  const spiral = await page.evaluate(() => SkanEyes.all[0].state().shapes);
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-dizzy.png'), clip: await clipOf(page) });
+  check('four presses running make them dizzy', dizzy[0] !== dizzy[1] && spiral[0] === 'spiral' && spiral[1] === 'spiral', [dizzy, spiral]);
   await page.waitForTimeout(1800);
-  const steady = await page.evaluate(() => ['left', 'right'].map(s => document.querySelector('.pupil.' + s).style.transform));
-  check('... for a moment', steady[0] === steady[1], steady);
+  const steady = await page.evaluate(() => SkanEyes.all[0].state().shapes);
+  check('... for a moment', steady[0] === 'pupil' && steady[1] === 'pupil', steady);
 
   // A search that goes makes them smile: the lower lids come up.
   await page.fill('#q', 'vui');
@@ -383,6 +393,41 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.screenshot({ path: path.join(out, 'newtab-eyes-happy.png') });
   await page.fill('#q', '');
   await page.waitForTimeout(800);
+
+  // A word with a mood typed in the box (D-150): the app reads it with the
+  // rows and the eyes make its face once the typing pauses.
+  const eyeState = () => page.evaluate(() => SkanEyes.all[0].state());
+  await page.mouse.move(640, 700);
+  await page.click('#q');
+  await page.keyboard.type('phim buồn');
+  await page.evaluate(() => window.__skanproSuggest({ q: 'phim buồn', rows: [], mood: 'sad' }));
+  await page.waitForTimeout(150);
+  check('a typed mood waits for the typing to pause', (await eyeState()).mood === null, await eyeState());
+  await page.waitForTimeout(600);
+  const sad = await page.evaluate(() => ({ s: SkanEyes.all[0].state(), lid: document.querySelector('.lid.upper.left').style.transform, brow: Number(document.querySelector('.brow.left').getAttribute('opacity')) }));
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-sad.png'), clip: await clipOf(page) });
+  check('"buồn" makes them sad: lids tipped down outwards, brows up in the middle', sad.s.mood === 'sad' && /rotate\(-/.test(sad.lid) && sad.brow > 0.5, sad);
+  await page.evaluate(() => window.__skanproSuggest({ q: 'phim buồn', rows: [], mood: 'sad' }));
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  check('... and the face goes with the word', (await eyeState()).mood === null, await eyeState());
+  await page.keyboard.type('yêu');
+  await page.evaluate(() => window.__skanproSuggest({ q: 'yêu', rows: [], mood: 'love' }));
+  await page.waitForTimeout(700);
+  check('"yêu" shows hearts for pupils', (await eyeState()).shapes.join() === 'heart,heart', await eyeState());
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-love.png'), clip: await clipOf(page) });
+  await page.fill('#q', '');
+  await page.waitForTimeout(300);
+  // Every face, one picture each, for a person to look at.
+  for (const mood of ['happy', 'laugh', 'love', 'cute', 'shy', 'wink', 'excited', 'yummy', 'proud', 'surprised', 'scared', 'nervous', 'sad', 'cry', 'annoyed', 'angry', 'curious', 'confused', 'sleepy', 'dizzy']) {
+    await page.evaluate(m => SkanEyes.all[0].feel(m, 5000), mood);
+    await page.waitForTimeout(mood === 'wink' ? 350 : 650);
+    await page.screenshot({ path: path.join(out, `face-${mood}.png`), clip: await clipOf(page) });
+  }
+  await page.evaluate(() => SkanEyes.all[0].feel(null));
+  check('a face of each kind was drawn', fs.readdirSync(out).filter(f => f.startsWith('face-')).length >= 20);
+  await page.waitForTimeout(500);
 
   // Taking a tile off, and putting it back.
   await page.locator('.site').nth(1).hover();
@@ -403,27 +448,152 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await close();
 }
 
-// Nobody does anything: the eyes droop after 45 s and close after two
-// minutes; the pointer wakes them.
+// Nobody does anything: the eyes droop after three minutes and fall asleep
+// after five ("để lâu tầm 5p thì nó sẽ ngủ"); then neither the pointer nor
+// typing wakes them, only a press ("quay lại đánh nó mới thức").
 {
   const { page, close } = await open('newtab', boot(), { clock: true });
   const lid = () => page.evaluate(() => Number((document.querySelector('.lid.upper.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
-  const shot = name => page.screenshot({ path: path.join(out, name), clip: { x: 520, y: 80, width: 240, height: 130 } });
+  const sleep = () => page.evaluate(() => SkanEyes.all[0].state().sleep);
+  // Awake eyes blink at random: the most open of a few looks 120 ms apart.
+  const openLid = async () => { let most = Infinity; for (let i = 0; i < 4; i++) { most = Math.min(most, await lid()); await page.clock.runFor(120); } return most; };
+  const shot = name => page.screenshot({ path: path.join(out, name), clip: { x: 500, y: 40, width: 280, height: 170 } });
   await page.mouse.move(700, 300);
   await page.clock.runFor(1000);
-  await page.clock.runFor(46000);
-  const drowsy = await lid();
-  await shot('newtab-eyes-drowsy.png');
-  check('nobody there for 45 s: the eyes droop', drowsy > -150 && drowsy < -40, drowsy);
-  await page.clock.runFor(80000);
+  await page.clock.runFor(60000);
+  const alone = await openLid();
+  check('a minute alone: still awake', alone < -200 && (await sleep()) === 'awake', alone);
+  await page.clock.runFor(121000);
   await page.clock.runFor(1500);
+  const drowsy = await openLid();
+  await shot('newtab-eyes-drowsy.png');
+  check('three minutes alone: the eyes droop', drowsy > -150 && drowsy < -40, drowsy);
+  await page.clock.runFor(120000);
+  await page.clock.runFor(2500);
   const asleep = await lid();
   await shot('newtab-eyes-asleep.png');
-  check('... and after two minutes they close', asleep > 70, asleep);
+  check('... and after five minutes they sleep', asleep > 70 && (await sleep()) === 'asleep', asleep);
   await page.mouse.move(650, 320);
+  await page.mouse.move(600, 300);
   await page.clock.runFor(1500);
-  const woken = await lid();
-  check('the pointer wakes them', woken < -200, woken);
+  check('the pointer does not wake them', (await lid()) > 70 && (await sleep()) === 'asleep', await lid());
+  await page.keyboard.type('a');
+  await page.evaluate(() => window.__skanproSuggest({ q: 'a', rows: [], mood: null }));
+  await page.clock.runFor(500);
+  const peek = await page.evaluate(() => Number((document.querySelector('.lid.upper.right').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
+  await shot('newtab-eyes-peek.png');
+  check('typing makes one eye peek ...', peek < 60, peek);
+  await page.clock.runFor(3000);
+  check('... and they sleep on', (await lid()) > 70 && (await sleep()) === 'asleep', await sleep());
+  const box = await page.locator('#mascot').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.clock.runFor(300);
+  check('a press wakes them, with a start', (await sleep()) === 'awake' && (await page.evaluate(() => SkanEyes.all[0].state().mood)) === 'surprised');
+  await page.clock.runFor(3000);
+  const woken = await openLid();
+  check('... and they are awake again', woken < -150, woken);
+  // Hidden for five minutes (another tab in front), they are asleep when
+  // the tab comes back, and stay so.
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.clock.runFor(310000);
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.clock.runFor(3000);
+  check('back after five minutes in the background: asleep', (await sleep()) === 'asleep' && (await lid()) > 70, await lid());
+  await close();
+}
+
+// Pressed far too often, the eye on the side pressed most gets a pirate's
+// patch ("đánh nhiều quá thì nó sẽ bị đui mắt, đui một bên mang bịt mắt
+// cướp biển"); pressed again, they duck; held still, it is a hug; two quick
+// turns round them make them dizzy, rubbing them tickles.
+{
+  const { page, errors, close } = await open('newtab', boot());
+  const st = () => page.evaluate(() => SkanEyes.all[0].state());
+  const box = await page.locator('#mascot').boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  // Held still a second: a hug, blushing.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.waitForTimeout(1200);
+  const hug = await page.evaluate(() => ({ s: SkanEyes.all[0].state(), blush: Number(document.querySelector('#mascot .blush').getAttribute('opacity')) }));
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-hug.png'), clip: await clipOf(page) });
+  await page.mouse.up();
+  check('held still, the logo is hugged and blushes', hug.s.mood === 'hug' && hug.blush > 0.5, hug);
+  await page.waitForTimeout(1500);
+  // Round and round.
+  await page.mouse.move(cx + 160, cy);
+  for (let i = 0; i <= 40; i++) {
+    const a = i / 40 * Math.PI * 5;
+    await page.mouse.move(cx + Math.cos(a) * 160, cy + Math.sin(a) * 110);
+    await page.waitForTimeout(16);
+  }
+  check('two quick turns round them make them dizzy', (await st()).mood === 'dizzy', await st());
+  await page.waitForTimeout(2200);
+  // Back and forth over them.
+  for (let i = 0; i < 10; i++) { await page.mouse.move(cx + (i % 2 ? 50 : -50), cy, { steps: 2 }); await page.waitForTimeout(25); }
+  check('rubbing them makes them laugh', (await st()).mood === 'laugh', await st());
+  await page.mouse.move(640, 700);
+  await page.waitForTimeout(2600);
+  // Pressed on the left lens, again and again.
+  const lx = box.x + box.width * 270 / 1024, ly = box.y + box.height * 230 / 537;
+  let crossAt = null;
+  for (let i = 0; i < 13; i++) {
+    await page.mouse.click(lx, ly);
+    await page.waitForTimeout(70);
+    const now = await st();
+    if (!crossAt && (now.mood === 'ouch' || now.mood === 'angry')) crossAt = i + 1;
+  }
+  check('pressed often they get cross first', crossAt !== null && crossAt < 12, crossAt);
+  await page.waitForTimeout(1100);
+  const blind = await st();
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-patch.png'), clip: await clipOf(page) });
+  check('... then the left eye gets a pirate\'s patch', blind.patch === 'left' && Number(await page.evaluate(() => document.querySelector('#mascot .patch').getAttribute('opacity'))) > 0.9, blind);
+  await page.waitForTimeout(800);
+  await page.mouse.click(cx, cy);
+  await page.waitForTimeout(40);
+  const ducked = await page.evaluate(() => Number((document.getElementById('mascot').style.transform.match(/translate\(([-\d.]+)px/) || [])[1]));
+  check('patched, a press makes them duck out of the way', Math.abs(ducked) > 6, ducked);
+  check('no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// The patch comes off by itself after a while.
+{
+  const { page, close } = await open('newtab', boot(), { clock: true });
+  const box = await page.locator('#mascot').boundingBox();
+  const rx = box.x + box.width * 740 / 1024, ry = box.y + box.height * 232 / 537;
+  await page.mouse.move(rx, ry);
+  await page.clock.runFor(500);
+  for (let i = 0; i < 14; i++) { await page.mouse.click(rx, ry); await page.clock.runFor(60); }
+  await page.clock.runFor(1500);
+  check('the right lens pressed most: the patch goes on the right', (await page.evaluate(() => SkanEyes.all[0].state().patch)) === 'right');
+  await page.mouse.move(640, 700);
+  await page.clock.runFor(42000);
+  check('... and comes off by itself after 40 s', (await page.evaluate(() => SkanEyes.all[0].state().patch)) === null);
+  await close();
+}
+
+// The day's hat: Christmas, the new year, Tết.
+{
+  const { page, close } = await open('newtab', boot());
+  // Tết 2030 is 2 February in Vietnam (3 February in China): the 6th is its
+  // fifth day, no hat.
+  const hats = await page.evaluate(() => [new Date(2026, 11, 24), new Date(2026, 11, 31), new Date(2027, 1, 6), new Date(2027, 1, 8), new Date(2026, 11, 9),
+    new Date(2027, 1, 5), new Date(2027, 1, 10), new Date(2030, 1, 1), new Date(2030, 1, 6)].map(d => SkanEyes.occasion(d)));
+  check('hats: Christmas, new year, Tết (from its eve to the fourth day, by Vietnam\'s calendar), none on an ordinary day', hats.join() === 'noel,new_year,tet,tet,,tet,,tet,', hats);
+  await close();
+}
+{
+  const { page, close } = await open('newtab', boot());
+  await page.clock.setFixedTime(new Date(2026, 11, 24, 15, 0, 0));
+  await page.evaluate(d => window.__skanproBoot(d), boot());
+  await page.waitForTimeout(500);
+  check('on Christmas Eve the logo wears a hat', (await page.evaluate(() => SkanEyes.all[0].state().hat)) === 'noel');
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-noel.png'), clip: await clipOf(page) });
+  await page.clock.setFixedTime(new Date(2027, 1, 6, 9, 0, 0));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark' }));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-tet.png'), clip: await clipOf(page) });
   await close();
 }
 
@@ -619,7 +789,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: a paused site has a button that looks like one', (await page.locator('#shield-paused-list .btn.small').count()) === 1);
   // The new tab page's eyes and icons, each a switch with a dot that says
   // what on and off do.
-  for (const key of ['newtab_shortcuts', 'eyes_lively', 'sharp_site_icons']) {
+  for (const key of ['newtab_shortcuts', 'eyes_lively', 'eyes_feelings', 'sharp_site_icons']) {
     const sw = page.locator(`[data-setting="${key}"]`);
     const row = page.locator(`label.row[data-info="settings.${key}"]`);
     const words = STRINGS.vi[`settings.${key}.on`] || '';
@@ -632,6 +802,29 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.evaluate(() => scrollTo(0, 0));
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(out, 'settings-light.png') });
+
+  // Every logo on the page has living eyes (D-151): the corner's, the small
+  // SKANPro's, About's. They look where the pointer is.
+  check('settings: three logos, each built with its eyes', await page.evaluate(() => [...document.querySelectorAll('svg[data-logo]')].every(svg => svg.querySelectorAll('image').length === 3) && SkanEyes.all.length === 3));
+  await page.mouse.move(1200, 60);
+  await page.waitForTimeout(700);
+  const corner = await page.evaluate(() => Number((document.querySelector('.brand .pupil.left').style.transform.match(/translate\(([-\d.]+)px/) || [])[1]));
+  check('settings: the corner\'s logo looks at the pointer', corner > 15, corner);
+  await page.locator('.brand svg').click();
+  await page.waitForTimeout(60);
+  const pressed = await page.evaluate(() => document.querySelector('.brand .lid.upper.left').style.transform);
+  check('settings: ... and blinks when pressed', /translateY\((\d|[1-9]\d)/.test(pressed) || /translateY\(-([0-9]|[1-9][0-9])\./.test(pressed), pressed);
+  // About (D-152): the motto, the why, the promise, under a living logo.
+  await page.locator('#about').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  check('about: the motto and the story are there', (await page.locator('#about .motto').textContent()) === STRINGS.vi['settings.about.motto'] && (await page.locator('#about .story').textContent()).includes('Rust'));
+  await page.evaluate(() => window.__skanproUpdate({ on: true, state: 'looking', version: '', pct: 0 }));
+  await page.evaluate(() => window.__skanproUpdate({ on: true, state: 'latest', version: '', pct: 0 }));
+  await page.waitForTimeout(300);
+  check('about: the logos are glad when SKANPro is up to date', await page.evaluate(() => SkanEyes.all.every(m => m.state().mood === 'happy')));
+  await page.screenshot({ path: path.join(out, 'settings-about.png'), clip: await clipOf(page, '#about', 0.05) });
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForTimeout(300);
 
   // The tabs of the last time (D-140) and cookie boxes (D-143), each with
   // its dot saying what on and off do.
