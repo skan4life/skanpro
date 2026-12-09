@@ -7,7 +7,9 @@
 #     -f ref=main -f 'inputs[target]=windows'        (or macos, or all)
 # Results (binaries, logs, screenshots of the running app) are force-pushed
 # to the `dist-windows` / `dist-macos` branches so they can be fetched with
-# plain git.
+# plain git. A run dispatched from any other branch than the integration
+# branch (claude/project-thread-2xzu4l) or main publishes to
+# `dist-windows--<branch, slashes as dashes>` instead (tools/ci/publish.sh).
 #
 # `measure` builds nothing: it measures how much memory SKANPro (the program
 # the last Windows build left), Edge, Chrome and Servo take for the same
