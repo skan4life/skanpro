@@ -113,7 +113,7 @@ impl Source {
 }
 
 /// Is this an address on this computer?
-fn is_loopback(address: &str) -> bool {
+pub fn is_loopback(address: &str) -> bool {
     url::Url::parse(address).ok().is_some_and(|u| matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")))
 }
 

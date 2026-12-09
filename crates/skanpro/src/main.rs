@@ -6,6 +6,7 @@
 mod app;
 mod dislikes;
 mod download;
+mod ext;
 mod incognito;
 mod instance;
 mod keys;
