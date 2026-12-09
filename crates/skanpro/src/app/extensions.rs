@@ -734,6 +734,7 @@ impl App {
                 }
             }
             PopupEvent::Close => self.close_ext_popup("asked"),
+            PopupEvent::Blur => self.close_ext_popup("blur"),
             PopupEvent::Open(url) => {
                 self.close_ext_popup("opened a tab");
                 self.open_address(&url);

@@ -1075,7 +1075,8 @@ function MainLines($reopen) {
     # The page in front is a web page: its video can go into the mini
     # player (D-063), whether it has one or not.
     $mini = Word "menu.mini_player"
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    # (Extensions have a line of their own: this window runs them, D-079.)
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.extensions"), "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 function TabLines($others) {
     $rest = Word "tabmenu.close_others"
@@ -1551,7 +1552,7 @@ function EngineSaid {
     while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
     $answer
 }
-function StartWatched($name, $port) {
+function StartWatched($name, $port, $more = @()) {
     $script:port = $port
     $flag = "--remote-debugging-port=$port"
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $flag
@@ -1568,7 +1569,7 @@ function StartWatched($name, $port) {
             while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
         }
     }
-    StartApp $name @("--window-size", "900x620", "--sound-from", $site5)
+    StartApp $name (@("--window-size", "900x620", "--sound-from", $site5) + $more)
     # The engine is up when it has shown its first page.
     $up = WaitFor 30 { (Loads) -ge 1 }
     Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
@@ -1578,14 +1579,15 @@ function StartWatched($name, $port) {
 }
 # What a script says in the page whose address is like $like; with
 # $gesture, as if a click in the page had run it. Always text: the answer,
-# or why there is none.
-function AskPage($like, $expression, $gesture = $false) {
+# or why there is none. ($types: the kinds of target the engine may list
+# it as; an extension's window is not always a "page".)
+function AskPage($like, $expression, $gesture = $false, $types = @("page")) {
     $socket = $null
     try {
         # (One level is taken off by hand: whether the list arrives as one
         # thing or thing by thing has differed between PowerShells.)
         $pages = @(@(Invoke-RestMethod "http://127.0.0.1:$($script:port)/json/list" -TimeoutSec 3 -NoProxy) | ForEach-Object { $_ })
-        $page = $pages | Where-Object { $_.type -eq "page" -and $_.url -like $like } | Select-Object -First 1
+        $page = $pages | Where-Object { ($types -contains $_.type) -and $_.url -like $like } | Select-Object -First 1
         if (-not $page) { return "no such page (the engine lists: $(@($pages | ForEach-Object { $_.url }) -join ', '))" }
         $socket = [System.Net.WebSockets.ClientWebSocket]::new()
         $limit = [System.Threading.CancellationTokenSource]::new(8000)
@@ -2090,6 +2092,257 @@ if (Test-Path $setup) {
     Check "... while the folder it was in stays" (Test-Path (Join-Path $PWD "ci-install\$named"))
     if ($feedServer -and -not $feedServer.HasExited) { Stop-Process -Id $feedServer.Id -Force }
 }
+
+# ===== 9. Extensions (D-079) =====
+# Added as a person adds them: on an extension's page in a store the top
+# bar offers "Add to SKANPro"; a press fetches the extension, a panel says
+# what it may do, "Add" puts it in. First from the test store on the test
+# server (tools\ci\www\store, made by tools\dev\make-test-extensions.py): a
+# test extension in version 1.0, and 1.1, which asks for one thing more and
+# so waits for the person's yes. The program takes a store on this machine
+# only when told (--extension-store). Then from the two real stores. What
+# an extension's own pages see is asked through the engine's debugging
+# port; what it costs is measured with none and with three.
+$extId = "$(Get-Content 'tools\ci\www\store\id.txt' -ErrorAction Ignore)".Trim()
+$store = "$site/store/"
+$script:folder = Join-Path $PWD "ci-data-ext"
+$script:updates = $false
+# What the app last said of its extensions panel: its face ("list", "ask"
+# or "failed"), its rows and where its parts are, in logical pixels.
+function ExtPanelSaid {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "ext-panel" } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    $f = $line -split "`t", 4
+    if ($f[2] -ne "open") { return $null }
+    $f[3] | ConvertFrom-Json
+}
+function ExtPanels { @(Lines "ext-panel").Count }
+function ExtPanelClick($name) {
+    $said = ExtPanelSaid
+    if (-not $said -or -not $said.parts.$name) { Say "note: the extensions panel has no part '$name' (the app last said: $(Last 'ext-panel'))"; return }
+    $c = Center $said.parts.$name; Click $c[0] $c[1]
+}
+function OpenExtPanel {
+    $opened = ExtPanels
+    $b = Part "extensions"
+    if (-not $b) { Say "note: there is no puzzle button in the top bar ($(Last 'top'))"; return }
+    $c = Center $b; Click $c[0] $c[1]
+    [void](WaitFor 3 { (ExtPanels) -gt $opened })
+    Start-Sleep -Milliseconds 400
+}
+function ClosePanels { $gap = Gap; Click $gap[0] $gap[1]; Start-Sleep -Milliseconds 300 }
+# What the extension's window traced, in one line.
+function PopupLines { (Lines "ext-popup") -join "; " }
+function PopupsShown { @(Lines "ext-popup" | Where-Object { $_ -like "ext-popup shown*" }).Count }
+# SKANPro and its engine together, in MB of private memory.
+function MemoryTotal { [math]::Round(((Get-Process | Where-Object { $_.ProcessName -match "skanpro|msedgewebview2" } | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), 1) }
+function EngineProcesses { @(Get-Process msedgewebview2 -ErrorAction Ignore).Count }
+# How long a page took, from its start: DOMContentLoaded/load, in ms.
+$LoadTiming = "(function () { var n = performance.getEntriesByType('navigation')[0]; return n ? Math.round(n.domContentLoadedEventEnd) + '/' + Math.round(n.loadEventEnd) : 'none'; })()"
+function GoAndWait($address, $seconds) {
+    $before = Loads
+    Go $address
+    [void](WaitFor $seconds { (Loads) -gt $before })
+}
+# The same pages, timed, with and without extensions: a test page three
+# times and a real news site twice (the first visit fills the caches).
+function TimeLoads($label) {
+    $times = @()
+    foreach ($i in 1..3) {
+        GoAndWait "$site/long.html" 15
+        Start-Sleep -Milliseconds 400
+        $times += AskPage "*/long.html" $LoadTiming
+    }
+    $real = @()
+    foreach ($i in 1..2) {
+        GoAndWait "https://vnexpress.net/" 45
+        Start-Sleep -Seconds 3
+        $real += AskPage "https://vnexpress.net/*" $LoadTiming
+    }
+    Say "note: page loads ${label} (DOMContentLoaded/load, ms from the start): $site/long.html $($times -join ' '); vnexpress.net $($real -join ' ')"
+}
+# The browser at rest on one test page: memory and processes.
+function AtRest($label) {
+    CloseExtraTabs
+    GoAndWait "$site/long.html" 15
+    Start-Sleep -Seconds 10
+    Memory "memory, ${label}, one test page:"
+    return (MemoryTotal)
+}
+# Add an extension from its page in a store, as a person does.
+function AddFromStore($address, $id, $label, $shot) {
+    GoAndWait $address 45
+    $offered = WaitFor 15 { ((Last "ext-pill") -eq "offer") -and ($null -ne (Part "addextension")) }
+    Check "${label}: on its page in the store, the top bar offers to add it" $offered "the offer: '$(Last 'ext-pill')'; title '$(Title)'"
+    if (-not $offered) { return $false }
+    Start-Sleep -Milliseconds 600
+    Shot "$shot-offer"
+    $opened = ExtPanels
+    $c = Center (Part "addextension"); Click $c[0] $c[1]
+    $fetched = WaitFor 90 { Traced "ext-fetched`t$id" }
+    Check "${label}: a press fetches it, checks its signatures and unpacks it" $fetched "fetched: $((Lines 'ext-fetched') -join '; '); failed: $((Lines 'ext-failed') -join '; ')"
+    $asked = WaitFor 5 { ((ExtPanels) -gt $opened) -and ((ExtPanelSaid).face -eq "ask") }
+    $said = ExtPanelSaid
+    Check "${label}: ... then the panel asks, with what it may do" ($asked -and $said.parts.confirm -and $said.parts.cancel) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+    Start-Sleep -Milliseconds 500
+    Shot "$shot-ask"
+    ExtPanelClick "confirm"
+    $added = WaitFor 30 { Traced "ext-added`t$id" }
+    Check "${label}: 'Add' puts it in" $added "failed: $((Lines 'ext-add-failed') -join '; ')"
+    Check "${label}: ... the panel lists it, and the offer says it is there" ((WaitFor 5 { (ExtPanelSaid).face -eq "list" }) -and (WaitFor 5 { (Last "ext-pill") -eq "done" })) "the panel: $(Last 'ext-panel'); the offer: '$(Last 'ext-pill')'"
+    Start-Sleep -Milliseconds 500
+    Shot "$shot-added"
+    ClosePanels
+    return $added
+}
+# Something on the extensions page, done as a press there would do it.
+function ExtPage($script) { AskPage "*://localhost/extensions*" $script $true }
+
+StartWatched "extensions" 9335 @("--extension-store", $store, "$site/long.html")
+Check "extensions: the engine runs them, and the top bar has the puzzle button" ((WaitFor 20 { Traced "ext-engine`t" }) -and (WaitFor 5 { $null -ne (Part "extensions") })) "the engine: '$((Lines 'ext-engine') -join '; ')'; the top bar: $(Last 'top')"
+Start-Sleep -Seconds 3
+TimeLoads "with no extension"
+$restNone = AtRest "no extension"
+$processesNone = EngineProcesses
+
+if (AddFromStore "$($store)detail/test/$extId" $extId "the test extension" "50-ext-test") {
+    GoAndWait "$site/long.html" 15
+    Start-Sleep -Milliseconds 500
+    $seen = AskPage "*/long.html" "(document.documentElement.dataset.skanproTestExt || 'none') + ' ' + (document.documentElement.dataset.skanproTestExtMain || 'none')"
+    Check "its scripts run in web pages, in its own world and in the page's" ($seen -eq "1.0 1") "the page says: '$seen'"
+    Ctrl "T"
+    [void](WaitFor 10 { (TabCount) -eq 2 })
+    Start-Sleep -Seconds 1
+    $inside = AskPage "*://localhost/newtab*" "(document.documentElement.dataset.skanproTestExt || 'none') + ' ' + (document.documentElement.dataset.skanproTestExtMain || 'none')"
+    Check "... but not in SKANPro's own pages" ($inside -eq "none none") "the new tab page says: '$inside'"
+
+    # Two tabs at one address, and the one in front is the older one: the
+    # extension must be told which of them it is.
+    GoAndWait "$site/long.html" 15
+    Ctrl "1"
+    [void](WaitFor 5 { (Tabs) -eq "2 0" })
+    Start-Sleep -Seconds 1
+    OpenExtPanel
+    $said = ExtPanelSaid
+    Check "the puzzle button lists it" ($said -and $said.face -eq "list" -and $said.rows -eq 1 -and $said.parts.'row(0)') "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+    Shot "51-ext-list"
+    ExtPanelClick "row(0)"
+    $shown = WaitFor 6 { (PopupsShown) -ge 1 }
+    Start-Sleep -Milliseconds 800
+    Shot "52-ext-popup"
+    Check "a press on it opens the extension's window" $shown "the window: $(PopupLines)"
+    Check "... at the size its page asks for" ((@(Lines "ext-popup" | Where-Object { $_ -like "ext-popup size *" }).Count -ge 1) -and -not ((Lines "ext-popup") -contains "ext-popup no size")) "the window: $(PopupLines)"
+    $script:popupSays = ""
+    [void](WaitFor 10 { $script:popupSays = AskPage "chrome-extension://$extId/popup.html*" "window.__skanproTestResult || ''" $false @("page", "other"); "$($script:popupSays)".StartsWith("{") })
+    Say "note: what the extension's window found: $($script:popupSays)"
+    $r = $null
+    if ("$($script:popupSays)".StartsWith("{")) { $r = $script:popupSays | ConvertFrom-Json }
+    Check "... SKANPro's helper is in its page" ($r -and $r.shim -eq "number") "it found: $($script:popupSays)"
+    Check "... chrome.tabs says the tab in front is the active one, and no other" ($r -and @($r.activeCurrent).Count -eq 1 -and @($r.activeCurrent)[0] -eq "$site/long.html") "it found: $($script:popupSays)"
+    Check "... the very tab in front, not the other one at the same address" ($r -and $r.where -eq "$site/long.html visible") "it found: $($script:popupSays)"
+    Check "... and what the extension keeps works (written when it was installed)" ($r -and $r.storage.installs -eq 1 -and $r.storage.reason -eq "install" -and $r.storage.version -eq "1.0") "it found: $($script:popupSays)"
+    Press $Esc
+    Check "Escape closes the extension's window" (WaitFor 3 { Traced "ext-popup`tclosed`tasked" }) "the window: $(PopupLines)"
+    $before = PopupsShown
+    OpenExtPanel
+    ExtPanelClick "row(0)"
+    [void](WaitFor 6 { (PopupsShown) -gt $before })
+    Start-Sleep -Milliseconds 600
+    ClickPage
+    Check "... and so does a click on the page" (WaitFor 3 { Traced "ext-popup`tclosed`tblur" }) "the window: $(PopupLines)"
+    CloseExtraTabs
+
+    # Its card on the extensions page.
+    OpenExtPanel
+    ExtPanelClick "manage"
+    Check "the panel's 'Manage extensions' opens the extensions page in a tab" (WaitFor 8 { ((Title) -eq "$(Word 'ext.title') - SKANPro") -and ((TabCount) -eq 2) }) (State)
+    Start-Sleep -Seconds 1
+    $card = ExtPage "(function () { var c = document.querySelector('#ext-list .ext'); return c ? c.dataset.id + ' ' + c.querySelector('.ext-version').textContent + ' ' + c.querySelector('.switch').checked : 'none'; })()"
+    Check "... with a card for it, switched on" ($card -eq "$extId 1.0 true") "the page: '$card'"
+    Shot "53-ext-page"
+    [void](ExtPage "document.querySelector('#ext-list .ext-options').click()")
+    Check "its Options open the extension's settings in a tab" (WaitFor 8 { (Title) -eq "Test options - SKANPro" }) (State)
+    Ctrl "W"
+    [void](WaitFor 5 { (Title) -eq "$(Word 'ext.title') - SKANPro" })
+    [void](ExtPage "document.querySelector('#ext-list .switch').click()")
+    Check "its switch turns it off" (WaitFor 5 { Traced "ext-enabled`t$extId`tfalse" }) "$((Lines 'ext-enabled') -join '; ')"
+    Ctrl "1"
+    GoAndWait "$site/long.html" 15
+    Start-Sleep -Milliseconds 500
+    $seen = AskPage "*/long.html" "(document.documentElement.dataset.skanproTestExt || 'none')"
+    Check "... and then its scripts stay out of pages" ($seen -eq "none") "the page says: '$seen'"
+    Ctrl "2"
+    [void](WaitFor 5 { (Title) -eq "$(Word 'ext.title') - SKANPro" })
+    [void](ExtPage "document.querySelector('#ext-list .switch').click()")
+    Check "... and on again" (WaitFor 5 { Traced "ext-enabled`t$extId`ttrue" }) "$((Lines 'ext-enabled') -join '; ')"
+
+    # A newer version that asks for more: it waits on the page for a yes,
+    # and what the extension kept is still there after it.
+    $answers = Join-Path $PWD "tools\ci\www\store\update"
+    Copy-Item (Join-Path $answers "$extId-1.1.xml") (Join-Path $answers "$extId.xml") -Force
+    [void](ExtPage "document.getElementById('ext-look').click()")
+    Check "'Check for updates' finds 1.1, which asks for more and so waits" (WaitFor 30 { Traced "ext-update-waits`t$extId`t1.1" }) "found: $((Lines 'ext-update-found') -join '; '); failed: $((Lines 'ext-update-failed') -join '; ')"
+    Start-Sleep -Seconds 1
+    $waits = ExtPage "(document.querySelector('#ext-list .ext-wait') || {}).textContent || 'none'"
+    Check "... its card says so, with what more it asks for" ($waits -ne "none" -and $waits -like "*1.1*") "the page: '$waits'"
+    Shot "54-ext-update-waits"
+    [void](ExtPage "document.querySelector('#ext-list .ext-wait button').click()")
+    Check "'Update' puts 1.1 in" (WaitFor 30 { Traced "ext-updated`t$extId`t1.1" }) "failed: $((Lines 'ext-add-failed') -join '; ')"
+    Ctrl "1"
+    Start-Sleep -Seconds 1
+    $before = PopupsShown
+    OpenExtPanel
+    ExtPanelClick "row(0)"
+    [void](WaitFor 6 { (PopupsShown) -gt $before })
+    $script:popupSays = ""
+    [void](WaitFor 10 { $script:popupSays = AskPage "chrome-extension://$extId/popup.html*" "window.__skanproTestResult || ''" $false @("page", "other"); "$($script:popupSays)".StartsWith("{") })
+    Say "note: what the extension's window found after the update: $($script:popupSays)"
+    $r = $null
+    if ("$($script:popupSays)".StartsWith("{")) { $r = $script:popupSays | ConvertFrom-Json }
+    Check "... and what the extension kept is still there (the engine says it was updated, not installed anew)" ($r -and $r.storage.installs -eq 2 -and $r.storage.reason -eq "update" -and $r.storage.version -eq "1.1") "it found: $($script:popupSays)"
+    Shot "55-ext-popup-1.1"
+    Press $Esc
+    Start-Sleep -Milliseconds 500
+}
+
+# The real stores. What the stores serve changes over time, but their
+# packages are the ones every Chrome and Edge installs.
+$chromeDark = "eimadpbcbfnmbkopoojfekhnkhdbieeh"; $chromeTranslate = "aapbdbdomjkkjkaonfhkkikfgjllcleb"; $edgeDark = "ifoakfbpdcdoeenechcleahebpibofpc"
+[void](AddFromStore "https://chromewebstore.google.com/detail/dark-reader/$chromeDark" $chromeDark "Dark Reader, from the Chrome Web Store" "56-ext-chrome")
+[void](AddFromStore "https://chromewebstore.google.com/detail/google-translate/$chromeTranslate" $chromeTranslate "Google Translate, from the Chrome Web Store" "57-ext-chrome2")
+if (AddFromStore "https://microsoftedge.microsoft.com/addons/detail/dark-reader/$edgeDark" $edgeDark "Dark Reader, from Edge Add-ons" "58-ext-edge") {
+    # Two Dark Readers would both darken every page: the Edge one goes again.
+    if ((Title) -ne "$(Word 'ext.title') - SKANPro") { OpenExtPanel; ExtPanelClick "manage"; [void](WaitFor 8 { (Title) -eq "$(Word 'ext.title') - SKANPro" }) }
+    Start-Sleep -Seconds 1
+    $pressed = ExtPage "(function () { var b = document.querySelector('#ext-list .ext[data-id=$edgeDark] .btn.danger'); if (!b) return 'none'; b.click(); b.click(); return 'pressed twice'; })()"
+    Check "Remove on its card, pressed twice, removes it" ((WaitFor 10 { Traced "ext-removed`t$edgeDark" }) -and $pressed -eq "pressed twice") "the page: '$pressed'; $((Lines 'ext-removed') -join '; ')"
+    Check "... and its files go" (WaitFor 15 { -not (Test-Path (Join-Path $script:folder "extensions\$edgeDark")) }) "left: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$edgeDark") -Recurse -Name -ErrorAction Ignore) -join ', ')"
+}
+Say "note: the extensions the engine had at the end: $((Lines 'ext-engine') -join '; '); added $((Lines 'ext-added') -join '; '); updated $((Lines 'ext-updated') -join '; '); failed $((Lines 'ext-add-failed') -join '; ') $((Lines 'ext-failed') -join '; ')"
+
+# What three extensions cost: the same pages as before, and the browser
+# at rest.
+TimeLoads "with three extensions (the test one, Dark Reader, Google Translate)"
+$restThree = AtRest "three extensions"
+Say "note: at rest on one test page, SKANPro with its engine: $restNone MB in $processesNone of the engine's processes with no extension, $restThree MB in $(EngineProcesses) with three"
+Shot "59-ext-three"
+
+# A second start: the engine and SKANPro still agree.
+StopApp
+StartApp "extensions-again" @("--window-size", "900x620", "--extension-store", $store)
+Check "after a restart the engine still has them, as SKANPro does" (WaitFor 20 { Traced "ext-engine`t3`tagain 0`tunknown 0`tgone 0" }) "the engine: '$((Lines 'ext-engine') -join '; ')'"
+GoAndWait "$site/long.html" 15
+Start-Sleep -Milliseconds 500
+$seen = AskPage "*/long.html" "(document.documentElement.dataset.skanproTestExt || 'none')"
+Say "note: after the restart (no debugging port this time, so the page cannot be asked): '$seen'"
+OpenExtPanel
+$said = ExtPanelSaid
+Check "... and the puzzle button lists all three" ($said -and $said.face -eq "list" -and $said.rows -eq 3) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+Shot "60-ext-after-restart"
+ClosePanels
+StopApp
+# The store's answer as it was, for a run after this one on the same copy.
+if (Test-Path (Join-Path $PWD "tools\ci\www\store\update\$extId.xml")) { & git checkout -- "tools/ci/www/store/update/$extId.xml" 2>$null }
 
 Say "$($script:fails) failed"
 # What went wrong in this script itself belongs in the log too: a check

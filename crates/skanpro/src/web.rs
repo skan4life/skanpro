@@ -78,8 +78,10 @@ pub enum PopupEvent {
     Size(f64, f64),
     /// Its page has loaded.
     Loaded,
-    /// It lost the keyboard, its page closed itself, or Escape was pressed.
+    /// Its page closed itself, or Escape was pressed.
     Close,
+    /// It lost the keyboard (it closes, as in Chrome).
+    Blur,
     /// It wants this address in a tab of its own.
     Open(String),
 }
@@ -917,7 +919,7 @@ impl TabHost {
         let webview = builder.build_as_child(&*maker.window).map_err(|e| e.to_string())?;
         drop(context);
         let (blur, close) = (tell.clone(), tell);
-        platform::watch_popup(&webview, Box::new(move || blur(PopupEvent::Close)), Box::new(move || close(PopupEvent::Close)));
+        platform::watch_popup(&webview, Box::new(move || blur(PopupEvent::Blur)), Box::new(move || close(PopupEvent::Close)));
         Ok(Popup { webview })
     }
 

@@ -10,10 +10,12 @@ there.) Names that end in .localhost lead here too, which gives the checks
 one site with several hosts (a.shield.localhost, b.shield.localhost, ...):
 browsers take such names for this machine without asking anybody, and try
 ::1 first, so that address is served as well where the machine has it.
-Three addresses are not files: /go?to=ADDRESS answers with a redirect to
+Four addresses are not files: /go?to=ADDRESS answers with a redirect to
 ADDRESS, /routed/data with a line of text (what the page
-www/routed/index.html asks for), and /download with a small file that the
-site offers for keeping, not for showing.
+www/routed/index.html asks for), /download with a small file that the
+site offers for keeping, not for showing, and /store/detail/NAME/ID with
+the test store's page of an extension (its packages are files, in
+www/store).
 
 With LOG, every request that arrives is written to that file, a line each:
 the time (milliseconds since 1970, the clock that Date.now() reads on a
@@ -22,6 +24,7 @@ status. A request that a test page calls failed and that is not in there
 never reached this server.
 """
 import functools
+import html
 import http.server
 import socket
 import sys
@@ -61,6 +64,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Disposition", 'attachment; filename="skanpro-download-test.txt"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if parts.path.startswith("/store/detail/"):
+            ident = html.escape(parts.path.rstrip("/").rsplit("/", 1)[-1])
+            body = ("<!doctype html><meta charset=utf-8><title>Test store</title>"
+                    "<h1>SKANPro test store</h1><p>Extension <code>%s</code></p>" % ident).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

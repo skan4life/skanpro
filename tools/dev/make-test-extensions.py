@@ -11,8 +11,11 @@ the packages are kept, so the ids change each time this is run):
   developer's) and `ids.json` (which id each one is).
 - tools/ci/www/store/: a store on the test server for the Windows checks:
   the test extension in two versions (`crx/<id>.crx` = 1.0,
-  `crx/<id>-1.1.crx`), the update service's answers for "no update"
+  `crx/<id>-1.1.crx`, which also asks for the downloads and so waits for
+  the person's yes), the update service's answers for "no update"
   (`update/<id>.xml`) and for 1.1 (`update/<id>-1.1.xml`), and `id.txt`.
+  The store's pages of an extension (`detail/<name>/<id>`) are made up by
+  tools/ci/serve.py.
 
 A package is a CRX3 file, as the Chrome Web Store serves them: "Cr24",
 version 3, the header's length, the header (a protocol buffer with the
@@ -133,8 +136,9 @@ def tiny():
 
 CONTENT = """// Runs in every page, in the extension's own world.
 document.documentElement.dataset.skanproTestExt = chrome.runtime.getManifest().version;
+// Which tab answers: its address, and whether it is the one shown.
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (message === 'where') reply(location.href);
+  if (message === 'where') reply(location.href + ' ' + document.visibilityState);
 });
 """
 
@@ -180,7 +184,7 @@ POPUP_JS = """(async () => {
 """
 
 
-def test_extension(version, colour):
+def test_extension(version, colour, more=()):
     manifest = {
         "manifest_version": 3,
         "name": "__MSG_name__",
@@ -191,7 +195,7 @@ def test_extension(version, colour):
         "action": {"default_popup": "popup.html", "default_title": "SKANPro test"},
         "options_ui": {"page": "options.html", "open_in_tab": True},
         "background": {"service_worker": "bg.js"},
-        "permissions": ["storage", "tabs"],
+        "permissions": ["storage", "tabs", *more],
         "host_permissions": ["<all_urls>"],
         "content_scripts": [
             {"matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start"},
@@ -240,7 +244,8 @@ def main():
         for old in (STORE / folder).iterdir():
             old.unlink()
     (STORE / "crx" / f"{app}.crx").write_bytes(crx(test_extension("1.0", (40, 110, 220)), tester))
-    (STORE / "crx" / f"{app}-1.1.crx").write_bytes(crx(test_extension("1.1", (40, 170, 90)), tester))
+    # 1.1 asks for one thing more (the downloads): it waits for a yes.
+    (STORE / "crx" / f"{app}-1.1.crx").write_bytes(crx(test_extension("1.1", (40, 170, 90), ["downloads"]), tester))
     (STORE / "update" / f"{app}.xml").write_text(answer(app, None, ""))
     (STORE / "update" / f"{app}-1.1.xml").write_text(answer(app, "1.1", f"http://127.0.0.1:8017/store/crx/{app}-1.1.crx"))
     (STORE / "id.txt").write_text(app + "\n")
