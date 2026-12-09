@@ -1453,7 +1453,7 @@ if ($script:vb -and ($script:vb[2] -gt 0)) {
     $heights = @($found | ForEach-Object { $_[1] }) -join ","
     Check "... largest first, then the smaller, then the sound alone" (($heights -eq "180,90,0") -and $found[2][5]) "the app found: $line"
     Start-Sleep -Milliseconds 700
-    Shot "26f-video-panel"
+    Shot "26v-video-panel"
     $parts = TracedJson "video-panel"
     if ($parts -and $parts.'pick(0)') {
         $c = Center $parts.'pick(0)'; Click $c[0] $c[1]
@@ -1464,7 +1464,7 @@ if ($script:vb -and ($script:vb[2] -gt 0)) {
         $text = [System.Text.Encoding]::ASCII.GetString($bytes)
         Check "... as one MP4 file, its pictures and its sound in it" (($head -eq "ftyp") -and $text.Contains("moov") -and $text.Contains("avc1") -and $text.Contains("mp4a") -and ($bytes.Length -gt 60000)) "the file: $($bytes.Length) bytes, starting '$head'"
         Check "... and nothing of the pieces is left beside it" (-not (Test-Path $videoWork)) "left: $videoWork"
-        Shot "26g-video-downloaded"
+        Shot "26w-video-downloaded"
     } else {
         Check "picking the first downloads it, beside the other downloads" $false "the panel has no such row: '$(Last 'video-panel')'"
     }

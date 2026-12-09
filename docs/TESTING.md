@@ -896,8 +896,8 @@ Windows only (the engines of the Mac and Linux do not run them).
   shows, a click lists 180p, 90p and sound alone (`video-found`,
   `video-panel`), picking the first row saves
   `Downloads\SKANPro video test (180p).mp4` with `ftyp`, `moov`, `avc1`
-  and `mp4a` in it and leaves no `.skanpro` work folder. Shots 26f (the
-  panel) and 26g (the downloads page).
+  and `mp4a` in it and leaves no `.skanpro` work folder. Shots 26v (the
+  panel) and 26w (the downloads page).
 - Trace lines: `video-seen`, `video-look`, `video-scanned`,
   `video-cookies` (how many, never their values), `video-found`,
   `video-panel`, `video-picked`, `video-started`, `video-failed`,
