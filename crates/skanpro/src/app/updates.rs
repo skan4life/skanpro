@@ -39,7 +39,7 @@ impl App {
             _ => None,
         };
         if let (Some(label), Some(ui)) = (button, &mut self.ui) {
-            ui.shell.set_update(label.as_deref());
+            ui.shell.set_update(label);
             self.paint(false);
         }
         // A look that came to nothing does not hide an update that is

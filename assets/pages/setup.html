@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi" data-title="setup.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKANPro</title>
+<link rel="stylesheet" href="/pages.css">
+</head>
+<body data-page="setup">
+<main class="setup" id="setup">
+  <header class="setup-head">
+    <img src="/logo.webp" alt="" width="64" height="34">
+    <h1 id="setup-heading"></h1>
+    <span class="hint" id="setup-version"></span>
+  </header>
+
+  <!-- Installing: where to, then the button. -->
+  <section id="install" hidden>
+    <p class="lede" data-i18n="setup.lede"></p>
+    <div class="drives" id="drives" role="radiogroup" data-i18n-label="setup.drives"></div>
+    <div class="group">
+      <div class="row">
+        <span class="text"><span data-i18n="setup.folder"></span><span class="hint path" id="folder"></span></span>
+        <button type="button" class="btn small" id="pick" data-i18n="setup.change"></button>
+      </div>
+      <label class="row check">
+        <input class="tick" type="checkbox" id="desktop" checked>
+        <span data-i18n="setup.desktop"></span>
+      </label>
+    </div>
+    <p class="note" id="again" hidden></p>
+    <p class="note bad" id="install-failed" role="alert" hidden></p>
+    <div class="setup-foot">
+      <button type="button" class="btn primary big" id="go" data-i18n="setup.install"></button>
+    </div>
+  </section>
+
+  <!-- Installed. -->
+  <section id="done" class="done" hidden>
+    <svg class="done-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="M14.5 24.5l6.5 6.5 13-14"/></svg>
+    <h2 data-i18n="setup.done"></h2>
+    <p class="hint" data-i18n="setup.done.hint"></p>
+    <p class="hint path" id="done-folder"></p>
+    <div class="setup-foot center">
+      <button type="button" class="btn" id="close" data-i18n="setup.close"></button>
+      <button type="button" class="btn primary big" id="open" data-i18n="setup.open"></button>
+    </div>
+  </section>
+
+  <!-- Removing. -->
+  <section id="uninstall" hidden>
+    <p class="lede" data-i18n="uninstall.lede"></p>
+    <div class="group">
+      <label class="row check">
+        <input class="tick" type="checkbox" id="remove-data">
+        <span class="text"><span data-i18n="uninstall.remove_data"></span><span class="hint" data-i18n="uninstall.remove_data.hint"></span></span>
+      </label>
+    </div>
+    <p class="note bad" id="uninstall-failed" role="alert" hidden></p>
+    <div class="setup-foot">
+      <button type="button" class="btn" id="cancel" data-i18n="uninstall.cancel"></button>
+      <button type="button" class="btn primary big danger" id="remove" data-i18n="uninstall.go"></button>
+    </div>
+  </section>
+</main>
+<script src="/pages.js"></script>
+</body>
+</html>

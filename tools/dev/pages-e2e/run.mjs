@@ -73,10 +73,30 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     shield: page === 'settings' ? SHIELD : null,
     history: page === 'history' ? history : null,
     downloads: page === 'downloads' ? downloads : null,
+    update: { on: true, state: 'idle', version: '', pct: 0, current: '0.1.0' },
   };
 }
 
-const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html' };
+// The installer's window, as setup.rs boots it.
+const GB = 1073741824;
+function setupBoot({ mode = 'install', theme = 'light', installed = null, lang = 'vi' } = {}) {
+  return {
+    lang, strings: STRINGS[lang], version: '0.4.0', theme: THEMES[theme], settings: { reduce_motion: false }, features: {},
+    setup: {
+      mode,
+      drives: [
+        { letter: 'C', label: '', free: 61.4 * GB, total: 237 * GB, system: true, removable: false },
+        { letter: 'D', label: 'Data', free: 412 * GB, total: 931 * GB, system: false, removable: false },
+        { letter: 'E', label: '', free: 0.1 * GB, total: 32 * GB, system: false, removable: true },
+      ],
+      suggest: { C: 'C:\\Users\\An\\AppData\\Local\\Programs\\SKANPro', D: 'D:\\SKANPro', E: 'E:\\SKANPro' },
+      folder: installed || 'C:\\Users\\An\\AppData\\Local\\Programs\\SKANPro',
+      installed, pick: true, done: null,
+    },
+  };
+}
+
+const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/setup': 'setup.html' };
 const browser = await chromium.launch();
 
 /** A page of ours, booted with `data`. */
@@ -425,6 +445,76 @@ const row = (page, id) => page.locator('.dl').filter({ has: page.locator('.name'
 {
   const { page, close } = await open('downloads', boot({ page: 'downloads', lang: 'en', downloads: { ...DOWNLOADS, items: DOWNLOADS.items.map(i => ({ ...i, status: i.status.replace('còn', 'about').replace(/,(\d)/g, '.$1') })) } }), { width: 520, height: 760 });
   await page.screenshot({ path: path.join(out, 'downloads-narrow-en.png') });
+  await close();
+}
+
+// ---------- the installer (D-078) ----------
+for (const theme of ['light', 'dark']) {
+  const { page, said, errors, close } = await open('setup', setupBoot({ theme }), { width: 620, height: 520 });
+  check(`setup ${theme}: a tile per drive, the system's chosen`, (await page.locator('.drive').count()) === 3 && (await page.locator('.drive[aria-checked="true"] .drive-name').textContent()) === 'C:');
+  check(`setup ${theme}: a drive without room cannot be picked`, await page.locator('.drive[data-letter="E"]').isDisabled());
+  check(`setup ${theme}: the folder shown is where it goes`, (await page.locator('#folder').textContent()).endsWith('\\Programs\\SKANPro'));
+  await page.screenshot({ path: path.join(out, `setup-${theme}.png`) });
+  await page.click('.drive[data-letter="D"]');
+  check(`setup ${theme}: picking D puts it in D:\\SKANPro`, (await page.locator('#folder').textContent()) === 'D:\\SKANPro' && (await page.locator('.drive[aria-checked="true"]').getAttribute('data-letter')) === 'D');
+  await page.click('#pick');
+  check(`setup ${theme}: "Change…" asks for a folder`, (await said()).some(m => m.t === 'setup.pick'));
+  await page.evaluate(() => window.__setupFolder('F:\\Apps\\SKANPro'));
+  check(`setup ${theme}: a folder picked shows, and no drive tile is chosen`, (await page.locator('#folder').textContent()) === 'F:\\Apps\\SKANPro' && (await page.locator('.drive[aria-checked="true"]').count()) === 0);
+  await page.click('.drive[data-letter="D"]');
+  await page.uncheck('#desktop');
+  await page.click('#go');
+  const asked = (await said()).find(m => m.t === 'setup.install');
+  check(`setup ${theme}: "Install" sends the folder and the shortcut choice`, asked && asked.folder === 'D:\\SKANPro' && asked.desktop === false, asked);
+  check(`setup ${theme}: while it works, the button says so and waits`, await page.locator('#go').isDisabled());
+  await page.evaluate(() => window.__setupDone({ ok: false, why: 'running', detail: '' }));
+  check(`setup ${theme}: a failure is said, and the button comes back`, (await page.locator('#install-failed').textContent()) === STRINGS.vi['setup.failed.running'] && !(await page.locator('#go').isDisabled()));
+  await page.screenshot({ path: path.join(out, `setup-${theme}-failed.png`) });
+  await page.click('#go');
+  await page.evaluate(() => window.__setupDone({ ok: true, folder: 'D:\\SKANPro' }));
+  await page.waitForTimeout(800);
+  check(`setup ${theme}: done, it offers to open SKANPro`, await page.locator('#open').isVisible() && !(await page.locator('#install').isVisible()));
+  await page.screenshot({ path: path.join(out, `setup-${theme}-done.png`) });
+  await page.click('#open');
+  check(`setup ${theme}: "Open SKANPro" asks for it`, (await said()).some(m => m.t === 'setup.open'));
+  check(`setup ${theme}: no errors in the page`, errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, close } = await open('setup', setupBoot({ installed: 'D:\\SKANPro' }), { width: 620, height: 520 });
+  check('setup: installed already, it says the data stays, and picks that folder', (await page.locator('#again').isVisible()) && (await page.locator('#folder').textContent()) === 'D:\\SKANPro');
+  await page.screenshot({ path: path.join(out, 'setup-again.png') });
+  await close();
+}
+{
+  const { page, said, errors, close } = await open('setup', setupBoot({ mode: 'uninstall' }), { width: 520, height: 340 });
+  check('uninstall: the remover shows, not the installer', (await page.locator('#uninstall').isVisible()) && !(await page.locator('#install').isVisible()));
+  check('uninstall: the data stays unless asked', !(await page.locator('#remove-data').isChecked()));
+  await page.screenshot({ path: path.join(out, 'uninstall.png') });
+  await page.check('#remove-data');
+  await page.click('#remove');
+  const asked = (await said()).find(m => m.t === 'uninstall.go');
+  check('uninstall: "Uninstall" says whether the data goes', asked && asked.remove_data === true, asked);
+  check('uninstall: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// ---------- updates in the settings (D-078) ----------
+{
+  const { page, said, close } = await open('settings', boot({ page: 'settings' }));
+  check('settings: the update row says SKANPro looks by itself', (await page.locator('#update-state').textContent()) === STRINGS.vi['settings.update.idle']);
+  await page.click('#update-look');
+  check('settings: "Check for updates" asks to look', (await said()).some(m => m.t === 'update.look'));
+  await page.evaluate(() => window.__skanproUpdate({ on: true, state: 'fetching', version: '0.4.1', pct: 42, current: '0.4.0' }));
+  check('settings: a download in progress shows how far', (await page.locator('#update-state').textContent()).includes('42') && await page.locator('#update-look').isDisabled());
+  await page.evaluate(() => window.__skanproUpdate({ on: true, state: 'ready', version: '0.4.1', pct: 100, current: '0.4.0' }));
+  check('settings: ready, the button puts it in place', (await page.locator('#update-look').textContent()) === STRINGS.vi['settings.update.apply']);
+  await page.locator('#about').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(out, 'settings-update-ready.png') });
+  await page.click('#update-look');
+  check('settings: ... and asks for it', (await said()).some(m => m.t === 'update.apply'));
+  await page.evaluate(() => window.__skanproUpdate({ on: false, state: 'idle', version: '', pct: 0, current: '0.4.0' }));
+  check('settings: a copy that does not update itself says so, without a button', (await page.locator('#update-state').textContent()) === STRINGS.vi['settings.update.off'] && !(await page.locator('#update-look').isVisible()));
   await close();
 }
 

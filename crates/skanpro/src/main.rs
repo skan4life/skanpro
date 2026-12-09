@@ -14,6 +14,7 @@ mod pack;
 mod pages;
 mod platform;
 mod present;
+mod setup;
 mod shield;
 mod suggest;
 mod tasks;
@@ -239,6 +240,46 @@ fn main() {
         trace::begin(path, started);
     }
     trace::note("main");
+    // Removing SKANPro, its last part: done by a copy outside its folder
+    // once the program there has ended (`setup.rs`).
+    if let Some(dir) = &args.uninstall_finish {
+        if let Some(pid) = args.wait_for {
+            platform::wait_for_exit(pid, Duration::from_secs(60));
+        }
+        setup::finish_uninstall(dir, args.remove_data);
+        setup::remove_own_copy();
+        return;
+    }
+    if args.uninstall {
+        let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)) else { std::process::exit(1) };
+        if !args.quiet {
+            setup::run(setup::Mode::Uninstall(dir));
+            return;
+        }
+        if let Err(failure) = setup::uninstall(&dir, args.remove_data) {
+            eprintln!("skanpro: SKANPro was not removed: {failure:?}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    // A program that carries Shield's pack is SKANPro-Setup.exe: it
+    // installs, with a window or (`--install-to`) without.
+    if let Some(release) = setup::this_release() {
+        let Some(dir) = &args.install_to else {
+            setup::run(setup::Mode::Install(release));
+            return;
+        };
+        if let Err(failure) = setup::install(&release, dir, !args.no_desktop_shortcut) {
+            eprintln!("skanpro: SKANPro was not installed: {failure:?}");
+            trace::note(&format!("setup-failed\t{failure:?}"));
+            std::process::exit(1);
+        }
+        return;
+    }
+    if args.install_to.is_some() {
+        eprintln!("skanpro: --install-to is for SKANPro-Setup.exe, which carries what is installed");
+        std::process::exit(2);
+    }
     let home = DataDirs::resolve(args.data_dir.clone());
     // Folders of incognito windows that ended without tidying up.
     std::thread::spawn(incognito::sweep);
@@ -278,6 +319,7 @@ fn main() {
     if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)) {
         if let Some(from) = update::finish(&dir) {
             trace::note(&format!("updated\t{from}\t{}", update::VERSION));
+            platform::set_registered_version(&dir, update::VERSION);
         }
     }
     platform::init();

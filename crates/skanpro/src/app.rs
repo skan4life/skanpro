@@ -2033,10 +2033,7 @@ impl App {
                     }
                     "shield.update" => self.shield.refresh(),
                     "update.look" => self.look_for_update(),
-                    "update.apply" => {
-                        self.apply_update(el);
-                        return;
-                    }
+                    "update.apply" => self.apply_update(el),
                     // The task manager page asks every two seconds while it is shown.
                     "tasks.ask" => {
                         let Some(ui) = &self.ui else { return };

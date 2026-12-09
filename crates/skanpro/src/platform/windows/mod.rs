@@ -2,6 +2,7 @@
 
 mod files;
 mod frame;
+mod install;
 mod menu;
 mod overlay;
 mod procs;
@@ -9,6 +10,10 @@ mod single;
 mod workers;
 
 pub use files::{clear_data, downloads_folder, has_file_dialogs, open_file, pick_folder, save_as, show_in_folder};
+pub use install::{
+    add_shortcuts, default_install_folder, delete_when_gone, drives, profile_in_use, register_app, registered_folder, remove_shortcuts, set_registered_version,
+    unregister_app,
+};
 pub use menu::popup_menu;
 pub use overlay::Overlay;
 pub use procs::{main_frame_id, wait_for_exit};

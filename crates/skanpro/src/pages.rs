@@ -22,6 +22,8 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/tasks" => (HTML, include_bytes!("../../../assets/pages/tasks.html")),
         "/history" => (HTML, include_bytes!("../../../assets/pages/history.html")),
         "/downloads" => (HTML, include_bytes!("../../../assets/pages/downloads.html")),
+        // The installer's window (`setup.rs`); never a tab's.
+        "/setup" => (HTML, include_bytes!("../../../assets/pages/setup.html")),
         "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),
         "/pages.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/pages.js")),
         // The logo (tools/icon/make.py): whole, and in the two layers of the
@@ -101,7 +103,7 @@ mod tests {
     #[test]
     fn every_string_of_the_pages_is_translated() {
         let languages: Vec<_> = ["en", "vi"].into_iter().map(skanpro_core::i18n::I18n::new).collect();
-        for name in crate::app::INTERNAL_PAGES {
+        for name in crate::app::INTERNAL_PAGES.into_iter().chain(["setup"]) {
             let answer = get(&format!("/{name}"));
             let page = std::str::from_utf8(answer.body()).unwrap();
             for attribute in ["data-i18n", "data-i18n-label", "data-i18n-placeholder", "data-title"] {

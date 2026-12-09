@@ -46,13 +46,19 @@ pub fn read_parts(path: &Path) -> io::Result<Option<Parts>> {
     Ok(parts(len, &tail))
 }
 
-/// Copies the program at the front of the release `from` to the file `to`.
+/// Copies the program at the front of the release `from` to the file `to`,
+/// which can then be started.
 pub fn write_program(from: &Path, parts: Parts, to: &Path) -> io::Result<()> {
     let mut source = File::open(from)?.take(parts.program);
     let mut out = File::create(to)?;
     let copied = io::copy(&mut source, &mut out)?;
     if copied != parts.program {
         return Err(bad("the program is cut short"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        out.set_permissions(std::fs::Permissions::from_mode(0o755))?;
     }
     out.sync_all()
 }

@@ -161,7 +161,7 @@ pub fn register_app(dir: &Path, program: &Path, version: &str, size_kb: u32) -> 
     // SAFETY: the key is closed before returning; the data outlive the calls.
     unsafe {
         let mut key = HKEY::default();
-        let made = RegCreateKeyExW(HKEY_CURRENT_USER, UNINSTALL_KEY, None, None, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, None, &mut key, None);
+        let made = RegCreateKeyExW(HKEY_CURRENT_USER, UNINSTALL_KEY, None, PCWSTR::null(), REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, None, &mut key, None);
         if made != ERROR_SUCCESS {
             return Err(format!("the list of apps: error {}", made.0));
         }
@@ -211,7 +211,7 @@ pub fn set_registered_version(dir: &Path, version: &str) {
     // SAFETY: as in `register_app`.
     unsafe {
         let mut key = HKEY::default();
-        if RegCreateKeyExW(HKEY_CURRENT_USER, UNINSTALL_KEY, None, None, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, None, &mut key, None) == ERROR_SUCCESS {
+        if RegCreateKeyExW(HKEY_CURRENT_USER, UNINSTALL_KEY, None, PCWSTR::null(), REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, None, &mut key, None) == ERROR_SUCCESS {
             let _ = RegSetValueExW(key, w!("DisplayVersion"), None, REG_SZ, Some(&wide(version)));
             let _ = RegCloseKey(key);
         }

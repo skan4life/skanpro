@@ -20,6 +20,11 @@
 //!   `answer_download()`), `clear_data()`, the file dialogs
 //!   (`pick_folder()`, `save_as()`, `has_file_dialogs()`), `open_file()`
 //!   and `show_in_folder()`
+//! - installing (D-078): `drives()`, `default_install_folder()`, the
+//!   shortcuts (`add_shortcuts()`, `remove_shortcuts()`), the entry in the
+//!   system's list of apps (`register_app()`, `registered_folder()`,
+//!   `set_registered_version()`, `unregister_app()`), `profile_in_use()`,
+//!   `delete_when_gone()`, and `wait_for_exit()` for updates
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -35,6 +40,67 @@ pub use self::windows::*;
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
+
+/// A drive SKANPro can be installed on (`setup.rs`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Drive {
+    /// `C`, `D`, ...
+    pub letter: String,
+    /// The name the person gave it, if any.
+    pub label: String,
+    /// Free and whole, in bytes.
+    pub free: u64,
+    pub total: u64,
+    /// The drive Windows is on.
+    pub system: bool,
+    /// One that is plugged in (a USB stick).
+    pub removable: bool,
+}
+
+/// Installing is Windows' only so far: elsewhere a folder is all there is.
+#[cfg(not(windows))]
+mod install {
+    use super::Drive;
+    use std::path::{Path, PathBuf};
+
+    pub fn drives() -> Vec<Drive> {
+        Vec::new()
+    }
+
+    pub fn default_install_folder() -> PathBuf {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        home.join(".local").join("lib").join("skanpro")
+    }
+
+    pub fn add_shortcuts(_program: &Path, _desktop: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn remove_shortcuts(_dir: &Path) {}
+
+    pub fn register_app(_dir: &Path, _program: &Path, _version: &str, _size_kb: u32) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn registered_folder() -> Option<PathBuf> {
+        None
+    }
+
+    pub fn unregister_app(_dir: &Path) {}
+
+    pub fn set_registered_version(_dir: &Path, _version: &str) {}
+
+    pub fn profile_in_use(_name: &str) -> bool {
+        false
+    }
+
+    pub fn delete_when_gone(folder: &Path) {
+        // Unix lets a running program's file be deleted.
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+#[cfg(not(windows))]
+pub use install::*;
 
 /// What stands behind a page's request for a window, as the system tells
 /// it (never the page).

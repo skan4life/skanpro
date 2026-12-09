@@ -570,6 +570,7 @@
     });
     document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
     document.getElementById('version').textContent = t('settings.about.version', { v: state.version });
+    renderUpdate();
     document.getElementById('downloads-folder').textContent = state.downloads_folder || '';
     renderAccents();
     renderShortcuts();
@@ -804,7 +805,36 @@
     document.getElementById('shield-log-row').hidden = !state.settings.shield.diagnostics && shield.log.length === 0;
   }
 
+  // Updates (D-078): what the updater said last, and the one button that
+  // looks now, or, once a new version is ready, puts it in place.
+  var UPDATE_WORDS = {
+    idle: 'settings.update.idle', looking: 'settings.update.looking', latest: 'settings.update.latest',
+    fetching: 'settings.update.fetching', ready: 'settings.update.ready', failed: 'settings.update.failed'
+  };
+  function renderUpdate() {
+    var u = state.update;
+    if (!u) return;
+    var button = document.getElementById('update-look');
+    var ready = u.on && u.state === 'ready';
+    document.getElementById('update-state').textContent = u.on ? t(UPDATE_WORDS[u.state] || UPDATE_WORDS.idle, { v: u.version, pct: u.pct }) : t('settings.update.off');
+    button.hidden = !u.on;
+    button.disabled = u.state === 'looking' || u.state === 'fetching';
+    button.textContent = t(ready ? 'settings.update.apply' : 'settings.update.look');
+    button.classList.toggle('primary', ready);
+    button.dataset.ready = ready ? '1' : '';
+  }
+  window.__skanproUpdate = function (u) {
+    if (!state) return;
+    state.update = u;
+    renderUpdate();
+  };
+
   function bindSettings() {
+    document.getElementById('update-look').addEventListener('click', function (e) {
+      var ready = e.target.dataset.ready === '1';
+      e.target.disabled = true;
+      post({ t: ready ? 'update.apply' : 'update.look' });
+    });
     document.getElementById('shield-update').addEventListener('click', function (e) {
       // Until the app answers by booting the page again.
       e.target.disabled = true;
@@ -861,6 +891,117 @@
       }
     });
     bindEyes();
+  }
+
+  // ---------- The installer and the remover (D-078) ----------
+  // One window, three faces: where to install, installed, remove. The app
+  // knows the drives and what each one would hold SKANPro in.
+  var setupFolder = '';
+  function gb(bytes) {
+    return new Intl.NumberFormat(state.lang, { maximumFractionDigits: bytes < 10 * 1073741824 ? 1 : 0 }).format(bytes / 1073741824) + ' GB';
+  }
+  function driveOf(folder) {
+    var m = /^([A-Za-z]):/.exec(folder || '');
+    return m ? m[1].toUpperCase() : null;
+  }
+  function showFolder() {
+    document.getElementById('folder').textContent = setupFolder;
+    var box = document.getElementById('drives');
+    var current = driveOf(setupFolder);
+    box.querySelectorAll('.drive').forEach(function (b) { b.setAttribute('aria-checked', b.dataset.letter === current ? 'true' : 'false'); });
+  }
+  function renderDrives() {
+    var s = state.setup;
+    var box = document.getElementById('drives');
+    box.hidden = s.drives.length === 0;
+    box.textContent = '';
+    s.drives.forEach(function (d) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'drive';
+      b.dataset.letter = d.letter;
+      b.setAttribute('role', 'radio');
+      var tight = d.free < 300 * 1048576;
+      b.disabled = tight;
+      var name = document.createElement('span');
+      name.className = 'drive-name';
+      name.textContent = d.letter + ':';
+      var label = document.createElement('span');
+      label.className = 'drive-label';
+      label.textContent = d.label || t(d.system ? 'setup.drive.system' : d.removable ? 'setup.drive.removable' : 'setup.drive.local');
+      var meter = document.createElement('span');
+      meter.className = 'meter';
+      var used = document.createElement('i');
+      used.style.width = (d.total > 0 ? Math.round(100 * (d.total - d.free) / d.total) : 0) + '%';
+      meter.append(used);
+      var free = document.createElement('span');
+      free.className = 'drive-free';
+      free.textContent = tight ? t('setup.drive.full') : t('setup.drive.free', { n: gb(d.free) });
+      b.append(name, label, meter, free);
+      b.addEventListener('click', function () {
+        setupFolder = s.suggest[d.letter];
+        showFolder();
+      });
+      box.append(b);
+    });
+  }
+  render.setup = function () {
+    var s = state.setup;
+    if (!s) return;
+    var installing = s.mode === 'install';
+    var title = t(installing ? 'setup.title' : 'uninstall.title');
+    document.title = title;
+    document.getElementById('setup-heading').textContent = title;
+    document.getElementById('setup-version').textContent = t('settings.about.version', { v: state.version });
+    document.getElementById('install').hidden = !installing || !!s.done;
+    document.getElementById('done').hidden = !s.done;
+    document.getElementById('uninstall').hidden = installing;
+    if (!installing) return;
+    if (!setupFolder) setupFolder = s.folder;
+    document.getElementById('done-folder').textContent = s.done || '';
+    renderDrives();
+    showFolder();
+    document.getElementById('pick').hidden = !s.pick;
+    var again = document.getElementById('again');
+    again.hidden = !s.installed;
+    again.textContent = s.installed ? t('setup.again', { folder: s.installed }) : '';
+  };
+  function bindSetup() {
+    document.getElementById('pick').addEventListener('click', function () { post({ t: 'setup.pick', folder: setupFolder }); });
+    document.getElementById('go').addEventListener('click', function (e) {
+      e.target.disabled = true;
+      e.target.textContent = t('setup.working');
+      document.getElementById('install-failed').hidden = true;
+      post({ t: 'setup.install', folder: setupFolder, desktop: document.getElementById('desktop').checked });
+    });
+    document.getElementById('open').addEventListener('click', function () { post({ t: 'setup.open' }); });
+    document.getElementById('close').addEventListener('click', function () { post({ t: 'setup.close' }); });
+    document.getElementById('cancel').addEventListener('click', function () { post({ t: 'setup.close' }); });
+    document.getElementById('remove').addEventListener('click', function (e) {
+      e.target.disabled = true;
+      e.target.textContent = t('uninstall.working');
+      document.getElementById('uninstall-failed').hidden = true;
+      post({ t: 'uninstall.go', remove_data: document.getElementById('remove-data').checked });
+    });
+    window.__setupFolder = function (folder) {
+      setupFolder = folder;
+      showFolder();
+    };
+    window.__setupDone = function (said) {
+      var installing = state.setup.mode === 'install';
+      if (said.ok) {
+        state.setup.done = said.folder;
+        render.setup();
+        document.getElementById('open').focus();
+        return;
+      }
+      var box = document.getElementById(installing ? 'install-failed' : 'uninstall-failed');
+      box.textContent = t('setup.failed.' + said.why) + (said.detail ? ' (' + said.detail + ')' : '');
+      box.hidden = false;
+      var button = document.getElementById(installing ? 'go' : 'remove');
+      button.disabled = false;
+      button.textContent = t(installing ? 'setup.install' : 'uninstall.go');
+    };
   }
 
   // An address that names a part of the page (settings#shield) shows that
@@ -938,6 +1079,7 @@
   if (page === 'history') bindHistory();
   if (page === 'downloads') bindDownloads();
   if (page === 'newtab') bindNewTab();
+  if (page === 'setup') bindSetup();
   addEventListener('contextmenu', function (e) { e.preventDefault(); });
   post({ t: 'page.hello', page: page });
   // If the app never answers, show the page rather than nothing.
