@@ -44,7 +44,9 @@ pub const NAP_AGAIN: Duration = Duration::from_secs(60);
 /// saved nothing measurable (RESEARCH 11.1, 13), and it may be waiting to
 /// ring or to show what comes.
 pub const BUSY_SHARE: f64 = 0.02;
-/// A page found quiet is looked at again this long after: it may get busy.
+/// A page found quiet is looked at again about this long after: it may
+/// get busy. All quiet pages on one beat of this length, so that one look
+/// at the engine's processes serves them all.
 pub const QUIET_LOOK: Duration = Duration::from_secs(30);
 /// A page that could not be judged yet (no look at its processes since it
 /// went out of sight) is looked at again this long after.
@@ -119,6 +121,9 @@ pub struct Naps {
     /// Tabs whose page was looked at and not napped (quiet, or not to be
     /// judged yet), and when to look again.
     look_again: HashMap<TabId, Instant>,
+    /// Where the quiet pages' beat (`QUIET_LOOK`) began: the first time a
+    /// page was found quiet.
+    beat: Option<Instant>,
 }
 
 impl Naps {
@@ -132,6 +137,7 @@ impl Naps {
             woken: HashMap::new(),
             refused: HashMap::new(),
             look_again: HashMap::new(),
+            beat: None,
         }
     }
 
@@ -240,9 +246,14 @@ impl Naps {
     }
 
     /// The page was looked at when it could nap and found quiet: it stays
-    /// awake, and is looked at again `QUIET_LOOK` later.
+    /// awake, and is looked at again on the quiet pages' beat, at the first
+    /// beat at least half a `QUIET_LOOK` from now.
     pub fn quiet(&mut self, id: TabId, now: Instant) {
-        self.look_again.insert(id, now + QUIET_LOOK);
+        let beat = *self.beat.get_or_insert(now);
+        let step = QUIET_LOOK.as_nanos();
+        let beats = (now + QUIET_LOOK / 2).saturating_duration_since(beat).as_nanos().div_ceil(step);
+        let again = beat + Duration::from_nanos(u64::try_from(beats * step).unwrap_or(u64::MAX));
+        self.look_again.insert(id, again);
     }
 
     /// The page could not be judged yet: looked at again `LOOK_SOON` later.
@@ -346,6 +357,7 @@ mod tests {
     const A: TabId = TabId(1);
     const B: TabId = TabId(2);
     const C: TabId = TabId(3);
+    const D: TabId = TabId(4);
     const LIMIT: Option<Duration> = Some(Duration::from_secs(30 * 60));
 
     fn page(id: TabId) -> Page {
@@ -465,6 +477,27 @@ mod tests {
         naps.shown(B);
         naps.look(&pages, Some(A), t1 + secs(2));
         assert_eq!(naps.next(&pages[1..2], t1 + secs(2), LIMIT), Some(t1 + secs(2) + FREEZE_AFTER));
+    }
+
+    #[test]
+    fn quiet_pages_found_at_different_times_are_looked_at_again_together() {
+        // One look at the engine's processes then serves them all, rather
+        // than one look for each page at its own time.
+        let mut naps = Naps::new(FREEZE_AFTER);
+        let pages = vec![page(A), page(B), page(C), page(D)];
+        let t0 = Instant::now();
+        naps.look(&pages, Some(A), t0);
+        let t1 = t0 + FREEZE_AFTER;
+        naps.quiet(B, t1);
+        naps.quiet(C, t1 + secs(7));
+        assert_eq!(naps.next(&pages, t1, LIMIT), Some(t1 + QUIET_LOOK));
+        let quiet_due = |naps: &Naps, at: Instant| naps.due(&pages, at, LIMIT).nap.iter().filter(|id| [B, C].contains(id)).count();
+        assert_eq!(quiet_due(&naps, t1 + QUIET_LOOK - secs(1)), 0);
+        assert_eq!(quiet_due(&naps, t1 + QUIET_LOOK), 2);
+        // Found quiet more than half the time before the next look: the one after.
+        naps.quiet(D, t1 + secs(20));
+        assert!(!naps.due(&pages, t1 + QUIET_LOOK, LIMIT).nap.contains(&D));
+        assert!(naps.due(&pages, t1 + QUIET_LOOK * 2, LIMIT).nap.contains(&D));
     }
 
     #[test]

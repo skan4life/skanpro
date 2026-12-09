@@ -1633,6 +1633,17 @@ titles only in sight; the timer's and the upload's titles are read with
   20.13 s; 400 MB as fast as the machine serves it in parts 5.00 s, in
   one piece 3.07 s. Byte for byte the server's file all four times.
 
+Run 40 (48307385734, commit fce54c5), the same without downloads in parts:
+as built 47 to 78 ms of processor time in 10 s against 8094 to 8312
+with no naps; working set 227 to 231 MB against 267 to 269, committed
+479 MB against 498 to 503. It also showed a fault of D-086 as built:
+after the switches every page out of sight was found `not-yet` every
+2 s (82 times in the round), because each look started every page's time
+again and the pages came up half a second apart; the busy tab 4 never
+napped again, and came back awake. Fixed (D-086). The timer counted 50 in
+103 s out of sight, never napped: Chromium's own throttling (13.6) varies
+from run to run, so its check now compares with the round with no naps.
+
 ### 13.6 Chromium's own rule for timers out of sight
 
 - A page out of sight has its timers woken at most once a second, and

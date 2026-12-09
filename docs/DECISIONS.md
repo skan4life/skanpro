@@ -1965,6 +1965,16 @@ tabs should be dragged to reorder and should have their sites' icons.
   minute out of sight (intensive wake-up throttling, RESEARCH 13.6), on
   by default in its browsers and in WebView2 as measured here. It is also
   part of why a quiet page out of sight costs next to nothing awake.
+- Run 40 (fce54c5) found a fault: once the pages out of sight came up
+  for judging at their own times, half a second apart, each look at the
+  engine's processes became where every page's time started, so no page's
+  time was ever a second long: all were found "not yet" every 2 s for
+  good, a busy page woken and left again never napped again, and the app
+  looked at the processes several times a second. Now each process keeps
+  its looks of the last minute (`Busy::KEPT`), and a page's share runs
+  from the first look since it went out of sight; quiet pages are looked
+  at again together, on one 30-second beat (`Naps::quiet`), so one look
+  serves them all. A smoke check counts the "not yet" answers.
 
 ## D-087 Big downloads stay in one piece: Chromium's downloads in parts are not turned on (rejected after measuring, my call; the owner asked for downloads that use the whole line, and to leave what cannot be done right)
 

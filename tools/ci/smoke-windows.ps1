@@ -1565,6 +1565,14 @@ NapTabs "off" @("--freeze-after", "3600")
 foreach ($i in 1..3) { Say "note: naps off, nine tabs out of sight, sample ${i} of 3: $(UseOverTen)" }
 SwitchAround "off"
 Check "(naps off: no tab napped)" (@(Lines "tab-frozen").Count -eq 0) "frozen: $((Lines 'tab-frozen') -join '; ')"
+# What the timer counts out of sight with no naps at all: Chromium's own
+# rule for timers out of sight (RESEARCH 13.6), the measure for the round
+# where every page may nap.
+Ctrl "9"
+[void](WaitFor 5 { (TimerTicks) -ge 0 })
+$script:timerOffTicks = TimerTicks
+$script:timerOffOn = [math]::Round(((Get-Date) - $script:timerFrom).TotalSeconds)
+Say "note: naps off: the timer out of sight counted $($script:timerOffTicks) in $($script:timerOffOn) s"
 StopApp
 
 NapTabs "busy" @()
@@ -1576,6 +1584,11 @@ Check "the pointer on a napping tab's tile wakes it before the click" ((@(Lines 
 Check "Ctrl going down wakes the tab that Ctrl+Tab brings" ((@(Lines "tab-woken" | Where-Object { $_ -eq "tab-woken 4 ctrl" }).Count -ge 1) -and (BackLike "4 * woken")) "woken: $((Lines 'tab-woken') -join '; '); back: $((Lines 'tab-back') -join '; ')"
 Check "a napping tab brought back with no warning comes back without loading its page again" ((BackLike "4 * frozen") -and ((LoadsOf "*busy.html*") -eq $script:busyLoads)) "back: $((Lines 'tab-back') -join '; ')"
 BusyWentOn
+# Run 40: after the switches every page out of sight was found "not yet"
+# every two seconds for good (a look taken for one page started the
+# others' time again), and no busy page napped again.
+$notYet = @(Lines "tab-cpu" | Where-Object { $_ -like "tab-cpu * not-yet" }).Count
+Check "... and the pages out of sight are judged, not looked at again and again" ($notYet -le 10) "not yet judged: $notYet times; judged: $(@(Lines 'tab-cpu').Count - $notYet) times"
 Shot "26h-napped-tab-back"
 StopApp
 
@@ -1592,14 +1605,16 @@ Ctrl "8"
 [void](WaitFor 5 { (Title) -like "Chat *" })
 Start-Sleep -Milliseconds 500
 Check "... and the chat out of sight heard its site all along" (((ChatWait) -ge 0) -and ((ChatWait) -lt 2.5)) "title '$(Title)' (messages, the longest wait between two in s)"
-# The timer: Chromium itself lets the timers of a page out of sight wake
-# every second only for its first minute out of sight, then once a minute
-# (intensive wake-up throttling, Chrome and Edge alike; RESEARCH 13.6). A
-# page that napped would count nothing at all while it napped.
+# The timer: Chromium itself wakes the timers of a page out of sight at
+# most once a second for its first minute out of sight, then once a minute
+# (intensive wake-up throttling; RESEARCH 13.6), and on this machine it
+# also skips some in that first minute (runs 39 and 40: 61 and 50 in about
+# 100 s, never napped). So the count is held to the round with no naps: a
+# page that napped after five seconds would have counted about five.
 [Native]::Press([byte[]]@(0x11), 0x09); Start-Sleep -Milliseconds 300
 [void](WaitFor 5 { (TimerTicks) -ge 0 })
 $timerOn = [math]::Round(((Get-Date) - $script:timerFrom).TotalSeconds)
-Check "... and the timer out of sight counted, as the engine lets any page out of sight count" ((TimerTicks) -ge ([math]::Min($timerOn, 60) - 3)) "ticks: $(TimerTicks), seconds since it started: $timerOn"
+Check "... and the timer out of sight counted as with no naps at all" (($script:timerOffTicks -ge 10) -and ((TimerTicks) -ge [math]::Floor($script:timerOffTicks / 2))) "ticks: $(TimerTicks) in $timerOn s; with no naps: $($script:timerOffTicks) in $($script:timerOffOn) s"
 Ctrl "9"
 Check "... and the file's pieces all went, the page says so" (WaitFor 5 { (Title) -like "Upload 10 *" }) "title '$(Title)'"
 StopApp

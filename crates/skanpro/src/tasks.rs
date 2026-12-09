@@ -110,11 +110,18 @@ impl Sampler {
 /// How busy pages out of sight keep the processor (D-086), from looks at
 /// the engine's processes. A page's share is the busiest of the processes
 /// that serve it (another site's frame inside it runs in a process of its
-/// own), over the time since a look taken while it was out of sight: what
-/// it did in sight (drawing, scrolling) says nothing of what it does out
-/// of it.
+/// own), over the time since the first look taken while it was out of
+/// sight: what it did in sight (drawing, scrolling) says nothing of what it
+/// does out of it.
+///
+/// Each process keeps its looks of the last `KEPT`, not only the last one:
+/// pages come up for judging at their own times, and a look taken for one
+/// must not start the others' time again (run 40: judged half a second
+/// apart, no page's time was ever a second long, and none was judged).
 pub struct Busy {
-    last: HashMap<u32, (Instant, u64)>,
+    /// For each process, oldest first: when it was looked at, and the
+    /// processor time it had used by then.
+    looks: HashMap<u32, Vec<(Instant, u64)>>,
 }
 
 /// What a look says of one page out of sight.
@@ -133,14 +140,19 @@ pub enum Share {
 impl Busy {
     /// Shares over less time than this say little.
     pub const SHORTEST: std::time::Duration = std::time::Duration::from_secs(1);
+    /// Looks older than this are forgotten (a process's newest is kept):
+    /// a share is over the last minute or less, so that a page that has
+    /// lately become busy is not hidden by a long quiet time before.
+    pub const KEPT: std::time::Duration = std::time::Duration::from_secs(60);
 
     pub fn new() -> Self {
-        Self { last: HashMap::new() }
+        Self { looks: HashMap::new() }
     }
 
-    /// The share of `frame`'s page, out of sight since `since`, between the
-    /// last look and this one (`procs`, `now`). `hidden`: the main frames
-    /// of every page out of sight; a process that serves any other says
+    /// The share of `frame`'s page, out of sight since `since`, from the
+    /// first look kept that was taken since then, and at least `SHORTEST`
+    /// ago, to this one (`procs`, `now`). `hidden`: the main frames of
+    /// every page out of sight; a process that serves any other says
     /// nothing about them.
     pub fn share(&self, procs: &[ProcessUse], frame: u32, hidden: &[u32], since: Instant, now: Instant) -> Share {
         let mut found = Share::Unknown;
@@ -148,14 +160,11 @@ impl Busy {
             if !p.frames.iter().all(|f| hidden.contains(f)) {
                 return Share::Unknown;
             }
-            let Some(&(then, used)) = self.last.get(&p.pid) else {
+            let first = self.looks.get(&p.pid).and_then(|looks| looks.iter().find(|(then, _)| *then >= since && now.saturating_duration_since(*then) >= Self::SHORTEST));
+            let Some(&(then, used)) = first else {
                 found = Share::NotYet;
                 continue;
             };
-            if then < since || now.saturating_duration_since(then) < Self::SHORTEST {
-                found = Share::NotYet;
-                continue;
-            }
             let share = p.cpu.saturating_sub(used) as f64 / (now.duration_since(then).as_secs_f64() * 1e7);
             found = match found {
                 Share::Of(most) => Share::Of(most.max(share)),
@@ -166,12 +175,15 @@ impl Busy {
         found
     }
 
-    /// Note where every process stands: the start of the next share. The
-    /// processes gone are forgotten.
+    /// Note where every process stands, for the shares to come. The
+    /// processes gone are forgotten, and looks older than `KEPT`.
     pub fn note(&mut self, procs: &[ProcessUse], now: Instant) {
-        self.last.retain(|pid, _| procs.iter().any(|p| p.pid == *pid));
+        self.looks.retain(|pid, _| procs.iter().any(|p| p.pid == *pid));
         for p in procs {
-            self.last.insert(p.pid, (now, p.cpu));
+            let looks = self.looks.entry(p.pid).or_default();
+            let old = looks.iter().take_while(|(then, _)| now.saturating_duration_since(*then) > Self::KEPT).count();
+            looks.drain(..old.min(looks.len().saturating_sub(1)));
+            looks.push((now, p.cpu));
         }
     }
 }
@@ -271,7 +283,29 @@ mod tests {
         assert_eq!(busy.share(&look(0, 0), 99, &hidden, secs(1), secs(6)), Share::Unknown, "no process says it serves it");
         // A process that went away is forgotten.
         busy.note(&look(0, 0)[..1], secs(6));
-        assert_eq!(busy.last.len(), 1);
+        assert_eq!(busy.looks.len(), 1);
+    }
+
+    #[test]
+    fn looks_taken_for_other_pages_do_not_keep_a_page_from_being_judged() {
+        // Run 40: the pages out of sight came up for judging one after
+        // another, half a second apart, and each look became where every
+        // page's time started: none was ever a second old when its page's
+        // turn came, and no page was judged again.
+        let mut busy = Busy::new();
+        let t0 = Instant::now();
+        let ms = |m: u64| t0 + Duration::from_millis(m);
+        let look = |cpu: u64| vec![proc(1, Kind::Page, &[10], 0, cpu)];
+        // Out of sight since t0: the look as it went, then two for others.
+        busy.note(&look(0), ms(100));
+        busy.note(&look(1_000_000), ms(1_600));
+        busy.note(&look(2_000_000), ms(2_100));
+        // 0.23 s of processor time in the 2.3 s since the first look.
+        let Share::Of(share) = busy.share(&look(2_300_000), 10, &[10], t0, ms(2_400)) else { panic!("not judged") };
+        assert!((share - 0.1).abs() < 1e-9, "{share}");
+        // Looks older than a minute are forgotten, but for the newest.
+        busy.note(&look(9_000_000), ms(63_100));
+        assert_eq!(busy.looks[&1].iter().map(|(then, _)| *then).collect::<Vec<_>>(), vec![ms(2_100), ms(63_100)]);
     }
 
     #[test]

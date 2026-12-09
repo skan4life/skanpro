@@ -852,11 +852,15 @@ Windows only (the engines of the Mac and Linux do not run them).
   woken by the Ctrl of Ctrl+3, as the first tab's neighbour, and is still
   awake) is not loaded again and goes on; with every page napping, the
   chat, the timer and the upload stay awake and do what they do.
-- The timer's count: Chromium wakes the timers of a page out of sight every
-  second for its first minute out of sight, then once a minute (intensive
-  wake-up throttling, RESEARCH 13.6), so a timer out of sight longer than a
-  minute is behind in any Chromium browser. The check asks for every second
-  of that first minute; a page that napped would have counted none.
+- The timer's count: Chromium wakes the timers of a page out of sight at
+  most once a second for its first minute out of sight, then once a minute
+  (intensive wake-up throttling, RESEARCH 13.6), and skips some in that
+  minute too (61 and 50 in about 100 s in runs 39 and 40), so a timer out
+  of sight is behind in any Chromium browser. The round with no naps reads
+  the timer as well, and with every page napping it must count at least
+  half as much; one that napped after five seconds would count about five.
+- In the round as shipped, the pages out of sight must be judged: at most
+  ten `tab-cpu ... not-yet` answers (run 40 had 82, a fault since fixed).
 - Downloads in parts (D-087, not shipped) were measured in runs 38 and 39
   by a section 11 that is gone since; to measure them again, take
   `tools/ci/serve.py`'s `/big` and the section from commit a29b86d.
