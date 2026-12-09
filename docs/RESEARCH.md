@@ -1934,7 +1934,7 @@ lags and pages break, so they have to be cleared. What the engine (WebView2
 GitHub's Windows runner (as in 12.4), `target=youtube minutes=20`, one
 video each at hd1080, a sample a minute.
 
-- Run 48358448329 (e82b1be's parent, the next video every 3 minutes):
+- Run 48358448329 (at 283e28a, the next video every 3 minutes):
   YouTube asked the runner to sign in "to prove you're not a robot" from
   the second video on, in Edge too, so only the first 3 minutes were a
   video. In minute 20 SKANPro's video renderer went from 141 to 731 MB,
