@@ -2997,6 +2997,7 @@ tabs should be dragged to reorder and should have their sites' icons.
   way to a password bubble or list. Windows only for now (where SKANPro
   draws over the page); on macOS and Linux the switch is on the
   passwords page and in settings.
-- Not a sync between computers: that needs a place both can reach, which
-  is asked of the owner on its own (cross-device card). What is here
-  follows one profile on this PC, one way.
+- Not a sync between computers: that needs a place both can reach. Asked,
+  the owner said he needs none (he keeps neither OneDrive nor Google
+  Drive, 2026-12-10). What is here follows one profile on this PC, one
+  way.

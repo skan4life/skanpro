@@ -1312,7 +1312,7 @@ minutes; those runs are not counted here.
   11b written (TESTING, "Bringing in another browser at every start"):
   an Edge profile made on the runner with DPAPI and AES-GCM as Edge keeps
   it.
-- Not done: Google sign-in (above); sync between two computers (asked of
-  the owner on a card: through his OneDrive or Google Drive folder,
-  sealed end to end, or not at all); the offer on macOS and Linux (no
-  window over the page there yet).
+- Not done: Google sign-in (above); sync between two computers (the owner
+  needs none: "nếu có tôi cũng đâu cần đồng bộ", and he keeps neither
+  OneDrive nor Google Drive); the offer on macOS and Linux (no window
+  over the page there yet).
