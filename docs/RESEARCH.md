@@ -1534,3 +1534,48 @@ in parts).
 - 4K video: what makes it cheap is the graphics card decoding it (D-084,
   0.4.5). Nothing more was found to take off it without taking off
   quality.
+
+### 13.5 Measured: run 38 (48293700395, commit 7b33c34)
+
+Hosted Windows Server 2025, 2 cores, no graphics card, WebView2
+158.0.4370.45. Ten tabs, nine out of sight (TESTING.md, "Tabs that nap");
+three samples of 10 s per round; memory of all of SKANPro's and the
+engine's processes.
+
+| round | private working set (Task Manager) | committed | processor time in 10 s |
+|---|---|---|---|
+| no naps | 280.8, 282.3, 280.9 MB | 510.6, 509.0, 503.0 MB | 9016, 8953, 8844 ms |
+| as built (busy pages nap) | 262.4, 265.3, 265.4 MB | 494.9, 495.1, 494.3 MB | 8984, 8906, 9078 ms |
+| every page naps (`--nap-quiet`) | 193.1, 196.3, 198.9 MB | 487.5, 488.7, 489.4 MB | 8906, 8859, 8984 ms |
+
+- No page napped in the second round: the busy test pages counted their
+  rounds in their titles out of sight, and the title rule kept them
+  awake, as it should (fixed in the test pages for run 39). So the first
+  two rounds differ by nothing but chance: about 15 MB of working set and
+  of committed memory is the noise between two starts.
+- Quiet pages napping (the third round: the test pages, Wikipedia and
+  VnExpress froze; the chat, the timer and the upload were kept awake by
+  their rules and stayed awake): the working set fell by about 75 MB, the
+  committed memory by 12 MB, within the noise. Freezing asks the engine
+  for less memory; what it gives is mostly paged out, not given back. The
+  processor time did not change: the quiet pages out of sight cost next
+  to nothing awake (their shares, `tab-cpu`: 0 to 1.5 % of one
+  processor; Wikipedia up to 0.6, VnExpress up to 1.5).
+- Coming back: a quiet page that had napped came back in 34 ms (the
+  engine wakes it as it is shown), against 30 and 31 ms awake. Ctrl going
+  down woke the napping neighbours (`tab-woken ... ctrl`), and they came
+  back `woken` in 38 and 53 ms. The pointer test had nothing to wake (its
+  tab was kept awake by its title).
+- The chat out of sight heard every message (the longest wait under
+  2.5 s); the upload's ten pieces all arrived while it was out of sight.
+- WebView2 158 never reported the chat's WebSocket to
+  `WebResourceRequested` (no line from a trace written for it): page.js's
+  word is what keeps a chat awake.
+- Downloads: 400 MB at full speed went in three parts (the second and
+  third requests 0.63 s after the first, from 133 and 267 MB on), 4.19 s,
+  against 3.93 s in one piece. 40 MB held to 4 MB/s per connection was not
+  split (one request, 10.04 s; in one piece 10.06 s). The engine decides
+  once, as the file starts, whether more than 2 s are left at the speed so
+  far; my reading is that the first bytes arrive here in a burst and the
+  file seemed nearly done. Run 39 uses 160 MB at 8 MB/s. Both files came
+  down byte for byte.
