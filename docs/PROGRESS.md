@@ -969,3 +969,8 @@ and takes a few minutes; those runs are not counted here.
   `tools/ci/www/video/`.
 - Not yet: macOS and Linux have no panels over the page, so the button
   does not show there; cookies are only asked of WebView2.
+- Windows run 50 (48348233637) at 5c6e4c0, merged with 1b346d2 (0.4.7):
+  all 7 video checks passed (the engine saw the playlist, the button,
+  180p/90p/sound alone, one MP4 with avc1 and mp4a, no pieces left);
+  shots 26v and 26w. 7 failed, all in the page menu and Google Lens part
+  (D-089), the same 7 as run 49 at 1b346d2 on the integration branch.
