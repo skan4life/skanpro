@@ -338,7 +338,7 @@ check "... while other sites are filtered" 20 shield_is "${FILTERED% frame=*}"
 # is the last of them.
 read -r count page < <(tabs)
 open_menu 1 $(part menu)
-check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
 pick Down Return
 check "... and its first line opens a tab" 5 tabs_are "$((count + 1)) $count"
 open_menu 3 $(tab_at "$page")
@@ -357,7 +357,7 @@ check "(the second tab's menu)" 3 menu_like '^tab 1: '
 pick Down Down Down Return
 check "Close tab closes the tab that was clicked" 5 tabs_are "1 0"
 open_menu 1 $(part menu)
-check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
 pick Down Down Down Return
 check "... and does" 5 tabs_are "2 1"
 over_bar; xdotool key ctrl+w
