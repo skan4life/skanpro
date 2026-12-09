@@ -177,9 +177,18 @@ pub type Send = Rc<dyn Fn(WebEvent)>;
 /// to no view).
 pub type Judge = Box<dyn Fn(&str, Kind, Option<&str>) -> Verdict>;
 
-/// Told that a frame inside a view's page is setting off for an address,
-/// where the engine says so.
-pub type FrameHook = Box<dyn Fn(&str)>;
+/// Told of the frames inside a view's page, where the engine says so:
+/// `starting`, that one is setting off for an address; `loaded`, that the
+/// document at an address is there in one, and the answer is script to run
+/// in that frame, if any.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct FrameHook {
+    pub starting: Box<dyn Fn(&str)>,
+    pub loaded: Box<FrameScript>,
+}
+
+/// Given a frame's address, the script to run in it, if any.
+pub type FrameScript = dyn Fn(&str) -> Option<String>;
 
 /// Told of a service worker that hung while starting and was stopped for
 /// it: the address of its script, and for how long it had been starting.
@@ -498,10 +507,23 @@ impl Maker {
                 verdict
             }
         });
-        let on_frame: FrameHook = Box::new({
-            let (shield, shared) = (self.shield.clone(), shared.clone());
-            move |url| shared.heading_for(&shield, url, Some(false))
-        });
+        let on_frame = FrameHook {
+            starting: Box::new({
+                let (shield, shared) = (self.shield.clone(), shared.clone());
+                move |url| shared.heading_for(&shield, url, Some(false))
+            }),
+            // A cookie box in a frame of its own (D-148).
+            loaded: Box::new({
+                let (shield, shared) = (self.shield.clone(), shared.clone());
+                move |url| {
+                    let script = shield.frame_consent(&shared.shield, url)?;
+                    if trace::on() {
+                        trace::note(&format!("consent-frame\t{}\t{}", host_of(url).unwrap_or_default(), script.len()));
+                    }
+                    Some(script)
+                }
+            }),
+        };
         platform::webview_created(&webview, &self.engine, &send, &shared.platform, on_frame);
         let mut view = View { webview, shared, judge: None };
         match start {

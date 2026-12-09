@@ -92,6 +92,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def sp_message(self):
+        # Sourcepoint's first question about cookies, as it looks inside its
+        # frame (www/consent-frame.html): its buttons carry the classes
+        # that say which choice they are; pressing one tells the page.
+        body = (
+            "<!doctype html><meta charset=utf-8><title>SP message</title>"
+            "<style>body{font:16px sans-serif;margin:16px}button{font-size:16px;margin-right:10px;padding:8px 14px}</style>"
+            "<div class=message-container><p>We and our partners use cookies.</p>"
+            "<button class='message-component message-button sp_choice_type_12' data-choice=12>Settings</button>"
+            "<button class='message-component message-button sp_choice_type_13' data-choice=13>Reject all</button>"
+            "<button class='message-component message-button sp_choice_type_11' data-choice=11>Accept all</button></div>"
+            "<script>var said={11:'accepted',12:'settings',13:'rejected'};"
+            "document.querySelectorAll('button').forEach(function(b){b.onclick=function(){parent.postMessage('sp:'+said[b.dataset.choice],'*');};});</script>"
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         # A piece of a file a page sends (www/upload.html): read and
         # counted, nothing kept.
@@ -117,6 +137,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         parts = urllib.parse.urlsplit(self.path)
         if parts.path in ("/cookies/signin", "/cookies/fat"):
             self.cookies(parts.path)
+            return
+        if parts.path == "/index.html" and "message_id" in urllib.parse.parse_qs(parts.query):
+            self.sp_message()
             return
         if parts.path == "/socket" and self.headers.get("Upgrade", "").lower() == "websocket":
             self.socket_ticks()

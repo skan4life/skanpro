@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- Test page for the smoke tests: a cookie box that lives in a frame of
+     another site, as Sourcepoint's does (its message is at /index.html with
+     a message_id, served by tools/ci/serve.py). The page's own script puts
+     the frame in a moment after the page; the frame tells the page what
+     was pressed and the page takes the box away. SKANPro answers it with
+     "accept all" when that is on (D-148); the title says what was pressed. -->
+<meta charset="utf-8">
+<title>Consent frame: asked</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; }
+  #sp_message_container_1 { position: fixed; left: 0; right: 0; bottom: 0; height: 200px; border-top: 2px solid #446; background: #fff; }
+  #sp_message_container_1 iframe { width: 100%; height: 100%; border: 0; }
+</style>
+<p style="margin:20px">A page whose cookie box is a frame of another site.</p>
+<script>
+  // The box's own site: another address than the page's.
+  var other = location.hostname === '127.0.0.5' ? '127.0.0.2' : '127.0.0.5';
+  var origin = location.protocol + '//' + other + ':' + location.port;
+  setTimeout(function () {
+    var box = document.createElement('div');
+    box.id = 'sp_message_container_1';
+    var frame = document.createElement('iframe');
+    frame.title = 'SP Consent Message';
+    frame.src = origin + '/index.html?message_id=1&consentUUID=test&preload_message=true';
+    box.appendChild(frame);
+    document.body.appendChild(box);
+    addEventListener('message', function (e) {
+      if (e.origin !== origin || typeof e.data !== 'string' || e.data.indexOf('sp:') !== 0) return;
+      document.title = 'Consent frame: ' + e.data.slice(3);
+      box.remove();
+    });
+  }, 300);
+</script>

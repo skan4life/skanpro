@@ -103,6 +103,9 @@ pub struct Consent {
     /// Names the pack gives to the engine's own rules that `CODE` does not
     /// know, or the other way round: the engine was updated.
     pub code_mismatch: Vec<String>,
+    /// The engine for a box that lives in a frame of its own
+    /// (`frame_script`), made when first needed.
+    framed: OnceLock<String>,
 }
 
 impl std::fmt::Debug for Consent {
@@ -128,6 +131,7 @@ impl Consent {
             covered: 0,
             uncovered: 0,
             code_mismatch: Vec::new(),
+            framed: OnceLock::new(),
         };
         for (name, marks) in CODE {
             for mark in *marks {
@@ -230,6 +234,33 @@ impl Consent {
         script.push_str(");\n");
         script
     }
+
+    /// Script that runs the engine in a frame that `is_message_frame`
+    /// found (D-148). It carries none of the pack's rules: the engine's own
+    /// rule for that box knows it by its address and presses its "accept
+    /// all" button. The frame cannot reach the app, so it reports nothing.
+    pub fn frame_script(&self) -> &str {
+        self.framed.get_or_init(|| self.script(&BTreeSet::new()))
+    }
+}
+
+/// Is `url` the first question of Sourcepoint's cookie box? That box is a
+/// frame of Sourcepoint's own site (or of a name the site lends it) inside
+/// the page, so nothing in the page itself shows the marks the app looks
+/// for; the engine's own rule "Sourcepoint-frame" knows the frame by its
+/// address, as this does. Not its settings ("privacy manager"), which a
+/// person opens to choose for themselves: pressing "accept all" there
+/// would undo what they came to do.
+pub fn is_message_frame(url: &str) -> bool {
+    let Ok(url) = url::Url::parse(url) else { return false };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    let has = |name: &str| url.query_pairs().any(|(key, _)| key == name);
+    if url.host_str() == Some("ccpa-notice.sp-prod.net") {
+        return has("message_id");
+    }
+    url.path() == "/index.html" && (has("message_id") || has("requestUUID") || has("consentUUID"))
 }
 
 /// Around the engine: it asks for its settings and rules by a message and
@@ -489,6 +520,37 @@ mod tests {
         assert!(script.contains(r#""name":"two""#) && !script.contains(r#""name":"one""#));
         assert!(script.contains("\"autoAction\":\"optIn\""));
         assert!(script.contains("/* engine */"));
+    }
+
+    #[test]
+    fn sourcepoint_frames_are_known_by_their_address() {
+        for url in [
+            "https://cdn.privacy-mgmt.com/index.html?message_id=1185329&consentUUID=abc&preload_message=true",
+            "https://sourcepoint.theguardian.com/index.html?message_id=1&requestUUID=x",
+            "https://ccpa-notice.sp-prod.net/?message_id=2",
+        ] {
+            assert!(is_message_frame(url), "{url}");
+        }
+        for url in [
+            // The settings a person opened to choose themselves.
+            "https://cdn.privacy-mgmt.com/privacy-manager/index.html?message_id=1",
+            "https://ccpa-pm.sp-prod.net/?privacy_manager_id=3",
+            // A page of a site, not the box.
+            "https://www.example.com/index.html",
+            "https://www.example.com/news/index.html?message_id=1",
+            "file:///index.html?message_id=1",
+            "not an address",
+        ] {
+            assert!(!is_message_frame(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn the_frame_script_carries_no_rules_of_the_pack() {
+        let consent = pack(r##"[{"name":"a","detectCmp":[{"exists":"#box-a"}]}]"##);
+        let script = consent.frame_script();
+        assert!(script.contains("})([],"), "{script}");
+        assert!(std::ptr::eq(script, consent.frame_script()));
     }
 
     #[test]

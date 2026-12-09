@@ -931,6 +931,14 @@ Shot "15b-cookie-box-answered"
 $before = @(Lines "consent-engine").Count
 ShieldVisit "$site3/shield.html"
 Check "... and a page without one does not get the engine" (@(Lines "consent-engine").Count -eq $before) "engine: $((Lines 'consent-engine') -join '; ')"
+# A box that lives in a frame of another site, as Sourcepoint's does on
+# many big news sites: nothing in the page shows its marks, so the app
+# knows the frame by its address and answers the box in there (D-148).
+$before = @(Lines "consent-frame").Count
+Go "$site2/consent-frame.html"
+Check "a cookie box in a frame of another site (Sourcepoint's) is answered with 'accept all' too" (WaitFor 12 { (Title) -eq "Consent frame: accepted - SKANPro" }) "$(State); frames: $((Lines 'consent-frame') -join '; '); ran: $((Lines 'frame-script') -join '; ')"
+Check "... with the engine brought into that frame alone" ((@(Lines "consent-frame").Count -eq $before + 1) -and ((Last "consent-frame") -like "127.0.0.5 *") -and ((Last "frame-script") -like "ran *")) "frames: $((Lines 'consent-frame') -join '; '); ran: $((Lines 'frame-script') -join '; ')"
+Shot "15c-cookie-box-in-frame"
 # A site whose own script piles up cookies until its server turns the page
 # away, as nginx does past 8 KB (tools\ci\serve.py): SKANPro drops the
 # biggest of the cookies the script set, loads the page again, and the
@@ -1039,6 +1047,9 @@ Say "note: ... and the second site again: $(Title)"
 Go "$site3/consent.html"
 Start-Sleep -Seconds 4
 Check "with 'Answer cookie boxes' off, the box stays unanswered" ((Title) -eq "Consent: asked - SKANPro" -and @(Lines "consent-engine").Count -eq 0) "$(State); engine: $((Lines 'consent-engine') -join '; ')"
+Go "$site3/consent-frame.html"
+Start-Sleep -Seconds 3
+Check "... and so does a box in a frame" ((Title) -eq "Consent frame: asked - SKANPro" -and @(Lines "consent-frame").Count -eq 0) "$(State); frames: $((Lines 'consent-frame') -join '; ')"
 Say "note: what workers asked for in this run: $((Lines 'worker-request') -join '; ')"
 Say "note: scripts in this run: confirmed after (ms) $((Lines 'shield-script-ready') -join ', '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 StopApp

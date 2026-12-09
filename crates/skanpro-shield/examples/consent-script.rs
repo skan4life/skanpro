@@ -2,6 +2,9 @@
 //! (D-143), for trying it in a browser outside the app:
 //!
 //!   cargo run -p skanpro-shield --example consent-script -- <consent folder> <url> [#id|.class ...]
+//!
+//! With the address of a frame that holds a cookie box of its own
+//! (Sourcepoint's, D-148), it is the script for that frame.
 use skanpro_shield::consent::Consent;
 
 fn main() {
@@ -17,6 +20,11 @@ fn main() {
         }
     }
     let consent = Consent::load(std::fs::read_to_string(dir.join("engine.js")).unwrap(), &std::fs::read_to_string(dir.join("rules.json")).unwrap()).unwrap();
+    if skanpro_shield::consent::is_message_frame(&url) {
+        eprintln!("a frame with a cookie box of its own");
+        print!("{}", consent.frame_script());
+        return;
+    }
     let mut found = consent.found(&ids, &classes);
     found.extend(consent.for_site(&url));
     eprintln!("{} rules found", found.len());

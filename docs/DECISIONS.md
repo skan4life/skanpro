@@ -2277,3 +2277,36 @@ tabs should be dragged to reorder and should have their sites' icons.
   Windows; an ordinary exit elsewhere), past anything a library might
   still wait for as a process unwinds: by then nothing is left unwritten
   (the trace file is written line by line, unbuffered).
+
+## D-148 Sourcepoint's cookie box, which lives in a frame of its own, is answered in that frame (ask 9: the owner's choice; how, my call)
+
+- D-143 left a gap: Sourcepoint, the box of many big sites (most German
+  news sites among them), draws its question in a frame of its own site
+  (`cdn.privacy-mgmt.com`, or a name the site lends it) inside the page.
+  The page itself shows none of the marks the app looks for, and the
+  engine was only ever run in the page itself, so these boxes stayed.
+- autoconsent's own rule "Sourcepoint-frame" knows that frame by its
+  address alone: `/index.html` with a `message_id`, `requestUUID` or
+  `consentUUID`, or `ccpa-notice.sp-prod.net` with a `message_id`.
+  `consent::is_message_frame` asks the same of a frame's address, and only
+  such a frame gets the engine, run in it once its document is there
+  (WebView2's `FrameCreated`, then the frame's `DOMContentLoaded` and
+  `ExecuteScript`). It carries none of the pack's rules: the engine's own
+  rule presses "accept all" (`.sp_choice_type_11`) there. Every other
+  frame costs nothing more than before.
+- Not Sourcepoint's settings ("privacy manager", `/privacy-manager/...`,
+  `ccpa-pm...`): a person opens those to choose for themselves, and
+  pressing "accept all" there would undo what they came to do. The rule
+  itself would press it.
+- The switch `shield.accept_cookies` covers this too, and nothing runs
+  where Shield is off or the page is paused.
+- A frame cannot reach the app, so it says nothing of what it pressed: the
+  trace has `consent-frame <host> <size>` when the engine is sent and
+  `frame-script ran|failed <ms>`, the log nothing.
+- Tried in Chromium (Playwright) on `tools/ci/www/consent-frame.html`, a
+  frame of another address served as Sourcepoint's message by
+  `tools/ci/serve.py`: "accept all" pressed, not "reject" or "settings",
+  370 ms after the page, the engine set up in the frame in 32 ms; without
+  it the box stays. The Windows smoke test does the same in SKANPro, and
+  checks that with the switch off the box stays. Windows only for now (the
+  frames of a page are not reachable in wry on Linux and macOS).

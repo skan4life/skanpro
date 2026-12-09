@@ -696,6 +696,25 @@ impl Runtime {
         Some((consent.script(&found), found.len()))
     }
 
+    /// A frame inside the page in `view` has the document at `url`: if it
+    /// is a cookie box that lives in a frame of its own (Sourcepoint's),
+    /// the answer is script that answers it there (D-148). The frame's
+    /// address is all there is to go by: such a box shows no marks in the
+    /// page.
+    pub fn frame_consent<Id>(&self, view: &ViewShield<Id>, url: &str) -> Option<String> {
+        if !self.accept_cookies.get() || !self.on.get() || !skanpro_shield::consent::is_message_frame(url) {
+            return None;
+        }
+        {
+            let document = view.document.borrow();
+            if document.host.is_empty() || self.paused(&document.host) {
+                return None;
+            }
+        }
+        let engine = self.engine()?;
+        Some(engine.consent.as_ref()?.frame_script().to_string())
+    }
+
     /// The consent engine in the page in `view` says that it saw a box
     /// (`done` false) or answered one (`done` true, `ok` whether that
     /// worked). Words from a page: they go into the log only.
