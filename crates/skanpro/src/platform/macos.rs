@@ -167,6 +167,13 @@ pub fn enable_extension(_webview: &WebView, _id: &str, _on: bool, done: Box<dyn 
 
 pub fn watch_popup(_webview: &WebView, _blur: Box<dyn Fn()>, _close: Box<dyn Fn()>) {}
 
+/// The engine's own windows (only asked where extensions run).
+pub fn engine_windows(_webview: &WebView) -> Vec<crate::ext::EngineWindow> {
+    Vec::new()
+}
+
+pub fn close_engine_window(_handle: isize) {}
+
 pub fn has_menus() -> bool {
     false
 }

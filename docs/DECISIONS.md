@@ -1536,3 +1536,119 @@ tabs should be dragged to reorder and should have their sites' icons.
   link. `tools/pack/publish-release.sh` does it all in one commit. Each
   release adds about 11 MB to the repository; old ones can be taken out of
   its history when it grows past a few hundred MB.
+
+## D-079 Extensions from the Chrome Web Store and Edge Add-ons, run by the engine (accepted, owner asked)
+
+- The owner, after preview 2 (2026-12-08 15:02 Berlin): extensions from
+  the Chrome Web Store and Edge Add-ons. After preview 3 (22:05, his ask
+  8): from the Chrome Web Store preferably, and many extensions must not
+  make the browser lag.
+- The engine runs them. WebView2 has extensions when the environment is
+  made with `AreBrowserExtensionsEnabled`, and its profile
+  (`ICoreWebView2Profile7`) adds an unpacked folder, lists what it has,
+  turns one on or off and removes one. It has no store, no toolbar button
+  and no extension window: those are SKANPro's. Each extension runs in
+  the engine's own processes, its content scripts only on the pages it
+  names, so SKANPro adds nothing to a page beyond what the extension
+  itself costs. Windows only: WKWebView and WebKitGTK do not run Chrome's
+  extensions, so there is no button, offer or page there. Never in an
+  incognito window. An engine too old to list them (the start's call
+  fails) hides everything about them.
+- Adding: on an extension's page in a store
+  (`chromewebstore.google.com/detail/...`, the old
+  `chrome.google.com/webstore/detail/...`,
+  `microsoftedge.microsoft.com/addons/detail/...`) the top bar shows a pill
+  "Thêm vào SKANPro". A worker thread fetches the package from the
+  address the store's own browser uses (Chrome:
+  `clients2.google.com/service/update2/crx`, with the engine's version as
+  `prodversion`; Edge: `edge.microsoft.com/extensionwebstorebase/v1/crx`),
+  shows how far it is in the pill, checks it (`crx.rs`: CRX version 3,
+  the developer's RSA SHA-256 signature, and the id made from the
+  developer's key must be the one asked for; the store's own signature is
+  passed over; 1024 to 8192 bits, since extensions made before about 2013,
+  Google Translate among them, have 1024-bit keys), unpacks it
+  (`unzip.rs`: no name that leaves the folder or
+  that Windows would read as a device, sizes and CRC checked, 1 GB and
+  50,000 files at most, 512 MB per package) into
+  `extensions/<id>/<version>/` of the profile with the developer's key
+  written into the manifest (so the id stays the store's, which its
+  update checks and its saved data need), and leaves out top-level names
+  starting with `_` but `_locales` (the store's `_metadata`; the engine
+  refuses them). Then a panel under the button asks the person, with
+  the extension's icon, name and what it may do in plain words (`ext.perm.*`:
+  every site, some sites, history, tabs, downloads, clipboard, and so on).
+  Only after "Thêm" is it given to the engine. The pill says "Đã thêm"
+  or "Thử lại" afterwards.
+- The puzzle button in the top bar opens a panel with each extension (its
+  icon, and its window when it has one) and a link to the extensions page
+  (`skanpro://localhost/extensions`): a card per extension with its
+  switch, its version, what it may do, its options page, a link to its
+  page in the store and remove (a second press, to be sure). A card says
+  when an extension asks for things the engine does not give it (a button
+  without a window, native messaging, a side panel, menus, the debugger,
+  keyboard commands, pages it replaces, developer tools pages): it works
+  in part.
+- An extension's window (its "popup") is a child view under the puzzle
+  button, in the same environment. It is sized as Chrome sizes it, by its
+  content, between 25 x 25 and 800 x 600: `assets/scripts/popup.js` runs
+  first in it and says how big the page wants to be; if it says nothing,
+  the size is measured, and after 1.5 s it is shown at 360 x 480. It is
+  shown, and given the keyboard, only once its page is there: shown at
+  once at the size it had last time, it lost the keyboard when its page
+  arrived and closed by itself (run 29). It closes on Escape, when its
+  page closes itself, and when it loses the keyboard. WebView2 gives every view a tab of its own, all of them
+  "active": an extension's window asking for the tab in front would find
+  itself or a stray one. `popup.js` answers `chrome.tabs.query` (active,
+  current window) and `tabs.getCurrent` with the tab the person sees in
+  SKANPro (same address, the one shown last), and leaves its own tab out
+  of every answer.
+- SKANPro's list (`extensions/extensions.json`) and the engine's (in its
+  profile) are made to agree at every start: what the engine lost is added
+  again from its folder, what SKANPro put there and no longer knows of (it
+  has a folder of SKANPro's) is removed, on and off are as the engine
+  says. The engine lists two of its own even in a new profile (ids
+  `mhjfbmdgcfjbbpaeojofohoefgiehjai`, its PDF viewer, and
+  `dgiklkfkllikcanfonkcabmbdfmgleag`): those are left alone (traced
+  `ext-engine N again A unknown U gone G other O`). Folders no longer used
+  are removed later, away from the main thread.
+- Pages an extension opens: one opened from the extension's worker
+  (Dark Reader's help page when it is added) comes as a window that a
+  page asks for, and SKANPro gives it a tab in front, as Chrome does. The
+  page an extension names for its removal (`chrome.runtime.setUninstallURL`)
+  has no page to come from: the engine opens it in a window of its own,
+  outside SKANPro, which took the keyboard (run 29). SKANPro reads that
+  page's address from the engine's preferences before it removes the
+  extension (`extensions.settings.<id>.uninstall_url`), watches for 8 s
+  for a new window of the engine's process, closes it and opens the page
+  in a tab. When the preferences do not have it yet (the engine writes
+  them some seconds after a change), the engine's window stays.
+- Newer versions: 3 minutes after a start and every 5 hours (as Chrome),
+  the worker asks each store's update service. A newer version is fetched
+  and checked like the first, then added over the old one, so the
+  extension keeps what it saved. One that asks for more than the old one
+  waits on the extensions page until the person says yes.
+- Our own pages are out of every extension's reach (D-080).
+- Checks: unit tests (store addresses, CRX, unzip, manifest and what it
+  asks for, the list); `tools/dev/pages-e2e.sh` (the extensions page);
+  the UI snapshots (button, panel, pill, question); the Windows smoke
+  test (section 9: a test store on 127.0.0.1 with `--extension-store`,
+  then the real Chrome Web Store and Edge Add-ons, page loads and memory
+  with none and with three extensions).
+
+## D-080 The browser's own pages are `skanpro://localhost/` on Windows too (accepted, my call)
+
+- On Windows wry served our pages (new tab, settings, history, downloads,
+  tasks, extensions) at `https://skanpro.localhost/`. An extension whose
+  content scripts run on every http and https page would have run in them
+  too, next to the privileged messages they send SKANPro. And any
+  program on the computer can serve a `*.localhost` address.
+- The engine's environment now registers the scheme `skanpro` itself
+  (`CoreWebView2CustomSchemeRegistration`: treated as secure, with a host,
+  so pages are `skanpro://localhost/...` as on the Mac and Linux), and the
+  platform answers its requests from `pages.rs`. Extensions may ask for
+  scripts only on http, https and file pages, so none reaches ours.
+- Sessions saved before 0.4.1 hold the old spelling: it is read as the new
+  one when a session is loaded (`omnibox::current_spelling`) and is never
+  taken as ours anywhere else.
+- The installer's window keeps wry's `https://skanpro.localhost/setup`: its
+  throwaway profile has no extensions.

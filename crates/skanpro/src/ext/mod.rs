@@ -48,6 +48,34 @@ pub struct EngineExtension {
     pub enabled: bool,
 }
 
+/// A window of the engine's own on the screen (Windows): a page that an
+/// extension opens with no tab to open it from (the page it names for its
+/// removal) gets one of these from the engine, outside SKANPro (run 29).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EngineWindow {
+    pub handle: isize,
+    pub class: String,
+    pub title: String,
+}
+
+/// The page an extension asked to have opened when it is removed
+/// (`chrome.runtime.setUninstallURL`), as the engine keeps it in the
+/// profile's preferences (`extensions.settings.<id>.uninstall_url`, in
+/// "Secure Preferences" or "Preferences"). The engine writes those files
+/// some seconds after a change, so one set a moment ago may not be there.
+pub fn uninstall_url(profile: &Path, id: &str) -> Option<String> {
+    if !crx::is_id(id) {
+        return None;
+    }
+    ["Secure Preferences", "Preferences"].iter().find_map(|name| {
+        let text = std::fs::read_to_string(profile.join(name)).ok()?;
+        let prefs: serde_json::Value = serde_json::from_str(&text).ok()?;
+        let url = prefs.pointer(&format!("/extensions/settings/{id}/uninstall_url"))?.as_str()?;
+        let parsed = url::Url::parse(url).ok()?;
+        matches!(parsed.scheme(), "http" | "https").then(|| parsed.to_string())
+    })
+}
+
 /// What the engine did with a call about extensions (it answers later, on
 /// the main thread).
 #[derive(Debug)]
@@ -575,6 +603,24 @@ pub mod tests {
         registry.save();
         assert_eq!(Registry::load(dir.clone()).list.len(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_page_for_a_removal_is_read_from_the_engines_preferences() {
+        let profile = scratch("prefs");
+        std::fs::create_dir_all(&profile).unwrap();
+        let id = tiny_id();
+        assert_eq!(uninstall_url(&profile, &id), None, "no preferences yet");
+        std::fs::write(profile.join("Preferences"), r#"{"extensions":{"settings":{}}}"#).unwrap();
+        assert_eq!(uninstall_url(&profile, &id), None);
+        let secure = format!(r#"{{"extensions":{{"settings":{{"{id}":{{"uninstall_url":"https://example.com/bye?from=ext"}}}}}}}}"#);
+        std::fs::write(profile.join("Secure Preferences"), secure).unwrap();
+        assert_eq!(uninstall_url(&profile, &id).as_deref(), Some("https://example.com/bye?from=ext"));
+        // Only web pages, and only for an extension's id.
+        let odd = format!(r#"{{"extensions":{{"settings":{{"{id}":{{"uninstall_url":"javascript:alert(1)"}}}}}}}}"#);
+        std::fs::write(profile.join("Secure Preferences"), odd).unwrap();
+        assert_eq!(uninstall_url(&profile, &id), None);
+        assert_eq!(uninstall_url(&profile, "../x"), None);
     }
 
     #[test]

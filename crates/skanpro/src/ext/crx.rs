@@ -221,7 +221,9 @@ fn rsa_key(spki: &[u8]) -> Option<(BigUint, BigUint)> {
 fn verify_rsa_sha256(spki: &[u8], signature: &[u8], digest: &[u8]) -> Result<bool, String> {
     let (n, e) = rsa_key(spki).ok_or("the developer's key is not an RSA key")?;
     let bits = n.bits();
-    if !(2048..=8192).contains(&bits) || e < BigUint::from(3u8) || e.bits() > 32 {
+    // Extensions made before about 2013 have 1024-bit keys (Google
+    // Translate is one); the stores and Chrome still take them.
+    if !(1024..=8192).contains(&bits) || e < BigUint::from(3u8) || e.bits() > 32 {
         return Err("the developer's key is not one the stores use".into());
     }
     let k = bits.div_ceil(8) as usize;
@@ -273,6 +275,15 @@ mod tests {
     fn the_stores_own_signature_ahead_of_the_developers_is_passed_over() {
         let package = open(TWO, &tiny_id()).unwrap();
         assert_eq!(id_of(&package.key), tiny_id());
+    }
+
+    #[test]
+    fn a_package_signed_with_an_old_1024_bit_key_opens() {
+        const OLD: &[u8] = include_bytes!("testdata/old-key.crx");
+        let old = ids()["old"].as_str().unwrap().to_string();
+        let package = open(OLD, &old).unwrap();
+        assert_eq!(id_of(&package.key), old);
+        assert_eq!(rsa_key(&package.key).unwrap().0.bits(), 1024);
     }
 
     #[test]

@@ -8,7 +8,9 @@ the packages are kept, so the ids change each time this is run):
 
 - crates/skanpro/src/ext/testdata/: packages for the unit tests (`tiny.crx`,
   `two-proofs.crx`: one more signature, by another key, ahead of the
-  developer's) and `ids.json` (which id each one is).
+  developer's; `old-key.crx`: signed with a 1024-bit key, as extensions
+  made before about 2013 are, Google Translate among them) and `ids.json`
+  (which id each one is). With `--unit`, only these are made.
 - tools/ci/www/store/: a store on the test server for the Windows checks:
   the test extension in two versions (`crx/<id>.crx` = 1.0,
   `crx/<id>-1.1.crx`, which also asks for the downloads and so waits for
@@ -27,6 +29,7 @@ import io
 import json
 import pathlib
 import struct
+import sys
 import zipfile
 import zlib
 
@@ -234,8 +237,13 @@ def main():
     archive = tiny()
     (UNIT / "tiny.crx").write_bytes(crx(archive, developer))
     (UNIT / "two-proofs.crx").write_bytes(crx(archive, developer, [other]))
-    ids = {"tiny": ext_id(spki(developer)), "other": ext_id(spki(other))}
+    old = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+    (UNIT / "old-key.crx").write_bytes(crx(archive, old))
+    ids = {"tiny": ext_id(spki(developer)), "other": ext_id(spki(other)), "old": ext_id(spki(old))}
     (UNIT / "ids.json").write_text(json.dumps(ids, indent=1) + "\n")
+    print("unit:", ids)
+    if "--unit" in sys.argv[1:]:
+        return
 
     tester = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     app = ext_id(spki(tester))
@@ -249,7 +257,6 @@ def main():
     (STORE / "update" / f"{app}.xml").write_text(answer(app, None, ""))
     (STORE / "update" / f"{app}-1.1.xml").write_text(answer(app, "1.1", f"http://127.0.0.1:8017/store/crx/{app}-1.1.crx"))
     (STORE / "id.txt").write_text(app + "\n")
-    print("unit:", ids)
     print("store:", app)
 
 

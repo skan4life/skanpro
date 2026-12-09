@@ -1602,6 +1602,12 @@ impl App {
         if let Some(ui) = &mut self.ui {
             if ui.shell.panel_open() {
                 ui.shell.close_panel();
+                // The panel's own window goes now, not at the next paint:
+                // before whatever the press opens (an extension's window)
+                // takes the keyboard.
+                if let Some(overlay) = &mut ui.panel_overlay {
+                    overlay.set_visible(false);
+                }
             }
         }
     }
@@ -2715,6 +2721,12 @@ impl ApplicationHandler<UserEvent> for App {
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
+        }
+        if self.ext_stray_deadline().is_some_and(|at| now >= at) {
+            self.ext_stray_look();
+        }
+        if let Some(at) = self.ext_stray_deadline() {
+            deadline = Some(deadline.map_or(at, |d| d.min(at)));
         }
         if now >= self.sleep_check_at {
             self.sleep_check_at = now + SLEEP_CHECK.min(self.freeze_after);

@@ -1078,6 +1078,8 @@ function MainLines($reopen) {
     # (Extensions have a line of their own: this window runs them, D-079.)
     @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.extensions"), "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
+# Where a line is in the main menu, counted from 0 as ClickLine counts.
+function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
 function TabLines($others) {
     $rest = Word "tabmenu.close_others"
     if (-not $others) { $rest = "($rest)" }
@@ -1173,7 +1175,8 @@ $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
 Check "... and Windows has those lines on the screen, the one that cannot be picked greyed" ((MenuUp) -eq (MainLines $false)) "on the screen: '$(MenuUp)'"
-Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+N | Ctrl+Shift+T | - | Ctrl+H | Ctrl+J | - | Alt+P | - |  | Shift+Esc | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
+# (Extensions have no shortcut, as in Chrome.)
+Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+N | Ctrl+Shift+T | - | Ctrl+H | Ctrl+J |  | - | Alt+P | - |  | Shift+Esc | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
 Check "... and holds the keyboard, as menus do" ((Keyboard) -match "a menu is open") (State)
 $b = Part "menu"; $want = ToScreen ($b[0] + $b[2]) ($b[1] + $b[3]); $m = [Native]::MenuRect($script:p.Id)
 Check "... under its button, their right edges in line" (($m.Count -eq 4) -and ([math]::Abs($m[0] + $m[2] - $want[0]) -le 8) -and ($m[1] -ge $want[1]) -and (($m[1] - $want[1]) -le 12)) "the menu (left, top, width, height): $($m -join ' '); the button's lower right corner: $($want -join ' ')"
@@ -1830,7 +1833,8 @@ if (($told -eq "told") -and ($v.Count -eq 4)) {
 }
 OpenMenu "menu"
 Check "the main menu offers the mini player for the video in front" ((MenuUp) -like "*| $(Word 'menu.mini_player') |*") "on the screen: '$(MenuUp)'"
-PickLine 7
+$miniAt = MainAt (Word 'menu.mini_player')
+PickLine $miniAt
 Check "... and its line puts the video into the mini player" (WaitFor 6 { (Last "mini") -eq "0 open opened" }) (MiniSaid)
 Ctrl "2"
 Start-Sleep -Seconds 2
@@ -1840,7 +1844,7 @@ Start-Sleep -Seconds 1
 Check "... and when its tab comes back" (((Last "mini") -eq "0 open opened") -and ((EngineWindows) -like "*Picture in picture*")) (MiniSaid)
 OpenMenu "menu"
 Check "then the menu's line says it puts the video back" ((MenuUp) -like "*| $(Word 'menu.mini_player_back') |*") "on the screen: '$(MenuUp)'"
-PickLine 7
+PickLine $miniAt
 Check "... which it does" (WaitFor 6 { (Last "mini") -eq "0 close closed" }) (MiniSaid)
 [Native]::Press([byte[]]@($Alt), [byte][char]'P'); Start-Sleep -Milliseconds 300
 Check "Alt+P puts the video in front into the mini player" (WaitFor 6 { (Last "mini") -eq "0 open opened" }) (MiniSaid)
@@ -2117,6 +2121,28 @@ function ExtPanelSaid {
     $f[3] | ConvertFrom-Json
 }
 function ExtPanels { @(Lines "ext-panel").Count }
+# A trace line matching $then after the first one matching $first.
+function SaidAfter($first, $then) {
+    $all = @(Get-Content $script:trace -ErrorAction Ignore)
+    $from = -1
+    for ($n = 0; $n -lt $all.Count; $n++) { if ($all[$n] -match $first) { $from = $n; break } }
+    if ($from -lt 0) { return $false }
+    for ($n = $from + 1; $n -lt $all.Count; $n++) { if ($all[$n] -match $then) { return $true } }
+    return $false
+}
+# The page an extension names for its removal, as the engine's preferences
+# hold it (where SKANPro reads it), or nothing.
+function UninstallUrl($id) {
+    $profileDir = Join-Path $script:folder "webview\EBWebView\Default"
+    foreach ($name in @("Secure Preferences", "Preferences")) {
+        $file = Join-Path $profileDir $name
+        if (-not (Test-Path $file)) { continue }
+        try { $prefs = Get-Content $file -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+        $named = $prefs.extensions.settings.$id.uninstall_url
+        if ($named) { return "${name}: $named" }
+    }
+    return ""
+}
 function ExtPanelClick($name) {
     $said = ExtPanelSaid
     if (-not $said -or -not $said.parts.$name) { Say "note: the extensions panel has no part '$name' (the app last said: $(Last 'ext-panel'))"; return }
@@ -2147,6 +2173,7 @@ function GoAndWait($address, $seconds) {
 # The same pages, timed, with and without extensions: a test page three
 # times and a real news site twice (the first visit fills the caches).
 function TimeLoads($label) {
+    [void][Native]::SetForegroundWindow($script:h)
     $times = @()
     foreach ($i in 1..3) {
         GoAndWait "$site/long.html" 15
@@ -2163,6 +2190,7 @@ function TimeLoads($label) {
 }
 # The browser at rest on one test page: memory and processes.
 function AtRest($label) {
+    [void][Native]::SetForegroundWindow($script:h)
     CloseExtraTabs
     GoAndWait "$site/long.html" 15
     Start-Sleep -Seconds 10
@@ -2189,7 +2217,9 @@ function AddFromStore($address, $id, $label, $shot) {
     ExtPanelClick "confirm"
     $added = WaitFor 30 { Traced "ext-added`t$id" }
     Check "${label}: 'Add' puts it in" $added "failed: $((Lines 'ext-add-failed') -join '; ')"
-    Check "${label}: ... the panel lists it, and the offer says it is there" ((WaitFor 5 { (ExtPanelSaid).face -eq "list" }) -and (WaitFor 5 { (Last "ext-pill") -eq "done" })) "the panel: $(Last 'ext-panel'); the offer: '$(Last 'ext-pill')'"
+    Check "${label}: ... the panel lists it, and the offer says it is there" ((WaitFor 5 { (ExtPanelSaid).face -eq "list" }) -and (WaitFor 5 { SaidAfter "ext-added`t$id" "ext-pill`tdone" })) "the panel: $(Last 'ext-panel'); the offer: '$(Last 'ext-pill')'"
+    Start-Sleep -Seconds 1
+    if ((Last "ext-pill") -ne "done") { Say "note: ${label}: the extension opened a page of its own in front: '$(Title)' ($(Tabs))" }
     Start-Sleep -Milliseconds 500
     Shot "$shot-added"
     ClosePanels
@@ -2314,9 +2344,22 @@ if (AddFromStore "https://microsoftedge.microsoft.com/addons/detail/dark-reader/
     # Two Dark Readers would both darken every page: the Edge one goes again.
     if ((Title) -ne "$(Word 'ext.title') - SKANPro") { OpenExtPanel; ExtPanelClick "manage"; [void](WaitFor 8 { (Title) -eq "$(Word 'ext.title') - SKANPro" }) }
     Start-Sleep -Seconds 1
+    # Dark Reader names a page for its removal (chrome.runtime.setUninstallURL).
+    # The engine writes it into its preferences some seconds later; SKANPro
+    # reads it there, to open that page in a tab rather than leave it in a
+    # window of the engine's own (run 29 found one there).
+    $script:named = ""
+    $waited = [Diagnostics.Stopwatch]::StartNew()
+    [void](WaitFor 25 { $script:named = UninstallUrl $edgeDark; [bool]$script:named })
+    Say "note: the page Dark Reader names for its removal, in the engine's preferences after $([int]$waited.Elapsed.TotalSeconds) s: '$($script:named)'"
+    $windowsBefore = EngineWindows
     $pressed = ExtPage "(function () { var b = document.querySelector('#ext-list .ext[data-id=$edgeDark] .btn.danger'); if (!b) return 'none'; b.click(); b.click(); return 'pressed twice'; })()"
     Check "Remove on its card, pressed twice, removes it" ((WaitFor 10 { Traced "ext-removed`t$edgeDark" }) -and $pressed -eq "pressed twice") "the page: '$pressed'; $((Lines 'ext-removed') -join '; ')"
     Check "... and its files go" (WaitFor 15 { -not (Test-Path (Join-Path $script:folder "extensions\$edgeDark")) }) "left: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$edgeDark") -Recurse -Name -ErrorAction Ignore) -join ', ')"
+    Check "... and the page it names for its removal opens in a tab of SKANPro, not in a window of the engine's" (WaitFor 10 { Traced "ext-stray`t$edgeDark`t.*closed, opened in a tab" }) "the app: $((Lines 'ext-stray') -join '; '); the engine's windows before: '$windowsBefore', now: '$(EngineWindows)'"
+    Start-Sleep -Seconds 2
+    Say "note: after the removal: the engine's windows '$(EngineWindows)'; the window in front '$(Title)'; tabs $(Tabs)"
+    Shot "58-ext-edge-removed"
 }
 Say "note: the extensions the engine had at the end: $((Lines 'ext-engine') -join '; '); added $((Lines 'ext-added') -join '; '); updated $((Lines 'ext-updated') -join '; '); failed $((Lines 'ext-add-failed') -join '; ') $((Lines 'ext-failed') -join '; ')"
 
@@ -2327,17 +2370,22 @@ $restThree = AtRest "three extensions"
 Say "note: at rest on one test page, SKANPro with its engine: $restNone MB in $processesNone of the engine's processes with no extension, $restThree MB in $(EngineProcesses) with three"
 Shot "59-ext-three"
 
-# A second start: the engine and SKANPro still agree.
+# A second start: the engine and SKANPro still agree. The engine also
+# lists its own (its PDF viewer and the like), which SKANPro leaves alone.
+$kept = @(Lines "ext-added").Count - @(Lines "ext-removed").Count
 StopApp
 StartApp "extensions-again" @("--window-size", "900x620", "--extension-store", $store)
-Check "after a restart the engine still has them, as SKANPro does" (WaitFor 20 { Traced "ext-engine`t3`tagain 0`tunknown 0`tgone 0" }) "the engine: '$((Lines 'ext-engine') -join '; ')'"
+$agreed = WaitFor 20 { (Last "ext-engine") -match '^\d+ again 0 unknown 0 gone 0 other \d+$' }
+# (What -match finds inside WaitFor's block stays there: matched again here.)
+$ours = if ((Last "ext-engine") -match '^(\d+) again 0 unknown 0 gone 0 other (\d+)$') { [int]$Matches[1] - [int]$Matches[2] } else { -1 }
+Check "after a restart the engine still has them, as SKANPro does, and SKANPro leaves the engine's own alone" ($agreed -and $ours -eq $kept -and -not (Traced "ext-dropped")) "SKANPro had $kept; the engine: '$((Lines 'ext-engine') -join '; ')'; dropped: $((Lines 'ext-dropped') -join '; ')"
 GoAndWait "$site/long.html" 15
 Start-Sleep -Milliseconds 500
 $seen = AskPage "*/long.html" "(document.documentElement.dataset.skanproTestExt || 'none')"
 Say "note: after the restart (no debugging port this time, so the page cannot be asked): '$seen'"
 OpenExtPanel
 $said = ExtPanelSaid
-Check "... and the puzzle button lists all three" ($said -and $said.face -eq "list" -and $said.rows -eq 3) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+Check "... and the puzzle button lists them all" ($said -and $said.face -eq "list" -and $said.rows -eq $kept) "SKANPro had $kept; the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
 Shot "60-ext-after-restart"
 ClosePanels
 StopApp

@@ -6,7 +6,7 @@
 //! Every answer comes later, on the main thread. An answer that cannot
 //! come (the engine refused the call itself) is given at once.
 
-use crate::ext::EngineExtension;
+use crate::ext::{EngineExtension, EngineWindow};
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -16,7 +16,8 @@ use webview2_com::{
     ProfileGetBrowserExtensionsCompletedHandler, WindowCloseRequestedEventHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
-use windows::Win32::Foundation::{E_ACCESSDENIED, ERROR_FILE_NOT_FOUND, ERROR_NOT_SUPPORTED};
+use windows::Win32::Foundation::{E_ACCESSDENIED, ERROR_FILE_NOT_FOUND, ERROR_NOT_SUPPORTED, HWND, LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE};
 use wry::{WebView, WebViewExtWindows};
 
 type Done<T> = Box<dyn FnOnce(Result<T, String>)>;
@@ -199,4 +200,49 @@ pub fn watch_popup(webview: &WebView, blur: Box<dyn Fn()>, close: Box<dyn Fn()>)
     if let Err(e) = result {
         eprintln!("skanpro: an extension's window cannot be watched: {e}");
     }
+}
+
+/// The engine's own windows on the screen: shown, not inside another
+/// window, of the engine's browser process. A page an extension opens with
+/// no tab to open it from (the one it names for its removal) gets such a
+/// window from the engine, outside SKANPro (run 29).
+pub fn engine_windows(webview: &WebView) -> Vec<EngineWindow> {
+    struct Found {
+        pid: u32,
+        list: Vec<EngineWindow>,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: `lparam` is the `Found` below, alive for the whole call.
+        let found = unsafe { &mut *(lparam.0 as *mut Found) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        if pid == found.pid && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            let (mut class, mut title) = ([0u16; 128], [0u16; 256]);
+            let class_len = unsafe { GetClassNameW(hwnd, &mut class) }.max(0) as usize;
+            let title_len = unsafe { GetWindowTextW(hwnd, &mut title) }.max(0) as usize;
+            found.list.push(EngineWindow {
+                handle: hwnd.0 as isize,
+                class: String::from_utf16_lossy(&class[..class_len]),
+                title: String::from_utf16_lossy(&title[..title_len]),
+            });
+        }
+        BOOL(1)
+    }
+    let pid = unsafe {
+        webview.controller().CoreWebView2().and_then(|core| {
+            let mut pid = 0u32;
+            core.BrowserProcessId(&mut pid).map(|()| pid)
+        })
+    };
+    let Ok(pid) = pid else { return Vec::new() };
+    let mut found = Found { pid, list: Vec::new() };
+    // SAFETY: the callback only reads windows and writes into `found`.
+    let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut found as *mut Found as isize)) };
+    found.list
+}
+
+/// Asks one of the engine's windows to close, as its close button would.
+pub fn close_engine_window(handle: isize) {
+    // SAFETY: a message to a window by its handle; a stale handle is refused.
+    let _ = unsafe { PostMessageW(Some(HWND(handle as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }

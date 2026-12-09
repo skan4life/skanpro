@@ -10,7 +10,7 @@ use crate::ext::store::{Store, Stores};
 use crate::ext::{self, EngineAnswer, EngineExtension, Installed, News, Order, Registry, Staged, Waiting, Worker};
 use crate::web::{PopupEvent, POPUP_MAX, POPUP_MIN};
 use skanpro_ui::{AddPill, ExtInfo, ExtPart, ExtRow, PillState};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// An extension's window that has not said how big it is by then is shown
 /// at `POPUP_FALLBACK`.
@@ -20,6 +20,10 @@ const POPUP_FALLBACK: (f64, f64) = (360.0, 480.0);
 const ENGINE_GUESS: &str = "143.0.0.0";
 /// Where "find more" goes.
 const STORE_HOME: &str = "https://chromewebstore.google.com/";
+/// After a removal, how long and how often to look for a window of the
+/// engine's own that the extension's page for its removal came in.
+const STRAY_WATCH: Duration = Duration::from_secs(8);
+const STRAY_EVERY: Duration = Duration::from_millis(150);
 
 /// What was asked of the engine, waiting for its answer.
 enum Call {
@@ -34,6 +38,21 @@ enum Call {
     Remove { id: String },
     /// Taking away one that SKANPro does not know of.
     Drop { id: String },
+}
+
+/// A removal under way: the engine opens the page the extension named for
+/// it (`chrome.runtime.setUninstallURL`) in a window of its own, outside
+/// SKANPro (run 29). That window is closed and the page opened in a tab, as
+/// Chrome opens it.
+struct Stray {
+    id: String,
+    /// The engine's windows before the removal.
+    before: Vec<isize>,
+    /// The page, as the engine's preferences hold it (none if they were
+    /// not written yet: the engine's window then stays).
+    url: Option<String>,
+    until: Instant,
+    next: Instant,
 }
 
 /// The extension window open now.
@@ -77,6 +96,9 @@ pub(super) struct Extensions {
     looking: bool,
     /// What the trace last said of the offer.
     traced_pill: String,
+    /// The engine's profile, where it keeps its preferences.
+    profile: PathBuf,
+    stray: Option<Stray>,
 }
 
 /// Extensions in this window: never in an incognito one, and only where
@@ -103,6 +125,8 @@ pub(super) fn start(args: &Args, incognito: bool, dirs: &DataDirs) -> Option<Ext
         open: None,
         looking: false,
         traced_pill: String::new(),
+        profile: dirs.webview().join("EBWebView").join("Default"),
+        stray: None,
     })
 }
 
@@ -222,7 +246,17 @@ impl App {
                 None => tell(EngineAnswer::Added(Err("not in the list".into()))),
             },
             Call::Enable { id, on } => platform::enable_extension(view, id, *on, Box::new(move |r| tell(EngineAnswer::Done(r)))),
-            Call::Remove { id } | Call::Drop { id } => platform::remove_extension(view, id, Box::new(move |r| tell(EngineAnswer::Done(r)))),
+            Call::Remove { id } | Call::Drop { id } => {
+                let now = Instant::now();
+                ext.stray = Some(Stray {
+                    id: id.clone(),
+                    before: platform::engine_windows(view).into_iter().map(|w| w.handle).collect(),
+                    url: ext::uninstall_url(&ext.profile, id),
+                    until: now + STRAY_WATCH,
+                    next: now + STRAY_EVERY,
+                });
+                platform::remove_extension(view, id, Box::new(move |r| tell(EngineAnswer::Done(r))))
+            }
         }
         ext.calls.insert(number, call);
     }
@@ -278,8 +312,12 @@ impl App {
     }
 
     /// The engine's own list at the start: SKANPro's agrees with it. What
-    /// the engine lost is added again from its folder; what SKANPro does
-    /// not know of is taken away; on and off are as the engine says.
+    /// the engine lost is added again from its folder; what SKANPro put
+    /// there and no longer knows of (it has a folder of SKANPro's, as one
+    /// added just before a crash has) is taken away; on and off are as the
+    /// engine says. The engine's own (its PDF viewer and the like, listed
+    /// even in a new profile) are left alone: they are not SKANPro's to
+    /// remove, and the engine refuses anyway.
     fn engine_has(&mut self, list: Vec<EngineExtension>) {
         let Some(ext) = &mut self.extensions else { return };
         let mut again = Vec::new();
@@ -294,10 +332,11 @@ impl App {
         for id in &gone {
             ext.registry.remove(id);
         }
-        let unknown: Vec<String> = list.iter().filter(|e| ext.registry.get(&e.id).is_none()).map(|e| e.id.clone()).collect();
+        let (unknown, other): (Vec<String>, Vec<String>) =
+            list.iter().filter(|e| ext.registry.get(&e.id).is_none()).map(|e| e.id.clone()).partition(|id| ext.registry.dir.join(id).is_dir());
         ext.ready = true;
         ext.registry.save();
-        trace::note(&format!("ext-engine\t{}\tagain {}\tunknown {}\tgone {}", list.len(), again.len(), unknown.len(), gone.len()));
+        trace::note(&format!("ext-engine\t{}\tagain {}\tunknown {}\tgone {}\tother {}", list.len(), again.len(), unknown.len(), gone.len(), other.len()));
         let updates = std::mem::take(&mut ext.updates);
         for id in again {
             self.engine_call(Call::Again { id });
@@ -692,11 +731,11 @@ impl App {
                 let Some(ext) = &mut self.extensions else { return };
                 ext.open = Some(Open { number, id: id.to_string(), shown: false, show_by: Instant::now() + POPUP_WAIT });
                 trace::note(&format!("ext-popup\topen\t{id}"));
-                // The size from last time: shown at once, and corrected if
-                // the page says otherwise.
-                if let Some((w, h)) = size {
-                    self.size_ext_popup(w, h);
-                }
+                // Placed at the size from last time, but shown only once its
+                // page is there (it says its size, or it has loaded): a view
+                // given the keyboard while its first page is on the way
+                // loses it when the page comes, which closed the window at
+                // once (run 29).
             }
             Err(why) => trace::note(&format!("ext-popup\tfailed\t{id}\t{why}")),
         }
@@ -726,14 +765,22 @@ impl App {
             }
             PopupEvent::Loaded => {
                 trace::note("ext-popup\tloaded");
-                // In case the page could not say how big it is itself.
                 if !open.shown {
-                    if let Some(popup) = self.ui.as_ref().and_then(|ui| ui.popup.as_ref()) {
-                        popup.measure(&self.proxy, number);
+                    match ext.sizes.get(&open.id).copied() {
+                        // The size it had last time.
+                        Some((w, h)) => self.size_ext_popup(w, h),
+                        // In case the page could not say how big it is itself.
+                        None => {
+                            if let Some(popup) = self.ui.as_ref().and_then(|ui| ui.popup.as_ref()) {
+                                popup.measure(&self.proxy, number);
+                            }
+                        }
                     }
                 }
             }
             PopupEvent::Close => self.close_ext_popup("asked"),
+            // Only once it is shown has it had the keyboard to lose.
+            PopupEvent::Blur if !open.shown => trace::note("ext-popup\tblur before shown"),
             PopupEvent::Blur => self.close_ext_popup("blur"),
             PopupEvent::Open(url) => {
                 self.close_ext_popup("opened a tab");
@@ -770,6 +817,47 @@ impl App {
         let size = self.extensions.as_ref().and_then(|ext| ext.sizes.get(&id).copied()).unwrap_or(POPUP_FALLBACK);
         if let (Some(at), Some(popup)) = (self.popup_rect(size), self.ui.as_ref().and_then(|ui| ui.popup.as_ref())) {
             popup.set_bounds(at);
+        }
+    }
+
+    /// When to look for the engine's window of a removal next.
+    pub(super) fn ext_stray_deadline(&self) -> Option<Instant> {
+        self.extensions.as_ref()?.stray.as_ref().map(|stray| stray.next)
+    }
+
+    /// Has the removal brought a window of the engine's own? Then its page
+    /// goes into a tab.
+    pub(super) fn ext_stray_look(&mut self) {
+        let now = Instant::now();
+        let (Some(ext), Some(ui)) = (&mut self.extensions, &self.ui) else { return };
+        let Some(stray) = &mut ext.stray else { return };
+        let Some(view) = ui.host.any_view() else {
+            ext.stray = None;
+            return;
+        };
+        let new: Vec<ext::EngineWindow> = platform::engine_windows(view).into_iter().filter(|w| !stray.before.contains(&w.handle)).collect();
+        if new.is_empty() {
+            if now >= stray.until {
+                trace::note(&format!("ext-stray\t{}\tnone", stray.id));
+                ext.stray = None;
+            } else {
+                stray.next = now + STRAY_EVERY;
+            }
+            return;
+        }
+        let Some(stray) = ext.stray.take() else { return };
+        let what = new.iter().map(|w| format!("{} '{}'", w.class, w.title)).collect::<Vec<_>>().join("; ");
+        let Some(url) = stray.url else {
+            trace::note(&format!("ext-stray\t{}\t{what}\tleft, no address known", stray.id));
+            return;
+        };
+        for window in &new {
+            platform::close_engine_window(window.handle);
+        }
+        trace::note(&format!("ext-stray\t{}\t{what}\tclosed, opened in a tab", stray.id));
+        self.open_address(&url);
+        if let Some(ui) = &self.ui {
+            ui.window.focus_window();
         }
     }
 

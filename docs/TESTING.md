@@ -692,6 +692,51 @@ python3 -I tools/pack/sign-feed.py --key FILE --version X.Y.Z --release OUT \
   download link; then it reads the file back from raw.githubusercontent.com.
   (GitHub's "releases" are refused to this environment.)
 
+## Extensions (D-079)
+Windows only (the engines of the Mac and Linux do not run them).
+- `python3 -I tools/dev/make-test-extensions.py` (needs `cryptography`)
+  makes the packages with keys thrown away afterwards, so the ids change
+  each time (`--unit`: only the unit tests' packages):
+  `crates/skanpro/src/ext/testdata/` for the unit tests (one of them signed
+  with a 1024-bit key, as old extensions are), and
+  the test store `tools/ci/www/store/` (`crx/<id>.crx` = 1.0,
+  `crx/<id>-1.1.crx`, which also asks for downloads, the update service's
+  answers `update/<id>.xml` and `update/<id>-1.1.xml`, and `id.txt`).
+  `tools/ci/serve.py` makes up the store's pages
+  (`/store/detail/NAME/ID`). The test extension has a window
+  (`popup.html`: it writes what it found, the tab it sees and its saved
+  data, into `window.__skanproTestResult`, which the smoke test reads
+  through the debugging port), an options page, a service worker that
+  counts installs and updates, and content scripts that mark every page
+  they run in (in the extension's world and in the page's own).
+- The program takes a store on this machine only when told:
+  `--extension-store http://127.0.0.1:PORT/store/`.
+- Windows smoke test, section 9: adds the test extension from the test
+  store (the offer in the top bar, the question, "Add"), checks its
+  content script on a web page and not on ours, opens its window from the
+  puzzle panel (its size, the tab it sees with two tabs at one address,
+  its saved data), closes it with Escape and with a press on the page,
+  turns it off and on from the extensions page, updates it to 1.1 (it
+  waits for a yes; its saved data stays), adds Dark Reader and Google
+  Translate from the Chrome Web Store and Dark Reader from Edge Add-ons,
+  removes the last one (its folder goes; the page it names for its
+  removal, read from the engine's preferences, opens in a SKANPro tab and
+  not in a window of the engine's), starts again (the engine's list and
+  SKANPro's agree: `again 0 unknown 0 gone 0`, the engine's own two left
+  alone as `other`), and notes page loads (a test page and vnexpress.net)
+  and memory with none and with three extensions. Pictures 50 to 60.
+- Trace lines: `ext-engine N again A unknown U gone G other O` (the start),
+  `ext-stray ID <class 'title'> closed, opened in a tab|left, no address known|none`
+  (after a removal),
+  `ext-pill offer|busy(...)|done|retry|none`, `ext-panel open {face,rows,parts}`,
+  `ext-pressed`, `ext-fetched ID VER`, `ext-added ID VER`, `ext-add-failed`,
+  `ext-failed`, `ext-enabled ID true|false`, `ext-removed ID`,
+  `ext-update-found`, `ext-update-waits ID VER`, `ext-updated ID VER`,
+  `ext-update-failed`, `ext-again ID`, and for an extension's window
+  `ext-popup open|shown W H|size W H|loaded|closed WHY|no size|failed`.
+  The top bar's `top` line names the parts `extensions` (the puzzle) and
+  `addextension` (the offer).
+
 ## Windows build by hand
 ```
 cargo build --release -p skanpro --target x86_64-pc-windows-gnu

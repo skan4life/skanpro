@@ -10,7 +10,7 @@ mod procs;
 mod single;
 mod workers;
 
-pub use extensions::{add_extension, enable_extension, list_extensions, remove_extension, watch_popup};
+pub use extensions::{add_extension, close_engine_window, enable_extension, engine_windows, list_extensions, remove_extension, watch_popup};
 pub use files::{clear_data, downloads_folder, has_file_dialogs, open_file, pick_folder, save_as, show_in_folder};
 pub use install::{
     add_shortcuts, default_install_folder, delete_when_gone, drives, profile_in_use, register_app, registered_folder, remove_shortcuts, set_registered_version,
