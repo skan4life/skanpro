@@ -202,6 +202,23 @@ impl Default for ZoomSettings {
     }
 }
 
+/// Saved passwords (D-110).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct PasswordSettings {
+    /// After a sign-in, offer to save the password (or its new one).
+    pub offer: bool,
+    /// Under a sign-in field, show the accounts saved for the site, one
+    /// press away from being filled in.
+    pub fill: bool,
+}
+
+impl Default for PasswordSettings {
+    fn default() -> Self {
+        Self { offer: true, fill: true }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -223,6 +240,16 @@ pub struct Settings {
     /// while the person types in a page or scrolls down (D-070). The owner
     /// chose this on a card; the switch lets it be turned off (D-100).
     pub dock_tuck: bool,
+    /// The new tab page shows the most visited sites under its search box.
+    /// Off: only the eyes and the box (D-133).
+    pub newtab_shortcuts: bool,
+    /// The eyes on the new tab page follow the pointer and the text, blink,
+    /// doze and react (D-132). Off: they stay still, as with less motion.
+    pub eyes_lively: bool,
+    /// The new tab page's tiles show each site's big icon, fetched from the
+    /// site once a month (D-131). Off: the tab's small icon, and nothing
+    /// fetched.
+    pub sharp_site_icons: bool,
     pub reduce_motion: bool,
     /// The top bar's ground takes the colour at the top of the page, so
     /// that the page seems to run up to the window's edge (D-092). Off: it
@@ -266,6 +293,7 @@ pub struct Settings {
     pub fix_big_cookies: bool,
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
+    pub passwords: PasswordSettings,
     pub zoom: ZoomSettings,
 }
 
@@ -280,6 +308,9 @@ impl Default for Settings {
             dock_size: DockSize::Medium,
             dock_compact: false,
             dock_tuck: true,
+            newtab_shortcuts: true,
+            eyes_lively: true,
+            sharp_site_icons: true,
             reduce_motion: false,
             top_follows_page: true,
             pins_always: false,
@@ -293,6 +324,7 @@ impl Default for Settings {
             fix_big_cookies: true,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
+            passwords: PasswordSettings::default(),
             zoom: ZoomSettings::default(),
         }
     }
@@ -404,9 +436,24 @@ mod tests {
         assert!(!s.mini_on_tab_switch);
         // "Hiện lại nút dislike youtube"
         assert!(s.youtube_dislikes);
+        // Lively eyes and sharp tiles (2026-12-09, asks 10 and 11).
+        assert!(s.eyes_lively && s.sharp_site_icons);
+        // Shortcuts shown unless he turns them off (2026-12-09 18:16).
+        assert!(s.newtab_shortcuts);
         // "nếu tắt thì tắt hết luôn, tại sao mấy tab tôi mở, khi đóng trình
         // duyệt bật lên lại thì nó hiện lại?" (2026-12-09)
         assert!(!s.reopen_tabs);
+    }
+
+    #[test]
+    fn a_file_from_before_the_eyes_and_icons_switches_has_them_on() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small","reduce_motion":false}"#).unwrap();
+        assert!(older.eyes_lively && older.sharp_site_icons && older.newtab_shortcuts);
+        let mut s = older;
+        s.set("eyes_lively", json!(false)).unwrap();
+        s.set("sharp_site_icons", json!(false)).unwrap();
+        assert!(!s.eyes_lively && !s.sharp_site_icons);
+        assert!(s.set("eyes_lively", json!("a bit")).is_err());
     }
 
     #[test]
@@ -594,5 +641,17 @@ mod tests {
         let absolute = if cfg!(windows) { r"E:\Downloads" } else { "/data/downloads" };
         s.set("downloads.folder", json!(absolute)).unwrap();
         assert_eq!(s.downloads.folder, absolute);
+    }
+
+    #[test]
+    fn saved_passwords_are_offered_and_filled_unless_turned_off() {
+        let mut s = Settings::default();
+        assert!(s.passwords.offer && s.passwords.fill);
+        s.set("passwords.offer", json!(false)).unwrap();
+        assert!(!s.passwords.offer && s.passwords.fill);
+        assert!(s.set("passwords.fill", json!("yes")).is_err());
+        // A file from before has none: both on.
+        let old: Settings = serde_json::from_str(r#"{"language":"vi"}"#).unwrap();
+        assert_eq!(old.passwords, PasswordSettings::default());
     }
 }

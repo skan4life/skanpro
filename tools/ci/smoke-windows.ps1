@@ -428,17 +428,17 @@ Check "... and in the middle of it" ([math]::Abs(($c[0] - $area.Left) - ($area.R
 # from the Start menu it does. A click on its top bar settles it.
 Note "as it started"
 $gap = Gap; Click $gap[0] $gap[1]
-Check "a new tab has the keyboard in its address bar" ((& $InBar) -and (Last "address") -eq "on 0") (State)
+# A new tab's keyboard waits in the address bar until its page is there,
+# then goes to the page's own search box (D-130), with what was typed
+# meanwhile. ("newtab-typed": how many characters that box holds.)
+Check "a new tab hands the keyboard to the search box on its page" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" -and (Traced "`tnewtab-keys`t") }) (State)
 TypeText "ab"
-Check "what is typed goes into the address bar" (WaitFor 3 { (Last "address") -eq "on 2" }) (State)
+Check "what is typed goes into that box, not into the address bar" (WaitFor 3 { (Last "newtab-typed") -eq "2" -and (Last "address") -eq "off" -and (& $InPage) }) "$(State) the box: $(Last 'newtab-typed')"
 ClickPage
-Check "a click in the page gives the page the keyboard" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" }) (State)
+Check "a click elsewhere in the page leaves the keyboard with the page" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" }) (State)
 TypeText "c"
-Check "a letter typed on the new tab page lands in the address bar, and the keyboard follows it" (WaitFor 3 { (Last "address") -eq "on 1" -and (& $InBar) }) (State)
-TypeText "d"
-Check "... so the next letter is typed there directly" (WaitFor 3 { (Last "address") -eq "on 2" -and (Keys "page" "text") -eq 1 }) "$(State) letters by way of the page: $(Keys 'page' 'text')"
-Press $Esc
-Check "Esc hands the keyboard back to the page" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" }) (State)
+Check "a letter typed anywhere on the new tab page goes on in its search box" (WaitFor 3 { (Last "newtab-typed") -eq "3" -and (Last "address") -eq "off" }) "$(State) the box: $(Last 'newtab-typed')"
+Shot "01b-newtab-typed"
 Ctrl "L"
 Check "Ctrl+L inside a page takes it for the address bar, and types nothing there" (WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" }) (State)
 $address = "$site/opener.html"
@@ -448,9 +448,10 @@ Press $Enter
 Check "Enter loads it" (WaitFor 15 { (Title) -eq "Opener - SKANPro" }) (State)
 Check "... and the page has the keyboard" (WaitFor 3 { & $InPage }) (State)
 Shot "02-opener"
+$handed = @(Lines "newtab-keys").Count
 Ctrl "T"
 Check "Ctrl+T inside a page opens a tab" (WaitFor 5 { (Tabs) -eq "2 1" }) (State)
-Check "... with the keyboard in its address bar" (WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" }) (State)
+Check "... whose search box takes the keyboard" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" -and @(Lines "newtab-keys").Count -gt $handed }) (State)
 Start-Sleep -Seconds 1
 Shot "03-ctrl-t"
 CloseExtraTab
@@ -715,13 +716,34 @@ ClickPage
 $tabs = Tabs
 [void][Native]::Burst([byte[]]@(0x11), "t")
 Check "Ctrl+T in one go, inside a page, opens a tab" (WaitFor 3 { (Tabs) -ne $tabs }) (State)
-Check "... with the keyboard in its address bar" (WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" }) (State)
-$tabs = Tabs
+Check "... whose search box takes the keyboard" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" }) (State)
+[void][Native]::Burst([byte[]]@(), "abc123:/.")
+Check "nine characters in one go arrive whole there" (WaitFor 3 { (Last "newtab-typed") -eq "9" }) "$(State) the box: $(Last 'newtab-typed')"
+# Letters typed while a new tab is being made (its view takes about 90 ms
+# here) wait in its address bar, and go over to its search box with the
+# keyboard once its page is there (D-130), not to the page left behind.
+# Ctrl+T pressed inside a page goes through the engine before the app hears
+# of it (some 6 to 28 ms in run 48358894009, trace `newtab-hold`); what is
+# typed before that is the page's, as the engine has already handed it
+# over. Letters 16 to 31 ms behind Ctrl+T (Start-Sleep 30 is that coarse:
+# Windows sleeps in 15.6 ms ticks) raced it, and one of three was lost in
+# the switch. So the letters go 60 ms behind, timed by native.cs to the
+# millisecond: after the app has the keyboard, and inside the 90 to 135 ms
+# the new tab's view takes to make, which is what this checks.
+$tabs = Tabs; $handed = @(Lines "newtab-keys").Count
+$behind = [Native]::BurstThen([byte[]]@(0x11), "t", 60, "xyz")
+Check "letters typed while the new tab is made, after Ctrl+T inside a page, all reach its search box" (WaitFor 3 { ((Tabs) -ne $tabs) -and @(Lines "newtab-keys").Count -gt $handed -and (Last "newtab-typed") -eq "3" -and (Last "newtab-keys") -eq "3" -and (Last "address") -eq "off" -and (& $InPage) }) "$(State) the box: $(Last 'newtab-typed'); handed over from the address bar: $(Last 'newtab-keys'); typed $behind ms after Ctrl+T; view made in $(Last 'view-created') ms"
+Ctrl "L"
+[void](WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" })
+$tabs = Tabs; $handed = @(Lines "newtab-keys").Count
 [void][Native]::Burst([byte[]]@(0x11), "t")
+[void][Native]::Burst([byte[]]@(), "uvw")
 Check "Ctrl+T in one go, in the address bar, opens a tab" (WaitFor 3 { (Tabs) -ne $tabs }) (State)
+Check "... and letters right behind it reach its search box" (WaitFor 3 { @(Lines "newtab-keys").Count -gt $handed -and (Last "newtab-typed") -eq "3" -and (Last "newtab-keys") -eq "3" -and (Last "address") -eq "off" -and (& $InPage) }) "$(State) the box: $(Last 'newtab-typed'); handed over from the address bar: $(Last 'newtab-keys')"
+Ctrl "L"
 [void](WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" })
 [void][Native]::Burst([byte[]]@(), "abc123:/.")
-Check "nine characters in one go arrive whole" (WaitFor 3 { (Last "address") -eq "on 9" }) (State)
+Check "nine characters in one go arrive whole in the address bar too" (WaitFor 3 { (Last "address") -eq "on 9" }) (State)
 # Alt on its own must not swallow the key after it: Windows would take it
 # for the way into a menu bar, and the window has none.
 Press $Alt
@@ -744,6 +766,14 @@ Go "$site/scripts.html"
 [void](WaitFor 10 { Traced "load-finished`t$site/scripts.html" })
 Start-Sleep -Seconds 1
 Shot "13-other-scripts"
+# A site's big icon, for its tile on the new tab page (D-131): the page
+# names a 180 px apple-touch-icon, kept at 64 px. (On a site of its own,
+# which no part before has visited.)
+Go "http://localhost:8017/icons.html"
+Check "a site's big icon is fetched and kept, 64 px square" (WaitFor 10 { Traced "`tsite-icon`t64x64$" }) "looked: $((Lines 'site-icon-look') -join '; '); kept: $((Lines 'site-icon') -join '; ')"
+Ctrl "T"
+Start-Sleep -Seconds 1
+Shot "13b-newtab-big-icon"
 # Alt+Space still brings up the window's own menu.
 ClickPage
 [Native]::Press([byte[]]@($Alt), 0x20)
@@ -1198,7 +1228,7 @@ function MainLines($reopen) {
     $mini = Word "menu.mini_player"
     # (Extensions have a line of their own: this window runs them, D-079.)
     # The page can be pinned, and is not (D-093).
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 # Where a line is in the main menu, counted from 0 as ClickLine counts.
 function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
@@ -1334,7 +1364,9 @@ $page = [int](((Tabs) -split " ")[1])
 $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
-Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown 15)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
+# (Its last line, Quit, counted from 0 as the rows are: rules count too.)
+$lastLine = @((MainLines $false) -split ' \| ').Count - 1
+Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown $lastLine)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
 Check "... the line that cannot be picked has no row to press" ($null -eq (MenuRow 2)) "its rows: $(Last 'menu-parts')"
 Check "... and holds the keyboard, as menus do" (((Keyboard) -eq "the window itself") -and ((Last "keyboard") -eq "menu")) (State)
 $b = Part "menu"; $m = MenuBox
@@ -2529,9 +2561,21 @@ Check "(the task manager closed)" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 # fills the rows under the address bar (at most three).
 Ctrl "T"
 [void](WaitFor 5 { (Tabs) -eq "2 1" })
+# The new tab page's search box gets them too, the same rows (D-130).
+[void](WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" })
 $answers = @(Lines "suggest-answer").Count
 TypeText "rust programming"
-Check "typing a search asks the search engine, which answers with suggestions" (WaitFor 8 { @(Lines "suggest-answer" | Where-Object { $_ -ne "suggest-answer 0" }).Count -gt 0 }) "its answers: $((Lines 'suggest-answer') -join '; '); rows: $(Last 'suggestions')"
+Check "typing a search in the new tab page's box asks the search engine, which answers with suggestions" (WaitFor 8 { @(Lines "suggest-answer" | Select-Object -Skip $answers | Where-Object { $_ -ne "suggest-answer 0" }).Count -gt 0 }) "its answers: $((Lines 'suggest-answer') -join '; '); rows: $(Last 'newtab-suggestions')"
+Check "... shown under the box" (WaitFor 3 { $r = (Last "newtab-suggestions") -split " "; ($r.Count -eq 2) -and ($r[0] -eq "16") -and ([int]$r[1] -ge 1) -and ([int]$r[1] -le 3) }) "rows: $(Last 'newtab-suggestions')"
+$box = AskPage "*://localhost/newtab*" "document.activeElement.id + ' ' + document.hasFocus() + ' ' + document.getElementById('q').value.length + ' ' + document.querySelectorAll('#rows .hit').length + ' ' + document.getElementById('rows').hidden"
+Check "... in the page: the box has the keyboard and what was typed, with the rows open under it" ($box -match '^q true 16 [1-3] false$') "the page: '$box'"
+Start-Sleep -Milliseconds 500
+Shot "21c-newtab-suggestions"
+Press $Esc; Press $Esc
+Ctrl "L"
+$answers = @(Lines "suggest-answer").Count
+TypeText "rust programming"
+Check "typing a search in the address bar asks the search engine too" (WaitFor 8 { @(Lines "suggest-answer" | Select-Object -Skip $answers | Where-Object { $_ -ne "suggest-answer 0" }).Count -gt 0 }) "its answers: $((Lines 'suggest-answer') -join '; '); rows: $(Last 'suggestions')"
 Check "... at most three rows" (WaitFor 3 { $r = (Last "suggestions") -split " "; ($r.Count -eq 2) -and ([int]$r[1] -ge 1) -and ([int]$r[1] -le 3) }) "rows: $(Last 'suggestions')"
 Start-Sleep -Milliseconds 500
 Shot "21d-suggestions"
@@ -3236,6 +3280,11 @@ if ($offered) {
     Start-Sleep -Milliseconds 800
     $placed = AskPage "*://localhost/newtab*" "document.documentElement.dataset.wallpaper + ' ' + getComputedStyle(document.getElementById('placed')).backgroundPosition + ' ' + getComputedStyle(document.documentElement).backgroundColor"
     Check "... where the theme puts it (the middle of the bottom), on the theme's ground" ($placed -eq "placed 50% 100% rgb(40, 30, 60)") "the page: '$placed'"
+    # The eyes would sit on the picture: they go up to the calmest place at
+    # the top of the page instead (D-132), and the search box stays put.
+    $script:perch = ""
+    [void](WaitFor 5 { $script:perch = AskPage "*://localhost/newtab*" "(document.getElementById('mascot').dataset.perch || 'none') + ' ' + Math.round(document.getElementById('mascot').getBoundingClientRect().top) + ' ' + Math.round(document.getElementById('mascot').getBoundingClientRect().width)"; $script:perch -match '^\S+ ([0-9]|1[0-9]|2[0-9]) 112$' })
+    Check "... and the eyes go up out of its way, to the top of the page" ($script:perch -match '^\S+ ([0-9]|1[0-9]|2[0-9]) 112$' -and $script:perch -notlike "none *") "the page (where, top, width): '$($script:perch)'"
     Shot "63-theme-newtab"
 }
 StopApp
@@ -3335,6 +3384,113 @@ if ($blankRows.Count -gt 0 -and $timerRows.Count -gt 0) {
 } else {
     Say "note: frames: too few runs to compare ($($frameRows.Count))"
 }
+
+# ===== 11. Saved passwords (D-110 to D-112) =====
+# A sign-in on a test page, as a person does it: the name, the password,
+# the button (tools\ci\www\login.html, which signs in by itself: the form
+# goes and nothing is sent, so the password reaches no address and no
+# log). SKANPro offers to keep it in a bubble under the top bar; the app
+# says where the bubble's buttons are ("pw-box", places only). "Save" keeps
+# it in passwords.vault, sealed with a key that Windows keeps for this
+# person alone (DPAPI, passwords.key). After a restart the name field
+# offers it in a list under the field, and a press there fills both
+# fields. The passwords page lists it; showing it asks Windows Hello first,
+# which this machine has not got: then nothing is shown and the page says
+# how to set Hello up. The password is made for this run and looked for in
+# every trace and log at the end: it must be in none.
+$script:folder = Join-Path $PWD "ci-data-passwords"
+$script:updates = $false
+$pwName = "anna"
+$pwSecret = "Ci-pw-" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+function BoxSaid {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "pw-box" } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    ($line -split "`t", 3)[2] | ConvertFrom-Json
+}
+function BoxClick($name) {
+    $said = BoxSaid
+    if (-not $said -or -not $said.parts.$name) { Say "note: the passwords box has no part '$name' (the app last said: $(Last 'pw-box'))"; return }
+    $c = Center $said.parts.$name; Click $c[0] $c[1]
+}
+function PwSaid { "the app said: $(@(Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -like 'pw-*' -and ($_ -split "`t")[1] -ne 'pw-box' } | ForEach-Object { (($_ -split "`t") | Select-Object -Skip 1) -join ' ' }) -join '; ')" }
+$pwTyped = "Login: $($pwName.Length) $($pwSecret.Length) - SKANPro"
+StartApp "passwords-1" @("--window-size", "1000x660", "$site/login.html")
+Check "(the sign-in page)" (WaitFor 10 { (Title) -like "Login*" }) (State)
+Start-Sleep -Milliseconds 500
+PageButton 0
+TypeText $pwName
+PageButton 1
+TypeText $pwSecret
+Check "(the name and the password typed in)" (WaitFor 3 { (Title) -eq $pwTyped }) (State)
+PageButton 2
+Check "signing in offers to keep the password, in a bubble under the top bar" (WaitFor 8 { (Last "pw-offer") -eq "save" }) (PwSaid)
+$box = BoxSaid
+Check "... with its three buttons, inside the window under the top bar" ($box -and $box.parts.save -and $box.parts.later -and $box.parts.never -and $box.parts.save[1] -ge 38) "the bubble: $(Last 'pw-box')"
+Start-Sleep -Milliseconds 700
+Shot "pw-1-offer"
+BoxClick "save"
+Check "'Save' keeps it" (WaitFor 5 { (Last "pw-kept") -eq "1" }) (PwSaid)
+$vaultFile = Join-Path $script:folder "passwords.vault"; $keyFile = Join-Path $script:folder "passwords.key"
+Check "... in a file of its own, beside the file of its key" ((Test-Path $vaultFile) -and (Test-Path $keyFile)) "in the profile: $(@(Get-ChildItem $script:folder -Name -ErrorAction Ignore) -join ', ')"
+$pwPlain = ""
+if (Test-Path $vaultFile) { $pwPlain = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($vaultFile)) }
+Check "... where neither the name nor the password can be read" ($pwPlain -and -not $pwPlain.Contains($pwSecret) -and -not $pwPlain.Contains("`"$pwName`"")) "the file: $($pwPlain.Length) bytes"
+$sealedKey = $null
+if (Test-Path $keyFile) { $sealedKey = [System.IO.File]::ReadAllBytes($keyFile) }
+$opened = $null; $bare = $null
+if ($sealedKey) {
+    $opened = [Native]::Unseal($sealedKey, [System.Text.Encoding]::UTF8.GetBytes("SKANPro saved passwords (D-110)"))
+    $bare = [Native]::Unseal($sealedKey, $null)
+}
+Check "... the key sealed by Windows for this person (DPAPI), with SKANPro's own words to it" ($opened -and $opened.Length -eq 32) "the key file: $(if ($sealedKey) { $sealedKey.Length } else { 'none' }) bytes; opened: $(if ($opened) { $opened.Length } else { 'no' })"
+Check "... and Windows does not open it without those words" ($sealedKey -and $null -eq $bare)
+StopApp
+
+# Again, as the next day: the name field offers what was kept.
+StartWatched "passwords-2" 9341 @("--window-size", "1000x660", "$site/login.html")
+Check "(the sign-in page again, after a restart)" (WaitFor 10 { (Title) -like "Login*" }) (State)
+# The engine keeps what was typed into the name field and would offer it
+# in a list of its own, over SKANPro's: the page is told not to, once it
+# is read, for a site SKANPro keeps sign-ins for.
+Check "the page is told that SKANPro keeps a sign-in for its site, before anything is pressed" (WaitFor 5 { Traced "`tpw-known" }) (PwSaid)
+Start-Sleep -Milliseconds 500
+PageButton 0
+Check "the name field offers the kept sign-in, in a list under the field" (WaitFor 5 { (Last "pw-list") -eq "1" }) (PwSaid)
+$box = BoxSaid
+Check "... one row and the way to the passwords page, under the field" ($box -and $box.parts.row0 -and $box.parts.manage -and $box.parts.row0[1] -ge (38 + 20 + 50)) "the list: $(Last 'pw-box')"
+Start-Sleep -Milliseconds 500
+Shot "pw-2-list"
+BoxClick "row0"
+Check "a press on it fills the name and the password" ((WaitFor 5 { Traced "`tpw-filled" }) -and (WaitFor 3 { (Title) -eq $pwTyped })) "$(State); $(PwSaid)"
+Check "... and the page keeps the keyboard" (WaitFor 3 $InPage) (State)
+Start-Sleep -Milliseconds 800
+Check "... with the list gone, not put up again when the keyboard comes back" (@(Lines "pw-list").Count -eq 1) (PwSaid)
+Shot "pw-3-filled"
+
+# The passwords page.
+Go "skanpro://passwords"
+Check "skanpro://passwords opens the passwords page" (WaitFor 10 { (Title) -eq "$(Word 'passwords.title') - SKANPro" }) (State)
+Start-Sleep -Seconds 1
+$rows = AskPage "*localhost/passwords*" "document.querySelectorAll('.pw-row').length + ' ' + document.querySelector('.pw-row .host').textContent + ' ' + document.querySelector('.pw-row .user').textContent + ' ' + document.body.innerHTML.includes('$pwSecret')"
+Check "... which lists the sign-in by its site and name, with no password in the page" ($rows -eq "1 127.0.0.1 $pwName False") "the page: '$rows'"
+Shot "pw-4-page"
+$asked = @(Lines "pw-hello").Count
+[void](AskPage "*localhost/passwords*" "document.querySelector('.pw-row [data-act=reveal]').click()" $true)
+Check "the eye asks Windows Hello before a password is shown" (WaitFor 5 { @(Lines "pw-hello").Count -gt $asked -and (Last "pw-hello") -ne "" }) (PwSaid)
+$answered = WaitFor 20 { (Last "pw-hello") -ne "asked" }
+if (-not $answered) { Shot "pw-5-hello-asks"; Press $Esc }
+Check "... which answers (a machine without Hello: at once)" $answered (PwSaid)
+Say "note: Windows Hello on this machine: $(Last 'pw-hello')"
+if ((Last "pw-hello") -eq "unavailable") {
+    $notice = AskPage "*localhost/passwords*" "document.getElementById('pw-notice').hidden + ' ' + document.getElementById('pw-notice').dataset.kind + ' ' + document.querySelectorAll('.pw-row .secret.open').length"
+    Check "... and without Hello nothing is shown: the page says how to set Hello up" ($notice -eq "False no-hello 0") "the page: '$notice'"
+}
+Start-Sleep -Milliseconds 600
+Shot "pw-5-page-hello"
+StopApp
+$leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $pwSecret -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
+Check "the password is in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$script:folder = $data
 
 # The engine's processes that failed, in every start (the app traces the
 # engine's ProcessFailed): a browser process that went takes every view

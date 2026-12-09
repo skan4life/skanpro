@@ -55,7 +55,7 @@
 
   render.newtab = function () {
     var engine = state.engines.filter(function (e) { return e.id === state.settings.search_engine; })[0];
-    document.getElementById('search-text').textContent = t('address.placeholder', { engine: engine ? engine.name : 'Google' });
+    document.getElementById('q').placeholder = t('address.placeholder', { engine: engine ? engine.name : 'Google' });
 
     var grid = document.getElementById('sites');
     grid.textContent = '';
@@ -99,12 +99,22 @@
     var incognito = !!state.incognito;
     if (incognito) root.dataset.incognito = '1'; else delete root.dataset.incognito;
     document.getElementById('incognito').hidden = !incognito;
-    document.getElementById('empty').hidden = incognito || state.sites.length > 0;
+    // Shortcuts turned off in the settings (D-133): no tiles and no word
+    // about them, only the eyes and the box.
+    var shortcuts = state.settings.newtab_shortcuts !== false;
+    grid.hidden = !shortcuts;
+    document.getElementById('empty').hidden = incognito || !shortcuts || state.sites.length > 0;
     var blocked = state.blocked || 0;
     document.getElementById('status').textContent =
       blocked > 0 ? t('newtab.blocked', { n: new Intl.NumberFormat(state.lang).format(blocked) }) : '';
+    if (eyes) eyes.boot(incognito);
     showWallpaper(state.wallpaper);
+    // The first time: the caret waits in the search box, for when the
+    // window hands the page the keyboard.
+    // (Once the page shows: a hidden field takes no caret.)
+    if (!booted) { booted = true; setTimeout(function () { document.getElementById('q').focus({ preventScroll: true }); }, 0); }
   };
+  var booted = false;
 
   // The picture chosen in the settings (D-081). It comes in once it has
   // been decoded, so it never draws itself in bands; the same one is not
@@ -122,6 +132,7 @@
       img.dataset.url = key;
       delete root.dataset.wallpaper;
       placed.style.backgroundImage = '';
+      placeMascot(null);
       if (url) {
         var probe = place ? new Image() : img;
         // The app writes down how wide it came (0: it did not), which the
@@ -137,6 +148,7 @@
           // A theme's picture keeps the theme's own colours for the words
           // ("placed"); the others take light words on a veil ("1").
           root.dataset.wallpaper = place ? 'placed' : '1';
+          placeMascot({ picture: probe, place: place });
           post({ t: 'wallpaper.drawn', w: probe.naturalWidth });
         };
         probe.onerror = function () { if (img.dataset.url === key) post({ t: 'wallpaper.drawn', w: 0 }); };
@@ -158,6 +170,8 @@
   var toastTimer = 0;
   var undoSite = null;
   function removeSite(cell, site) {
+    var r = cell.getBoundingClientRect();
+    if (eyes) eyes.oops(r.left + r.width / 2, r.top + r.height / 2);
     cell.classList.add('leaving');
     setTimeout(function () { post({ t: 'newtab.hide', site: site }); }, reduced() ? 0 : 150);
     undoSite = site;
@@ -174,67 +188,382 @@
     return !!root.dataset.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
-  // The logo's eyes look where the pointer is, and blink when the logo is
-  // pressed. A small spring moves them; nothing runs while they are still.
+  // ----- where the logo sits (D-132) -----
+  // With a picture behind the page the logo leaves its home above the
+  // search box for a perch at the top, so that it is neither lost in the
+  // picture nor in its way: in the middle, or on the side where the picture
+  // is clearly calmer. Its home keeps its room; the search box stays put.
+  var perchedOn = null;
+  function placeMascot(on) {
+    var svg = document.getElementById('mascot');
+    if (!svg) return;
+    var before = svg.getBoundingClientRect();
+    perchedOn = on;
+    if (!on) {
+      if (!root.dataset.perch) return;
+      delete root.dataset.perch;
+      delete svg.dataset.perch;
+    } else {
+      var spot = calmest(on);
+      root.style.setProperty('--perch-x', spot.x + 'px');
+      svg.dataset.perch = spot.name;
+      if (root.dataset.perch) { if (eyes) eyes.moved(before, false); return; }
+      root.dataset.perch = '1';
+    }
+    if (eyes) eyes.moved(before, true);
+  }
+
+  // How busy the picture is under each place the logo could perch: the
+  // mean change of brightness between neighbouring points of a copy at an
+  // eighth of the page's size, drawn as the page shows it. Done once per
+  // picture (and per window size), on about 15 000 points.
+  function calmest(on) {
+    var W = innerWidth, H = innerHeight;
+    var spots = W < 640 ? [['middle', 0.5]] : [['middle', 0.5], ['left', 0.2], ['right', 0.8]];
+    var STEP = 8, cw = Math.max(2, Math.ceil(W / STEP)), ch = Math.max(2, Math.ceil(H / STEP));
+    var scores;
+    try {
+      var c = document.createElement('canvas');
+      c.width = cw; c.height = ch;
+      var g = c.getContext('2d', { willReadFrequently: true });
+      drawAsShown(g, on, cw, ch);
+      var px = g.getImageData(0, 0, cw, ch).data;
+      var top = Math.round(12 / STEP), tall = Math.ceil(64 / STEP), half = Math.ceil(60 / STEP);
+      scores = spots.map(function (spot) {
+        var cx = Math.round(W * spot[1] / STEP);
+        return busy(px, cw, ch, cx - half, top, cx + half, top + tall);
+      });
+    } catch (e) {
+      // A picture that cannot be read: the middle.
+      return { name: 'middle', x: W / 2 };
+    }
+    var best = 0;
+    scores.forEach(function (v, i) { if (v < scores[best]) best = i; });
+    if (scores[0] <= scores[best] * 1.35 + 0.004) best = 0;
+    return { name: spots[best][0], x: Math.round(W * spots[best][1]), scores: scores };
+  }
+  function busy(px, cw, ch, x0, y0, x1, y1) {
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(cw - 1, x1); y1 = Math.min(ch - 1, y1);
+    var lum = function (i) { return 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; };
+    var sum = 0, n = 0;
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        var i = (y * cw + x) * 4, l = lum(i);
+        sum += Math.abs(l - lum(i + 4)) + Math.abs(l - lum(i + cw * 4));
+        n++;
+      }
+    }
+    return n ? sum / n / 255 : 0;
+  }
+  // The picture as the page shows it: over the page's ground, covering the
+  // page, or where and how a store theme says (D-082).
+  function drawAsShown(g, on, cw, ch) {
+    g.fillStyle = getComputedStyle(root).backgroundColor || '#000';
+    g.fillRect(0, 0, cw, ch);
+    var img = on.picture, iw = img.naturalWidth, ih = img.naturalHeight;
+    if (!iw || !ih) return;
+    var k = cw / innerWidth;
+    var p = on.place;
+    if (!p) {
+      var s = Math.max(cw / iw, ch / ih);
+      g.drawImage(img, (cw - iw * s) / 2, (ch - ih * s) / 2, iw * s, ih * s);
+      return;
+    }
+    var w = iw * k / (p.scale === 2 ? 2 : 1), h = ih * k / (p.scale === 2 ? 2 : 1);
+    if (w < 1 || h < 1) return;
+    var at = function (word, room, size) {
+      if (word === 'left' || word === 'top') return 0;
+      if (word === 'right' || word === 'bottom') return room - size;
+      var m = /^(-?[\d.]+)%$/.exec(word || '');
+      if (m) return (room - size) * Number(m[1]) / 100;
+      m = /^(-?[\d.]+)px$/.exec(word || '');
+      if (m) return Number(m[1]) * k;
+      return (room - size) / 2;
+    };
+    var x = at(p.x, cw, w), y = at(p.y, ch, h);
+    var across = p.repeat === 'repeat' || p.repeat === 'repeat-x', down = p.repeat === 'repeat' || p.repeat === 'repeat-y';
+    var xs = across ? [] : [x], ys = down ? [] : [y];
+    if (across) for (var a = x - Math.ceil(x / w) * w; a < cw; a += w) xs.push(a);
+    if (down) for (var b = y - Math.ceil(y / h) * h; b < ch; b += h) ys.push(b);
+    xs.forEach(function (a) { ys.forEach(function (b) { g.drawImage(img, a, b, w, h); }); });
+  }
+
+  // ----- the eyes (D-072, D-132) -----
+  // They look where the pointer is and at the text being typed, blink now
+  // and then (and when pressed), droop when nobody has done anything for
+  // 45 s and fall asleep after two minutes (a little sleepy at night),
+  // smile when a search goes, go wide when the glasses are pulled (which
+  // stretch, then spring back with a wobble), get dizzy when pressed four
+  // times running, and put sunglasses on or off at a double click. Small
+  // springs move everything; nothing runs while they are still, and
+  // nothing moves at all with less motion asked for.
+  var eyes = null;
   function bindEyes() {
     var svg = document.getElementById('mascot');
-    var pupils = svg.querySelectorAll('.pupil');
-    var REACH_X = 36, REACH_Y = 26;
-    var target = [0, 0], at = [0, 0], speed = [0, 0];
-    var lid = 1, lidSpeed = 0, lidTarget = 1;
-    var running = false, last = 0, away = 0;
+    var pupils = [svg.querySelector('.pupil.left'), svg.querySelector('.pupil.right')];
+    var uppers = svg.querySelectorAll('.lid.upper'), lowers = svg.querySelectorAll('.lid.lower');
+    var glare = svg.querySelector('.glare'), shades = svg.querySelector('.shades');
+    // In the logo's units (1024 wide): how far the pupils may go, where the
+    // lids are open and shut (pages.css has the open places too).
+    var REACH_X = 36, REACH_Y = 26, UP_OPEN = -235, UP_SHUT = 78, LOW_OPEN = 150;
+    var DROWSY = 45000, ASLEEP = 120000;
+    function spring(v, k, d, eps) { return { v: v, s: 0, t: v, k: k, d: d, eps: eps, rest: v }; }
+    var S = {
+      x: spring(0, 170, 17, 0.05), y: spring(0, 170, 17, 0.05), size: spring(1, 300, 22, 0.002),
+      up: spring(0, 900, 38, 0.002), low: spring(0, 420, 28, 0.002),
+      bx: spring(0, 260, 15, 0.05), by: spring(0, 260, 15, 0.05), zoom: spring(1, 240, 19, 0.001),
+      sx: spring(1, 520, 14, 0.001), sy: spring(1, 520, 14, 0.001),
+      shade: spring(0, 220, 20, 0.002)
+    };
+    var names = Object.keys(S);
+    var running = false, last = 0, dizzyFrom = 0, dizzyUntil = 0;
+    var hour = new Date().getHours(), night = hour >= 23 || hour < 5;
+    var mood = 'awake', lastActive = Date.now();
+    var hold = null, presses = [], ownShades = null, incog = false;
+    var blinkTimer = 0, moodTimer = 0, lidTimer = 0, away = 0;
+    var measure = document.createElement('canvas').getContext('2d');
 
-    function draw() {
-      var transform = 'translate(' + at[0].toFixed(2) + 'px,' + at[1].toFixed(2) + 'px) scale(1,' + lid.toFixed(3) + ')';
-      pupils.forEach(function (p) { p.style.transform = transform; });
+    // Still: less motion asked for, or lively eyes turned off (D-132).
+    function calm() { return reduced() || !!(state && state.settings && state.settings.eyes_lively === false); }
+    function baseLid() { return mood === 'asleep' ? 1 : mood === 'drowsy' ? 0.45 : night ? 0.16 : 0; }
+    function draw(now) {
+      var dz = now < dizzyUntil ? (now - dizzyFrom) / 1000 : -1;
+      for (var i = 0; i < 2; i++) {
+        var ox = S.x.v, oy = S.y.v;
+        if (dz >= 0) {
+          var a = dz * 9 + (i ? Math.PI : 0), r = 22 * Math.min(1, (dizzyUntil - now) / 400);
+          ox += Math.cos(a) * r;
+          oy += Math.sin(a) * r * 0.8;
+        }
+        pupils[i].style.transform = 'translate(' + ox.toFixed(2) + 'px,' + oy.toFixed(2) + 'px) scale(' + S.size.v.toFixed(3) + ')';
+      }
+      var u = 'translateY(' + (UP_OPEN + (UP_SHUT - UP_OPEN) * S.up.v).toFixed(1) + 'px)';
+      uppers.forEach(function (el) { el.style.transform = u; });
+      var l = 'translateY(' + (LOW_OPEN * (1 - S.low.v)).toFixed(1) + 'px)';
+      lowers.forEach(function (el) { el.style.transform = l; });
+      glare.style.opacity = Math.max(0, Math.min(1, Math.max(S.up.v, S.low.v) * 1.4)).toFixed(2);
+      shades.style.opacity = Math.max(0, Math.min(1, S.shade.v * 1.6)).toFixed(2);
+      shades.style.transform = 'translateY(' + (-560 * (1 - S.shade.v)).toFixed(1) + 'px)';
+      svg.style.transform = 'translate(' + S.bx.v.toFixed(2) + 'px,' + S.by.v.toFixed(2) + 'px) scale(' +
+        (S.zoom.v * S.sx.v).toFixed(4) + ',' + (S.zoom.v * S.sy.v).toFixed(4) + ')';
     }
     function step(now) {
+      // (Made still while they moved: they stop where they rest.)
+      if (calm()) { running = false; last = 0; return; }
       var dt = Math.min(0.034, last ? (now - last) / 1000 : 0.016);
       last = now;
-      var still = true;
-      for (var i = 0; i < 2; i++) {
-        speed[i] += (170 * (target[i] - at[i]) - 17 * speed[i]) * dt;
-        at[i] += speed[i] * dt;
-        if (Math.abs(target[i] - at[i]) > 0.05 || Math.abs(speed[i]) > 0.05) still = false;
-      }
-      lidSpeed += (900 * (lidTarget - lid) - 38 * lidSpeed) * dt;
-      lid += lidSpeed * dt;
-      if (Math.abs(lidTarget - lid) > 0.002 || Math.abs(lidSpeed) > 0.01) still = false;
-      draw();
+      var still = now >= dizzyUntil;
+      names.forEach(function (n) {
+        var p = S[n];
+        p.s += (p.k * (p.t - p.v) - p.d * p.s) * dt;
+        p.v += p.s * dt;
+        if (Math.abs(p.t - p.v) > p.eps || Math.abs(p.s) > p.eps * 10) still = false;
+      });
+      draw(now);
       if (still) { running = false; last = 0; return; }
       requestAnimationFrame(step);
     }
     function go() {
+      if (calm()) return;
       if (!running) { running = true; requestAnimationFrame(step); }
     }
-    function look(x, y) {
-      // Not before the app has said whether less motion is wanted: the
-      // engine moves the pointer by itself when the page first lays out.
-      if (!state || reduced()) return;
+    // Look at a point of the page; `reach` 0 to 1, or by how far it is.
+    // Not before the app has said whether less motion is wanted: the
+    // engine moves the pointer by itself when the page first lays out.
+    function look(x, y, reach) {
+      if (!state || calm()) return;
       var r = svg.getBoundingClientRect();
       var dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * 0.44);
       var d = Math.sqrt(dx * dx + dy * dy) || 1;
-      // Full reach about two logos away; less when the pointer is close.
-      var reach = Math.min(1, d / (r.width * 1.6));
-      target = [dx / d * reach * REACH_X, dy / d * reach * REACH_Y];
+      var k = reach != null ? reach : Math.min(1, d / (r.width * 1.6));
+      S.x.t = dx / d * k * REACH_X;
+      S.y.t = dy / d * k * REACH_Y;
+      // Right over the glasses the pupils grow a little: curious.
+      if (!hold) S.size.t = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 1.12 : 1;
       go();
     }
+    function lids(up, low, ms) {
+      clearTimeout(lidTimer);
+      S.up.t = up;
+      S.low.t = low;
+      if (ms) lidTimer = setTimeout(function () { S.up.t = baseLid(); S.low.t = 0; go(); }, ms);
+      go();
+    }
+    function blink() { lids(1, 0.12, 90); }
+    function nextBlink() {
+      clearTimeout(blinkTimer);
+      if (document.hidden || calm()) return;
+      blinkTimer = setTimeout(function () {
+        if (mood !== 'asleep' && !hold) {
+          blink();
+          if (Math.random() < 0.18) setTimeout(blink, 260);
+        }
+        nextBlink();
+      }, 2600 + Math.random() * 4200);
+    }
+    // Drowsy, then asleep, when nothing happens: one timer, set for when
+    // the next step is due.
+    function checkMood() {
+      clearTimeout(moodTimer);
+      if (document.hidden || calm()) return;
+      var idle = Date.now() - lastActive;
+      var next = idle >= ASLEEP ? 'asleep' : idle >= DROWSY ? 'drowsy' : 'awake';
+      if (next !== mood) {
+        mood = next;
+        S.x.t = 0;
+        S.y.t = mood === 'asleep' ? 4 : 10;
+        lids(baseLid(), 0, 0);
+      }
+      if (mood !== 'asleep') moodTimer = setTimeout(checkMood, (mood === 'awake' ? DROWSY : ASLEEP) - idle + 50);
+    }
+    function active() {
+      lastActive = Date.now();
+      if (mood === 'awake') return;
+      var was = mood;
+      mood = 'awake';
+      // Woken: wide eyes for a moment, then a blink.
+      S.size.t = 0.86;
+      lids(0, 0, 0);
+      setTimeout(function () { S.size.t = 1; blink(); }, was === 'asleep' ? 380 : 200);
+      checkMood();
+    }
+    function happy() {
+      active();
+      if (calm()) return;
+      lids(0.32, 0.85, 700);
+      S.size.t = 1.06;
+      setTimeout(function () { S.size.t = 1; go(); }, 700);
+    }
+    function dizzy() {
+      var now = performance.now();
+      dizzyFrom = now;
+      dizzyUntil = now + 1600;
+      lids(0.3, 0, 1600);
+    }
+
     addEventListener('pointermove', function (e) {
+      active();
       clearTimeout(away);
       look(e.clientX, e.clientY);
     }, { passive: true });
+    addEventListener('keydown', active, true);
+    addEventListener('wheel', active, { passive: true });
     // When the pointer leaves the page the eyes keep looking that way for a
     // moment, then come back.
     document.documentElement.addEventListener('pointerleave', function () {
       clearTimeout(away);
-      away = setTimeout(function () { target = [0, 0]; go(); }, 2500);
+      away = setTimeout(function () { if (mood === 'awake') { S.x.t = 0; S.y.t = 0; go(); } }, 2500);
     });
-    svg.addEventListener('pointerdown', function () {
-      if (reduced()) return;
-      lidTarget = 0.12;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { clearTimeout(blinkTimer); clearTimeout(moodTimer); return; }
+      active();
+      nextBlink();
+      checkMood();
+    });
+
+    // A press squeezes the glasses a little and blinks; held and moved, it
+    // pulls them (they follow less and less, like a rubber band, and stretch
+    // toward the pointer); let go, they spring back.
+    svg.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      active();
+      if (calm()) return;
+      hold = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
+      try { svg.setPointerCapture(e.pointerId); } catch (err) { /* gone already */ }
+      svg.classList.add('held');
+      S.sx.t = 0.94;
+      S.sy.t = 0.94;
+      blink();
+      var now = Date.now();
+      presses = presses.filter(function (at) { return now - at < 1400; });
+      presses.push(now);
+      if (presses.length >= 4) { presses = []; dizzy(); }
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!hold || e.pointerId !== hold.id) return;
+      var dx = e.clientX - hold.x, dy = e.clientY - hold.y, d = Math.sqrt(dx * dx + dy * dy);
+      if (!hold.moved && d < 5) return;
+      hold.moved = true;
+      var MAX = 30, f = d ? MAX * Math.tanh(d / (MAX * 2.2)) / d : 0;
+      S.bx.t = dx * f;
+      S.by.t = dy * f;
+      var stretch = Math.min(0.12, d / 900), hx = Math.abs(dx) / (d || 1), hy = Math.abs(dy) / (d || 1);
+      S.sx.t = 1 + stretch * hx - stretch * 0.5 * hy;
+      S.sy.t = 1 + stretch * hy - stretch * 0.5 * hx;
+      S.size.t = 0.82;
+      lids(0, 0, 0);
+    });
+    var release = function (e) {
+      if (!hold || (e && e.pointerId !== hold.id)) return;
+      var pulled = hold.moved;
+      hold = null;
+      svg.classList.remove('held');
+      S.bx.t = 0; S.by.t = 0; S.sx.t = 1; S.sy.t = 1; S.size.t = 1;
       go();
-      setTimeout(function () { lidTarget = 1; go(); }, 110);
+      if (pulled) setTimeout(blink, 160);
+    };
+    svg.addEventListener('pointerup', release);
+    svg.addEventListener('pointercancel', release);
+    svg.addEventListener('lostpointercapture', release);
+    svg.addEventListener('dblclick', function (e) {
+      e.preventDefault();
+      var on = !(ownShades != null ? ownShades : incog);
+      ownShades = on;
+      svg.dataset.shades = on ? 'on' : 'off';
+      S.shade.t = on ? 1 : 0;
+      S.sy.t = 0.9;
+      setTimeout(function () { S.sy.t = 1; go(); }, 90);
+      go();
     });
+
+    eyes = {
+      boot: function (incognito) {
+        incog = incognito;
+        if (ownShades == null) { S.shade.v = S.shade.t = incognito ? 1 : 0; S.shade.s = 0; }
+        if (calm()) svg.dataset.still = ''; else delete svg.dataset.still;
+        if (calm()) {
+          clearTimeout(blinkTimer);
+          clearTimeout(moodTimer);
+          blinkTimer = 0;
+          names.forEach(function (n) { var p = S[n]; p.v = p.t = p.rest; p.s = 0; });
+          [svg, shades, glare].concat(pupils, [].slice.call(uppers), [].slice.call(lowers)).forEach(function (el) { el.style.transform = ''; el.style.opacity = ''; });
+          return;
+        }
+        if (!blinkTimer) nextBlink();
+        checkMood();
+      },
+      // The logo went to its perch or came home (`before`: where it was):
+      // it hops there, and looks about when a new picture came.
+      moved: function (before, hop) {
+        if (calm() || !before.width) return;
+        svg.style.transform = '';
+        var after = svg.getBoundingClientRect();
+        if (!after.width) return;
+        S.bx.v = before.left + before.width / 2 - (after.left + after.width / 2);
+        S.by.v = before.top + before.height / 2 - (after.top + after.height / 2);
+        S.zoom.v = before.width / after.width;
+        S.bx.t = 0; S.by.t = 0; S.zoom.t = 1;
+        draw(performance.now());
+        go();
+        if (hop) {
+          S.size.t = 1.16;
+          setTimeout(function () { S.size.t = 1; blink(); }, 450);
+        }
+      },
+      // Following the caret in the search box.
+      reading: function (input) {
+        active();
+        if (calm()) return;
+        var r = input.getBoundingClientRect(), cs = getComputedStyle(input);
+        measure.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        var end = input.selectionEnd == null ? input.value.length : input.selectionEnd;
+        var x = Math.min(r.right - 4, r.left + measure.measureText(input.value.slice(0, end)).width - input.scrollLeft);
+        look(x, r.top + r.height / 2, 0.85);
+      },
+      lookAt: function (x, y) { active(); look(x, y, 0.9); },
+      happy: happy,
+      oops: function (x, y) { active(); look(x, y, 1); blink(); }
+    };
   }
 
   // ----- the history page -----
@@ -1587,25 +1916,178 @@
     });
   }
 
-  // The new tab page's search box is a stand-in for the address bar, the
-  // one place to type: a press on it puts the caret there, and a key
-  // pressed anywhere on the page is handed to it.
+  // ----- the search box (D-130) -----
+  // A real field: what is typed stays here, and the app answers with the
+  // rows the address bar would show (window.__skanproSuggest). Enter, or a
+  // row, goes in this tab; arrow keys walk the rows, Esc closes them.
+  var rowsFor = null, rowsShown = [], picked = -1, own = '';
+  var GLYPHS = {
+    search: '<circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4l3.4 3.4"/>',
+    page: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2.2 2 9.8 0 12M8 2c-2 2.2-2 9.8 0 12"/>'
+  };
+  function glyph(kind) {
+    var svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = GLYPHS[kind] || GLYPHS.page;
+    return svg;
+  }
+  function bindSearch() {
+    var box = document.getElementById('search');
+    var q = document.getElementById('q');
+    var list = document.getElementById('rows');
+    var clear = document.getElementById('q-clear');
+    function shut() {
+      list.hidden = true;
+      list.textContent = '';
+      rowsShown = [];
+      picked = -1;
+      q.setAttribute('aria-expanded', 'false');
+      q.removeAttribute('aria-activedescendant');
+    }
+    function changed() {
+      own = q.value;
+      picked = -1;
+      clear.hidden = !own;
+      if (eyes) eyes.reading(q);
+      if (!own.trim()) { rowsFor = null; shut(); return; }
+      post({ t: 'newtab.query', q: own });
+    }
+    function mark() {
+      list.querySelectorAll('.hit').forEach(function (li, i) { li.setAttribute('aria-selected', i === picked ? 'true' : 'false'); });
+      if (picked >= 0) {
+        var row = rowsShown[picked];
+        q.value = row.kind === 'page' ? (row.detail || row.main) : row.main;
+        q.setAttribute('aria-activedescendant', 'row-' + picked);
+        var r = list.children[picked].getBoundingClientRect();
+        if (eyes) eyes.lookAt(r.left + 40, r.top + r.height / 2);
+      } else {
+        q.value = own;
+        q.removeAttribute('aria-activedescendant');
+      }
+    }
+    function go(i) {
+      if (i >= 0 && rowsFor !== null && rowsShown[i]) post({ t: 'newtab.pick', q: rowsFor, i: i });
+      else if (q.value.trim()) post({ t: 'newtab.go', q: q.value });
+      else return;
+      if (eyes) eyes.happy();
+      shut();
+    }
+    window.__skanproSuggest = function (data) {
+      if (document.activeElement !== q || data.q !== own) return;
+      rowsFor = data.q;
+      rowsShown = data.rows || [];
+      picked = -1;
+      list.textContent = '';
+      rowsShown.forEach(function (row, i) {
+        var li = document.createElement('li');
+        li.className = 'hit';
+        li.id = 'row-' + i;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', 'false');
+        var icon = document.createElement('span');
+        icon.className = 'icon';
+        if (row.icon) {
+          var img = document.createElement('img');
+          img.alt = '';
+          img.src = row.icon;
+          img.addEventListener('error', function () { img.replaceWith(glyph(row.kind)); });
+          icon.append(img);
+        } else {
+          icon.append(glyph(row.kind));
+        }
+        var main = document.createElement('span');
+        main.className = 'main';
+        main.textContent = row.main;
+        var detail = document.createElement('span');
+        detail.className = 'detail';
+        detail.textContent = row.detail || '';
+        li.append(icon, main, detail);
+        // The field keeps the caret while a row is pressed.
+        li.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+        li.addEventListener('click', function () { go(i); });
+        list.append(li);
+      });
+      list.hidden = rowsShown.length === 0;
+      q.setAttribute('aria-expanded', rowsShown.length ? 'true' : 'false');
+    };
+    q.addEventListener('input', changed);
+    q.addEventListener('focus', function () { box.classList.add('focused'); if (eyes) eyes.reading(q); });
+    q.addEventListener('blur', function () { box.classList.remove('focused'); shut(); });
+    q.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      var n = rowsShown.length;
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) {
+        e.preventDefault();
+        if (e.key === 'ArrowDown') picked = picked + 1 >= n ? -1 : picked + 1;
+        else picked = picked <= -1 ? n - 1 : picked - 1;
+        mark();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        go(picked);
+      } else if (e.key === 'Escape') {
+        if (n) { e.preventDefault(); picked = -1; mark(); shut(); }
+        else if (q.value) { e.preventDefault(); q.value = ''; changed(); }
+      }
+    });
+    q.addEventListener('keyup', function (e) {
+      if (eyes && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) eyes.reading(q);
+    });
+    clear.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+    clear.addEventListener('click', function (e) {
+      e.preventDefault();
+      q.value = '';
+      changed();
+      q.focus();
+    });
+    // The window hands the page the keyboard when a new tab opens, with
+    // whatever was typed into the address bar while the page was on its
+    // way; a page already there says it is ready.
+    // What was typed there goes after what the box held when the tab came
+    // to the front, and before any key that reached the page first.
+    var held = null;
+    window.__skanproTake = function (text) {
+      var now = q.value, base = held === null ? '' : held;
+      held = null;
+      q.focus({ preventScroll: true });
+      if (text) {
+        q.value = base + text + (now.indexOf(base) === 0 ? now.slice(base.length) : '');
+        q.setSelectionRange(q.value.length, q.value.length);
+        changed();
+      }
+    };
+    window.__skanproWake = function () { held = q.value; post({ t: 'newtab.ready' }); };
+  }
+
   function bindNewTab() {
-    document.getElementById('search').addEventListener('click', function () { post({ t: 'page.focus_address' }); });
     document.getElementById('toast-undo').addEventListener('click', function () {
       if (undoSite) post({ t: 'newtab.show', site: undoSite });
       undoSite = null;
       clearTimeout(toastTimer);
       document.getElementById('toast').hidden = true;
-    });
-    addEventListener('keydown', function (e) {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-      if (e.key.length === 1 && e.key !== ' ') {
-        e.preventDefault();
-        post({ t: 'page.type', text: e.key });
-      }
+      if (eyes) eyes.happy();
     });
     bindEyes();
+    bindSearch();
+    // A key pressed anywhere on the page is for the search box: it takes
+    // the caret before the key lands, so the letter is typed there.
+    addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      var q = document.getElementById('q'), el = document.activeElement;
+      if (el === q) return;
+      var pressable = el && /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(el.nodeName);
+      if ((e.key.length === 1 && !(e.key === ' ' && pressable)) || e.key === 'Backspace') {
+        // (After what it holds.)
+        q.focus({ preventScroll: true });
+        q.setSelectionRange(q.value.length, q.value.length);
+      }
+    }, true);
+    var perchTimer = 0;
+    addEventListener('resize', function () {
+      if (!perchedOn) return;
+      clearTimeout(perchTimer);
+      perchTimer = setTimeout(function () { if (perchedOn) placeMascot(perchedOn); }, 200);
+    });
   }
 
   // ---------- The installer and the remover (D-078) ----------
@@ -1973,6 +2455,8 @@
     // Parts with nothing behind them on this system stay hidden.
     document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
     if (render[page]) render[page]();
+    // A page with a script of its own (passwords.js) draws itself.
+    else if (typeof window.__skanproRender === 'function') window.__skanproRender(state, t, post);
     root.dataset.ready = '1';
     if (!shown) { shown = true; showPart(); }
   };

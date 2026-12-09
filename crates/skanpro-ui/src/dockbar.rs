@@ -688,6 +688,7 @@ impl Dock {
             "shield" => Icon::Shield,
             "history" => Icon::Clock,
             "downloads" => Icon::Download,
+            "passwords" => Icon::Key,
             _ => Icon::Search,
         });
         if let Some(icon) = internal {

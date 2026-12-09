@@ -905,6 +905,32 @@ Windows only (the engines of the Mac and Linux do not run them).
 - Linux and macOS have no panel windows, so the button and the panel are
   hidden there; the download itself is the same code everywhere.
 
+## The new tab page's search box, icons and eyes (D-130 to D-132)
+- `tools/dev/pages-e2e.sh`: the box keeps the caret when pressed, says
+  each change to the app (`newtab.query`), shows the rows under it (as
+  wide, over the tiles), arrow keys, Enter on a row or on the text, a
+  click on a row, a late answer dropped, Esc, ×, a key anywhere on the
+  page, the hand-over from the address bar (`__skanproTake`, also when
+  the page was there already). The eyes: they look at the pointer, blink
+  when pressed, stretch when pulled, sunglasses, dizzy, smile; drowsy
+  after 45 s and asleep after 2 minutes on a clock of the test's own;
+  still with less motion and with `eyes_lively` off; perched at the top
+  with a picture, at the calmer side of a busy one (`BUSY_PICTURE`),
+  in the middle on a narrow page, home again without it, the box never
+  moved. Pictures `newtab-suggest.png`, `newtab-eyes-*.png`,
+  `newtab-perch-*.png`.
+- `tools/dev/smoke-linux.sh` and the Windows smoke test (section 4):
+  `tools/ci/www/icons.html` names a 180 px apple-touch-icon; the trace
+  says `site-icon 64x64`. Windows: a new tab hands the keyboard to the box
+  (`newtab-keys`), what is typed lands there (`newtab-typed`), letters
+  right behind Ctrl+T reach it too; in the live part a search typed there
+  gets the search engine's rows (`newtab-suggestions`, and the page asked
+  through its debugging port); with a theme the eyes perch at the top.
+- Trace lines: `newtab-keys N` (characters carried over from the address
+  bar), `newtab-typed N`, `newtab-suggestions N ROWS`, `newtab-go`,
+  `newtab-pick I`, `site-icon-look NAMED PICKED manifest|-`,
+  `site-icon WxH|none`. Counts only: never what was typed.
+
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and
@@ -1056,6 +1082,50 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   again after "Remove theme", once the page has said its colour.
 - Trace line: `band TAB COLOUR|-` when the colour of the tab in front
   changes (`-`: none, the theme's).
+## Saved passwords (D-110 to D-112)
+- Unit tests: `vault` (sealing and opening, which sign-ins a page is
+  offered by site, what to ask after a sign-in, merging what comes in,
+  CSV out and in), `csv`, `sqlite` (tables, overflow pages, the `-wal`),
+  `import` (Chromium's `v10` and `v20`, Firefox's NSS key and logins, the
+  profiles found, counts without opening), `passwords` in the app (where a
+  field lands on the screen at any zoom, the fill script carries its words
+  as strings only), `settings`, `menus`, `pages` (every string of the
+  passwords page translated). Snapshots `passwords-{light,dark}-{pick,
+  pressed,save}.png`: the list under a field, a row pressed, the bubble.
+- `tools/dev/keys-e2e.sh`: `assets/scripts/keys.js` in Chromium over test
+  pages (a plain form, a two-step sign-in, a sign-up form, a React-like
+  page with no form and a button that is a div, a page that asks again
+  after a wrong password, a sign-in in a frame): what it says and when, that it fills only
+  the page of the site it was given, never a frame, and fires the events
+  sites listen to; a site SKANPro keeps sign-ins for quiets the engine's
+  own list on its name fields, and only those; after a fill the list stays
+  away until the field is pressed again. 40 checks.
+- `tools/dev/pages-e2e.sh`: the passwords page (list, search, show with
+  the app's answer, edit, add, delete with undo, never saved sites,
+  passkeys, import from browsers and from a file, no Hello, incognito, a
+  file that will not open) and its part of the settings. Pictures
+  `passwords-*.png`, `settings-passwords.png`.
+- The Windows smoke test, section 11, in a profile of its own
+  (`ci-data-passwords`): `www/login.html` signed in with the mouse and the
+  keyboard, the bubble's Save pressed where the trace's `pw-box` says, the
+  vault and its key on the disk, the key opened by DPAPI with SKANPro's
+  words and not without them (`native.cs` `Unseal`), a restart, the list
+  under the name field and its row pressed (both fields filled, the page
+  keeps the keyboard), `skanpro://passwords` asked through the engine's
+  debugging port (one row, no password in the page), the eye pressed: the
+  Hello answer, and on a machine without Hello the page's notice. Last,
+  the password made for the run is looked for in every `out\*.txt` and
+  `out\*.log`. Pictures `pw-1-offer` to `pw-5-page-hello`.
+- Trace lines (counts and places only): `pw-vault N|unreadable`,
+  `pw-kept N|no-key|failed`, `pw-list N`, `pw-box {parts}`, `pw-sent
+  new|changed|known|asked-again`, `pw-offer save|update`, `pw-answer
+  save|later|never|away`, `pw-filled`, `pw-page ...`, `pw-hello
+  asked|yes|no|unavailable`, `pw-browsers N`, `pw-import ...`, `pw-export
+  true|false`, `pw-passkey-removed true|false`, `pw-known` (a page was
+  told SKANPro keeps sign-ins for its site).
+- On the owner's PC only: Windows Hello's prompt, his real Edge and Chrome
+  profiles, a real site's sign-in. Never with his own passwords on the
+  screen: a throwaway site account, with his approval.
 
 ## Pinned shortcuts in the top bar (D-093)
 - Unit tests: `pins` in the core (only web pages, at most 100, toggling,

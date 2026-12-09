@@ -40,12 +40,16 @@ pub(crate) mod archive;
 pub(crate) mod cookies;
 mod downloads;
 mod extensions;
+mod newtab;
 mod ownmenu;
+mod passwords;
 mod pins;
 mod updates;
 mod video;
 mod wallpapers;
 mod zoom;
+
+pub(crate) use passwords::PwNews;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
@@ -78,7 +82,7 @@ const MAX_OUR_IPC: usize = 4 * crate::wallpaper::MOST_OWN / 3 + 1024;
 /// Tiles on the new tab page: two rows of four.
 const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
-pub(crate) const INTERNAL_PAGES: [&str; 6] = ["newtab", "settings", "tasks", "history", "downloads", "extensions"];
+pub(crate) const INTERNAL_PAGES: [&str; 7] = ["newtab", "settings", "tasks", "history", "downloads", "extensions", "passwords"];
 /// Visits the history page shows at a time.
 const HISTORY_PAGE: usize = 150;
 
@@ -97,6 +101,9 @@ struct Ui {
     suggest_overlay: Option<platform::Overlay>,
     /// The same for SKANFkinAD's panel.
     panel_overlay: Option<platform::Overlay>,
+    /// The same for saved passwords: the accounts under a sign-in field,
+    /// the bubble that offers to save one (D-110).
+    keys_overlay: Option<platform::Overlay>,
     window: Rc<Window>,
 }
 
@@ -223,6 +230,8 @@ pub struct App {
     /// What is typed in the address bar now, and the rows shown for it.
     typed_now: String,
     suggestions: Vec<skanpro_core::suggest::Row>,
+    /// The new tab page's search box and the sites' big icons (D-130, D-131).
+    newtab: newtab::NewTab,
     dislikes: crate::dislikes::Dislikes,
     /// Writes the session, history, site icons, downloads and Shield's
     /// count on a thread of its own (D-142).
@@ -263,6 +272,8 @@ pub struct App {
     extensions: Option<extensions::Extensions>,
     /// The new tab page's picture (D-081).
     wallpapers: wallpapers::Wallpapers,
+    /// Saved passwords (D-110).
+    passwords: passwords::Passwords,
     /// SKANPro's own video downloads (D-120).
     video: crate::video::Jobs,
     /// What each tab's page showed of its video.
@@ -331,6 +342,7 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
         Some("history") => i18n.t("history.title").to_string(),
         Some("downloads") => i18n.t("downloads.title").to_string(),
         Some("extensions") => i18n.t("ext.title").to_string(),
+        Some("passwords") => i18n.t("passwords.title").to_string(),
         Some(page) => page.to_string(),
         None => tab.label(),
     }
@@ -556,10 +568,12 @@ impl App {
             retuck_at: None,
             typed_now: String::new(),
             suggestions: Vec::new(),
+            newtab: Default::default(),
             updater,
             update_news: None,
             extensions,
             wallpapers: Default::default(),
+            passwords: Default::default(),
             video: Default::default(),
             tab_videos: HashMap::new(),
             video_look: None,
@@ -626,6 +640,7 @@ impl App {
         let overlay = platform::Overlay::new(el, &window);
         let suggest_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
         let panel_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
+        let keys_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
@@ -651,7 +666,7 @@ impl App {
         platform::take_page_menus(panel_overlay.is_some());
         host.set_download_rule(self.download_rule());
         self.scale = scale;
-        self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
+        self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, keys_overlay, window });
         trace::note("host-ready");
         self.push_pins();
         if let Some(ui) = &mut self.ui {
@@ -977,6 +992,21 @@ impl App {
                 None => overlay.set_visible(false),
             }
         }
+        if let Some(overlay) = &mut ui.keys_overlay {
+            let fresh = ui.shell.take_keys_fresh();
+            match ui.shell.keys_rect() {
+                Some(r) => {
+                    if fresh || force {
+                        let scale = ui.window.scale_factor() as f32;
+                        let px = ui.shell.keys_pixels();
+                        overlay.place((r.x * scale).round() as i32, (r.y * scale).round() as i32, px.width(), px.height());
+                        overlay.present(px);
+                    }
+                    overlay.set_visible(true);
+                }
+                None => overlay.set_visible(false),
+            }
+        }
         if let Some(overlay) = &mut ui.suggest_overlay {
             let fresh = ui.shell.take_suggest_fresh();
             match ui.shell.suggest_rect() {
@@ -1237,6 +1267,16 @@ impl App {
         if self.fullscreen.is_some_and(|tab| tab != id) {
             self.end_fullscreen();
         }
+        // A new tab's view is made first (90 ms on the test machine, the
+        // window busy meanwhile): what is typed in that time waits for its
+        // address bar, and so for its search box (D-130), instead of going
+        // to the page left behind.
+        if self.shown != Some(id) && self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
+            if let Some(ui) = &self.ui {
+                ui.host.focus_shell();
+                trace::note("newtab-hold");
+            }
+        }
         self.ensure_view(id);
         let from = self.shown.replace(id);
         if from != Some(id) {
@@ -1262,6 +1302,7 @@ impl App {
         }
         if from != Some(id) {
             self.close_ext_popup("tab");
+            self.passwords_tab_left();
         }
         self.sync();
         self.mini_on_switch(from, id);
@@ -1269,7 +1310,10 @@ impl App {
             self.show_dock("tab");
         }
         if self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
+            // The keyboard waits in the address bar until the page's own
+            // search box can take it (D-130).
             self.focus_address();
+            self.expect_new_tab_page(id);
         } else {
             self.give_keyboard();
         }
@@ -1367,6 +1411,7 @@ impl App {
         self.icons.remove(&id);
         self.tops.remove(&id);
         self.mini.gone(id);
+        self.passwords_tab_gone(id);
         self.video_page_gone(id);
         // Its page's menu goes with it (the engine has let go of it).
         if self.menu.as_ref().and_then(|menu| menu.page_tab()) == Some(id) {
@@ -1419,8 +1464,11 @@ impl App {
 
     // ----- the keyboard -----
 
-    /// The address bar wants the keyboard: take it from the page.
+    /// The address bar wants the keyboard: take it from the page. (A new
+    /// tab's page that boots after this does not take it back: the person
+    /// chose the bar.)
     fn take_keyboard(&mut self) {
+        self.newtab.hand_over = None;
         let Some(ui) = &mut self.ui else { return };
         ui.host.focus_shell();
         ui.window.set_ime_allowed(true);
@@ -1700,6 +1748,7 @@ impl App {
             UiAction::FocusAddress => self.take_keyboard(),
             UiAction::FocusPage => self.give_keyboard(),
             UiAction::DockPeek => self.peek_dock("handle"),
+            UiAction::Keys(part) => self.on_keys(part),
             UiAction::ZoomReset => self.zoom_asked(None),
             UiAction::ZoomStep(up) => self.zoom_asked(Some(up)),
             UiAction::PinToggle => self.toggle_pin(),
@@ -1920,6 +1969,7 @@ impl App {
             Pick::Pause(site, pause) => self.set_paused(&site, pause),
             Pick::OpenShield => self.open_shield(),
             Pick::OpenExtensions => self.open_internal("extensions"),
+            Pick::OpenPasswords => self.open_internal("passwords"),
             Pick::DownloadVideo => self.video_button(),
             Pick::OpenLink { url, incognito } => {
                 if !is_web(&url) {
@@ -2289,6 +2339,7 @@ impl App {
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
                 self.mini.gone(id);
+                self.passwords_navigating(id);
                 // The new page comes at its site's size (D-090).
                 self.zoom_page(id, &url);
                 self.video_page_gone(id);
@@ -2535,6 +2586,7 @@ impl App {
         match text("t").unwrap_or("") {
             // The pointer went down inside the page: it has the keyboard now.
             "focus" => {
+                self.passwords_page_pressed(id);
                 if self.tabs.active() == Some(id) {
                     if let Some(ui) = &mut self.ui {
                         ui.shell.blur_address();
@@ -2543,6 +2595,8 @@ impl App {
                 }
             }
             "url" => self.refresh(id),
+            // A page's sign-in fields (keys.js): hints, checked there.
+            "pw.here" | "pw.field" | "pw.move" | "pw.away" | "pw.user" | "pw.sent" | "pw.form" => self.on_password_message(id, source, &message),
             // The page in front has drawn itself after coming back into
             // sight (page.js): how long that took, frozen or not (D-075).
             "shown" if self.tabs.active() == Some(id) => {
@@ -2607,6 +2661,9 @@ impl App {
                     }
                 }
             }
+            // The icons the page names: its site's big one is looked for
+            // when due (D-131).
+            "icon" => self.page_icons(id, source, &message),
             // The count is beside the button in sight (for the tests: the
             // journal says so, with the tab and not the video).
             "dislikes.shown" => {
@@ -2615,8 +2672,6 @@ impl App {
                     trace::note(&format!("dislikes-shown\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
                 }
             }
-            // Site icons arrive with the history milestone.
-            "icon" => {}
             // The page plays a video, or its video's own download button was
             // pressed (page.js, D-120). Hints: the first only shows the top
             // bar's button, the second only opens its panel, and only for the
@@ -2731,7 +2786,13 @@ impl App {
                 }
                 match kind {
                     "page.hello" => {
+                        if omnibox::internal_page(source) == Some("passwords") {
+                            self.open_vault();
+                        }
                         self.boot_page(id);
+                        if is_new_tab(source) {
+                            self.newtab_ready(id);
+                        }
                         if omnibox::internal_page(source) == Some("downloads") {
                             self.look_for_missing();
                         }
@@ -2781,6 +2842,7 @@ impl App {
                     }
                     kind if kind.starts_with("downloads.") => self.downloads_page(id, kind, &message),
                     kind if kind.starts_with("ext.") => self.extensions_page(kind, &message),
+                    kind if kind.starts_with("passwords.") => self.passwords_page(id, kind, &message),
                     // A group of filter lists on or off.
                     "shield.group" => {
                         let on = message.get("on").and_then(Value::as_bool);
@@ -2828,12 +2890,6 @@ impl App {
                             self.touch();
                         }
                     }
-                    // The new tab page's search box is the address bar's stand-in.
-                    "page.focus_address" => {
-                        if self.tabs.active() == Some(id) {
-                            self.focus_address();
-                        }
-                    }
                     // A tile taken off the new tab page, or put back (Undo).
                     "newtab.hide" | "newtab.show" => {
                         if let Some(site) = text("site").filter(|s| s.len() <= 255) {
@@ -2842,17 +2898,8 @@ impl App {
                         }
                         self.boot_pages();
                     }
-                    // A key pressed on the new tab page belongs in the address bar.
-                    "page.type" => {
-                        let typed: String = text("text").unwrap_or("").chars().filter(|c| !c.is_control()).take(8).collect();
-                        if !typed.is_empty() && self.tabs.active() == Some(id) {
-                            self.trace_key("page", format_args!("text {}", typed.chars().count()));
-                            if !self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
-                                self.focus_address();
-                            }
-                            self.input(Input::Text(typed));
-                        }
-                    }
+                    // The new tab page's search box (D-130).
+                    kind if kind.starts_with("newtab.") => self.newtab_page(id, kind, &message),
                     _ => {}
                 }
             }
@@ -2931,7 +2978,7 @@ impl App {
                     "title": site.title,
                     "letter": letter,
                     "tint": css(theme.tint_for(&site.host)),
-                    "icon": self.site_icons.data_url(&site.host),
+                    "icon": if self.settings.sharp_site_icons { self.site_icons.data_url(&site.host) } else { self.site_icons.small_data_url(&site.host) },
                 })
             })
             .collect()
@@ -2967,7 +3014,7 @@ impl App {
             "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store(), "dock_floats": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()), "video_button": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) },
             "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "downloads_folder": self.download_rule().folder().to_string_lossy(),
-            "sites": if self.incognito { Vec::new() } else { self.sites(theme) },
+            "sites": if self.incognito || !self.settings.newtab_shortcuts { Vec::new() } else { self.sites(theme) },
             "incognito": self.incognito,
             "blocked": self.shield.total(),
             // Read from disk in part, so only for the page that shows it.
@@ -2978,6 +3025,7 @@ impl App {
             "extensions": if page == "extensions" { self.extensions_view() } else { Value::Null },
             "wallpaper": if matches!(page, "newtab" | "settings") { self.wallpaper_view() } else { Value::Null },
             "wallpaper_own": page == "settings" && self.has_own_wallpaper(),
+            "passwords": if page == "passwords" { self.passwords_view(theme) } else { Value::Null },
             "zoom": if page == "settings" { self.zoom_view() } else { Value::Null },
             "pins": if page == "settings" { self.pins_view() } else { Value::Null },
         })
@@ -3004,7 +3052,7 @@ impl App {
             .map(|visit| {
                 let site = skanpro_core::history::site_of(&visit.url).unwrap_or_default();
                 if !icons.contains_key(&site) {
-                    if let Some(icon) = self.site_icons.data_url(&site) {
+                    if let Some(icon) = self.site_icons.small_data_url(&site) {
                         icons.insert(site.clone(), Value::String(icon));
                     }
                 }
@@ -3290,6 +3338,7 @@ impl ApplicationHandler<UserEvent> for App {
                 if typed == self.typed_now && self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
                     self.show_suggestions(&list);
                 }
+                self.newtab_answer(&typed, &list);
             }
             UserEvent::Download(news) => self.on_download(news),
             UserEvent::SavedAs(key, path) => self.saved_as(key, path),
@@ -3300,6 +3349,8 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),
+            UserEvent::SiteIcon(site, png) => self.on_site_icon(site, png),
+            UserEvent::Passwords(news) => self.on_passwords_news(news),
             UserEvent::Video(news) => self.on_video(news),
             UserEvent::Lens(tab, step) => self.lens_step(tab, *step),
             UserEvent::Extensions(news) => self.on_extensions(*news),
@@ -3331,6 +3382,7 @@ impl ApplicationHandler<UserEvent> for App {
         let from_dock = ui.overlay.as_ref().is_some_and(|o| o.id() == id);
         let from_suggestions = ui.suggest_overlay.as_ref().is_some_and(|o| o.id() == id);
         let from_panel = ui.panel_overlay.as_ref().is_some_and(|o| o.id() == id);
+        let from_keys = ui.keys_overlay.as_ref().is_some_and(|o| o.id() == id);
         let origin = if from_dock {
             let scale = ui.window.scale_factor();
             Some((0.0, ui.window.inner_size().to_logical::<f32>(scale).height - ui.shell.dock_height()))
@@ -3338,6 +3390,8 @@ impl ApplicationHandler<UserEvent> for App {
             ui.shell.suggest_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
         } else if from_panel {
             ui.shell.panel_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
+        } else if from_keys {
+            ui.shell.keys_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
         } else {
             None
         };
@@ -3538,7 +3592,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
         }
         if let Some(ui) = &self.ui {
-            deadline = if self.moving || ui.shell.needs_paint() {
+            deadline = if self.moving || ui.shell.needs_paint() || ui.shell.settling() {
                 Some(self.next_frame)
             } else {
                 ui.shell.idle_wake_seconds().map(|s| now + Duration::from_secs_f32(s))

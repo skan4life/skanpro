@@ -23,6 +23,8 @@ pub enum Pick {
     OpenShield,
     /// The extensions page (D-079).
     OpenExtensions,
+    /// The passwords page (D-110).
+    OpenPasswords,
     /// One of the engine's own commands for the page's menu, by its number
     /// (D-089): Back, Copy, Save image as...
     Engine(i32),
@@ -113,6 +115,7 @@ pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool, video:
     if extensions {
         entries.push(line(t.t("menu.extensions"), "", Pick::OpenExtensions));
     }
+    entries.push(line(t.t("menu.passwords"), "", Pick::OpenPasswords));
     entries.extend([Entry::Rule, only_if(line(mini_label, "Alt+P", Pick::Run(Command::MiniPlayer)), mini != MiniLine::Unavailable)]);
     if let Some(on) = video {
         entries.push(only_if(line(t.t("video.title"), "", Pick::DownloadVideo), on));
@@ -460,6 +463,7 @@ mod tests {
                 "Downloads",
                 "Pin this page",
                 "Always show pinned shortcuts",
+                "Passwords",
                 "-",
                 "Mini player",
                 "-",
@@ -477,8 +481,9 @@ mod tests {
         assert!(matches!(&main(&t, true, MiniLine::Open, false, None, CAN_PIN)[2], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
         // Where extensions run, their page is beside the downloads.
         let with = main(&t, false, MiniLine::Open, true, None, CAN_PIN);
-        assert_eq!(labels(&with)[4..9], ["History", "Downloads", "Pin this page", "Always show pinned shortcuts", "Extensions"]);
+        assert_eq!(labels(&with)[4..10], ["History", "Downloads", "Pin this page", "Always show pinned shortcuts", "Extensions", "Passwords"]);
         assert_eq!(with[8], Entry::Line { label: "Extensions".into(), keys: "".into(), pick: Pick::OpenExtensions, enabled: true, checked: false });
+        assert_eq!(with[9], Entry::Line { label: "Passwords".into(), keys: "".into(), pick: Pick::OpenPasswords, enabled: true, checked: false });
     }
 
     #[test]
@@ -542,8 +547,9 @@ mod tests {
     #[test]
     fn the_mini_player_line_says_which_way_the_video_goes() {
         // Where the line stands: after the new tab, incognito and reopen
-        // lines, a rule, history, downloads, the two pin lines and a rule.
-        const MINI: usize = 9;
+        // lines, a rule, history, downloads, the two pin lines, passwords and
+        // a rule.
+        const MINI: usize = 10;
         let t = I18n::new("en");
         assert_eq!(
             main(&t, false, MiniLine::Open, false, None, CAN_PIN)[MINI],
@@ -563,11 +569,11 @@ mod tests {
     #[test]
     fn the_main_menu_downloads_the_video_where_panels_show_it() {
         // Beside the mini player: the panel looks at the page in front for
-        // its video (D-120).
-        const VIDEO: usize = 10;
+        // its video (D-120). (After the passwords line, D-110.)
+        const VIDEO: usize = 11;
         let t = I18n::new("en");
         let menu = main(&t, false, MiniLine::Open, false, Some(true), CAN_PIN);
-        assert_eq!(labels(&menu)[8..12], ["-", "Mini player", "Download video", "-"]);
+        assert_eq!(labels(&menu)[8..13], ["Passwords", "-", "Mini player", "Download video", "-"]);
         assert_eq!(menu[VIDEO], Entry::Line { label: "Download video".into(), keys: "".into(), pick: Pick::DownloadVideo, enabled: true, checked: false });
         // Not a web page in front: there, and cannot be picked.
         assert!(matches!(&main(&t, false, MiniLine::Open, false, Some(false), CAN_PIN)[VIDEO], Entry::Line { enabled: false, pick: Pick::DownloadVideo, .. }));

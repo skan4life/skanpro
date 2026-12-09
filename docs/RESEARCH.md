@@ -1879,7 +1879,162 @@ right in the test.
   trace says each step: `zoom <tab> <percent> person|engine`, `zoom-put`,
   `zoom-view`, `zoom-asked`.
 
-## 17. What slows or breaks a long-used profile (ask 4, 2026-12-09)
+## 17. The new tab page: why the tiles were blurry, the keyboard hand-over (2026-12-09, new tab page thread)
+
+### 17.1 Site icons
+- WebView2's `GetFavicon` (`ICoreWebView2_15`) returns "the downloaded
+  favicon" and says nothing of its size
+  ([GetFaviconAsync](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.getfaviconasync)).
+  Measured on the Windows runner (96 dpi, run 48313626294 of 19a46b7,
+  traces `live`, `live-plain`, `extensions` on `dist-windows`): every
+  favicon came at
+  16 x 16, vnexpress.net and youtube.com included. A tile draws it at
+  64 px: four times enlarged, hence the owner's "mờ mờ".
+- Chrome's most visited tiles prefer the site's touch icon:
+  `components/ntp_tiles/icon_cacher_impl.cc` uses `large_icon_url` (a
+  touch icon) before the favicon, wants 128 px frames, and for tiles it
+  has no good icon for asks Google's server (`t0.gstatic.com/faviconV2`)
+  ([source](https://chromium.googlesource.com/chromium/src/+/HEAD/components/ntp_tiles/icon_cacher_impl.cc);
+  [LargeIconService](https://chromium.googlesource.com/chromium/src/+/205191a32c9db91062c5342e901b2da2d67a49e5/components/favicon/core/large_icon_service.h)).
+  SKANPro asks no third party: only the site itself, for what its own
+  page names (D-131).
+- Where a site keeps a big icon: `<link rel="apple-touch-icon">` (180 px
+  when no size is given, Apple's current size), `rel="icon"` with
+  `sizes`, `rel="fluid-icon"` (GitHub, 512 px), the web app manifest's
+  `icons` (often 192 and 512, some only `purpose: maskable`, which is cut
+  to a circle by design and so taken last), and `/apple-touch-icon.png`
+  at the root, which Safari asks for unnamed. SVG icons need a vector
+  renderer; the `image` crate has none.
+- A fetch by the browser itself goes around the engine's guard of the
+  local network: since Chrome 142 a public page's requests to a private
+  address or to the machine itself need the person's permission (Local
+  Network Access,
+  [Chrome's post](https://developer.chrome.com/blog/local-network-access),
+  [intent to ship](https://groups.google.com/a/chromium.org/g/blink-dev/c/cwu_RUmBpzY)).
+  So `bigicon.rs` keeps to internet addresses for every host but the
+  page's own (D-131).
+- The `image` crate reads ICO by its largest entry, and PNG, JPEG, WebP,
+  GIF, BMP; `bigicon::make_icon` takes any of them of 48 px or more.
+
+### 17.2 Handing the keyboard to the page's search box
+- A new tab's page is there (`page.hello`) 95 to 170 ms after the tab
+  came to the front on Linux (WebKitGTK, debug build), 17 ms for a page
+  that was there already (`newtab-keys` against `keyboard shell` in the
+  smoke test's traces). Keys typed in that gap go to the address bar,
+  which has the keyboard, and move to the box with it.
+- On the Windows runner (run 53, `trace4`): Ctrl+T inside a page reached
+  the app as the page's command, the new tab's view was made in 82 to 94
+  ms and the tab was in front 150 ms after the command. The view is made
+  on the window's thread, so what is typed in that time waits in the
+  queue for whichever window had the keyboard: the page left behind,
+  unless the window takes it first (D-130). Letters sent within a
+  millisecond of Ctrl+T, as a macro tool sends them, are handed to the
+  page by the engine before the app hears of Ctrl+T at all.
+- Run 48358894009 (`trace4`): with the window taking the keyboard first,
+  Ctrl+T inside a page was the app's command at 4901.8 ms, sent no
+  earlier than 4880 (the test's last check before it), and the window
+  held the keyboard at about 4907.6: 6 to 28 ms after the press. Letters
+  sent "30 ms" behind it went 16 to 31 ms behind, since Windows sleeps
+  in clock ticks (15.6 ms here): "If dwMilliseconds is greater than one
+  tick but less than two, the wait can be anywhere between one and two
+  ticks" ([Sleep function](https://learn.microsoft.com/windows/win32/api/synchapi/nf-synchapi-sleep)).
+  Two of three reached the box; the first, caught by the engine as the
+  keyboard left it, reached neither the box nor the page. Letters sent
+  60 ms behind by a stopwatch come after the hold and still inside the
+  view's making. Taking the keyboard inside the engine's accelerator
+  event itself would be sooner, but that event holds the engine's
+  thread while it runs, and moving focus sends that same thread a
+  message: not tried.
+- Run 48368381984: a 60 ms spin in PowerShell (`while` on a Stopwatch)
+  let the letters go 514 ms after Ctrl+T, while the app made the view
+  (134 ms) and the engine started its page: on a busy 2-core machine a
+  thread that spins uses up its time slice and waits behind the others
+  for whole slices, where one that sleeps is woken with a boost. So the
+  test's helper (`BurstThen` in native.cs) sleeps in 1 ms ticks
+  (`timeBeginPeriod(1)`) at the highest thread priority. The window for
+  the letters to be held is wide: the app held the keyboard 10 ms after
+  the command and handed it to the box 340 ms after it.
+- Focus and keys reach the page from the window by two roads (the
+  window's script call and the engine's input), whose order is not
+  promised: so the box puts the text from the address bar before any key
+  that reached the page first, not over it (`__skanproTake`).
+
+## 18. Saved passwords, passkeys, and bringing things in from other browsers (D-110 to D-112, 2026-12-09)
+
+### 18.1 Google's sync is Chrome's alone
+- Google's Chromium blog, 15 January 2021, "Limiting Private API
+  availability in Chromium"
+  (https://blog.chromium.org/2021/01/limiting-private-api-availability-in.html):
+  from 15 March 2021 third-party Chromium builds may no longer use Chrome
+  Sync and the other private Google APIs; their keys were revoked. Arch
+  Linux's announcement of the same
+  (https://lists.archlinux.org/pipermail/arch-dev-public/2021-January/030260.html).
+  Edge, Brave, Vivaldi and Opera each run a sync of their own.
+- What a person can take out of Google: Google Password Manager's export
+  (https://passwords.google.com/options), Chrome's
+  (chrome://password-manager/settings), Edge's (edge://wallet/passwords),
+  Firefox's (about:logins): all CSV with at least url, username, password.
+
+### 18.2 Reading other browsers' passwords on the same PC
+- Chromium on Windows: `Local State` holds `os_crypt.encrypted_key`,
+  "DPAPI" + a DPAPI blob for the account; each password in `Login Data`
+  (SQLite, table `logins`) is `v10` + 12-byte nonce + AES-256-GCM.
+- Chrome 127 (July 2024) added app-bound encryption: "v20" values whose
+  key only a service running as SYSTEM opens, and only for Chrome itself
+  (Google security blog, 30 July 2024,
+  https://security.googleblog.com/2024/07/improving-security-of-chrome-cookies-on.html).
+  First for cookies, since then for passwords too. Ways round it exist
+  (running as SYSTEM, injecting into Chrome) and are what information
+  stealers do: not for SKANPro. Firefox's importer counts such passwords
+  as unreadable too and sends people to Chrome's CSV export (Bugzilla
+  1960560).
+- Firefox: `logins.json` (base64 DER of NSS's SDR: a key id, the cipher
+  and its IV, the body) and `key4.db` (SQLite; `metaData` checks the
+  primary password, `nssPrivate` holds the key, PBES2 with PBKDF2-SHA256
+  and AES-256-CBC, older profiles 3DES). With a primary password set the
+  key cannot be had without it: such a profile is shown as locked.
+- SQLite: the file format (https://www.sqlite.org/fileformat2.html) is
+  small enough to read the tables needed with a few hundred lines of
+  Rust; pages still in `-wal` of a browser that is open are read from
+  there.
+
+### 18.3 WebView2's own password saving
+- `ICoreWebView2Settings4::IsPasswordAutosaveEnabled`, off by default
+  (https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2settings4).
+  When on, the engine shows its own save prompt and keeps the passwords in
+  its profile; there is no API to list them, add to them or fill from
+  them, so it cannot be the place SKANPro keeps passwords. Left off.
+  `IsGeneralAutofillEnabled` is about addresses and form words, not
+  passwords.
+
+### 18.4 Windows Hello and DPAPI
+- `CryptProtectData` / `CryptUnprotectData` with an entropy (extra words):
+  only the same Windows account, on that PC (or its roaming profile),
+  with the same words opens the blob
+  (https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
+  The smoke test opens SKANPro's key with the words and fails without
+  them (section 11, `native.cs` `Unseal`).
+- `IUserConsentVerifierInterop::RequestVerificationForWindowAsync`
+  (https://learn.microsoft.com/en-us/windows/win32/api/userconsentverifierinterop/nf-userconsentverifierinterop-iuserconsentverifierinterop-requestverificationforwindowasync):
+  the Windows Hello prompt over a desktop program's window; answers
+  Verified, DeviceNotPresent, NotConfiguredForUser, DisabledByPolicy,
+  DeviceBusy, RetriesExhausted or Canceled. In windows-rs 0.62 its
+  `IAsyncOperation` and completion handler live in the `windows-future`
+  crate.
+
+### 18.5 Passkeys and security keys
+- WebAuthn in WebView2 goes to Windows' WebAuthn API, as in Edge: Windows
+  Hello, a phone by QR code, a USB or NFC security key. Windows keeps the
+  passkeys made with Hello.
+- Windows 11 22H2 and later list and remove them:
+  `WebAuthNGetPlatformCredentialList`, `WebAuthNFreePlatformCredentialList`,
+  `WebAuthNDeletePlatformCredential`
+  (https://learn.microsoft.com/en-us/windows/win32/api/webauthn/nf-webauthn-webauthngetplatformcredentiallist,
+  https://learn.microsoft.com/en-us/windows/win32/api/webauthn/nf-webauthn-webauthndeleteplatformcredential).
+  Looked up in `webauthn.dll` at run time: naming them in the program's
+  imports would stop it starting on Windows 10.
+
+## 19. What slows or breaks a long-used profile (ask 4, 2026-12-09)
 
 The owner's belief: cookies, site data and history pile up, the browser
 lags and pages break, so they have to be cleared. What the engine (WebView2

@@ -14,9 +14,21 @@
   });
   addEventListener('popstate', moved);
   addEventListener('hashchange', moved);
-  var icon = function () {
-    var el = document.querySelector('link[rel~="icon"]') || document.querySelector('link[rel="apple-touch-icon"]');
-    post({ t: 'icon', href: el && el.href ? el.href : location.origin + '/favicon.ico' });
+  // The icons the page names, for the new tab page's tile of its site: the
+  // browser picks a big one among them (D-131). Said when the page is
+  // parsed and again when it has loaded, for icons added by script.
+  var icon = function (e) {
+    var icons = [];
+    var links = document.querySelectorAll('link[rel][href]');
+    for (var i = 0; i < links.length && icons.length < 24; i++) {
+      var el = links[i];
+      var rel = String(el.getAttribute('rel') || '').toLowerCase();
+      if (/(^|\s)(icon|apple-touch-icon|apple-touch-icon-precomposed|fluid-icon)(\s|$)/.test(rel)) {
+        icons.push({ href: el.href, rel: rel, sizes: el.getAttribute('sizes') || '', type: el.getAttribute('type') || '' });
+      }
+    }
+    var manifest = document.querySelector('link[rel~="manifest"][href]');
+    post({ t: 'icon', icons: icons, manifest: manifest ? manifest.href : '', at: e && e.type === 'load' ? 'load' : 'parsed' });
   };
   addEventListener('DOMContentLoaded', icon);
   addEventListener('load', icon);
@@ -105,6 +117,9 @@
   };
   var typed = 0;
   addEventListener('keydown', function (e) {
+    // (Not on the browser's own pages: the new tab page's search box is
+    // near the top, and the dock has nothing to make room for.)
+    if (location.protocol === 'skanpro:') return;
     if (e.ctrlKey || e.altKey || e.metaKey || (e.key.length !== 1 && e.key !== 'Backspace' && e.key !== 'Enter')) return;
     if (Date.now() - typed < 2000 || !editable(document.activeElement)) return;
     typed = Date.now();

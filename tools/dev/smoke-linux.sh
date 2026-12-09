@@ -203,7 +203,7 @@ check "Alt+P asks the page for the mini player, and this engine answers that it 
 
 over_page; xdotool key ctrl+t
 check "Ctrl+T inside a page opens a tab" 5 tabs_are "2 1"
-# The new tab has the address bar ready; the key belongs there.
+# (The new tab's search box has the keyboard, D-130; the key goes to the bar.)
 over_bar; xdotool key ctrl+w
 check "Ctrl+W closes it" 5 tabs_are "1 0"
 
@@ -338,7 +338,7 @@ check "... while other sites are filtered" 20 shield_is "${FILTERED% frame=*}"
 # is the last of them.
 read -r count page < <(tabs)
 open_menu 1 $(part menu)
-check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Mật khẩu | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
 pick Down Return
 check "... and its first line opens a tab" 5 tabs_are "$((count + 1)) $count"
 open_menu 3 $(tab_at "$page")
@@ -357,7 +357,7 @@ check "(the second tab's menu)" 3 menu_like '^tab 1: '
 pick Down Down Down Return
 check "Close tab closes the tab that was clicked" 5 tabs_are "1 0"
 open_menu 1 $(part menu)
-check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Mật khẩu | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
 pick Down Down Down Return
 check "... and does" 5 tabs_are "2 1"
 over_bar; xdotool key ctrl+w
@@ -430,6 +430,10 @@ restart --wallpaper-feed "$SITE/wallpaper/feed"
 check "after a restart the kept picture is drawn at once" 15 grep -qP '\twallpaper-drawn\t1920$' "$TRACE"
 sleep 5
 check "... and the feed is not asked again so soon" 1 bash -c "! grep -qP '\twallpaper-(daily|same|failed)\t' '$TRACE'"
+# A site's big icon, for its tile on the new tab page (D-131): the page
+# names a 180 px apple-touch-icon, kept at 64 px.
+go "http://localhost:$PORT/icons.html"
+check "a site's big icon is fetched and kept, 64 px square" 10 grep -qP '\tsite-icon\t64x64$' "$TRACE"
 setting wallpaper '"off"'
 
 echo "$fails failed. Trace and log are in $DATA"

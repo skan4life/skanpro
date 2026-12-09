@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod bigicon;
 mod dislikes;
 mod download;
 mod ending;
@@ -58,6 +59,9 @@ pub enum UserEvent {
     Open(Vec<String>),
     /// The search engine's suggestions for what was typed (`suggest.rs`).
     Suggestions(String, Vec<String>),
+    /// A site's own big icon for the new tab page's tile, as PNG, or that
+    /// none was found (`bigicon.rs`, D-131).
+    SiteIcon(String, Option<Vec<u8>>),
     /// Return YouTube Dislike gave no count, and why (for the trace).
     DislikesFailed(String),
     /// The engine's processes, measured, for the task manager page in that tab.
@@ -97,6 +101,9 @@ pub enum UserEvent {
     Popup(u64, web::PopupEvent),
     /// The new tab page's picture was found, or not (D-081).
     Wallpaper(wallpaper::News),
+    /// Saved passwords: Windows Hello's answer, other browsers found or
+    /// read, where to write the passwords out (D-110, D-111).
+    Passwords(app::PwNews),
     /// Looking for a page's video, and downloading it (D-120).
     Video(video::News),
     /// A search with Google Lens from a tab's page went a step further (D-089).

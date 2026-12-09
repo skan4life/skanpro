@@ -2472,6 +2472,234 @@ tabs should be dragged to reorder and should have their sites' icons.
   the hosted runner Google answered that page with its "unusual traffic"
   check (429), which no browser can help.
 
+## D-130 The new tab page's search box works where it is (accepted, owner asked; replaces D-072's stand-in box)
+
+- The owner (2026-12-09 16:04 Berlin, ask 10): "cái phần nhập địa chỉ nhấn
+  vô không được, nhấn vô là nó tự động lên thanh địa chỉ ở trên". The box
+  was the address bar's stand-in (D-072): a press or a key moved the caret
+  to the top bar.
+- Now it is a real field (`#q`, a combobox): what is typed stays in it,
+  and the window answers each change (`newtab.query`) with the rows the
+  address bar would show for it (`suggest::visits` + the search engine's
+  suggestions, at most three), drawn in a card right under the box
+  (`__skanproSuggest`). Arrow keys walk the rows, Enter goes to the row
+  picked or to what is typed (`newtab.pick`, `newtab.go`, both resolved by
+  the window as the address bar would), Esc closes the rows, then empties
+  the box; × clears it. A key pressed anywhere on the page goes on in the
+  box, after what it holds. A late answer for older text is dropped.
+- The keyboard on a new tab: it goes to the address bar first, as before,
+  so that nothing typed is lost while the page loads; once the page says
+  it is there (`page.hello`, or `newtab.ready` from a page that was there
+  already) the window hands it to the box with whatever was typed into the
+  bar meanwhile (`__skanproTake`: after what the box held when the tab came
+  to the front, before any key that reached the page first). Only within
+  1.5 s of the tab coming to the front (`HAND_OVER_WITHIN`), and not once
+  the person has chosen the bar (Ctrl+L, Ctrl+K, a press on it:
+  `take_keyboard` forgets the hand-over). Measured: 95 to 170 ms on Linux
+  (debug build), 17 ms for a page that was there.
+- The window takes the keyboard from the page left behind before it makes
+  the new tab's view (`show_active`): on the Windows runner that takes 82
+  to 94 ms, during which the window does nothing else, and letters typed
+  then went to the page left behind (run 53: Ctrl+T inside a new tab page
+  and "xyz" right after it ended in the old tab's box). Now they wait in
+  the new tab's address bar and go over to its box.
+- Typed text never reaches the trace: `newtab-typed`, `newtab-keys` and
+  `newtab-suggestions` carry counts only.
+- Ctrl+K and Ctrl+E on the page still go to the address bar (page.js
+  `pagekey`), as in Chrome.
+
+## D-131 Site tiles use the site's big icon (accepted, owner asked)
+
+- The owner (ask 10): "logo các web nó không được full hd á, nó cứ mờ mờ á".
+  WebView2's favicon (`GetFavicon`) is the tab's: 16 or 32 px, drawn at
+  64 px on a tile it is blurred.
+- Now page.js names the page's icons once it is parsed and again once it
+  has loaded (`icon`: `link rel` icon / apple-touch-icon(-precomposed) /
+  fluid-icon, at most 24, and the manifest's address). The window picks
+  at most three (`site_icons::pick`: 96 px or more, smallest first; then
+  64 to 95, biggest first; then sizes not given; maskable ones last; no
+  SVG, `mask-icon`, data: or script addresses), then the manifest's icons,
+  then `/apple-touch-icon.png`, five requests at most, on a thread of its
+  own (`bigicon.rs`, ureq, 8 s, 512 KB per picture, 64 KB per manifest).
+  A picture at least 48 px on its short side is scaled to fit 64 px,
+  centred on a square, and kept as PNG beside the favicon in
+  `site-icons.json` (`big`, at most 48 KB each). One with a single colour
+  is refused. Looked for again after 30 days, after 3 days when none was
+  found; never in an incognito window.
+- The fetch reaches no further than the page could: an icon on another
+  host than the page's is fetched only from an address on the internet
+  (`reaches_inside` for named ones, the resolver `Outside` for names, also
+  after a redirect), never from this machine or the local network, which
+  Chromium guards pages from since Chrome 142 (Local Network Access, a
+  permission prompt; RESEARCH 17.1). A page's own host may be anything (it
+  can fetch from it itself), and so may the system's proxy.
+- The tiles take the big one; the history page and the suggestion rows
+  keep the favicon (`small_data_url`), which is what fits 16 px.
+- SVG is left out: the `image` crate draws no vectors, and a renderer
+  (resvg) would add a dependency for the few sites that offer nothing
+  else. Measured on Linux: a 180 px apple-touch-icon from the local test
+  server became a 64 x 64 tile icon 4 ms after it was looked for.
+- Setting `sharp_site_icons` (on): off, nothing is fetched and the tiles
+  show the favicon.
+
+## D-132 The eyes go up out of the picture's way and react (accepted, owner asked)
+
+- The owner (ask 11): "Tôi muốn con mắt khi người chơi đổi chủ đề mất thì nó
+  sẽ lên phía trên á, chỗ nào cho phù hợp. xong có tương tác với nó nữa, ví
+  dụ lấy mắt kính hay gì đó nhiều lên, nó phải ứng các thứ".
+- Where they sit: with a picture behind the new tab page (a theme's, the
+  day's, one's own) the logo leaves its place above the search box for a
+  perch at the top of the page, 112 px wide, 16 px down, with a soft
+  shadow: in the middle, or at a fifth from the left or right edge where
+  the picture is clearly calmer (brightness edges counted on a small copy
+  of the picture as it is shown, `calmest`; the middle wins unless it is
+  more than 1.35 times as busy as the calmer side; only the middle below
+  640 px). It hops there with a
+  spring and comes home when the picture goes. Its place above the box
+  keeps its room, so the box never moves.
+- What they do (all springs, nothing runs while they are still): look at
+  the pointer, and at the caret while typing; blink every 2.6 to 6.8 s,
+  sometimes twice; blink when pressed; stretch like rubber when pulled
+  (30 px at most) and spring back with a wobble; get dizzy after four
+  presses in 1.4 s; put sunglasses on or off at a double click (on by
+  default in an incognito window); smile when a search goes or a tile
+  comes back; look at a tile taken off; droop after 45 s with nothing done
+  and fall asleep after 2 minutes; lids a little lower at night (23 to 5
+  h); wide awake when woken. Pupils and lids are clipped to the lenses.
+- Less motion (the system's or SKANPro's) or setting `eyes_lively` off:
+  they stay still where they rest, even if that comes while they move;
+  the sunglasses still go on at a double click, at once.
+
+## D-133 The new tab page's shortcuts can be turned off (accepted, owner asked)
+
+- The owner (2026-12-09 18:16 Berlin): "mấy cái lối tắt ở trang chủ á, có
+  thể cho ẩn đi cũng dc nhé! có setting cho sạch".
+- Setting `newtab_shortcuts` (on, as before). Off: the window sends no
+  sites to the page and the page shows neither tiles nor the line saying
+  they will come; the eyes and the search box stay where they were.
+
+## D-110 SKANPro keeps the passwords itself, sealed with a key Windows keeps; it offers them under the field and asks to save after a sign-in (accepted, my call; the owner asked for passwords, keys and security keys, "làm kĩ", smooth, premium, simple and never in the way)
+
+- Where they live: `passwords.vault` in the profile, the whole list sealed
+  with AES-256-GCM (`SKPV1` + a fresh 12-byte nonce each write, written
+  atomically). The 32-byte key is in `passwords.key`, sealed by Windows'
+  DPAPI for the person's account with SKANPro's own extra words
+  ("SKANPro saved passwords (D-110)"), so another account on the PC, a
+  copy of the disk or another program that does not know the words gets
+  nothing. macOS: the key is in the keychain; Linux: a file only the
+  person may read. The key is made at the first save, not before.
+- Not WebView2's own password saving (`IsPasswordAutosaveEnabled`, off
+  by default in the engine and left off): its prompt is the engine's,
+  in the engine's look, its list cannot be read, imported into or shown on
+  a page of ours, and it asks nothing of Windows Hello. Two savers would
+  ask twice. `IsGeneralAutofillEnabled` (addresses, form words) is left as
+  the engine has it.
+- On the page: `assets/scripts/keys.js` runs in the top frame of http(s)
+  pages only. It finds the sign-in fields (a password field, and the name
+  field before it or a lone name step of a two-step sign-in), says where
+  the field is, and when a form is sent says the name and the password
+  once. The app trusts nothing of it: the site is the engine's own address
+  of the page, never what the page says; a frame never gets a list or a
+  fill; a fill goes only to a page whose `location.origin` is the site the
+  password was saved for (checked again in the page, with the setter of
+  the value the script took before the page could change it).
+- In the shell: the list of saved sign-ins hangs under the field (above it
+  when there is no room), drawn by SKANPro in its own window over the page
+  (`skanpro-ui` `keybox.rs`, as the panels), up to 4 rows and "Manage
+  passwords"; a press fills both fields and gives the page the keyboard
+  back. After a sign-in that worked (the password field is gone 1.5 s or
+  4 s later; asked again means it failed, and nothing is offered) a bubble
+  under the top bar asks "Save password for {site}?" with Save, Later and
+  Never; a changed password asks "Update". A press into the page counts as
+  Later. Where SKANPro draws no window over the page (macOS and Linux so
+  far) there is no list and no bubble: the page still works.
+- The engine keeps what was typed into a form's fields and offers it in a
+  list of its own under the field (general autofill, on by default). On a
+  name field that list stood over SKANPro's, and a press there filled the
+  name alone (Windows run 51). So once a page with a sign-in form is read
+  (`pw.here`), a page of a site SKANPro keeps sign-ins for is told so
+  (`known`), and its name fields get `autocomplete="off"`, which Chromium
+  honours for that list (keys.js keeps what the field said before and
+  goes by that). Other fields, and every site SKANPro keeps nothing for,
+  keep the engine's list; general autofill as a whole stays on.
+- Run 58 found two more on Windows, both fixed: the list stood half open
+  and empty when nothing moved on the screen (it is put up by a page's
+  word between two frames, and the shell asked for no more frames; now
+  `Shell::settling` keeps them coming), and after a fill the keyboard
+  going back to the page put the list up again (keys.js now leaves the
+  filled field quiet until it is pressed, the down arrow, or emptied).
+- Filling asks nothing: a person who signs in ten times a day must not be
+  asked ten times. Showing, copying or exporting a password, and removing
+  a passkey, ask Windows Hello first (D-112).
+- Incognito windows fill from the home profile's passwords but never save
+  or change anything, and their passwords page says so.
+- Nothing of it in a trace or a log: the trace has counts and places only
+  (`pw-sent new`, `pw-kept 3`, `pw-box {...}`). The Windows smoke test
+  signs in with a password made for the run and looks for it in every
+  trace and log at the end (section 11).
+- Two settings, both on: "Offer to save passwords" and "Fill in saved
+  passwords" (Settings, Passwords), and a row that opens the page.
+- The page: `skanpro://passwords`, also in the main menu and the list's
+  "Manage passwords": search, each sign-in with its site's icon, show (with
+  Hello), copy name or password, edit, delete with undo, "never saved"
+  sites, Windows' passkeys, import (D-111) and export to a CSV file.
+
+## D-111 No Google sync; passwords and history come in from the browsers on the PC, or from a file (accepted, my call; the owner asked for Google account sync or import from other browsers)
+
+- Google's sync cannot be had: since 15 March 2021 Google lets only
+  Chrome sign in to its sync and other private APIs (Chromium blog,
+  RESEARCH 18.1). Any browser that did so would be breaking Google's terms,
+  and the keys for it are Chrome's. So SKANPro brings in what is on the PC
+  instead, and the page says in one line why there is no Google sign-in.
+- From the browsers on this PC, one profile at a time and only on a press:
+  Edge, Chrome, Cốc Cốc, Brave, Opera, Vivaldi (`Login Data`, `Login Data
+  For Account`, `History`, the key in `Local State` opened with DPAPI) and
+  Firefox (`logins.json` with `key4.db`'s key, `places.sqlite`). Read by
+  SKANPro's own small SQLite reader (`skanpro-core/src/sqlite.rs`,
+  read-only, every number checked) and NSS's ciphers in Rust, on a thread
+  of their own. The page first shows what each has (counts only); a press
+  brings in that profile's passwords and visited pages. A sign-in already
+  here stays unless the one coming in is newer.
+- Chrome 127 and later seal their passwords with a key bound to Chrome
+  itself ("app-bound encryption", `v20`): no other program may open it,
+  and getting round it would mean doing what password stealers do. SKANPro
+  counts those passwords as locked and shows how to save them to a file in
+  Chrome (chrome://password-manager/settings, or passwords.google.com for
+  what is in the Google account), then bring the file in. Each password
+  is judged by its own mark, so a browser that still seals with the DPAPI
+  key (`v10`) comes in directly, and one that starts binding its key as
+  Chrome does is counted as locked the same way. A Firefox profile with a
+  primary password is shown as locked too.
+- From a file: Chrome's, Edge's, Firefox's, Google Password Manager's and
+  most password managers' CSV (url or origin, username, password, note),
+  up to 8 MB, read in the page and handed to the app. Nothing leaves the
+  PC either way.
+- SKANPro has no bookmarks yet, so none come in; history does, so the
+  sites one uses show in the suggestions and on the new tab page at once.
+
+## D-112 Showing a password asks Windows Hello; without Hello it is not shown; passkeys stay Windows' own (accepted, my call)
+
+- Show, copy and export a password, and remove a passkey, ask Windows
+  Hello (PIN, face or finger) over SKANPro's window
+  (`IUserConsentVerifierInterop::RequestVerificationForWindowAsync`); a
+  yes holds for 2 minutes. A shown password goes from the page after 30 s
+  or when the page is hidden.
+- Where Hello is not set up, nothing is shown: the page says so and has a
+  button to Windows' sign-in settings (`ms-settings:signinoptions`). Asking
+  for the Windows password instead was weighed and dropped: anyone at an
+  unlocked PC would have a way in with one more prompt, while a PIN takes
+  a minute to set up once.
+- On macOS and Linux SKANPro does not ask the system yet (no prompt
+  there); the same gate takes Touch ID once the macOS build is worked on.
+- Passkeys and security keys: sites ask for them through WebAuthn, which
+  WebView2 hands to Windows (Windows Hello, a phone, a USB or NFC key), as
+  in Edge. Windows keeps the passkeys, not SKANPro. The passwords page
+  lists the passkeys saved on this PC and can remove one (Windows 11 22H2
+  and later, `WebAuthNGetPlatformCredentialList` /
+  `WebAuthNDeletePlatformCredential`, looked up at run time so the program
+  still starts on older Windows); making one is the site's and Windows'
+  business.
+
 ## D-140 Closing SKANPro ends everything, and the tabs of the last time wait behind "Reopen closed tab" (the owner's ask 17 of 2026-12-09; how, my call)
 
 - His words: "nếu tắt thì tắt hết luôn, tại sao mấy tab tôi mở, khi đóng
@@ -2594,7 +2822,7 @@ tabs should be dragged to reorder and should have their sites' icons.
 
 - His words (ask 4): data piles up, pages lag and break, and he wants never
   to have to clear it. What really breaks a page over months is this
-  (RESEARCH 17): the engine keeps up to 180 cookies of up to 4 KB for each
+  (RESEARCH 19): the engine keeps up to 180 cookies of up to 4 KB for each
   site and sends all of them with every request, while servers refuse a
   Cookie line longer than about 8 KB (nginx's default; Apache 8190 bytes):
   "400 Bad Request: Request Header Or Cookie Too Large", or 431 (RFC 6585).

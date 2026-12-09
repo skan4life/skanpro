@@ -425,3 +425,53 @@ pub fn open_file(path: &Path) {
 pub fn show_in_folder(path: &Path) {
     let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
 }
+
+// ----- saved passwords (D-110) -----
+
+/// The keychain's entry for the vault's key: one per profile folder.
+fn keychain_account(file: &Path) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(file.as_os_str().as_encoded_bytes());
+    digest.iter().take(12).map(|b| format!("{b:02x}")).collect()
+}
+
+const KEYCHAIN_SERVICE: &str = "SKANPro Safe Storage";
+
+/// The vault's key, from the keychain (which only this user's programs
+/// may read, and which may ask the person first).
+pub fn load_vault_key(file: &Path) -> Option<[u8; 32]> {
+    security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, &keychain_account(file)).ok()?.try_into().ok()
+}
+
+pub fn store_vault_key(file: &Path, key: &[u8; 32]) -> Result<(), String> {
+    security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, &keychain_account(file), key).map_err(|e| e.to_string())
+}
+
+/// What other browsers' keys need on macOS: their entries in the keychain.
+pub struct SystemKeys;
+
+impl skanpro_core::import::Keys for SystemKeys {
+    fn unprotect(&self, _blob: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+    fn safe_storage(&self, service: &str, account: &str) -> Option<Vec<u8>> {
+        security_framework::passwords::get_generic_password(service, account).ok()
+    }
+}
+
+/// Touch ID or the login password are not asked for yet on macOS.
+pub fn verify(_window: &Window, _message: &str, done: Box<dyn FnOnce(super::Verified) + std::marker::Send>) {
+    done(super::Verified::Unavailable);
+}
+
+/// macOS keeps its passkeys in iCloud Keychain, which no program lists.
+pub fn passkeys() -> Option<Vec<super::Passkey>> {
+    None
+}
+
+pub fn delete_passkey(_id: &str) -> bool {
+    false
+}
+
+/// (Windows Hello is Windows'.)
+pub fn open_hello_settings() {}

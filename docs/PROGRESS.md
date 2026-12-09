@@ -11,10 +11,22 @@ change as the work it describes. Newest log entry first.
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 seconds that keeps the processor busy naps (the engine freezes its page) and is woken before it is wanted, by the pointer on its tile or Ctrl going down (D-086, since 0.4.6; before, 5 minutes as Chrome does, D-077): with three busy pages among nine tabs out of sight the engine's processor time fell from about 8 s to under 0.2 s in 10 s, coming back 33 to 60 ms with nothing loaded again. Quiet pages stay awake: napping them only pages memory out (RESEARCH.md 13.5). Downloads in parts were measured and not turned on (D-087). The task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Since 0.4.5 YouTube is told of AV1 only where the graphics card decodes it, so that it sends VP9 or H.264, which his card decodes (D-084; on the test machine YouTube sent VP9 to every browser, so its effect is not measured there), and the shell's frames begin on the screen's refresh, up to 500 Hz (D-085: 710 of 710 frames on time against 11 late of 699 by the old timer, RESEARCH.md 12.4). Not started: Mica |
 | M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
-| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.6 is out. macOS: not started |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.7 is out. macOS: not started |
 
 ## Waiting on the owner
-Nothing blocks the work right now.
+- 0.4.7 went out on 2026-12-09 about 21:00 Berlin: run 44's build
+  (48384704664 at c5fefc6, 499 of 499 checks, Lens included), all six
+  threads' work of his 18 asks merged; `releases/0.4.7/` of the releases
+  repository (commit 2206312), the feed read back from GitHub's file
+  server and checked against the key in `update.rs` (sha256
+  6d018d19..., 14 469 212 bytes). A copy: project files
+  `preview/0.4.7/`. His try of it is open.
+- The code repository is public since 2026-12-09 20:20 Berlin, his choice
+  (GitHub had refused run 44 at 19:49 once the month's included 12 USD of
+  Actions was used up; standard runners are free for public
+  repositories). He means to make it private again once he is happy with
+  SKANPro; then Actions draws from the 12 USD a month again (Windows
+  0.010 USD a minute, about 0.3 USD a run).
 - 0.4.6 went out on 2026-12-09 about 15:01 Berlin: run 41's build
   (19a46b7, 371 of 372 checks; the one failure the test's own readout,
   Ctrl+9 being the last tab, put right after), `releases/0.4.6/` of the
@@ -136,9 +148,9 @@ The shell (M1):
 - Address bar: typing, selection, clipboard, IME, search-or-address
   resolution (Google by default), security mark (lock / warning).
 - The keyboard is either in the address bar or in the page, and the app
-  knows which: a new tab starts in the address bar, a click in the page or
-  Enter or Esc hands it to the page, Ctrl+L takes it back, a letter typed
-  on the new tab page lands in the address bar.
+  knows which: a new tab starts in the address bar and hands it to its
+  page's own search box once the page is there (D-130), a click in the
+  page or Enter or Esc hands it to the page, Ctrl+L takes it back.
 - New tab page (starter tiles, most visited sites once there is history)
   and settings page, served from the binary. Settings apply at once: dock
   size, compact dock, theme, reduced motion, language, search engine,
@@ -441,6 +453,27 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
+- Merged into this branch, with every check run on the whole: the new tab
+  page (ojcs07 to 530d037: D-130..D-133), saved passwords (dq1v44 to
+  c2d6d4a: D-110..D-112), long use (7pn30v to 55aa50b: D-140..D-148); the
+  video (D-120..D-122) and settings (D-100..D-103) work was in already.
+  The main menu: History, Downloads, the two pin lines, Extensions,
+  Passwords. RESEARCH: 17 the new tab page, 18 passwords, 19 long use.
+  The Linux smoke's main menu lines gained "Mật khẩu".
+- Tests: `cargo test --workspace` (app 202, core 200, UI 56, Shield 45,
+  media 16 + 5), clippy clean on Linux, Windows and macOS,
+  pages-e2e 345, keys-e2e 40, mini-e2e 98, smoke-linux 92 of 92 (the
+  first start after the container came back took 13.6 s to its first
+  page and missed two 15 s checks; the next run passed them all),
+  check-ps clean.
+- Run 44 was refused by GitHub before it started (the month's Actions
+  money used up); he made the repository public and it ran at c5fefc6:
+  499 of 499 passed, the pins part (peek, the pointer in the bar's empty
+  stretch, a press, leaving, Ctrl+Shift+B both ways), Ctrl+0 and Lens
+  (Google answered this time) included. Released as 0.4.7 with the notes
+  in `docs/releases/v0.4.7.md`.
+
 ### 2026-12-09 (sixteenth session, continued: run 43, pinned shortcuts, ask 6)
 - Windows run 43 (48362034551 at c903879, zoom, Lens posted by the
   browser, the video and settings work merged): 432 passed, 5 failed. One
@@ -516,6 +549,156 @@ and takes a few minutes; those runs are not counted here.
   Shield, 44 UI); clippy clean on Linux, Windows and macOS; pages-e2e
   passed (the eyes' reduced-motion check failed once, a known flake the
   new tab thread fixed); `check-ps.py` clean. Not yet run on Windows.
+### 2026-12-09 (thread "Giữ SKANPro mượt khi dùng lâu": asks 4, 9, 13, 16, 17, 18; branch `claude/project-thread-7pn30v`)
+- 17, closing ends everything (D-140): no tabs of the last time at a start
+  (they wait behind Ctrl+Shift+T; "Reopen my tabs at startup",
+  `reopen_tabs`, off, replaces `restore_session` so his saved `true` does
+  not carry over); closing waits until the engine's browser process has
+  ended. Ctrl+Shift+T after a start brings the tab back (Linux smoke,
+  Windows smoke).
+- 13, Task Manager (D-144): a start waits until the engine of the SKANPro
+  before it has let go of the profile, so the engine is always this
+  SKANPro's child; the Windows smoke test checks the parent process and
+  photographs Task Manager (`11-task-manager.png`).
+- 16, dislikes (D-141): the count goes to the dislike button in sight of
+  the video shown, with today's class names, is put back when YouTube
+  remakes its buttons, cleared on the next video, asked again when no
+  answer came. `tools/dev/mini-e2e.sh` checks all of it.
+- 16 and 18, files (D-142): history, session, site icons, downloads and
+  Shield's count are written by a writer thread; the app thread only makes
+  the bytes. `examples/history_cost.rs` measures the history at its cap.
+- 9, cookie boxes (D-143): DuckDuckGo's autoconsent in Shield's data pack
+  (`consent/`), brought into a page only when the ids and classes Shield's
+  script reports are the marks of a box it knows (779 + 889 rules and its
+  seven code CMPs); switch `shield.accept_cookies`, on, in settings
+  (and in the SKANFkinAD panel, which lists every switch of Shield's
+  settings by itself, settings thread). Sourcepoint's box, in a frame of
+  its own site, is answered in that frame (D-148, Windows only; smoke
+  `consent-frame.html`, shot `15c-cookie-box-in-frame`).
+- 4, data that never needs clearing: what really slows or breaks a
+  long-used profile is in RESEARCH 19 (the engine bounds cookies, cache
+  and site storage itself; what breaks pages is a Cookie line too long
+  for the server; what lagged was our own history, D-142). Built: pages a
+  server refuses with 400/431 for piled-up cookies are mended by
+  themselves, the fewest cookies dropped and sign-ins kept where they can
+  be (D-145, Windows only, switch `fix_big_cookies`, on); the history
+  forgets nothing, pages past the 5000 at hand go to an archive that is
+  only added to and that the history page searches on a thread of its own
+  (D-146). Windows smoke: `/cookies/signin` in section 6, the archive in
+  the live section (shot `27b-history-archive`).
+- Windows run 52 (48349077456, d21290e): 393 passed, 13 failed; 8 are the
+  integration branch's own (run 42 has the same: Lens x4, "Search Google
+  for", the video menu x2, the hidden timer), 1 a colour sample of the
+  dock under a theme (#2068C5 for #1A73E8; passed in run 42). Mine: the
+  process did not end after close twice (D-147: watchdog and outright
+  end), a restart check still expected the old tabs back (now D-140's
+  Ctrl+Shift+T), the next-video check's script had `\"` in a PowerShell
+  string (check-ps.py now catches it). Passed on Windows: cookie boxes
+  (both), dislikes in sight, the engine as SKANPro's child, Task Manager
+  shows SKANPro (shot `11-task-manager`), the writer (history.json took
+  the window up to 120 ms per write before; the window's part is now
+  0.05 ms median, 9 ms most).
+- Still to do in this thread: the long YouTube measurement beside Edge,
+  more of 18.
+
+### 2026-12-09 (thread "Thêm mật khẩu và nhập từ trình duyệt khác": saved passwords, passkeys, import; ask 3)
+- His ask, verbatim: "Thêm đồng bộ đăng nhập tài khoảng gg hoặc import dữ
+  liệu từ trình duyệt khác! có mật khẩu, rồi khoá, key bảo mật kiểu vậy á!
+  Phần này quan trọng làm kĩ vào, nhưng trải nghiệm mượt và sang trọng, nha
+  tiện lợi và đơn giản á! không phiền!"
+- Researched first (RESEARCH 18): Google's sync has been Chrome's alone
+  since March 2021; Chrome 127+ binds its passwords to itself (`v20`);
+  Firefox's `key4.db`; WebView2's own saver cannot be read or filled from;
+  Windows Hello's prompt for a desktop window; Windows 11's passkey list.
+- Built: SKANPro's own password vault sealed with a DPAPI key (D-110);
+  `keys.js` in every page's top frame finds the sign-in fields; the list
+  under the field and the "Save password?" bubble drawn by the shell
+  (`keybox.rs`); the page `skanpro://passwords` (search, show and copy
+  behind Windows Hello, edit, delete with undo, never-saved sites,
+  Windows' passkeys, export); import from Edge, Chrome, Cốc Cốc, Brave,
+  Opera, Vivaldi and Firefox on the PC, history too, and from CSV files
+  (D-111); Hello for show/copy/export/passkey removal, refused where Hello
+  is not set up (D-112). Settings: Passwords (offer, fill, a row to the
+  page); a "Passwords" line in the main menu after Extensions.
+- Checked: `cargo test --workspace`, clippy for Linux, Windows and macOS,
+  keys-e2e 38/38, pages-e2e all passed, snapshots looked at. Windows smoke
+  section 11 written (TESTING, "Saved passwords"). Run 51 (48348737113,
+  22c38a8): the bubble, Save, the vault and its DPAPI key, the list after a
+  restart, the passwords page, Hello's answer (none on the runner: the
+  page says how to set it up) and no password in any trace or log all
+  passed; one real fault: the engine's own list of names typed before
+  stood over SKANPro's list, so a press filled the name alone. Fixed
+  (D-110, `known`), with the main menu check that counted 15 lines. The
+  other 7 failures of run 51 are the base's (Lens and the page menu, the
+  same in run 42). Run 58 (48358953298, 90ca848): 408 passed, the same 7
+  of the base failed, every check of section 11 passed; its pictures and
+  trace showed two more faults (the list frozen half open and empty
+  until the pointer moved; the list put up again after a fill), fixed
+  after it (D-110) and checked by the run after it. Run 62 (48368404445,
+  c112061, merged with the base at 676d590): 457 passed, 5 failed, all
+  five the base's of its run 43 (Ctrl+0, the video menu, Lens x3), fixed
+  by the base in 2426555; all 21 checks of section 11 passed, the list
+  gone after a fill and not put up again, the page told of its sign-in
+  before anything is pressed. Then merged with 2426555 (pins, D-093): the
+  main menu is History, Downloads, the two pin lines, Extensions,
+  Passwords; menus.rs tests and smoke `MainLines` say so.
+- Not done, on purpose: Google sign-in or sync (not allowed), opening
+  Chrome's `v20` passwords (only by what stealers do), the list and bubble
+  on macOS and Linux (no window over the page there yet), Touch ID on
+  macOS (the gate is in place for it), bookmarks (SKANPro has none yet).
+- To look at on the owner's PC, with his approval: Windows Hello's prompt
+  over SKANPro, his Edge profile coming in, Chrome's locked count and its
+  CSV, a real site's sign-in with a throwaway account.
+
+### 2026-12-09 (new tab page thread: "Sửa trang Thẻ mới và chú mắt", asks 10 and 11)
+- Branch `claude/project-thread-ojcs07`, from d1b2027. Asks 10 and 11 of
+  his 18 (2026-12-09 16:04 Berlin).
+- D-130: the new tab page's search box works where it is, with the
+  address bar's suggestions in a card under it; the keyboard goes from
+  the address bar to the box once the page is there, with what was typed
+  meanwhile. `app/newtab.rs` (the window's side), `bindSearch` in
+  pages.js; page.js no longer hands keys over (`page.type` and
+  `page.focus_address` are gone).
+- D-131: sharp tiles. `site_icons.rs` keeps a 64 px `big` icon beside the
+  favicon, `bigicon.rs` fetches it off the main thread, never from this
+  machine or the local network for another host than the page's; page.js
+  names the page's icons. Setting `sharp_site_icons`.
+- D-132: the eyes perch at the calmest spot at the top when a picture is
+  behind the page, and react (lids, blinks, moods, pull, dizzy,
+  sunglasses, smile). Setting `eyes_lively`. Found and fixed: with less
+  motion asked for, the eyes could stay frozen off-centre, and the
+  sunglasses stay hidden, when a pointer event came before the page's
+  settings (the flaky reduced-motion check noted above).
+- D-133 (his ask of 18:16): setting `newtab_shortcuts`, off leaves only
+  the eyes and the box (`newtab-clean.png`).
+- Windows run 48349466880 (dbbbf17): 391 passed, 8 failed: the 7 page
+  menu / Google Lens ones of 0.4.7 (the same on the integration branch's
+  own run), and one of this thread, fixed in 3384829: letters typed while
+  a new tab's view was made (82 to 94 ms) went to the page left behind.
+- Windows run 48358894009 (3384829): 392 passed, 8 failed: the same 7,
+  and the in-page Ctrl+T check with 2 of 3 letters in the box. Those
+  letters went 16 to 31 ms behind Ctrl+T (Start-Sleep 30 sleeps in 15.6
+  ms ticks), racing the press on its way through the engine to the app;
+  one was lost in the switch. Now timed to 60 ms by a stopwatch, inside
+  the view's 90 ms, and the app writes `newtab-hold` when it takes the
+  keyboard (RESEARCH 17.2). The address bar variant passed.
+- Windows run 48368381984 (6bfc637, the integration branch merged): 439
+  passed, 6 failed: 5 page menu / Google Lens and 1 zoom (Ctrl+0), the
+  integration branch's; and mine, again the test's timing: the 60 ms
+  spin in PowerShell took 514 ms (a busy 2-core runner leaves a spinning
+  thread behind for whole time slices), so the letters came after the
+  hand-over and went straight to the box (3 of 3, none lost). native.cs
+  `BurstThen` now times the two bursts itself, sleeping in 1 ms ticks at
+  the highest priority.
+- Tests, after merging the integration branch at 1b346d2: `cargo test
+  --workspace` 385 passed (175 app, 129 core, 38 Shield, 43 UI); clippy
+  clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh` 260 of 260
+  (250 of 250 three times before the merge); `tools/dev/smoke-linux.sh`
+  91 of 91 (a new check: a site's big icon, `tools/ci/www/icons.html`).
+  The Windows smoke test's keyboard checks now expect the box to take the
+  keyboard (sections 1 and 4), the live part types into the box and the
+  bar, the theme part checks where the eyes perch.
+
 ### 2026-12-09 (settings thread: SKANFkinAD's settings in its panel, the settings page made again, info dots; asks 7, 8, 15)
 - Branch `claude/project-thread-2p8mco`, from d1b2027. For the integration
   thread to merge, check on Windows and release.
@@ -1075,55 +1258,3 @@ and takes a few minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
-
-### 2026-12-09 (thread "Giữ SKANPro mượt khi dùng lâu": asks 4, 9, 13, 16, 17, 18; branch `claude/project-thread-7pn30v`)
-- 17, closing ends everything (D-140): no tabs of the last time at a start
-  (they wait behind Ctrl+Shift+T; "Reopen my tabs at startup",
-  `reopen_tabs`, off, replaces `restore_session` so his saved `true` does
-  not carry over); closing waits until the engine's browser process has
-  ended. Ctrl+Shift+T after a start brings the tab back (Linux smoke,
-  Windows smoke).
-- 13, Task Manager (D-144): a start waits until the engine of the SKANPro
-  before it has let go of the profile, so the engine is always this
-  SKANPro's child; the Windows smoke test checks the parent process and
-  photographs Task Manager (`11-task-manager.png`).
-- 16, dislikes (D-141): the count goes to the dislike button in sight of
-  the video shown, with today's class names, is put back when YouTube
-  remakes its buttons, cleared on the next video, asked again when no
-  answer came. `tools/dev/mini-e2e.sh` checks all of it.
-- 16 and 18, files (D-142): history, session, site icons, downloads and
-  Shield's count are written by a writer thread; the app thread only makes
-  the bytes. `examples/history_cost.rs` measures the history at its cap.
-- 9, cookie boxes (D-143): DuckDuckGo's autoconsent in Shield's data pack
-  (`consent/`), brought into a page only when the ids and classes Shield's
-  script reports are the marks of a box it knows (779 + 889 rules and its
-  seven code CMPs); switch `shield.accept_cookies`, on, in settings
-  (and in the SKANFkinAD panel, which lists every switch of Shield's
-  settings by itself, settings thread). Sourcepoint's box, in a frame of
-  its own site, is answered in that frame (D-148, Windows only; smoke
-  `consent-frame.html`, shot `15c-cookie-box-in-frame`).
-- 4, data that never needs clearing: what really slows or breaks a
-  long-used profile is in RESEARCH 17 (the engine bounds cookies, cache
-  and site storage itself; what breaks pages is a Cookie line too long
-  for the server; what lagged was our own history, D-142). Built: pages a
-  server refuses with 400/431 for piled-up cookies are mended by
-  themselves, the fewest cookies dropped and sign-ins kept where they can
-  be (D-145, Windows only, switch `fix_big_cookies`, on); the history
-  forgets nothing, pages past the 5000 at hand go to an archive that is
-  only added to and that the history page searches on a thread of its own
-  (D-146). Windows smoke: `/cookies/signin` in section 6, the archive in
-  the live section (shot `27b-history-archive`).
-- Windows run 52 (48349077456, d21290e): 393 passed, 13 failed; 8 are the
-  integration branch's own (run 42 has the same: Lens x4, "Search Google
-  for", the video menu x2, the hidden timer), 1 a colour sample of the
-  dock under a theme (#2068C5 for #1A73E8; passed in run 42). Mine: the
-  process did not end after close twice (D-147: watchdog and outright
-  end), a restart check still expected the old tabs back (now D-140's
-  Ctrl+Shift+T), the next-video check's script had `\"` in a PowerShell
-  string (check-ps.py now catches it). Passed on Windows: cookie boxes
-  (both), dislikes in sight, the engine as SKANPro's child, Task Manager
-  shows SKANPro (shot `11-task-manager`), the writer (history.json took
-  the window up to 120 ms per write before; the window's part is now
-  0.05 ms median, 9 ms most).
-- Still to do in this thread: the long YouTube measurement beside Edge,
-  more of 18.

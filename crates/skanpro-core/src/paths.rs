@@ -54,6 +54,15 @@ impl DataDirs {
     pub fn downloads(&self) -> PathBuf {
         self.root.join("downloads.json")
     }
+    /// Saved passwords, sealed (D-110).
+    pub fn passwords(&self) -> PathBuf {
+        self.root.join("passwords.vault")
+    }
+    /// The key that seals them, itself sealed by the system (DPAPI on
+    /// Windows; on macOS the keychain holds it and this only names it).
+    pub fn passwords_key(&self) -> PathBuf {
+        self.root.join("passwords.key")
+    }
     /// The sizes chosen for sites (D-090).
     pub fn zoom(&self) -> PathBuf {
         self.root.join("zoom.json")

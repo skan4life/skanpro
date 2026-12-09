@@ -20,6 +20,7 @@
     <a class="nav" href="#video"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2.5"/><path d="M8.5 7.75v4.5l3.75-2.25z" class="fill"/></svg><span data-i18n="settings.video"></span></a>
     <a class="nav" href="#shield" data-needs="shield"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16 5v4.5c0 3.75-2.6 6.6-6 8-3.4-1.4-6-4.25-6-8V5z"/></svg><span data-i18n="settings.shield"></span></a>
     <a class="nav" href="#privacy"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8.5" width="12" height="9" rx="2.5"/><path d="M6.75 8.5V6.25a3.25 3.25 0 0 1 6.5 0V8.5"/></svg><span data-i18n="settings.privacy"></span></a>
+    <a class="nav" href="#passwords"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="10" r="3.75"/><path d="M10.75 10H17M14.5 10v2.75M16.75 10v2"/></svg><span data-i18n="settings.passwords"></span></a>
     <a class="nav" href="#downloads"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9.5M6 8.75l4 4 4-4M3.5 16.5h13"/></svg><span data-i18n="settings.downloads"></span></a>
     <a class="nav" href="#performance" data-needs="sleep"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5l-1 6.5L15.5 9h-5z"/></svg><span data-i18n="settings.performance"></span></a>
     <a class="nav" href="#shortcuts"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="2.5"/><path d="M6 8.5h.01M9 8.5h.01M12 8.5h.01M14.5 8.5h.01M7 11.75h6"/></svg><span data-i18n="settings.shortcuts"></span></a>
@@ -101,6 +102,18 @@
           <button type="button" class="btn" id="wallpaper-choose" data-i18n="settings.wallpaper.change"></button>
           <input type="file" id="wallpaper-file" accept="image/*" hidden>
         </div>
+        <label class="row" data-info="settings.newtab_shortcuts">
+          <span class="name" data-i18n="settings.newtab_shortcuts"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="newtab_shortcuts">
+        </label>
+        <label class="row" data-info="settings.eyes_lively">
+          <span class="name" data-i18n="settings.eyes_lively"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="eyes_lively">
+        </label>
+        <label class="row" data-info="settings.sharp_site_icons">
+          <span class="name" data-i18n="settings.sharp_site_icons"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="sharp_site_icons">
+        </label>
         <label class="row" data-info="settings.top_follows_page">
           <span class="name" data-i18n="settings.top_follows_page"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="top_follows_page">
@@ -307,6 +320,24 @@
           <span class="name" data-i18n="settings.privacy.fix_cookies"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="fix_big_cookies">
         </label>
+      </div>
+    </section>
+
+    <section class="part" id="passwords">
+      <h2 data-i18n="settings.passwords"></h2>
+      <div class="group">
+        <label class="row" data-info="settings.passwords.offer">
+          <span class="name" data-i18n="settings.passwords.offer"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="passwords.offer">
+        </label>
+        <label class="row" data-info="settings.passwords.fill">
+          <span class="name" data-i18n="settings.passwords.fill"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="passwords.fill">
+        </label>
+        <div class="row" data-info="settings.passwords.manage">
+          <span class="name" data-i18n="settings.passwords.manage"></span>
+          <a class="btn" href="passwords" data-i18n="settings.passwords.open"></a>
+        </div>
       </div>
     </section>
 

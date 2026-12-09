@@ -43,13 +43,15 @@ function site(host, i, title = '') {
 const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 'tuoitre.vn', 'shopee.vn', 'zingmp3.vn', 'docs.rs'].map((h, i) => site(h, i));
 
 // Settings as serde writes them (crates/skanpro-core/src/settings.rs).
-function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null } = {}) {
+function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null, lively = true, shortcuts = true } = {}) {
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, dock_tuck: true, reduce_motion: reduce,
+    eyes_lively: lively, sharp_site_icons: true, newtab_shortcuts: shortcuts,
     search_engine: 'google', reopen_tabs: false, pins_always: false, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
+    passwords: { offer: true, fill: true },
     zoom: { default: 100, per_site: true },
   };
 }
@@ -72,13 +74,13 @@ const SHIELD = {
   log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
 };
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true } = {}) {
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, lively = true, shortcuts = true, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true, passwords = null } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
     version: '0.1.0',
     theme: THEMES[theme],
-    settings: settings({ lang, reduce, accent, wallpaper: mode, store_theme: store }),
+    settings: settings({ lang, reduce, lively, shortcuts, accent, wallpaper: mode, store_theme: store }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
     features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, dock_floats: true, video_button: true },
@@ -91,6 +93,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     history: page === 'history' ? history : null,
     downloads: page === 'downloads' ? downloads : null,
     extensions: page === 'extensions' ? extensions : null,
+    passwords: page === 'passwords' ? passwords : null,
     update: { on: true, state: 'idle', version: '', pct: 0, current: '0.1.0' },
     wallpaper,
     wallpaper_own: own,
@@ -103,6 +106,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
 // app/wallpapers.rs tells of it: a landscape drawn here, at Bing's size.
 const PICTURE = path.join(out, 'picture.jpg');
 const THEME_PICTURE = path.join(out, 'theme-picture.png');
+const BUSY_PICTURE = path.join(out, 'busy-picture.jpg');
 {
   const context = await chromium.launch();
   const page = await context.newPage();
@@ -139,10 +143,24 @@ const THEME_PICTURE = path.join(out, 'theme-picture.png');
     return c.toDataURL('image/png');
   });
   fs.writeFileSync(THEME_PICTURE, Buffer.from(band.split(',')[1], 'base64'));
+  // A picture busy at the top on the left and in the middle, calm on the
+  // right: the logo's perch goes right (D-132).
+  const busy = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1920; c.height = 1080;
+    const g = c.getContext('2d');
+    g.fillStyle = '#6d8fb3'; g.fillRect(0, 0, 1920, 1080);
+    for (let y = 0; y < 320; y += 18) for (let x = 0; x < 1300; x += 18) {
+      g.fillStyle = ((x + y) / 18) % 2 ? '#f4efe6' : '#2c3a24'; g.fillRect(x, y, 18, 18);
+    }
+    return c.toDataURL('image/jpeg', 0.92);
+  });
+  fs.writeFileSync(BUSY_PICTURE, Buffer.from(busy.split(',')[1], 'base64'));
   await context.close();
 }
 const DAILY = { kind: 'daily', url: '/wallpaper/0123456789abcdef0123456789abcdef.jpg', credit: { text: 'Snow-covered forest under the Northern Lights, Levi, Lapland, Finland (© Roberto Moiola/Getty Images)', link: 'https://www.bing.com/search?q=Finnish+Lapland&form=hpcapt' } };
 const OWN = { kind: 'own', url: '/wallpaper/fedcba9876543210fedcba9876543210.jpg', credit: null };
+const BUSY = { kind: 'own', url: '/wallpaper/b05y0000000000000000000000000000.jpg', credit: null };
 // A store theme (D-082) as settings.rs keeps it, and its picture as
 // app/wallpapers.rs tells of it: served without an extension, with where to put it.
 const BOTTOM = { x: 'center', y: 'bottom', repeat: 'no-repeat', scale: 1 };
@@ -168,16 +186,17 @@ function setupBoot({ mode = 'install', theme = 'light', installed = null, lang =
   };
 }
 
-const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/setup': 'setup.html' };
+const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/passwords': 'passwords.html', '/setup': 'setup.html' };
 const browser = await chromium.launch();
 
 /** A page of ours, booted with `data`. */
-async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference' } = {}) {
+async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference', clock = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion });
   await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(JSON.parse(s)); } }) });");
   await context.route('http://skanpro.localhost/**', route => {
     const address = new URL(route.request().url()).pathname;
     if (address === THEME.url) return route.fulfill({ contentType: 'image/png', body: fs.readFileSync(THEME_PICTURE) });
+    if (address === BUSY.url) return route.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(BUSY_PICTURE) });
     if (address.startsWith('/wallpaper/')) return route.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(PICTURE) });
     const file = FILES[address] ?? address.slice(1);
     const full = path.join(root, 'assets/pages', file);
@@ -186,6 +205,14 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
     return route.fulfill({ contentType: type, body: fs.readFileSync(full) });
   });
   const page = await context.newPage();
+  // A clock of the test's own (the eyes' moods take minutes): the page is
+  // booted without waiting on its frames, which this clock holds.
+  if (clock) {
+    await page.clock.install();
+    await page.goto(`http://skanpro.localhost/${name}`);
+    await page.evaluate(d => window.__skanproBoot(d), data);
+    return { page, said: () => page.evaluate(() => window.__said), errors: [], close: () => context.close() };
+  }
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -203,17 +230,85 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('eight tiles, the ones history gave', (await page.locator('.site').count()) === 8);
   check('a site with an icon shows it', (await page.locator('.site').nth(0).locator('img').count()) === 1);
   check('a site without one shows its letter', (await page.locator('.site').nth(5).locator('.letter').textContent()) === 'S');
-  check('the search box says what it does', (await page.locator('#search-text').textContent()) === 'Tìm với Google hoặc nhập địa chỉ');
+  check('the search box says what it does', (await page.locator('#q').getAttribute('placeholder')) === 'Tìm với Google hoặc nhập địa chỉ');
   check('the logo is drawn', await page.evaluate(() => [...document.querySelectorAll('#mascot image')].length === 3));
+  check('the caret waits in the search box', await page.evaluate(() => document.activeElement.id === 'q'));
   await page.mouse.move(640, 400);
   await page.waitForTimeout(150);
   await page.screenshot({ path: path.join(out, 'newtab-light.png') });
 
-  await page.click('#search');
-  check('a press on the search box puts the caret in the address bar', (await said()).some(m => m.t === 'page.focus_address'));
-
-  await page.keyboard.press('k');
-  check('a key pressed on the page goes to the address bar', (await said()).some(m => m.t === 'page.type' && m.text === 'k'));
+  // The search box works where it is (D-130).
+  await page.click('#q');
+  check('a press on the search box keeps the caret there', await page.evaluate(() => document.activeElement.id === 'q') && !(await said()).some(m => m.t === 'page.focus_address'));
+  await page.keyboard.type('vne');
+  check('what is typed stays in the box', (await page.inputValue('#q')) === 'vne');
+  check('... and the app is asked for rows, as the address bar asks', (await said()).filter(m => m.t === 'newtab.query').map(m => m.q).join(',') === 'v,vn,vne');
+  const ROWS = [
+    { kind: 'page', main: 'VnExpress - Báo tiếng Việt nhiều người xem nhất', detail: 'vnexpress.net', icon: ICONS['vnexpress.net'] ?? null },
+    { kind: 'page', main: 'vnexpress.net/the-thao', detail: '', icon: null },
+    { kind: 'search', main: 'vnexpress tin mới', detail: 'Tìm với Google' },
+  ];
+  await page.evaluate(rows => window.__skanproSuggest({ q: 'vne', rows }), ROWS);
+  await page.waitForTimeout(400);
+  check('the rows open under the box', (await page.locator('#rows .hit').count()) === 3 && await page.locator('#rows').isVisible());
+  const under = await page.evaluate(() => { const b = document.getElementById('search').getBoundingClientRect(), r = document.getElementById('rows').getBoundingClientRect(); return r.top >= b.bottom && r.left === b.left && r.width === b.width; });
+  check('... right under it, as wide', under);
+  check('... over the tiles', await page.evaluate(() => { const r = document.getElementById('rows').getBoundingClientRect(); const el = document.elementFromPoint(r.left + 30, r.bottom - 10); return !!el.closest('#rows'); }));
+  await page.screenshot({ path: path.join(out, 'newtab-suggest.png') });
+  await page.keyboard.press('ArrowDown');
+  check('ArrowDown marks the first row and shows its address in the box', (await page.inputValue('#q')) === 'vnexpress.net' && (await page.locator('#row-0').getAttribute('aria-selected')) === 'true');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  check('... and walks on to the search', (await page.inputValue('#q')) === 'vnexpress tin mới');
+  await page.keyboard.press('ArrowDown');
+  check('... and back to what was typed', (await page.inputValue('#q')) === 'vne' && (await page.locator('#rows .hit[aria-selected="true"]').count()) === 0);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  check('Enter on a row picks it, by its place among the rows for what was typed', (await said()).some(m => m.t === 'newtab.pick' && m.q === 'vne' && m.i === 2));
+  check('... and the rows close', !(await page.locator('#rows').isVisible()));
+  // An answer that comes late, for text the box no longer holds, is dropped.
+  await page.fill('#q', 'tin');
+  await page.evaluate(rows => window.__skanproSuggest({ q: 'vne', rows }), ROWS);
+  check('rows for older text are not shown', !(await page.locator('#rows').isVisible()));
+  await page.evaluate(rows => window.__skanproSuggest({ q: 'tin', rows }), ROWS.slice(2));
+  await page.keyboard.press('Escape');
+  check('Esc closes the rows and keeps the text', !(await page.locator('#rows').isVisible()) && (await page.inputValue('#q')) === 'tin');
+  await page.keyboard.press('Enter');
+  check('Enter with no row picked goes to what is typed', (await said()).some(m => m.t === 'newtab.go' && m.q === 'tin'));
+  await page.fill('#q', 'thời tiết');
+  await page.evaluate(rows => window.__skanproSuggest({ q: 'thời tiết', rows }), [{ kind: 'search', main: 'thời tiết hà nội', detail: 'Tìm với Google' }]);
+  await page.waitForTimeout(350);
+  await page.locator('#row-0').click();
+  check('a click on a row picks it', (await said()).some(m => m.t === 'newtab.pick' && m.q === 'thời tiết' && m.i === 0));
+  await page.fill('#q', 'abc');
+  check('a filled box offers to clear it', await page.locator('#q-clear').isVisible());
+  await page.locator('#q-clear').click();
+  check('... which empties it and keeps the caret', (await page.inputValue('#q')) === '' && await page.evaluate(() => document.activeElement.id === 'q') && !(await page.locator('#q-clear').isVisible()));
+  // A key pressed anywhere on the page lands in the box.
+  await page.mouse.click(30, 700);
+  check('a press on the page takes the caret out of the box', await page.evaluate(() => document.activeElement.id !== 'q'));
+  await page.keyboard.type('xy');
+  check('a letter typed anywhere on the page lands in the box', (await page.inputValue('#q')) === 'xy' && await page.evaluate(() => document.activeElement.id === 'q'));
+  // The window hands over the keyboard, and what was typed in the address
+  // bar meanwhile: before any key that reached the page first.
+  await page.fill('#q', '');
+  await page.keyboard.type('b');
+  await page.evaluate(() => { document.activeElement.blur(); window.__skanproTake('yo'); });
+  check('the window hands over what was typed in the address bar, before what reached the page after it', (await page.inputValue('#q')) === 'yob' && await page.evaluate(() => document.activeElement.id === 'q') && (await said()).some(m => m.t === 'newtab.query' && m.q === 'yob'));
+  // A page that was there already: after what its box held when the tab
+  // came to the front.
+  await page.fill('#q', 'xy');
+  await page.evaluate(() => window.__skanproWake());
+  check('a page already there says it is ready for the keyboard', (await said()).some(m => m.t === 'newtab.ready'));
+  await page.keyboard.type('z');
+  await page.evaluate(() => window.__skanproTake('yo'));
+  check('... and what was typed meanwhile goes after what its box held', (await page.inputValue('#q')) === 'xyyoz', await page.inputValue('#q'));
+  await page.evaluate(() => window.__skanproTake(''));
+  check('... and nothing typed changes nothing', (await page.inputValue('#q')) === 'xyyoz');
+  await page.mouse.click(30, 700);
+  await page.keyboard.type('!');
+  check('a letter typed anywhere goes after what the box holds', (await page.inputValue('#q')) === 'xyyoz!', await page.inputValue('#q'));
+  await page.fill('#q', '');
 
   // The eyes look where the pointer is.
   const box = await page.locator('#mascot').boundingBox();
@@ -228,16 +323,66 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   const dy = Number((up.match(/translate\([-\d.]+px,\s*([-\d.]+)px/) || [])[1]);
   check('and up when it is above', dy < -10, up);
 
+  // A press blinks: the lids come down over the eyes and go up again.
+  const lidAt = () => page.evaluate(() => Number((document.querySelector('.lid.upper.right').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(70);
-  const blink = await page.evaluate(() => document.querySelector('.pupil.right').style.transform);
+  const shut = await lidAt();
   await page.mouse.up();
-  const lid = Number((blink.match(/scale\(1,\s*([-\d.]+)\)/) || [])[1]);
-  check('a press on the logo makes it blink', lid < 0.6, blink);
+  check('a press on the logo makes it blink', shut > 0, shut);
+  // (A blink of their own may come along: they open again within a moment.)
+  await page.waitForFunction(() => Number((document.querySelector('.lid.upper.right').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) < -200, null, { timeout: 1500 }).catch(() => {});
+  const open_ = await lidAt();
+  check('and the eyes open again', open_ < -200, open_);
+
+  // Pulled, the glasses stretch toward the pointer, but not far; let go, they spring back.
+  const bodyAt = () => page.evaluate(() => { const m = document.getElementById('mascot').style.transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)\s*scale\(([-\d.]+),\s*([-\d.]+)\)/); return m ? m.slice(1).map(Number) : null; });
+  await page.waitForTimeout(1500);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 10, { steps: 6 });
+  await page.mouse.move(box.x + box.width / 2 + 260, box.y + box.height / 2 + 20, { steps: 6 });
   await page.waitForTimeout(600);
-  const open_ = Number(((await page.evaluate(() => document.querySelector('.pupil.right').style.transform)).match(/scale\(1,\s*([-\d.]+)\)/) || [])[1]);
-  check('and the eyes open again', Math.abs(open_ - 1) < 0.02, open_);
+  const pulled = await bodyAt();
+  const wide = await page.evaluate(() => Number((document.querySelector('.pupil.right').style.transform.match(/scale\(([-\d.]+)\)/) || [])[1]));
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-pulled.png') });
+  check('pulled, the glasses follow the pointer a little', pulled && pulled[0] > 12 && pulled[0] <= 31 && pulled[2] > 1.02, pulled);
+  check('... and the eyes go wide (small pupils)', wide < 0.9, wide);
+  await page.mouse.up();
+  await page.waitForTimeout(1300);
+  const back = await bodyAt();
+  check('let go, they spring back', back && Math.abs(back[0]) < 0.5 && Math.abs(back[2] - 1) < 0.01, back);
+
+  // A double click puts sunglasses on, another takes them off.
+  const shadesOn = () => page.evaluate(() => Number(getComputedStyle(document.querySelector('#mascot .shades')).opacity));
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(900);
+  check('a double click puts sunglasses on', (await shadesOn()) > 0.95, await shadesOn());
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-shades.png') });
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(900);
+  check('... and another takes them off', (await shadesOn()) < 0.05, await shadesOn());
+
+  // Pressed four times running, the eyes get dizzy: the pupils go round, each its own way.
+  await page.waitForTimeout(1500);
+  for (let i = 0; i < 4; i++) { await page.mouse.click(box.x + 20, box.y + box.height / 2); await page.waitForTimeout(120); }
+  await page.waitForTimeout(250);
+  const dizzy = await page.evaluate(() => ['left', 'right'].map(s => document.querySelector('.pupil.' + s).style.transform));
+  check('four presses running make them dizzy', dizzy[0] !== dizzy[1], dizzy);
+  await page.waitForTimeout(1800);
+  const steady = await page.evaluate(() => ['left', 'right'].map(s => document.querySelector('.pupil.' + s).style.transform));
+  check('... for a moment', steady[0] === steady[1], steady);
+
+  // A search that goes makes them smile: the lower lids come up.
+  await page.fill('#q', 'vui');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(250);
+  const smile = await page.evaluate(() => Number((document.querySelector('.lid.lower.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
+  check('a search that goes makes the eyes smile', smile < 60, smile);
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-happy.png') });
+  await page.fill('#q', '');
+  await page.waitForTimeout(800);
 
   // Taking a tile off, and putting it back.
   await page.locator('.site').nth(1).hover();
@@ -255,6 +400,30 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('Undo asks for it back', (await said()).some(m => m.t === 'newtab.show' && m.site === 'github.com'));
   check('and the note goes', !(await page.locator('#toast').isVisible()));
   check('no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// Nobody does anything: the eyes droop after 45 s and close after two
+// minutes; the pointer wakes them.
+{
+  const { page, close } = await open('newtab', boot(), { clock: true });
+  const lid = () => page.evaluate(() => Number((document.querySelector('.lid.upper.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
+  const shot = name => page.screenshot({ path: path.join(out, name), clip: { x: 520, y: 80, width: 240, height: 130 } });
+  await page.mouse.move(700, 300);
+  await page.clock.runFor(1000);
+  await page.clock.runFor(46000);
+  const drowsy = await lid();
+  await shot('newtab-eyes-drowsy.png');
+  check('nobody there for 45 s: the eyes droop', drowsy > -150 && drowsy < -40, drowsy);
+  await page.clock.runFor(80000);
+  await page.clock.runFor(1500);
+  const asleep = await lid();
+  await shot('newtab-eyes-asleep.png');
+  check('... and after two minutes they close', asleep > 70, asleep);
+  await page.mouse.move(650, 320);
+  await page.clock.runFor(1500);
+  const woken = await lid();
+  check('the pointer wakes them', woken < -200, woken);
   await close();
 }
 
@@ -289,13 +458,45 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.mouse.down();
   await page.waitForTimeout(300);
   await page.mouse.up();
-  check('with less motion asked for, the eyes stay still', (await page.evaluate(() => document.querySelector('.pupil.left').style.transform)) === '');
+  const still = await page.evaluate(() => document.querySelector('.pupil.left').style.transform + document.querySelector('.lid.upper.left').style.transform + document.getElementById('mascot').style.transform);
+  check('with less motion asked for, the eyes stay still', still === '', still);
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  const shaded = await page.evaluate(() => getComputedStyle(document.querySelector('#mascot .shades')).opacity);
+  check('... but a double click still puts sunglasses on, at once', shaded === '1', shaded);
+  await close();
+}
+
+{
+  // Shortcuts turned off in the settings (D-133): the eyes and the box only,
+  // even with no history to show (no line about tiles to come).
+  const { page, close } = await open('newtab', boot({ shortcuts: false, sites: [] }));
+  check('with shortcuts turned off, no tiles and no word about them', !(await page.locator('#sites').isVisible()) && !(await page.locator('#empty').isVisible()));
+  const boxAt = (await page.locator('#search').boundingBox()).y;
+  check('... and the search box stays where it is', Math.abs(boxAt - 224) < 4, boxAt);
+  await page.screenshot({ path: path.join(out, 'newtab-clean.png') });
+  await close();
+}
+
+{
+  // Lively eyes turned off in the settings: the same, without less motion
+  // anywhere else.
+  const { page, close } = await open('newtab', boot({ lively: false }));
+  const box = await page.locator('#mascot').boundingBox();
+  await page.mouse.move(box.x + box.width / 2 + 500, box.y);
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await page.locator('#q').fill('abc');
+  await page.waitForTimeout(300);
+  const still = await page.evaluate(() => document.querySelector('.pupil.left').style.transform + document.querySelector('.lid.upper.left').style.transform + document.getElementById('mascot').style.transform);
+  check('with lively eyes turned off, the eyes stay still', still === '', still);
+  check('... and do not look as if they could be pulled', await page.evaluate(() => getComputedStyle(document.getElementById('mascot')).cursor) === 'default');
   await close();
 }
 
 {
   const { page, close } = await open('newtab', boot({ lang: 'en' }), { width: 480, height: 760 });
-  check('English words in English', (await page.locator('#search-text').textContent()) === 'Search Google or type an address');
+  check('English words in English', (await page.locator('#q').getAttribute('placeholder')) === 'Search Google or type an address');
   await page.screenshot({ path: path.join(out, 'newtab-narrow-en.png') });
   await close();
 }
@@ -308,14 +509,25 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('wallpaper: who took it is said, as a link to Bing', (await page.locator('#credit').textContent()).startsWith('Snow-covered forest') && (await page.locator('#credit').getAttribute('href')).startsWith('https://www.bing.com/'));
   const readable = await page.evaluate(() => getComputedStyle(document.querySelector('.site .name')).color);
   check('wallpaper: the sites\' names are light on it', readable === 'rgba(255, 255, 255, 0.9)', readable);
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(1200);
   await page.screenshot({ path: path.join(out, 'newtab-wallpaper.png') });
+  // The logo leaves the middle of the picture for a perch at the top (D-132).
+  const perch = () => page.evaluate(() => {
+    const m = document.getElementById('mascot'), r = m.getBoundingClientRect(), s = document.getElementById('search').getBoundingClientRect();
+    return { perched: document.documentElement.dataset.perch === '1', spot: m.dataset.perch || '', top: Math.round(r.top), middle: Math.round(r.left + r.width / 2), width: Math.round(r.width), search: Math.round(s.top) };
+  });
+  const perched = await perch();
+  check('wallpaper: the logo goes up to a perch at the top, in the middle of a calm sky', perched.perched && perched.spot === 'middle' && perched.top < 30 && perched.width === 112 && Math.abs(perched.middle - 640) <= 1, perched);
   // Booted again (a tile taken off, a setting changed): the same picture stays.
   await page.evaluate(() => { document.getElementById('backdrop').dataset.mark = 'kept'; });
   await page.evaluate(d => window.__skanproBoot(d), boot({ mode: 'daily', wallpaper: DAILY }));
   check('wallpaper: booting the page again does not load it again', await page.evaluate(() => document.documentElement.dataset.wallpaper === '1' && document.getElementById('backdrop').dataset.mark === 'kept'));
   await page.evaluate(d => window.__skanproBoot(d), boot());
   check('wallpaper: turned off, it goes, and so does the credit', await page.evaluate(() => !document.documentElement.dataset.wallpaper && !document.getElementById('backdrop').hasAttribute('src')) && !(await page.locator('#credit').isVisible()));
+  await page.waitForTimeout(1200);
+  const home = await perch();
+  check('wallpaper: ... and the logo comes home, above the search box', !home.perched && home.width === 188 && home.top > 60, home);
+  check('wallpaper: the search box never moved', home.search === perched.search, [home.search, perched.search]);
   check('wallpaper: no errors in the page', errors.length === 0, errors);
   await close();
 }
@@ -326,6 +538,23 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('wallpaper: one\'s own picture has no credit line', !(await page.locator('#credit').isVisible()));
   await page.waitForTimeout(450);
   await page.screenshot({ path: path.join(out, 'newtab-wallpaper-dark.png') });
+  await close();
+}
+
+// A picture busy at the top left and in the middle: the logo perches on the calm right.
+{
+  const { page, errors, close } = await open('newtab', boot({ mode: 'own', wallpaper: BUSY }));
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === '1');
+  await page.waitForTimeout(1200);
+  const where = await page.evaluate(() => { const m = document.getElementById('mascot'), r = m.getBoundingClientRect(); return { spot: m.dataset.perch, middle: Math.round(r.left + r.width / 2), top: Math.round(r.top) }; });
+  check('perch: on a busy picture the logo goes where it is calm', where.spot === 'right' && Math.abs(where.middle - 1024) <= 1 && where.top < 30, where);
+  await page.screenshot({ path: path.join(out, 'newtab-perch-busy.png') });
+  // A narrow window has room only in the middle.
+  await page.setViewportSize({ width: 560, height: 760 });
+  await page.waitForTimeout(1300);
+  const narrow = await page.evaluate(() => { const m = document.getElementById('mascot'), r = m.getBoundingClientRect(); return { spot: m.dataset.perch, middle: Math.round(r.left + r.width / 2) }; });
+  check('perch: in a narrow window, in the middle', narrow.spot === 'middle' && Math.abs(narrow.middle - 280) <= 1, narrow);
+  check('perch: no errors in the page', errors.length === 0, errors);
   await close();
 }
 
@@ -388,6 +617,20 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: "Change…" asks for the folder dialog', (await said()).some(m => m.t === 'downloads.pick'));
   check('settings: the shortcut for history is Chrome\'s', await page.locator('#shortcut-list .row', { hasText: STRINGS.vi['shortcut.history'] }).locator('kbd').textContent() === 'CtrlH');
   check('settings: a paused site has a button that looks like one', (await page.locator('#shield-paused-list .btn.small').count()) === 1);
+  // The new tab page's eyes and icons, each a switch with a dot that says
+  // what on and off do.
+  for (const key of ['newtab_shortcuts', 'eyes_lively', 'sharp_site_icons']) {
+    const sw = page.locator(`[data-setting="${key}"]`);
+    const row = page.locator(`label.row[data-info="settings.${key}"]`);
+    const words = STRINGS.vi[`settings.${key}.on`] || '';
+    check(`settings: "${key}" is on, with a dot on what it does`, await sw.isChecked() && (await row.locator('.dot').count()) === 1 && words.length > 20, words);
+    await sw.click();
+    check(`settings: ... and turning it off asks for that`, (await said()).some(m => m.t === 'settings.set' && m.key === key && m.value === false));
+    await sw.click();
+  }
+  // (Back at the top, once the side's marker has come to rest.)
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(out, 'settings-light.png') });
 
   // The tabs of the last time (D-140) and cookie boxes (D-143), each with
@@ -1020,6 +1263,188 @@ for (const theme of ['light', 'dark']) {
   check('settings: ... and asks for it', (await said()).some(m => m.t === 'update.apply'));
   await page.evaluate(() => window.__skanproUpdate({ on: false, state: 'idle', version: '', pct: 0, current: '0.4.0' }));
   check('settings: a copy that does not update itself says so, without a button', (await page.locator('#update-state').textContent()) === STRINGS.vi['settings.update.off'] && !(await page.locator('#update-look').isVisible()));
+  await close();
+}
+
+// ---------- saved passwords (D-110) ----------
+// As app/passwords.rs `passwords_view` sends them: everything but the passwords.
+function login(id, host, user, i, more = {}) {
+  const site = host.split('.').slice(-2).join('.');
+  return { id, origin: `https://${host}`, host, site, user, note: '', length: 10, created: NOW - 86400 * (40 + i), used: i % 2 ? NOW - 3600 : 0, changed: NOW - 86400 * 40, letter: host.replace(/^www\./, '')[0].toUpperCase(), tint: TINTS[i % TINTS.length], icon: ICONS[site] ?? null, ...more };
+}
+const LOGINS = [
+  login(1, 'accounts.google.com', 'an.nguyen@gmail.com', 0),
+  login(2, 'github.com', 'an-nguyen', 1),
+  login(3, 'www.facebook.com', 'an.nguyen.92', 2),
+  login(4, 'shopee.vn', '0912345678', 3),
+  login(5, 'id.zalo.me', '', 4),
+  login(6, 'vnexpress.net', 'an@example.com', 5, { note: 'Tài khoản đọc báo' }),
+];
+const SOURCES = [
+  { id: 'chrome/Default', browser: 'chrome', name: 'Google Chrome', profile: 'Người 1', passwords: 214, locked: 214, lock: 'app-bound', history: 5012 },
+  { id: 'edge/Default', browser: 'edge', name: 'Microsoft Edge', profile: 'Hồ sơ 1', passwords: 38, locked: 0, lock: null, history: 1288 },
+  { id: 'coccoc/Default', browser: 'coccoc', name: 'Cốc Cốc', profile: '', passwords: 12, locked: 0, lock: null, history: 340 },
+  { id: 'firefox/abc.default-release', browser: 'firefox', name: 'Mozilla Firefox', profile: 'default-release', passwords: 9, locked: 9, lock: 'primary-password', history: 77 },
+];
+function pw(more = {}) {
+  return { state: 'ready', items: LOGINS, never: ['https://bank.example.vn'], unlocked: false, hello: true, passkeys: [{ id: 'a1b2', site: 'google.com', user: 'an.nguyen@gmail.com', display: 'An Nguyễn', removable: true }, { id: 'c3d4', site: 'github.com', user: 'an-nguyen', display: 'an-nguyen', removable: true }], sources: null, looking: false, taking: null, result: null, undo: null, can_import_files: true, ...more };
+}
+{
+  const { page, said, errors, close } = await open('passwords', boot({ page: 'passwords', passwords: pw() }));
+  check('passwords: a row per sign-in', (await page.locator('.pw-row').count()) === 6);
+  check('passwords: no password in the page, only dots', !(await page.content()).includes('hunter') && (await page.locator('.pw-row .secret').first().textContent()) === '••••••••••');
+  check('passwords: a sign-in without a name says so', (await page.locator('.pw-row').nth(4).locator('.user').textContent()) === STRINGS.vi['pw.no_user']);
+  await page.locator('.pw-row').nth(1).hover();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(out, 'passwords-light.png') });
+
+  // Showing a password: Windows asks first (the app), then it is shown.
+  await page.locator('.pw-row').nth(1).locator('[data-act=reveal]').click();
+  check('passwords: the eye asks the app to show it', (await said()).some(m => m.t === 'passwords.reveal' && m.id === 2));
+  await page.evaluate(() => window.__skanproPw({ kind: 'shown', id: 2, pass: 'Gh-9xP!q2' }));
+  check('passwords: once allowed, it is shown in its row', (await page.locator('.pw-row').nth(1).locator('.secret').textContent()) === 'Gh-9xP!q2');
+  await page.locator('.pw-row').nth(1).locator('[data-act=copy]').click();
+  check('passwords: copying is asked of the app (Windows asks first)', (await said()).some(m => m.t === 'passwords.copy' && m.id === 2 && m.what === 'pass'));
+  await page.evaluate(() => window.__skanproPw({ kind: 'copied', what: 'pass' }));
+  check('passwords: a note says it was copied', (await page.locator('#toast-text').textContent()) === STRINGS.vi['passwords.copied_pass']);
+  await page.screenshot({ path: path.join(out, 'passwords-shown.png') });
+  await page.locator('.pw-row').nth(1).locator('[data-act=reveal]').click();
+  check('passwords: the eye again hides it', (await page.locator('.pw-row').nth(1).locator('.secret').textContent()).startsWith('•'));
+
+  // Search.
+  await page.fill('#pw-q', 'git');
+  check('passwords: the search box finds by site', (await page.locator('.pw-row').count()) === 1);
+  await page.fill('#pw-q', 'đọc báo');
+  check('passwords: ... and by note', (await page.locator('.pw-row').count()) === 1);
+  await page.fill('#pw-q', 'zzz');
+  check('passwords: nothing found says so', await page.locator('#pw-none-found').isVisible());
+  await page.fill('#pw-q', '');
+
+  // A sign-in in its sheet: change the name, the password is kept.
+  await page.locator('.pw-row').nth(0).click();
+  await page.waitForTimeout(450);
+  check('passwords: a row opens its sheet', await page.locator('#pw-sheet').isVisible() && (await page.inputValue('#pw-user')) === 'an.nguyen@gmail.com');
+  check('passwords: the password stays hidden in it', (await page.inputValue('#pw-pass')) === '' && (await page.getAttribute('#pw-pass', 'type')) === 'password');
+  await page.screenshot({ path: path.join(out, 'passwords-sheet.png') });
+  await page.fill('#pw-user', 'an.nguyen.work@gmail.com');
+  await page.click('#pw-save');
+  const saved = (await said()).filter(m => m.t === 'passwords.save').pop();
+  check('passwords: saving the sheet sends the name, and no password when none was typed', saved && saved.id === 1 && saved.user === 'an.nguyen.work@gmail.com' && !('pass' in saved), saved);
+  await page.evaluate(() => window.__skanproPw({ kind: 'saved' }));
+  await page.waitForTimeout(250);
+  check('passwords: saved, the sheet goes', !(await page.locator('#pw-sheet').isVisible()));
+
+  // Its eye in the sheet asks to show it there.
+  await page.locator('.pw-row').nth(2).click();
+  await page.waitForTimeout(400);
+  await page.click('#pw-pass-show');
+  check('passwords: the sheet\'s eye asks the app', (await said()).filter(m => m.t === 'passwords.reveal').pop()?.id === 3);
+  await page.evaluate(() => window.__skanproPw({ kind: 'shown', id: 3, pass: 'fb-Pass-92' }));
+  check('passwords: ... and shows it in the field', (await page.inputValue('#pw-pass')) === 'fb-Pass-92' && (await page.getAttribute('#pw-pass', 'type')) === 'text');
+  // Delete, then undo.
+  await page.click('#pw-delete');
+  check('passwords: Delete asks the app to remove it', (await said()).some(m => m.t === 'passwords.remove' && m.id === 3));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'passwords', passwords: pw({ items: LOGINS.filter(l => l.id !== 3), undo: 'www.facebook.com' }) }));
+  check('passwords: gone, a note offers to undo', await page.locator('#toast-undo').isVisible());
+  await page.click('#toast-undo');
+  check('passwords: Undo asks for it back', (await said()).some(m => m.t === 'passwords.undo'));
+
+  // Adding one by hand.
+  await page.click('#pw-add');
+  await page.waitForTimeout(400);
+  await page.click('#pw-save');
+  check('passwords: an empty sheet says what is missing', await page.locator('#pw-sheet-error').isVisible());
+  await page.fill('#pw-url', 'tiki.vn');
+  await page.fill('#pw-user', 'an');
+  await page.fill('#pw-pass', 'tiki-123');
+  await page.click('#pw-pass-show');
+  check('passwords: a password being typed is shown at once', (await page.getAttribute('#pw-pass', 'type')) === 'text');
+  await page.screenshot({ path: path.join(out, 'passwords-add.png') });
+  await page.click('#pw-save');
+  const added = (await said()).filter(m => m.t === 'passwords.save').pop();
+  check('passwords: a new one is sent with its site and password', added && added.url === 'tiki.vn' && added.pass === 'tiki-123' && !('id' in added), added);
+  await page.evaluate(() => window.__skanproPw({ kind: 'saved' }));
+  await page.waitForTimeout(250);
+
+  // Passkeys and the sites never saved on.
+  check('passwords: the passkeys Windows keeps are listed', (await page.locator('#pw-passkeys .row').count()) === 2);
+  await page.locator('#pw-passkeys .row').nth(1).locator('button').click();
+  await page.waitForTimeout(400);
+  check('passwords: deleting a passkey asks first', await page.locator('#pw-passkey-sheet').isVisible() && (await page.locator('#pw-passkey-title').textContent()).includes('github.com'));
+  await page.screenshot({ path: path.join(out, 'passwords-passkey.png') });
+  await page.click('#pw-passkey-go');
+  check('passwords: ... then asks the app', (await said()).some(m => m.t === 'passwords.passkey.remove' && m.id === 'c3d4'));
+  await page.locator('#pw-never .row button').click();
+  check('passwords: a site can be taken off the never list', (await said()).some(m => m.t === 'passwords.never' && m.origin === 'https://bank.example.vn'));
+
+  // Windows Hello not set up.
+  await page.evaluate(() => window.__skanproPw({ kind: 'locked', why: 'no-hello' }));
+  check('passwords: without Windows Hello, the page says how to set it up', await page.locator('#pw-notice').isVisible() && (await page.locator('#pw-notice-act').textContent()) === STRINGS.vi['passwords.notice.no-hello.button']);
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: path.join(out, 'passwords-no-hello.png') });
+  await page.click('#pw-notice-act');
+  check('passwords: ... and opens Windows\' page for it', (await said()).some(m => m.t === 'passwords.hello'));
+  await page.click('#pw-export');
+  check('passwords: Export asks the app', (await said()).some(m => m.t === 'passwords.export'));
+  check('passwords: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  // Bringing them in.
+  const { page, said, errors, close } = await open('passwords', boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null }) }));
+  check('passwords: empty, one thing to do', await page.locator('#pw-empty').isVisible() && !(await page.locator('#pw-list').isVisible()) && !(await page.locator('#pw-search').isVisible()));
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: path.join(out, 'passwords-empty-dark.png') });
+  await page.click('#pw-empty-import');
+  await page.waitForTimeout(300);
+  check('passwords: Import looks for the browsers on this computer', (await said()).some(m => m.t === 'passwords.scan'));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, looking: true }) }));
+  check('passwords: ... and says it is looking', await page.locator('#pw-looking').isVisible());
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES }) }));
+  check('passwords: a row per browser profile', (await page.locator('.pw-source').count()) === 4);
+  const chrome = page.locator('.pw-source').nth(0);
+  check('passwords: Chrome\'s locked passwords are said to be locked, and cannot be ticked', (await chrome.locator('.lock').isVisible()) && await chrome.locator('input').nth(0).isDisabled());
+  await page.locator('#pw-import-sheet details summary').click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, 'passwords-import-dark.png') });
+  await page.locator('.pw-source').nth(1).locator('input').nth(1).uncheck();
+  await page.locator('.pw-source').nth(1).locator('button').click();
+  const take = (await said()).filter(m => m.t === 'passwords.take').pop();
+  check('passwords: Import takes what is ticked', take && take.id === 'edge/Default' && take.passwords === true && take.history === false, take);
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES, taking: 'edge/Default' }) }));
+  check('passwords: while one is being brought in, the others wait', await page.locator('.pw-source').nth(2).locator('button').isDisabled() && (await page.locator('.pw-source').nth(1).locator('button').textContent()) === STRINGS.vi['passwords.import.taking']);
+  // A CSV file, read by the page.
+  await page.setInputFiles('#pw-csv', { name: 'Chrome Passwords.csv', mimeType: 'text/csv', buffer: Buffer.from('name,url,username,password,note\ngithub.com,https://github.com/login,an,pa55,\n') });
+  await page.waitForTimeout(400);
+  const csv = (await said()).filter(m => m.t === 'passwords.csv').pop();
+  check('passwords: a CSV file goes to the app as text', csv && csv.text.startsWith('name,url,username,password'), csv && csv.text.slice(0, 40));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: LOGINS.slice(0, 2), never: [], passkeys: null, sources: SOURCES, result: { from: 'edge/Default', merged: { added: 31, same: 4, updated: 2, kept: 1, skipped: 0 }, locked: 0, failed: 0, visits: 1288 } }) }));
+  check('passwords: what the import did is said', (await page.locator('#pw-result-text').textContent()).includes('31') && (await page.locator('#pw-result-text').textContent()).includes('1.288'));
+  await page.screenshot({ path: path.join(out, 'passwords-imported-dark.png') });
+  check('passwords (import): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, close } = await open('passwords', boot({ page: 'passwords', incognito: true, passwords: { state: 'incognito' } }));
+  check('passwords: an incognito window says where to manage them', await page.locator('#pw-notice').isVisible() && (await page.locator('#pw-notice-title').textContent()) === STRINGS.vi['passwords.notice.incognito'] && await page.locator('#pw-add').isDisabled());
+  await close();
+}
+{
+  const { page, said, close } = await open('passwords', boot({ page: 'passwords', passwords: pw({ state: 'unreadable', items: [], never: [], passkeys: null }) }));
+  check('passwords: a vault this account cannot open is said so, with a way on', await page.locator('#pw-notice').isVisible() && (await page.locator('#pw-notice-act').textContent()) === STRINGS.vi['passwords.notice.unreadable.button']);
+  await page.screenshot({ path: path.join(out, 'passwords-unreadable.png') });
+  await page.click('#pw-notice-act');
+  check('passwords: ... which sets it aside', (await said()).some(m => m.t === 'passwords.fresh'));
+  await close();
+}
+{
+  // The settings' part for them.
+  const { page, said, close } = await open('settings', boot({ page: 'settings' }));
+  await page.locator('#passwords').scrollIntoViewIfNeeded();
+  check('settings: the passwords part has its two switches, on', await page.locator('[data-setting="passwords.offer"]').isChecked() && await page.locator('[data-setting="passwords.fill"]').isChecked());
+  await page.locator('[data-setting="passwords.fill"]').click();
+  check('settings: a switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.fill' && m.value === false));
+  await page.screenshot({ path: path.join(out, 'settings-passwords.png') });
   await close();
 }
 
