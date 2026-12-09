@@ -20,6 +20,7 @@ fn scene(width: f32, height: f32, scale: f32, dark: bool, size: DockSize, compac
         left_inset: 8.0,
         dark,
         accent: None,
+        tinted: false,
         metrics: DockMetrics::new(size, compact),
         reduce_motion: false,
         placeholder: "Tìm với Google hoặc nhập địa chỉ".into(),
@@ -88,6 +89,27 @@ fn snapshot_dark_hidpi() {
         s.shell.tick(1.0 / 60.0);
     }
     s.save("dark-medium-2x");
+}
+
+/// A colour of the person's choosing tints the bars and the dock (D-081).
+#[test]
+fn snapshot_tinted() {
+    for (name, colour) in [("pink", 0xD6457A), ("green", 0x2F9E6A), ("violet", 0x7B5CD6), ("amber", 0xD9922B)] {
+        for dark in [false, true] {
+            let mut s = scene(1100.0, 300.0, 1.0, dark, DockSize::Medium, false);
+            s.shell.set_theme(dark, Some(Rgba::hex(colour)), true);
+            assert_eq!(s.shell.theme().accent, Rgba::hex(colour));
+            assert_ne!(s.shell.theme().bg_top, if dark { Theme::dark() } else { Theme::light() }.bg_top, "the bars take a shade of it");
+            s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+            s.shell.set_page(youtube_page());
+            s.settle();
+            s.save(&format!("tinted-{}-{name}", if dark { "dark" } else { "light" }));
+        }
+    }
+    // The system's accent alone leaves the grounds as they are.
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_theme(false, Some(Rgba::hex(0x0067C0)), false);
+    assert_eq!(s.shell.theme().bg_top, Theme::light().bg_top);
 }
 
 #[test]
@@ -260,6 +282,7 @@ fn snapshot_floating_dock() {
             left_inset: 8.0,
             dark,
             accent: None,
+            tinted: false,
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),
@@ -354,6 +377,7 @@ fn suggestions_under_the_address_bar() {
         left_inset: 8.0,
         dark: false,
         accent: None,
+        tinted: false,
         metrics: DockMetrics::new(DockSize::Medium, false),
         reduce_motion: false,
         placeholder: String::new(),
@@ -430,6 +454,7 @@ fn the_shield_panel() {
             left_inset: 8.0,
             dark,
             accent: None,
+            tinted: false,
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),
@@ -519,6 +544,7 @@ fn the_downloads_button_and_panel() {
             left_inset: 8.0,
             dark,
             accent: None,
+            tinted: false,
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),
@@ -597,6 +623,7 @@ fn the_update_button() {
             left_inset: 8.0,
             dark,
             accent: None,
+            tinted: false,
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),
@@ -684,6 +711,7 @@ fn the_extensions_button_panel_and_pill() {
             left_inset: 8.0,
             dark,
             accent: None,
+            tinted: false,
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),

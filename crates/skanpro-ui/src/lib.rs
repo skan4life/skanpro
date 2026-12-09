@@ -217,8 +217,11 @@ pub struct ShellOptions {
     pub caption_buttons: bool,
     pub left_inset: f32,
     pub dark: bool,
-    /// The system's accent colour, if it has one.
+    /// The accent colour: the person's, else the system's, if it has one.
     pub accent: Option<Rgba>,
+    /// The accent is the person's choice: the bars take a shade of it
+    /// (`Theme::tint`, D-081).
+    pub tinted: bool,
     pub metrics: DockMetrics,
     pub reduce_motion: bool,
     pub placeholder: String,
@@ -291,10 +294,7 @@ impl Shell {
         let mut dock = Dock::new(o.metrics);
         dock.reduce_motion = o.reduce_motion;
         dock.floating = o.floating_dock;
-        let mut theme = if o.dark { Theme::dark() } else { Theme::light() };
-        if let Some(accent) = o.accent {
-            theme.set_accent(accent);
-        }
+        let theme = Theme::made(o.dark, o.accent, o.tinted);
         Self {
             theme,
             engine: TextEngine::new(),
@@ -397,11 +397,8 @@ impl Shell {
 
     /// Light or dark, with the system's accent colour for that mode if it
     /// has one.
-    pub fn set_theme(&mut self, dark: bool, accent: Option<Rgba>) {
-        let mut theme = if dark { Theme::dark() } else { Theme::light() };
-        if let Some(accent) = accent {
-            theme.set_accent(accent);
-        }
+    pub fn set_theme(&mut self, dark: bool, accent: Option<Rgba>, tinted: bool) {
+        let theme = Theme::made(dark, accent, tinted);
         if theme != self.theme {
             self.theme = theme;
             self.dirty();

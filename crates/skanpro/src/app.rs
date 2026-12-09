@@ -518,6 +518,7 @@ impl App {
             left_inset: platform::left_inset(),
             dark,
             accent,
+            tinted: self.settings.accent_rgb().is_some(),
             metrics: DockMetrics::new(self.settings.dock_size, self.settings.dock_compact),
             reduce_motion: self.settings.reduce_motion,
             placeholder: self.placeholder(),
@@ -2354,8 +2355,9 @@ impl App {
 
     fn set_dark(&mut self, dark: bool) {
         let accent = self.accent(dark);
+        let tinted = self.settings.accent_rgb().is_some();
         let Some(ui) = &mut self.ui else { return };
-        ui.shell.set_theme(dark, accent);
+        ui.shell.set_theme(dark, accent, tinted);
         for id in ui.host.ids() {
             if let Some(tab) = self.tabs.get(id).filter(|t| omnibox::is_internal(&t.url)) {
                 ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));

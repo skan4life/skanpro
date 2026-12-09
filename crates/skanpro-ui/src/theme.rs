@@ -124,10 +124,45 @@ impl Theme {
         }
     }
 
+    /// Light or dark, with an accent (the person's or the system's), and a
+    /// shade of it on the grounds when the person chose it.
+    pub fn made(dark: bool, accent: Option<Rgba>, tinted: bool) -> Self {
+        let mut theme = if dark { Self::dark() } else { Self::light() };
+        match accent {
+            Some(accent) if tinted => theme.tint(accent),
+            Some(accent) => theme.set_accent(accent),
+            None => {}
+        }
+        theme
+    }
+
     /// Use the operating system's accent colour.
     pub fn set_accent(&mut self, accent: Rgba) {
         self.accent = accent;
         self.selection = accent.alpha(if self.dark { 0.32 } else { 0.22 });
+    }
+
+    /// A colour the person chose (D-081): the accent, and a light shade of
+    /// it on the bars, the dock and SKANPro's own pages. Ink and surfaces
+    /// keep their contrast; only the grounds take the colour.
+    pub fn tint(&mut self, colour: Rgba) {
+        let base = if self.dark { Self::dark() } else { Self::light() };
+        self.set_accent(colour);
+        if self.dark {
+            self.bg_top = base.bg_top.mix(colour, 0.15);
+            self.bg_bottom = base.bg_bottom.mix(colour, 0.12);
+            self.surface_focus = base.surface_focus.mix(colour, 0.10);
+            self.pill = Rgba::WHITE.mix(colour, 0.55).alpha(0.09);
+            self.tile = colour.alpha(0.16);
+            self.chip = base.chip.mix(colour, 0.18);
+        } else {
+            self.bg_top = base.bg_top.mix(colour, 0.12);
+            self.bg_bottom = base.bg_bottom.mix(colour, 0.15);
+            self.pill = Rgba::WHITE.mix(colour, 0.07).alpha(0.66);
+            self.pill_edge = colour.mix(self.ink, 0.5).alpha(0.12);
+            self.tile = colour.alpha(0.10);
+            self.chip_edge = colour.alpha(0.18);
+        }
     }
 
     /// Muted tints for sites without an icon. Chosen by hashing the host so
