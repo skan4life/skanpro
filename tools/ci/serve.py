@@ -26,6 +26,11 @@ are too big, as sites' measurement scripts do; /cookies/fat then answers
 as nginx does by default when the Cookie line is longer than 8 KB (400,
 "Request Header Or Cookie Too Large"), and otherwise says in its title
 whether the visitor is still signed in (D-145).
+A POST to /feedback stands in for the feedback relay (D-190,
+tools/feedback/worker.js): the form is read as the relay reads it and
+answered as the relay answers; GET /feedback/last says what the last one
+held (the length of the words, the pictures' kinds and sizes, whether the
+system line came), never the words themselves.
 
 With LOG, every request that arrives is written to that file, a line each:
 the time (milliseconds since 1970, the clock that Date.now() reads on a
@@ -34,6 +39,8 @@ status. A request that a test page calls failed and that is not in there
 never reached this server.
 """
 import base64
+import email.parser
+import email.policy
 import functools
 import hashlib
 import html
@@ -50,6 +57,8 @@ HOSTS = ["127.0.0.1", "127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.5", "127.0
 # The requests that arrived, when asked for.
 LOG = None
 LOG_LOCK = threading.Lock()
+# What the last feedback form held (see /feedback/last).
+FEEDBACK = {"count": 0}
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -112,11 +121,44 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def feedback(self, length):
+        body = self.rfile.read(length)
+        kind = self.headers.get("Content-Type", "")
+        said = {"count": FEEDBACK["count"] + 1, "bytes": length, "pictures": [], "agent": self.headers.get("X-SKANPro", "")}
+        status, answer = 200, {"ok": True, "id": "test", "queued": False}
+        if not kind.startswith("multipart/form-data"):
+            status, answer = 415, {"ok": False, "error": "bad"}
+        else:
+            form = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(b"Content-Type: " + kind.encode() + b"\r\n\r\n" + body)
+            for part in form.iter_parts():
+                name = part.get_param("name", header="content-disposition")
+                value = part.get_payload(decode=True) or b""
+                if name == "meta":
+                    meta = json.loads(value)
+                    said["words"] = len(meta.get("message", ""))
+                    said["contact"] = len(meta.get("contact", ""))
+                    said["system"] = meta.get("system") is not None
+                elif name == "image":
+                    head, _, data = value.decode("ascii").partition(",")
+                    picture = base64.b64decode(data)
+                    said["pictures"].append({"type": head[5:].split(";")[0], "bytes": len(picture), "png": picture[:4] == b"\x89PNG", "jpeg": picture[:2] == b"\xff\xd8"})
+        FEEDBACK.clear()
+        FEEDBACK.update(said)
+        out = json.dumps(answer).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
     def do_POST(self):
-        # A piece of a file a page sends (www/upload.html): read and
-        # counted, nothing kept.
         parts = urllib.parse.urlsplit(self.path)
         length = int(self.headers.get("Content-Length") or 0)
+        if parts.path == "/feedback" and 0 <= length <= 12 << 20:
+            self.feedback(length)
+            return
+        # A piece of a file a page sends (www/upload.html): read and
+        # counted, nothing kept.
         if parts.path != "/upload" or not 0 <= length <= 16 << 20:
             self.send_error(404)
             return
@@ -143,6 +185,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if parts.path == "/socket" and self.headers.get("Upgrade", "").lower() == "websocket":
             self.socket_ticks()
+            return
+        if parts.path == "/feedback/last":
+            out = json.dumps(FEEDBACK).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
             return
         if parts.path == "/go":
             to = urllib.parse.parse_qs(parts.query).get("to", ["/"])[0]

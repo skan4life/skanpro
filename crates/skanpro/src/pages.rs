@@ -24,6 +24,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/downloads" => (HTML, include_bytes!("../../../assets/pages/downloads.html")),
         "/extensions" => (HTML, include_bytes!("../../../assets/pages/extensions.html")),
         "/passwords" => (HTML, include_bytes!("../../../assets/pages/passwords.html")),
+        "/feedback" => (HTML, include_bytes!("../../../assets/pages/feedback.html")),
         // The installer's window (`setup.rs`); never a tab's.
         "/setup" => (HTML, include_bytes!("../../../assets/pages/setup.html")),
         "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),
@@ -31,6 +32,9 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         // The passwords page's own part (D-110).
         "/passwords.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/passwords.js")),
         "/passwords.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/passwords.css")),
+        // The feedback corner's own part (D-190).
+        "/feedback.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/feedback.js")),
+        "/feedback.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/feedback.css")),
         // The logo (tools/icon/make.py): whole, and in the two layers of the
         // new tab page's moving eyes.
         "/logo.webp" => (WEBP, include_bytes!("../../../assets/pages/logo.webp")),
@@ -126,27 +130,73 @@ mod tests {
         }
     }
 
-    /// The passwords page's script asks for words by name: each has them.
-    #[test]
-    fn every_string_of_the_passwords_script_is_translated() {
-        let script = std::str::from_utf8(get("/passwords.js").body()).unwrap().to_string();
-        let languages: Vec<_> = ["en", "vi"].into_iter().map(skanpro_core::i18n::I18n::new).collect();
-        let mut seen = 0;
+    /// The words a page's own script asks for by name (`t('key')`, and
+    /// with `quoted`, every other `'prefix.…'` string it holds, which also finds
+    /// the two sides of `t(on ? 'a' : 'b')`). A name that ends in `.` is
+    /// the start of one made at run time: its ends are checked apart.
+    fn script_keys(path: &str, quoted: Option<&str>) -> Vec<String> {
+        let script = std::str::from_utf8(get(path).body()).unwrap().to_string();
+        let mut keys = Vec::new();
         for (at, _) in script.match_indices("t('") {
             // `t(` itself, not the end of another name (`createElement(`).
             if script[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
                 continue;
             }
             let part = &script[at + 3..];
-            let key = &part[..part.find('\'').unwrap()];
-            seen += 1;
-            for words in &languages {
-                assert_ne!(words.t(key), key, "passwords.js: no words for `{key}` in {}", words.lang());
+            keys.push(part[..part.find('\'').unwrap()].to_string());
+        }
+        if let Some(prefix) = quoted {
+            for (at, _) in script.match_indices(&format!("'{prefix}")) {
+                // A message to the app (`{ t: 'feedback.send' }`), not words.
+                if script[..at].ends_with("t: ") {
+                    continue;
+                }
+                let part = &script[at + 1..];
+                keys.push(part[..part.find('\'').unwrap()].to_string());
             }
         }
-        assert!(seen > 30, "found {seen}");
+        keys.sort();
+        keys.dedup();
+        keys.retain(|key| !key.ends_with('.'));
+        keys
+    }
+
+    fn assert_translated(what: &str, keys: &[String]) {
+        for words in ["en", "vi"].into_iter().map(skanpro_core::i18n::I18n::new) {
+            for key in keys {
+                assert_ne!(words.t(key), *key, "{what}: no words for `{key}` in {}", words.lang());
+            }
+        }
+    }
+
+    /// The passwords page's script asks for words by name: each has them.
+    #[test]
+    fn every_string_of_the_passwords_script_is_translated() {
+        let keys = script_keys("/passwords.js", None);
+        assert!(keys.len() > 30, "found {}", keys.len());
+        assert_translated("passwords.js", &keys);
         // Its stylesheet is served too.
         assert_eq!(get("/passwords.css").status(), StatusCode::OK);
+    }
+
+    /// The feedback corner's script, and the answers the app gives it
+    /// (`feedback.failed.<why>`, `feedback.refused.<why>`), have words.
+    #[test]
+    fn every_string_of_the_feedback_corner_is_translated() {
+        let mut keys = script_keys("/feedback.js", Some("feedback."));
+        assert!(keys.len() > 8, "found {keys:?}");
+        for why in crate::feedback::FAILURES {
+            keys.push(format!("feedback.failed.{why}"));
+        }
+        for why in crate::feedback::REFUSALS {
+            keys.push(format!("feedback.refused.{why}"));
+        }
+        // What its dots say.
+        for key in ["feedback.contact.hint", "feedback.system.hint", "feedback.system.on", "feedback.system.off", "menu.feedback"] {
+            keys.push(key.to_string());
+        }
+        assert_translated("feedback.js", &keys);
+        assert_eq!(get("/feedback.css").status(), StatusCode::OK);
     }
 
     /// The new tab page's picture is only at the address our pages are

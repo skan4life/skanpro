@@ -1163,6 +1163,29 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   `pins-always on|off`; the chips are `pin0`, `pin1`... and `pinmore` in
   the `top` line's parts while they are out.
 
+## The feedback corner (D-190 to D-192)
+
+- The app's side: `cargo test -p skanpro feedback` (pictures made again,
+  EXIF gone, the form). It writes `tools/feedback/sample.form` (ignored by
+  git); then `node tools/feedback/test.mjs` reads it as the relay does.
+- The relay: `node tools/feedback/test.mjs` (stand-ins for KV, GitHub and
+  the rate limiter; no network).
+- The page: `tools/dev/pages-e2e.sh`, pictures `feedback-*.png`.
+- The real app: `--feedback-to URL` sends to another address in place of
+  `feedback.skanmine.com`. `tools/ci/serve.py` stands in for the relay at
+  `POST /feedback` and says what the last form held at
+  `GET /feedback/last` (lengths, picture kinds and sizes, never the
+  words). Both smoke tests use it; Windows also notes what the real relay's
+  `/v1/ping` answers (`ready` is false if the token stopped working).
+- The trace: `feedback shot WxH`, `feedback added <type> <bytes>`,
+  `feedback refused <why>`, `feedback sending <pictures> <bytes>
+  system|-`, `feedback sent <pictures> delivered|queued`,
+  `feedback failed <why>`. Never the words.
+- The deployed relay (his Cloudflare, Worker `skanpro-feedback`): this
+  container cannot reach Cloudflare-hosted sites; redeploy through the
+  Cloudflare connector and compare the uploaded script's sha256 with the
+  file's.
+
 ## Windows build by hand
 ```
 cargo build --release -p skanpro --target x86_64-pc-windows-gnu

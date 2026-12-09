@@ -462,6 +462,33 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-10 (thread "Thêm góc góp ý gửi ảnh và tin nhắn": the feedback corner; branch `claude/project-thread-8kym3u`)
+- His ask, verbatim: "Thêm một mục góc í cho trình duyệt, có thể gửi ảnh,
+  và nhắn. nó sẽ gửi về github hay chỗ nào đó!"
+- His choices on two cards: a private repository of his, through a relay
+  on his Cloudflare (D-190); the relay at `feedback.skanmine.com`. He made
+  `skan4life/skanpro-feedback` and the token from the relay's `/setup`
+  page himself (00:26 Berlin); the relay checked and kept it.
+- Built: the relay `tools/feedback/worker.js` (deployed with its KV, rate
+  limit and a cron every 30 min; `node tools/feedback/test.mjs`, 15/15);
+  `crates/skanpro/src/feedback.rs` (pictures made again, the form, the
+  send), `app/feedback.rs` (the corner's state, the page's messages, the
+  picture of the page in front), the page `assets/pages/feedback.{html,
+  css,js}` (D-191); Alt+Shift+I and the main-menu line (D-192).
+  `pages.js` now gives info dots to any page that has a `#bubble`, not
+  only the settings.
+- Tested: `cargo test --workspace`; clippy on Linux, Windows (gnu) and
+  macOS, clean; pages-e2e (30 feedback checks, pictures
+  `target/pages-e2e/feedback-*.png`; the two eye checks that fail there,
+  "the eyes open again" and "the pointer wakes them", fail the same
+  without this work); keys-e2e, mini-e2e; the Linux smoke test, 0 failed,
+  with its new part (Alt+Shift+I, type, Ctrl+Enter to `serve.py`'s
+  stand-in relay); the Windows smoke has a part 12 for it (the page's
+  picture, Tab Tab Space, Ctrl+Enter, the menu line, the words in no log).
+- Not done: a picture of the page in front on Linux and macOS (no capture
+  there yet). The relay is not exercised by CI beyond `GET /v1/ping`
+  (noted in run.log): nothing is sent to his repository from tests.
+
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
 - Merged into this branch, with every check run on the whole: the new tab
   page (ojcs07 to 530d037: D-130..D-133), saved passwords (dq1v44 to
