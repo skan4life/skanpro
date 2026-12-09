@@ -119,10 +119,18 @@
   // Keys the page has the first say on (keys.rs, `page_first`): Chrome's
   // Ctrl+K and Ctrl+E go to the address bar unless the page used them (a
   // web app's own search box, say); Ctrl+0 puts the page's default size
-  // back (D-090) unless the page has a use for it (an editor's own).
+  // back (D-090) unless the page has a use for it (an editor's own);
+  // Ctrl+D pins the page and Ctrl+Shift+B keeps the pins out (D-093)
+  // unless the page has a use for them (a web mail's delete).
+  // Asked once the press has been through all of the page's listeners:
+  // this one is on the window from the start, so the page's own on the
+  // window come after it.
   addEventListener('keydown', function (e) {
-    if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return;
-    if (/^(KeyK|KeyE|Digit0|Numpad0)$/.test(e.code)) post({ t: 'pagekey', code: e.code, ctrl: e.ctrlKey, meta: e.metaKey });
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.repeat) return;
+    var ours = e.shiftKey ? e.code === 'KeyB' : /^(KeyK|KeyE|KeyD|Digit0|Numpad0)$/.test(e.code);
+    if (ours) setTimeout(function () {
+      if (!e.defaultPrevented) post({ t: 'pagekey', code: e.code, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey });
+    }, 0);
   });
   var edge = false;
   addEventListener('mousemove', function (e) {

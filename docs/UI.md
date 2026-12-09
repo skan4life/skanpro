@@ -56,6 +56,25 @@ its own.
   middle on the bouncy spring (380/18), its surface halfway to the focused
   one; pressed, it opens to its wide size on a spring (420/26) that
   overshoots about 8 %.
+- Pinned shortcuts (D-093): chips 30 x 30, 2 px apart, in a glass pill
+  like the navigation pill, from 10 px right of the navigation pill to
+  10 px short of the address pill at rest (minus half its swell). Out of
+  sight at rest; out when the pointer has rested 90 ms in the bar, each
+  chip popping 28 ms after the one before (the last by 220 ms) on the
+  bouncy spring, growing from nothing with its glass pill growing out of
+  its left end (a little past and back); back 450 ms after the pointer
+  leaves; out 1.8 s after a pin is made. The icon is 16 px in a chip
+  (pressed 90 %); a site without one gets its first letter on a tile of
+  its colour (radius 28 % of the tile). Under the pointer a chip's glow is
+  the buttons' hover glow and the address pill shows a 13 px pin, the
+  title in ink and the site in ink2. A last chip "»" holds what does not
+  fit.
+- The pin button (D-093): 24 px, 3 px in from the address pill's right end,
+  its pin 15 px (pressed 88 %), the zoom capsule moving left to make room;
+  an outlined pin in ink2 while
+  the pointer is on the pill, a filled accent pin on a pinned page; it
+  bounces (spring kicked to 6, from at least 0.85) when a pin is made or
+  taken away.
 - Dock strip: a centred pill that holds one tile per tab and a "+" tile.
 - A page's size (D-090): while it is not the default, a capsule at the
   right end of the address pill, 4 px in from its edges: a 13 px

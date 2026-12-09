@@ -826,6 +826,11 @@ html[data-finding] .preview { display: none; }
 
 .sites-paused, .log { margin: 0; padding: 0; list-style: none; }
 .sites-paused li { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 3px 0; }
+/* A pin: its icon, its title (cut to one line) and its site. */
+.sites-paused.pins .pin { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sites-paused.pins .pin img { flex: none; border-radius: 3px; }
+.sites-paused.pins .pin .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sites-paused.pins .pin .hint { flex: none; }
 .log { max-height: 232px; overflow: auto; user-select: text; -webkit-user-select: text; }
 .log li { display: grid; grid-template-columns: 132px 1fr; column-gap: 12px; padding: 5px 0; border-top: 1px solid var(--hairline); }
 .log li:first-child { border-top: 0; }

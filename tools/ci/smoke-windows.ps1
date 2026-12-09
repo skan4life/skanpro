@@ -1113,7 +1113,8 @@ function MainLines($reopen) {
     # looked at for a video to download (D-120).
     $mini = Word "menu.mini_player"
     # (Extensions have a line of their own: this window runs them, D-079.)
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    # The page can be pinned, and is not (D-093).
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 # Where a line is in the main menu, counted from 0 as ClickLine counts.
 function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
@@ -1710,6 +1711,47 @@ Shot "26k-top-follows-dark"
 Ctrl "T"
 Check "... while SKANPro's own pages keep the theme's ground" (WaitFor 5 { $b = BarColour; -not (Near $b "#0F0F0F" 24) -and -not (Near $b "#1E6B52" 24) }) (BandSaid)
 CloseExtraTab
+
+# ----- pinned shortcuts in the top bar (D-093) -----
+# Ctrl+D pins the page in front: the pins come out a moment to show it,
+# beside the navigation buttons, then wait out of sight. The pointer in the
+# bar's empty stretch (the window's caption, which Windows tells only the
+# frame about) calls them out; a press on one opens its page. Ctrl+Shift+B
+# keeps them out. The app says "pin added|removed <at> <how many>",
+# "pin-open <at> here|behind" and "pins-always on|off", never a page's
+# address or title; the trace's "top" lines have the chips (pin0, pin1...)
+# while they are out.
+function PinsSaid { "the app: $((Lines 'pin') -join '; ') | $((Lines 'pin-open') -join '; ') | $((Lines 'pins-always') -join '; ') | the first chip: $(Part 'pin0') | $(State)" }
+function PinsOut { $null -ne (Part "pin0") }
+Visit "$site/long.html"
+ClickPage
+Ctrl "D"
+Check "Ctrl+D in a page pins it" (WaitFor 3 { (Last "pin") -eq "added 0 1" }) (PinsSaid)
+Check "... and the pins come out a moment to show it" (WaitFor 2 { PinsOut }) (PinsSaid)
+Shot "26l-pinned"
+Check "... then wait out of sight" (WaitFor 5 { -not (PinsOut) }) (PinsSaid)
+Visit "$site2/zoom.html"
+$gap = Gap
+Hover $gap[0] $gap[1]
+Check "the pointer in the top bar's empty stretch calls them out" (WaitFor 3 { PinsOut }) (PinsSaid)
+Start-Sleep -Milliseconds 400
+Shot "26m-pins-out"
+$loads = Loads
+$chip = Part "pin0"
+if ($chip) { $c = Center $chip; Click $c[0] $c[1] }
+Check "a press on one opens its page in the tab in front" ((WaitFor 5 { (Last "pin-open") -eq "0 here" }) -and (WaitFor 10 { ((Loads) -gt $loads) -and ((Last "load-finished") -like "*/long.html*") }) -and ((TabCount) -eq 1)) (PinsSaid)
+Hover 450 400
+Check "... and when the pointer leaves the bar they go back" (WaitFor 4 { -not (PinsOut) }) (PinsSaid)
+[Native]::Press([byte[]]@($Control, $Shift), 0x42); Start-Sleep -Milliseconds 300
+Check "Ctrl+Shift+B keeps them out" ((WaitFor 3 { (Last "pins-always") -eq "on" }) -and (WaitFor 3 { PinsOut }) -and -not (WaitFor 3 { -not (PinsOut) })) (PinsSaid)
+[Native]::Press([byte[]]@($Control, $Shift), 0x42); Start-Sleep -Milliseconds 300
+Check "... and again puts them away" ((WaitFor 3 { (Last "pins-always") -eq "off" }) -and (WaitFor 4 { -not (PinsOut) })) (PinsSaid)
+Start-Sleep -Milliseconds 1500
+$kept = Get-Content (Join-Path $script:folder "pins.json") -Raw -ErrorAction Ignore
+Check "the pin is written down" ($kept -like "*long.html*") "(pins.json: $kept)"
+ClickPage
+Ctrl "D"
+Check "Ctrl+D on a pinned page takes its pin away" (WaitFor 3 { (Last "pin") -eq "removed 0 0" }) (PinsSaid)
 StopApp
 $script:folder = $data
 
@@ -1739,7 +1781,10 @@ function LensSaid { "the app: $((Told 'lens') -join '; ') | failed: $((Told 'len
 # The addresses pages began to load at since the $from'th, without what
 # follows a '?' (Google's answer carries a session in it).
 function LoadedSince($from) { @(Told "load-started" | Select-Object -Skip $from | ForEach-Object { ($_ -split '\?')[0] }) -join ", " }
-function LensUploadsSince($from) { @(Told "load-started" | Select-Object -Skip $from | Where-Object { $_ -like "https://lens.google.com/v3/upload?*" }).Count }
+# The pictures the browser has posted to Lens, by Lens's answers to the
+# posts. The upload's address never starts loading as a page of its own:
+# Lens answers 303 and the tab goes on to Google's page of results (run 43).
+function LensPosts { @(Told "doc-response" | Where-Object { $_ -like "POST * document https://lens.google.com/v3/upload?*" }).Count }
 # The engine's line for its own picture-in-picture window, by the names
 # the engine gives it (the runtime spells it "pictureInPciture"), or
 # SKANPro's own line for the mini player where the engine has none.
@@ -1782,7 +1827,7 @@ RightClick 580 (130 + $top)
 [void](WaitFor 3 { (MenusPut) -gt $put })
 Start-Sleep -Milliseconds 400
 Check "a right click elsewhere while a page's menu is up puts up the menu for that place in its stead" (((MenuSaid) -like "page: lens | *") -and (((MenusPut) - (MenusGone)) -eq 1) -and (MenuShown 0)) "the app says: '$(MenuSaid)'; menus put up: $(MenusPut), gone: $(MenusGone)"
-Check "... a video's: the frame it shows into Google Lens, and the mini player" ((MenuSaid) -match '^page: lens \| (MiniPlayer|pictureInPicture|pictureInPciture) \| - \| ') "the app says: '$(MenuSaid)'"
+Check "... a video's: the frame it shows into Google Lens, the mini player, and its download" ((MenuSaid) -match '^page: lens \| (MiniPlayer|pictureInPicture|pictureInPciture) \| download-video \| - \| ') "the app says: '$(MenuSaid)'"
 $gone = MenusGone
 Press $Esc
 [void](WaitFor 3 { (MenusGone) -gt $gone })
@@ -1800,21 +1845,24 @@ Check "'Open link in new tab' opens the linked page in a tab behind this one" ((
 # Chrome's own menu sends it (D-091).
 $lens = @(Lines "lens").Count
 $loads = Started
+$posts = LensPosts
 $finished = @(Lines "load-finished").Count
 PageMenuAt 200 130
 PickLine (RowOf "lens")
-[void](WaitFor 15 { (LensUploadsSince $loads) -ge 1 })
-$said = @(Told "lens" | Select-Object -Skip $lens)
+[void](WaitFor 15 { (LensPosts) -gt $posts })
+# (Where the engine names no address with its menu, the page names the
+# picture's: "named-by-page".)
+$said = @(Told "lens" | Select-Object -Skip $lens | Where-Object { $_ -ne "named-by-page" })
 Check "'Search image with Google Lens' takes the picture from its address, and the browser posts it" (($said.Count -ge 3) -and ($said[0] -eq "asked image") -and ($said[1] -like "ready image/jpeg *") -and ($said[2] -eq ($said[1] -replace '^ready', 'sent'))) (LensSaid)
 Check "... in a tab of its own beside the page, in front" (((TabCount) -eq 3) -and ((Tabs) -ne "3 0")) (State)
-Check "... which sends it to Google Lens, as Chrome's right-click menu does" ((LensUploadsSince $loads) -ge 1) "loaded since: $(LoadedSince $loads)"
+Check "... which sends it to Google Lens, as Chrome's right-click menu does" ((LensPosts) -gt $posts) "Lens answered: $((Told 'doc-response' | Where-Object { $_ -like 'POST * https://lens.google.com/*' } | ForEach-Object { ($_ -split '\?')[0] }) -join '; '); loaded since: $(LoadedSince $loads)"
 $answered = WaitFor 20 { @(Told "load-finished" | Select-Object -Skip $finished | Where-Object { $_ -like "https://*google.com/*" }).Count -ge 1 }
 Start-Sleep -Seconds 2
 Check "... and Google Lens answers with what it found, not with an error" ($answered -and ((Title) -notlike "Error *") -and ((Title) -notlike "*403*")) "the window says: '$(Title)'; what came back: $((Told 'doc-response') -join '; '); loaded since: $(LoadedSince $loads)"
 Shot "29c-lens"
-$posted = LensUploadsSince 0
+$posted = LensPosts
 [Native]::Press([byte[]]@($Alt), 0x25); Start-Sleep -Seconds 2
-Check "Back in Lens's tab never sends the picture a second time" ((LensUploadsSince 0) -eq $posted) "loaded since: $(LoadedSince $loads)"
+Check "Back in Lens's tab never sends the picture a second time" ((LensPosts) -eq $posted) "loaded since: $(LoadedSince $loads)"
 BackToFirst 2
 
 # A word, selected with a double click: into a search, and the engine's
@@ -1839,12 +1887,13 @@ BackToFirst 2
 # the page shows, where the page says the video is.
 $lens = @(Lines "lens").Count
 $loads = Started
+$posts = LensPosts
 PageMenuAt 580 130
 PickLine (RowOf "lens")
 [void](WaitFor 15 { @(Told "lens" | Select-Object -Skip $lens | Where-Object { $_ -like "sent *" }).Count -ge 1 })
 $said = @(Told "lens" | Select-Object -Skip $lens)
 Check "'Search this frame with Google Lens' cuts the video out of a picture of the page, and sends that" (($said.Count -ge 4) -and ($said[0] -eq "asked frame") -and ($said[1] -like "captured *") -and ($said[2] -like "ready image/jpeg *") -and ($said[3] -eq ($said[2] -replace '^ready', 'sent'))) (LensSaid)
-Check "... to Google Lens, in a tab of its own" ((WaitFor 15 { (LensUploadsSince $loads) -ge 1 }) -and ((TabCount) -eq 3)) "$(State); loaded since: $(LoadedSince $loads)"
+Check "... to Google Lens, in a tab of its own" ((WaitFor 15 { (LensPosts) -gt $posts }) -and ((TabCount) -eq 3)) "$(State); loaded since: $(LoadedSince $loads)"
 BackToFirst 2
 
 # The mini player, for the video that was clicked: the engine's own line

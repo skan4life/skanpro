@@ -12,6 +12,7 @@ pub mod field;
 pub mod icons;
 pub mod keybox;
 pub mod menu;
+pub mod shelf;
 pub mod shieldpanel;
 pub mod suggestbox;
 pub mod text;
@@ -25,6 +26,7 @@ pub use downloadspanel::{DownloadRow, DownloadsInfo, DownloadsPart, RowState};
 pub use extpanel::{ExtInfo, ExtPart, ExtRow};
 pub use keybox::{KeyPart, KeyRow, KeyView};
 pub use menu::{MenuAnchor, MenuRow};
+pub use shelf::{PinView, ShelfHit};
 pub use shieldpanel::{PanelPart, PanelView, ShieldInfo, ShieldLogLine, ShieldRefresh, ShieldSwitch};
 pub use topbar::{AddPill, DownloadBadge, PillState};
 pub use suggestbox::SuggestRow;
@@ -132,6 +134,10 @@ pub struct PageState {
     /// The colour at the top of the page, which the top bar's ground takes
     /// (D-092). None: the page gave none, or the ground keeps the theme's.
     pub band: Option<Rgba>,
+    /// The page is pinned to the top bar (D-093).
+    pub pinned: bool,
+    /// The page can be pinned: a web page, not in an incognito window.
+    pub can_pin: bool,
 }
 
 /// A page's size while it is not the default one (D-090).
@@ -209,6 +215,17 @@ pub enum UiAction {
     /// The wheel turned over the page's size in the address bar: a step
     /// bigger or smaller.
     ZoomStep(bool),
+    /// The pin button in the address pill: pin the page, or take its pin
+    /// away (D-093).
+    PinToggle,
+    /// A pinned shortcut was pressed: its page in the tab in front, or, with
+    /// the middle button, in a new tab behind it.
+    PinOpen { index: usize, middle: bool },
+    /// A pinned shortcut was right-clicked, at this point.
+    PinMenu { index: usize, x: f32, y: f32 },
+    /// The last chip, for the pins that do not fit: a menu of them, its
+    /// corner here.
+    PinsMore { x: f32, y: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -343,6 +360,8 @@ pub struct Shell {
     moving: bool,
     /// The wheel's turn over the page's size, until it makes a notch.
     zoom_wheel: f32,
+    /// The button a pinned shortcut was pressed with.
+    pin_button: Option<Button>,
 }
 
 /// One notch of a mouse wheel, as the app reports it (logical pixels).
@@ -396,6 +415,7 @@ impl Shell {
             hidden: false,
             moving: false,
             zoom_wheel: 0.0,
+            pin_button: None,
         }
     }
 
@@ -961,6 +981,45 @@ impl Shell {
         }
     }
 
+    /// The pinned shortcuts (D-093), in their order.
+    pub fn set_pins(&mut self, pins: Vec<PinView>) {
+        if self.top.shelf.set_pins(pins) {
+            self.top_dirty = true;
+        }
+    }
+
+    /// Ctrl+Shift+B: the pinned shortcuts stay out, or come out only when
+    /// the pointer comes to the bar.
+    pub fn set_pins_always(&mut self, on: bool) {
+        if self.top.shelf.always != on {
+            self.top.shelf.always = on;
+            self.top_dirty = true;
+        }
+    }
+
+    /// A pin came or went by the keys or a menu: the pins come out for a
+    /// moment to show it, and the pin button bounces.
+    pub fn pins_changed_by_hand(&mut self) {
+        self.top.shelf.peek();
+        self.top.pin_bounce();
+        self.top_dirty = true;
+    }
+
+    /// Where a pinned shortcut is while the pins are out (tests, menus).
+    pub fn pin_rect(&self, hit: ShelfHit) -> Option<RectF> {
+        self.top.shelf.rect(hit)
+    }
+
+    /// Whether the pinned shortcuts are out.
+    pub fn pins_out(&self) -> bool {
+        self.top.shelf.out()
+    }
+
+    /// The pins that do not fit in the bar: behind its last chip.
+    pub fn pins_hidden(&self) -> std::ops::Range<usize> {
+        self.top.shelf.hidden()
+    }
+
     /// Where the page's size is in the address bar, while it shows (tests).
     pub fn zoom_badge(&self) -> Option<RectF> {
         self.top.zoom_badge().map(|_| self.top.rect_of(TopButton::Zoom))
@@ -1208,6 +1267,16 @@ impl Shell {
                     self.top.set_field_hover(on_field, self.reduce_motion);
                     self.top_dirty = true;
                 }
+                // The pinned shortcuts come out while the pointer is in the
+                // bar (D-093); the one under it lights up.
+                if self.top.shelf.set_in_bar(band == Band::Top) {
+                    self.top_dirty = true;
+                }
+                let pin = if band == Band::Top { self.top.shelf.hit(x, y) } else { None };
+                if pin != self.top.shelf.hover {
+                    self.top.shelf.hover = pin;
+                    self.top_dirty = true;
+                }
                 if self.top.focused {
                     let area = self.top.text_area();
                     self.top.field.pointer_drag(x - area.x, &mut self.engine, topbar::TEXT_SIZE, self.scale);
@@ -1265,6 +1334,8 @@ impl Shell {
                 }
                 self.top.set_hover(None);
                 self.top.set_field_hover(false, self.reduce_motion);
+                self.top.shelf.set_in_bar(false);
+                self.top.shelf.hover = None;
                 self.dock.pointer_leave();
                 self.dirty();
             }
@@ -1290,7 +1361,18 @@ impl Shell {
                 // does what it does).
                 band if self.panel_open() && self.close_panel_for(band) => {}
                 Band::Top => {
-                    if let Some(b) = self.top.button_at(x, y) {
+                    if let Some(hit) = self.top.shelf.hit(x, y) {
+                        match (button, hit) {
+                            (Button::Right, ShelfHit::Pin(index)) => {
+                                self.actions.push(UiAction::PinMenu { index, x, y });
+                            }
+                            (Button::Left, _) | (Button::Middle, ShelfHit::Pin(_)) => {
+                                self.top.shelf.pressed = Some(hit);
+                                self.pin_button = Some(button);
+                            }
+                            _ => {}
+                        }
+                    } else if let Some(b) = self.top.button_at(x, y) {
                         if button == Button::Left {
                             self.top.pressed = Some(b);
                         }
@@ -1372,6 +1454,21 @@ impl Shell {
                     }
                     self.panel_dirty = true;
                 }
+                if self.pin_button == Some(button) {
+                    self.pin_button = None;
+                    if let Some(hit) = self.top.shelf.pressed.take() {
+                        if self.top.shelf.hit(x, y) == Some(hit) {
+                            match hit {
+                                ShelfHit::Pin(index) => self.actions.push(UiAction::PinOpen { index, middle: button == Button::Middle }),
+                                ShelfHit::More => {
+                                    if let Some(r) = self.top.shelf.rect(hit) {
+                                        self.actions.push(UiAction::PinsMore { x: r.x, y: r.bottom() + 4.0 });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if button == Button::Left {
                     if let Some(b) = self.top.pressed.take() {
                         if self.top.button_at(x, y) == Some(b) {
@@ -1391,6 +1488,7 @@ impl Shell {
                                 TopButton::Maximize => UiAction::ToggleMaximize,
                                 TopButton::Close => UiAction::CloseWindow,
                                 TopButton::Zoom => UiAction::ZoomReset,
+                                TopButton::Pin => UiAction::PinToggle,
                             });
                         }
                     }
@@ -1513,6 +1611,8 @@ impl Shell {
         // time spent idle must not be played back as motion.
         let motion_dt = if self.moving { dt } else { 0.0 };
         let top = self.top.tick(motion_dt);
+        let (shelf, waiting) = self.top.shelf.tick(motion_dt, self.top.focused, self.reduce_motion);
+        let top = top || shelf;
         let dock = self.dock.tick(motion_dt);
         let mut panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion))
             | (self.dl_panel.open && self.dl_panel.tick(motion_dt, self.reduce_motion))
@@ -1535,7 +1635,9 @@ impl Shell {
         if self.top.focused && self.top.field.tick(dt) {
             self.top_dirty = true;
         }
-        self.moving = top || dock || panel || keys;
+        // Waiting for the pins to come out or go back draws nothing new, but
+        // the frames must go on for the time to pass.
+        self.moving = top || dock || panel || keys || waiting;
         self.moving
     }
 
@@ -1632,6 +1734,8 @@ impl Shell {
 
     pub fn frame_map(&self) -> FrameMap {
         let mut map = FrameMap { height: self.top_height(), client: vec![self.top.field_rect()], maximize: None };
+        // The pinned shortcuts are ours while they are out.
+        map.client.extend(self.top.shelf.parts().into_iter().map(|(_, r)| r));
         for (button, rect) in self.top.buttons() {
             if button == TopButton::Maximize {
                 map.maximize = Some(rect);
@@ -1647,6 +1751,7 @@ impl Shell {
     pub fn top_parts(&self) -> Vec<(String, RectF)> {
         let mut parts = vec![("field".to_string(), self.top.field_rect())];
         parts.extend(self.top.buttons().map(|(button, rect)| (format!("{button:?}").to_lowercase(), rect)));
+        parts.extend(self.top.shelf.parts());
         parts
     }
 
@@ -1654,6 +1759,10 @@ impl Shell {
     /// left through the window frame).
     pub fn cancel_press(&mut self) {
         if self.top.pressed.take().is_some() {
+            self.top_dirty = true;
+        }
+        if self.top.shelf.pressed.take().is_some() {
+            self.pin_button = None;
             self.top_dirty = true;
         }
     }

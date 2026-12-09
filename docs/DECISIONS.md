@@ -2394,6 +2394,84 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Setting `downloads.video_button` ("Nút tải trên video", on): off leaves
   only the top bar's button. Open pages hear of a change at once
   (`__skanproVideoButton`).
+
+## D-093 Pinned shortcuts wait out of sight in the top bar and pop out when the pointer comes; a pin on the address pill pins the page (accepted, my call; ask 6 of 2026-12-09: "phần ghim lối tắt nhanh á! ... bạn bỏ lên phần thanh khung nhập địa chỉ á, kiểu nó sẽ ẩn đi, khi đưa chuột vô nó sẽ hiện lên lại ... phải có cảm giác bấm cho người dùng!")
+
+- SKANPro had no bookmarks; Chrome's Ctrl+Shift+B shows its bookmarks
+  bar. The owner wants those shortcuts in the top bar, hidden, coming back
+  when the pointer comes. So the pins live in the stretch between the
+  navigation pill and the address pill, which D-092 left empty: at rest
+  nothing is there; when the pointer has rested in the bar 90 ms (one that
+  only passes through on its way to the page calls nothing) they pop out
+  one after another, 28 ms apart (the last no later than 220 ms), in a
+  glass pill like the dock's, each chip a bouncy spring that overshoots a
+  little; 450 ms after the pointer leaves the bar they go back. Typing in
+  the address pill, which opens wide over that stretch, keeps them away.
+- A chip is the site's icon (kept with the pin, refreshed whenever the page
+  shows its icon), or the first letter of the site on a tile of its colour
+  as the dock draws one. Under the pointer it lights up and the address
+  pill shows the pin's title and site in place of the address, so a chip
+  needs no label. A press opens it in the tab in front; the middle button,
+  or Ctrl held, opens it in a new tab behind, as a link opens; the right
+  button gives its menu (open in a new tab, in an incognito window,
+  unpin). What does not fit waits behind a last "»" chip whose menu lists
+  the rest (14, then a line to the settings page).
+- Pinning: Ctrl+D (Chrome's), the main menu's "Ghim trang này", or the pin
+  at the right end of the address pill, which shows while the pointer is
+  on the pill and stays, filled, on a page that is pinned; pressing it
+  again takes the pin away. A new pin brings the pins out for 1.8 s and
+  the pin bounces, so the person sees where it went. Ctrl+Shift+B (and the
+  main menu's ticked line, and a switch in the settings, "Luôn hiện lối
+  tắt đã ghim", `pins_always`, off) keeps them out all the time, as a
+  bookmarks bar.
+- Only web pages (http and https with a host, addresses up to 4 KB) are
+  pinned, at most 100, in `pins.json` (written 1 s after a change, and at
+  close). An incognito window shows the person's pins and changes nothing.
+  The settings page lists them (icon, title, site) with "Bỏ ghim" for each.
+  The trace says where and how many (`pin added 0 1`), never a page's
+  address or title; the "»" menu's lines are traced as `pin`.
+- Ctrl+D and Ctrl+Shift+B are keys the page has first: a web mail's Ctrl+D
+  deletes, an editor's duplicates a line. page.js says the press to the
+  browser only once the press has been through all of the page's own
+  listeners (it asks a moment later whether the page took it): before,
+  page.js's listener on the window ran before any the page put on the
+  window later, so a page could not keep Ctrl+K either.
+- On Windows the empty stretch of the bar is the window's caption (it drags
+  the window), so the shell never heard the pointer there: the frame now
+  reports every move over it, and while the chips are out the frame's map
+  makes them part of the window's content, so they take presses.
+- Not done: dragging chips to reorder them, folders, importing bookmarks
+  from other browsers (the passwords thread's import could feed
+  `pins.json` later).
+
+## D-094 A key the page has first is never the engine's as well (accepted, my call; found in Windows run 43)
+
+- Ctrl+0 is the page's first, then SKANPro's (D-090). WebView2 also acts
+  on Ctrl+0 by itself as a browser key: it went back to the size SKANPro
+  had last put on the view (a site's 110 %), and said so 1.4 ms after
+  SKANPro had put the default 100 %, as if the person had chosen 110 %;
+  the address bar then showed a size the page was not at.
+- For every key the page has first (Ctrl+K, Ctrl+E, Ctrl+0, Ctrl+D,
+  Ctrl+Shift+B) the accelerator hook now sets
+  `IsBrowserAcceleratorKeyEnabled` to false on that press: the engine does
+  nothing of its own with it and the page still gets it (WebView2
+  documents exactly that; `Handled` would have kept it from the page).
+
+## D-095 Google Lens: when the engine names no picture, the page is asked for its address (accepted, my call; found in Windows run 43; amends D-091)
+
+- Runtime 158 says no source address for a plain `<img>` in a link
+  (`HasSourceUri` false), so the picture was cut out of a picture of the
+  page: Lens got what the screen shows, not the picture. The page is
+  already asked where the picture is (to cut it out); its answer now also
+  names an `<img>`'s `currentSrc`. A web address there (at most 8 KB) is
+  fetched as the engine's would be, without cookies; only when that fails
+  is the picture cut out of the page. The trace says `lens named-by-page`.
+- Also from run 43: Lens's upload answers 303 and the tab goes on to
+  Google's page of results, so the upload address never starts loading as
+  a page; the Windows check now counts Lens's answers to the posts. On
+  the hosted runner Google answered that page with its "unusual traffic"
+  check (429), which no browser can help.
+
 ## D-110 SKANPro keeps the passwords itself, sealed with a key Windows keeps; it offers them under the field and asks to save after a sign-in (accepted, my call; the owner asked for passwords, keys and security keys, "làm kĩ", smooth, premium, simple and never in the way)
 
 - Where they live: `passwords.vault` in the profile, the whole list sealed

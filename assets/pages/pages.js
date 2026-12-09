@@ -612,6 +612,7 @@
     var zoom = state.zoom || { sites: [], defaults: [100] };
     fill(document.getElementById('zoom_default'), zoom.defaults.map(function (p) { return { value: p, label: p + '%' }; }), s.zoom.default);
     renderZoomSites(zoom.sites);
+    renderPins(state.pins || { list: [], kept: false });
 
     document.querySelectorAll('[data-setting]').forEach(function (el) {
       var value = get(s, el.dataset.setting);
@@ -666,6 +667,45 @@
       list.append(item);
     });
     document.getElementById('zoom-sites').hidden = sites.length === 0;
+  }
+
+  // The pinned shortcuts (D-093), each with its site's icon, its title and
+  // site, and a way to take it away (not in an incognito window, which only
+  // shows them).
+  function renderPins(pins) {
+    var list = document.getElementById('pins-list');
+    list.textContent = '';
+    pins.list.forEach(function (pin) {
+      var item = document.createElement('li');
+      var name = document.createElement('span');
+      name.className = 'pin';
+      var icon = document.createElement('img');
+      icon.alt = '';
+      icon.width = icon.height = 16;
+      // (One without an icon keeps the icon's room: the titles stay in line.)
+      if (pin.icon) icon.src = 'data:image/png;base64,' + pin.icon; else icon.style.visibility = 'hidden';
+      var title = document.createElement('span');
+      title.className = 'title';
+      title.textContent = pin.title;
+      var site = document.createElement('span');
+      site.className = 'hint';
+      site.textContent = pin.site;
+      name.append(icon, title, site);
+      item.append(name);
+      if (pins.kept) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn small';
+        button.textContent = t('settings.pins_remove');
+        button.addEventListener('click', function () {
+          button.disabled = true;
+          post({ t: 'pins.remove', url: pin.url });
+        });
+        item.append(button);
+      }
+      list.append(item);
+    });
+    document.getElementById('pins-empty').hidden = pins.list.length > 0;
   }
 
   // The thumb under the chosen part of a segmented control. It slides to
@@ -1291,6 +1331,7 @@
     ['home', 'Alt+Home', '⌘⇧H'], ['history', 'Ctrl+H', '⌘Y'], ['downloads', 'Ctrl+J', '⌘⇧J'],
     ['clear', 'Ctrl+Shift+Delete', '⌘⇧⌫'], ['find', 'Ctrl+F', '⌘F'], ['zoom', 'Ctrl + / −', '⌘ + / −'],
     ['zoom_reset', 'Ctrl+0', '⌘0'], ['print', 'Ctrl+P', '⌘P'], ['fullscreen', 'F11', '⌃⌘F'], ['mini', 'Alt+P', ''],
+    ['pin', 'Ctrl+D', '⌘D'], ['pins_bar', 'Ctrl+Shift+B', '⌘⇧B'],
     ['menu', 'Alt+F', ''], ['tasks', 'Shift+Esc', ''], ['devtools', 'F12', '⌥⌘I'], ['quit', 'Ctrl+Shift+W', '⌘Q'],
   ];
   function renderShortcuts() {

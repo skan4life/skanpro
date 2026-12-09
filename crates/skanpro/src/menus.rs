@@ -39,6 +39,12 @@ pub enum Pick {
     /// Look at the page in front for its video, with the video panel open
     /// (D-120), as the top bar's video button does.
     DownloadVideo,
+    /// Go to a pinned shortcut's page in the tab in front (D-093).
+    GoTo(String),
+    /// Take away the pin of the page at this address (D-093).
+    Unpin(String),
+    /// The settings, at the part with the pins.
+    OpenPins,
     /// More lines in place of these (the engine's submenus).
     Open(Vec<Entry>),
     /// Back to the lines a submenu was opened from.
@@ -77,12 +83,24 @@ pub enum MiniLine {
     Back,
 }
 
+/// What the main menu's pin lines can do for the page in front (D-093).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PinLines {
+    /// The page in front can be pinned: a web page, in a window that keeps
+    /// what it is given (not an incognito one).
+    pub can: bool,
+    /// It is pinned already: the line takes the pin away.
+    pub pinned: bool,
+    /// The pins stay out (Ctrl+Shift+B): the line has a tick.
+    pub always: bool,
+}
+
 /// The menu behind the three dots. Only what the browser can do today
 /// stands in it: a line that does nothing teaches people not to look.
 /// `extensions`: this window runs them. `video`: whether the page in front
 /// can be looked at for its video (D-120); None where the window has no
 /// panels over the page to show what is found (macOS, Linux).
-pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool, video: Option<bool>) -> Vec<Entry> {
+pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool, video: Option<bool>, pins: PinLines) -> Vec<Entry> {
     let mini_label = t.t(if mini == MiniLine::Back { "menu.mini_player_back" } else { "menu.mini_player" });
     let mut entries = vec![
         line(t.t("menu.new_tab"), "Ctrl+T", Pick::Run(Command::NewTab)),
@@ -91,6 +109,8 @@ pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool, video:
         Entry::Rule,
         line(t.t("menu.history"), "Ctrl+H", Pick::Run(Command::History)),
         line(t.t("menu.downloads"), "Ctrl+J", Pick::Run(Command::Downloads)),
+        only_if(line(t.t(if pins.pinned { "menu.unpin" } else { "menu.pin" }), "Ctrl+D", Pick::Run(Command::Pin)), pins.can),
+        Entry::Line { label: t.t("menu.pins_always").to_string(), keys: "Ctrl+Shift+B".to_string(), pick: Pick::Run(Command::PinsBar), enabled: true, checked: pins.always },
     ];
     if extensions {
         entries.push(line(t.t("menu.extensions"), "", Pick::OpenExtensions));
@@ -108,6 +128,31 @@ pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool, video:
         Entry::Rule,
         line(t.t("menu.quit"), "Alt+F4", Pick::Run(Command::Quit)),
     ]);
+    entries
+}
+
+/// A pinned shortcut's own menu (D-093), for the pin of the page at `url`.
+/// `kept`: pins can be changed here (not in an incognito window, which
+/// only shows them).
+pub fn pin(t: &I18n, url: &str, kept: bool) -> Vec<Entry> {
+    vec![
+        line(t.t("pinmenu.open_tab"), "", Pick::OpenLink { url: url.to_string(), incognito: false }),
+        line(t.t("pinmenu.open_incognito"), "", Pick::OpenLink { url: url.to_string(), incognito: true }),
+        Entry::Rule,
+        only_if(line(t.t("pinmenu.unpin"), "", Pick::Unpin(url.to_string())), kept),
+    ]
+}
+
+/// The pins that did not fit in the top bar (D-093), by their titles, as
+/// many as a menu shows; the rest are on the settings page.
+pub fn more_pins(t: &I18n, pins: &[(String, String)]) -> Vec<Entry> {
+    /// More rows than this would not fit a window's height.
+    const ROWS: usize = 14;
+    let mut entries: Vec<Entry> = pins.iter().take(ROWS).map(|(title, url)| line(&cut_words(title, 48), "", Pick::GoTo(url.clone()))).collect();
+    if pins.len() > ROWS {
+        entries.push(Entry::Rule);
+        entries.push(line(&t.tf("pinmenu.all", &[("n", &pins.len().to_string())]), "", Pick::OpenPins));
+    }
     entries
 }
 
@@ -270,15 +315,19 @@ fn tidy(entries: Vec<Entry>) -> Vec<Entry> {
 /// The words of a selection as a line can show them: one line, at most
 /// `MOST` characters.
 fn quoted(text: &str) -> String {
-    const MOST: usize = 32;
+    cut_words(text, 32)
+}
+
+/// `text` on one line, at most `most` characters, cut where a word ends.
+fn cut_words(text: &str, most: usize) -> String {
     let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one.chars().count() <= MOST {
+    if one.chars().count() <= most {
         return one;
     }
-    let cut: String = one.chars().take(MOST - 1).collect();
+    let cut: String = one.chars().take(most - 1).collect();
     // Not in the middle of a word, where a word ends not too far back.
     let cut = match cut.rfind(' ') {
-        Some(space) if space >= MOST / 2 && !one[cut.len()..].starts_with(' ') => &cut[..space],
+        Some(space) if space >= most / 2 && !one[cut.len()..].starts_with(' ') => &cut[..space],
         _ => cut.as_str(),
     };
     format!("{}…", cut.trim_end())
@@ -335,6 +384,8 @@ pub fn outline(entries: &[Entry]) -> String {
     let words: Vec<String> = entries
         .iter()
         .map(|entry| match entry {
+            // A pin's title is a page's words: it stays out of the trace.
+            Entry::Line { pick: Pick::GoTo(_), .. } => "pin".to_string(),
             Entry::Line { label, enabled: true, .. } => label.clone(),
             Entry::Line { label, .. } | Entry::Words(label) => format!("({label})"),
             Entry::Rule => "-".to_string(),
@@ -394,67 +445,147 @@ mod tests {
             .collect()
     }
 
+    /// A web page in front, not pinned, the pins out of sight.
+    const CAN_PIN: PinLines = PinLines { can: true, pinned: false, always: false };
+
     #[test]
     fn the_main_menu_offers_what_works_and_names_the_shortcuts() {
         let t = I18n::new("en");
-        let menu = main(&t, false, MiniLine::Open, false, None);
+        let menu = main(&t, false, MiniLine::Open, false, None, CAN_PIN);
         assert_eq!(
             labels(&menu),
-            ["New tab", "New incognito window", "Reopen closed tab", "-", "History", "Downloads", "Passwords", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Task manager", "Settings", "-", "Quit SKANPro"]
+            [
+                "New tab",
+                "New incognito window",
+                "Reopen closed tab",
+                "-",
+                "History",
+                "Downloads",
+                "Pin this page",
+                "Always show pinned shortcuts",
+                "Passwords",
+                "-",
+                "Mini player",
+                "-",
+                "SKANFkinAD (ad blocker)",
+                "Task manager",
+                "Settings",
+                "-",
+                "Quit SKANPro"
+            ]
         );
         assert_eq!(menu[0], Entry::Line { label: "New tab".into(), keys: "Ctrl+T".into(), pick: Pick::Run(Command::NewTab), enabled: true, checked: false });
         assert_eq!(menu[4], Entry::Line { label: "History".into(), keys: "Ctrl+H".into(), pick: Pick::Run(Command::History), enabled: true, checked: false });
         // Nothing to reopen: the line is there, and cannot be picked.
         assert!(matches!(&menu[2], Entry::Line { enabled: false, .. }));
-        assert!(matches!(&main(&t, true, MiniLine::Open, false, None)[2], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
+        assert!(matches!(&main(&t, true, MiniLine::Open, false, None, CAN_PIN)[2], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
         // Where extensions run, their page is beside the downloads.
-        let with = main(&t, false, MiniLine::Open, true, None);
-        assert_eq!(labels(&with)[4..8], ["History", "Downloads", "Extensions", "Passwords"]);
-        assert_eq!(with[6], Entry::Line { label: "Extensions".into(), keys: "".into(), pick: Pick::OpenExtensions, enabled: true, checked: false });
-        assert_eq!(with[7], Entry::Line { label: "Passwords".into(), keys: "".into(), pick: Pick::OpenPasswords, enabled: true, checked: false });
+        let with = main(&t, false, MiniLine::Open, true, None, CAN_PIN);
+        assert_eq!(labels(&with)[4..10], ["History", "Downloads", "Pin this page", "Always show pinned shortcuts", "Extensions", "Passwords"]);
+        assert_eq!(with[8], Entry::Line { label: "Extensions".into(), keys: "".into(), pick: Pick::OpenExtensions, enabled: true, checked: false });
+        assert_eq!(with[9], Entry::Line { label: "Passwords".into(), keys: "".into(), pick: Pick::OpenPasswords, enabled: true, checked: false });
+    }
+
+    #[test]
+    fn the_main_menu_pins_the_page_and_keeps_the_pins_out() {
+        // After the downloads, as Chrome has its bookmarks under them.
+        const PIN: usize = 6;
+        const ALWAYS: usize = 7;
+        let t = I18n::new("en");
+        let menu = main(&t, false, MiniLine::Open, false, None, CAN_PIN);
+        assert_eq!(menu[PIN], Entry::Line { label: "Pin this page".into(), keys: "Ctrl+D".into(), pick: Pick::Run(Command::Pin), enabled: true, checked: false });
+        assert_eq!(
+            menu[ALWAYS],
+            Entry::Line { label: "Always show pinned shortcuts".into(), keys: "Ctrl+Shift+B".into(), pick: Pick::Run(Command::PinsBar), enabled: true, checked: false }
+        );
+        // Pinned already: the same line takes the pin away. Kept out: a tick.
+        let pinned = main(&t, false, MiniLine::Open, false, None, PinLines { can: true, pinned: true, always: true });
+        assert_eq!(labels(&pinned)[PIN], "Unpin this page");
+        assert!(matches!(&pinned[ALWAYS], Entry::Line { checked: true, enabled: true, .. }));
+        // Not a web page in front, or an incognito window: no pinning, but
+        // the pins can still be kept out.
+        let cannot = main(&t, false, MiniLine::Open, false, None, PinLines::default());
+        assert!(matches!(&cannot[PIN], Entry::Line { enabled: false, pick: Pick::Run(Command::Pin), .. }));
+        assert!(matches!(&cannot[ALWAYS], Entry::Line { enabled: true, .. }));
+        let vi = I18n::new("vi");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Open, false, None, CAN_PIN))[PIN..=ALWAYS], ["Ghim trang này", "Luôn hiện lối tắt đã ghim"]);
+    }
+
+    #[test]
+    fn a_pin_has_a_menu_of_its_own() {
+        let t = I18n::new("en");
+        let url = "https://news.example/today";
+        let menu = pin(&t, url, true);
+        assert_eq!(labels(&menu), ["Open in new tab", "Open in incognito window", "-", "Unpin"]);
+        assert_eq!(menu[0], Entry::Line { label: "Open in new tab".into(), keys: "".into(), pick: Pick::OpenLink { url: url.into(), incognito: false }, enabled: true, checked: false });
+        assert!(matches!(&menu[1], Entry::Line { pick: Pick::OpenLink { incognito: true, .. }, enabled: true, .. }));
+        assert!(matches!(&menu[3], Entry::Line { pick: Pick::Unpin(u), enabled: true, .. } if u == url));
+        // An incognito window shows the pins and changes nothing.
+        assert!(matches!(&pin(&t, url, false)[3], Entry::Line { enabled: false, .. }));
+        assert_eq!(labels(&pin(&I18n::new("vi"), url, true)), ["Mở trong thẻ mới", "Mở trong cửa sổ ẩn danh", "-", "Bỏ ghim"]);
+    }
+
+    #[test]
+    fn the_pins_that_do_not_fit_are_in_a_menu_without_their_titles_in_the_trace() {
+        let t = I18n::new("en");
+        let pins: Vec<(String, String)> = (0..3).map(|i| (format!("Page {i}"), format!("https://site{i}.example/"))).collect();
+        let menu = more_pins(&t, &pins);
+        assert_eq!(labels(&menu), ["Page 0", "Page 1", "Page 2"]);
+        assert!(matches!(&menu[1], Entry::Line { pick: Pick::GoTo(url), .. } if url == "https://site1.example/"));
+        // A page's title is its own words: the trace says "pin" in its place.
+        assert_eq!(outline(&menu), "pin | pin | pin");
+        // A long title is cut; too many for a menu send the rest to the
+        // settings page.
+        let many: Vec<(String, String)> = (0..20).map(|i| (format!("A rather long title of a page that goes on and on {i}"), format!("https://s{i}.example/"))).collect();
+        let menu = more_pins(&t, &many);
+        assert_eq!(menu.len(), 14 + 2);
+        assert!(labels(&menu)[0].chars().count() <= 48 && labels(&menu)[0].ends_with('…'));
+        assert_eq!(menu[14], Entry::Rule);
+        assert_eq!(menu[15], Entry::Line { label: "All 20 pinned shortcuts…".into(), keys: "".into(), pick: Pick::OpenPins, enabled: true, checked: false });
     }
 
     #[test]
     fn the_mini_player_line_says_which_way_the_video_goes() {
         // Where the line stands: after the new tab, incognito and reopen
-        // lines, a rule, history, downloads, passwords and a rule.
-        const MINI: usize = 8;
+        // lines, a rule, history, downloads, the two pin lines, passwords
+        // and a rule.
+        const MINI: usize = 10;
         let t = I18n::new("en");
         assert_eq!(
-            main(&t, false, MiniLine::Open, false, None)[MINI],
+            main(&t, false, MiniLine::Open, false, None, CAN_PIN)[MINI],
             Entry::Line { label: "Mini player".into(), keys: "Alt+P".into(), pick: Pick::Run(Command::MiniPlayer), enabled: true, checked: false }
         );
         assert_eq!(
-            main(&t, false, MiniLine::Back, false, None)[MINI],
+            main(&t, false, MiniLine::Back, false, None, CAN_PIN)[MINI],
             Entry::Line { label: "Put the video back".into(), keys: "Alt+P".into(), pick: Pick::Run(Command::MiniPlayer), enabled: true, checked: false }
         );
         // No web page in front, or an engine without the window.
-        assert!(matches!(&main(&t, false, MiniLine::Unavailable, false, None)[MINI], Entry::Line { enabled: false, pick: Pick::Run(Command::MiniPlayer), .. }));
+        assert!(matches!(&main(&t, false, MiniLine::Unavailable, false, None, CAN_PIN)[MINI], Entry::Line { enabled: false, pick: Pick::Run(Command::MiniPlayer), .. }));
         let vi = I18n::new("vi");
-        assert_eq!(labels(&main(&vi, false, MiniLine::Open, false, None))[MINI], "Video thu nhỏ");
-        assert_eq!(labels(&main(&vi, false, MiniLine::Back, false, None))[MINI], "Đưa video về trang");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Open, false, None, CAN_PIN))[MINI], "Video thu nhỏ");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Back, false, None, CAN_PIN))[MINI], "Đưa video về trang");
     }
 
     #[test]
     fn the_main_menu_downloads_the_video_where_panels_show_it() {
         // Beside the mini player: the panel looks at the page in front for
         // its video (D-120). (After the passwords line, D-110.)
-        const VIDEO: usize = 9;
+        const VIDEO: usize = 11;
         let t = I18n::new("en");
-        let menu = main(&t, false, MiniLine::Open, false, Some(true));
-        assert_eq!(labels(&menu)[6..11], ["Passwords", "-", "Mini player", "Download video", "-"]);
+        let menu = main(&t, false, MiniLine::Open, false, Some(true), CAN_PIN);
+        assert_eq!(labels(&menu)[8..13], ["Passwords", "-", "Mini player", "Download video", "-"]);
         assert_eq!(menu[VIDEO], Entry::Line { label: "Download video".into(), keys: "".into(), pick: Pick::DownloadVideo, enabled: true, checked: false });
         // Not a web page in front: there, and cannot be picked.
-        assert!(matches!(&main(&t, false, MiniLine::Open, false, Some(false))[VIDEO], Entry::Line { enabled: false, pick: Pick::DownloadVideo, .. }));
+        assert!(matches!(&main(&t, false, MiniLine::Open, false, Some(false), CAN_PIN)[VIDEO], Entry::Line { enabled: false, pick: Pick::DownloadVideo, .. }));
         // No panels over the page on this system: no line at all.
-        assert!(!main(&t, false, MiniLine::Open, false, None).iter().any(|entry| matches!(entry, Entry::Line { pick: Pick::DownloadVideo, .. })));
-        assert_eq!(labels(&main(&I18n::new("vi"), false, MiniLine::Open, false, Some(true)))[VIDEO], "Tải video");
+        assert!(!main(&t, false, MiniLine::Open, false, None, CAN_PIN).iter().any(|entry| matches!(entry, Entry::Line { pick: Pick::DownloadVideo, .. })));
+        assert_eq!(labels(&main(&I18n::new("vi"), false, MiniLine::Open, false, Some(true), CAN_PIN))[VIDEO], "Tải video");
     }
 
     #[test]
     fn menus_speak_the_language_of_the_browser() {
         let t = I18n::new("vi");
-        assert_eq!(labels(&main(&t, true, MiniLine::Open, false, None))[0], "Thẻ mới");
+        assert_eq!(labels(&main(&t, true, MiniLine::Open, false, None, CAN_PIN))[0], "Thẻ mới");
         assert_eq!(labels(&tab(&t, TabId(1), true)), ["Tải lại", "Nhân đôi thẻ", "-", "Đóng thẻ", "Đóng các thẻ khác"]);
     }
 

@@ -42,6 +42,12 @@ pub enum Command {
     ZoomIn,
     ZoomOut,
     ZoomReset,
+    /// Pin the page in front to the top bar, or take its pin away
+    /// (D-093): Chrome's Ctrl+D.
+    Pin,
+    /// The pinned shortcuts stay out, or come out only when the pointer
+    /// comes to the bar: Chrome's Ctrl+Shift+B.
+    PinsBar,
     Quit,
 }
 
@@ -58,9 +64,10 @@ impl Command {
     /// that uses them for itself keeps them, and when it does not, the
     /// page's script (page.js) reports the press and the browser acts.
     /// The engine's own Ctrl+0 goes back to the size SKANPro last put,
-    /// which may be the site's, not the default (D-090).
+    /// which may be the site's, not the default (D-090). Ctrl+D is a web
+    /// mail's "delete" and an editor's "duplicate line" (D-093).
     pub fn page_first(self) -> bool {
-        matches!(self, Command::Search | Command::ZoomReset)
+        matches!(self, Command::Search | Command::ZoomReset | Command::Pin | Command::PinsBar)
     }
 }
 
@@ -252,6 +259,8 @@ pub fn command_for(key: Key, m: Chord) -> Option<Command> {
         Key::Equal | Key::NumpadAdd if primary => ZoomIn,
         Key::Minus | Key::NumpadSubtract if primary => ZoomOut,
         Key::Digit(0) if primary && !m.shift => ZoomReset,
+        Key::Letter('D') if primary && !m.shift => Pin,
+        Key::Letter('B') if primary && m.shift => PinsBar,
         _ => return None,
     })
 }
@@ -326,6 +335,21 @@ mod tests {
         // the page; Ctrl+0 is ours once the page leaves it alone.
         assert!(Command::ZoomIn.engine_does_it() && Command::ZoomOut.engine_does_it());
         assert!(Command::ZoomReset.page_first() && !Command::ZoomReset.engine_does_it());
+    }
+
+    #[test]
+    fn pin_keys_as_in_chrome() {
+        assert_eq!(command_for(Key::Letter('D'), P), Some(Command::Pin));
+        assert_eq!(command_for(Key::Letter('B'), PS), Some(Command::PinsBar));
+        // Alt+D is the address bar's, Ctrl+B a page's (bold), Ctrl+Shift+D
+        // nothing of ours.
+        assert_eq!(command_for(Key::Letter('D'), ALT), Some(Command::FocusAddress));
+        assert_eq!(command_for(Key::Letter('B'), P), None);
+        assert_eq!(command_for(Key::Letter('D'), PS), None);
+        // A web mail's Ctrl+D (delete) and an editor's (duplicate line)
+        // come first.
+        assert!(Command::Pin.page_first() && Command::PinsBar.page_first());
+        assert!(!Command::Pin.engine_does_it() && !Command::PinsBar.engine_does_it());
     }
 
     #[test]

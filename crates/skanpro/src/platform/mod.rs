@@ -175,6 +175,8 @@ pub enum MenuPlace {
     Below { right: f32, top: f32 },
     /// Over a tab in the dock: the menu's bottom left corner here.
     Above { left: f32, bottom: f32 },
+    /// Where something was right-clicked: the menu's top left corner here.
+    At { left: f32, top: f32 },
 }
 
 /// A window size that leaves the window whole on the screen it is on. A

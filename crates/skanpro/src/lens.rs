@@ -20,8 +20,13 @@ pub enum Step {
     /// The picture fetched again from its address, as Lens takes it (or
     /// nothing), and where the menu was opened, in the view's pixels.
     Fetched(Option<(&'static str, Vec<u8>)>, (f32, f32)),
-    /// The page's answer to where the picture is (`rect_question`).
-    Placed(String),
+    /// The page's answer to where the picture is (`rect_question`), and
+    /// whether the picture may still be fetched from the address the page
+    /// names in it (not when the engine's address failed already).
+    Placed(String, bool),
+    /// The picture fetched from the address the page named, or nothing,
+    /// and the page's answer, to cut it out of the page instead.
+    FetchedNamed(Option<(&'static str, Vec<u8>)>, String),
     /// The picture as Lens takes it, or nothing to send.
     Ready(Option<(&'static str, Vec<u8>)>),
 }
@@ -32,7 +37,8 @@ impl std::fmt::Debug for Step {
         let size = |ready: &Option<(&'static str, Vec<u8>)>| ready.as_ref().map(|(mime, bytes)| (*mime, bytes.len()));
         match self {
             Self::Fetched(ready, at) => write!(f, "Fetched({:?}, {at:?})", size(ready)),
-            Self::Placed(answer) => write!(f, "Placed({answer})"),
+            Self::Placed(answer, fetch) => write!(f, "Placed({answer}, {fetch})"),
+            Self::FetchedNamed(ready, _) => write!(f, "FetchedNamed({:?})", size(ready)),
             Self::Ready(ready) => write!(f, "Ready({:?})", size(ready)),
         }
     }
@@ -40,6 +46,8 @@ impl std::fmt::Debug for Step {
 
 /// The most of a picture that is fetched or read.
 pub const MOST: usize = 20 * 1024 * 1024;
+/// The longest address of a picture that a page's answer may name.
+const MOST_ADDRESS: usize = 8 * 1024;
 
 /// The longest side of a picture sent to Lens: Chrome sends at most 1000
 /// pixels; a little more keeps small print in a screenshot readable.
@@ -155,18 +163,28 @@ pub fn fetch(address: String, then: impl FnOnce(Option<Vec<u8>>) + Send + 'stati
 
 /// Where the picture under the pointer is in the page, asked of the page:
 /// `[left, top, width, height, devicePixelRatio]` in the page's own pixels,
-/// or null. A picture, video or canvas under the point wins; else a frame
-/// of another page there (a video player from another site). `x`, `y`:
-/// the place of the click in the view's pixels.
+/// with a picture's address after them, or null. A picture, video or canvas
+/// under the point wins; else a frame of another page there (a video player
+/// from another site). `x`, `y`: the place of the click in the view's
+/// pixels. (The engine does not always say a picture's address with its
+/// menu: runtime 158 said none for a plain `<img>` in a link, run 43.)
 pub fn rect_question(x: f32, y: f32) -> String {
     format!(
         "(function(x,y){{var d=window.devicePixelRatio||1,l=document.elementsFromPoint(x/d,y/d),f=null;\
 for(var i=0;i<l.length;i++){{var e=l[i],t=e.tagName;\
-if(t==='IMG'||t==='VIDEO'||t==='CANVAS'||t==='svg'||t==='PICTURE'){{var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height,d];}}\
+if(t==='IMG'||t==='VIDEO'||t==='CANVAS'||t==='svg'||t==='PICTURE'){{var r=e.getBoundingClientRect(),a=[r.left,r.top,r.width,r.height,d];if(t==='IMG')a.push(String(e.currentSrc||e.src||''));return a;}}\
 if(t==='IFRAME'&&!f)f=e;}}\
 if(f){{var q=f.getBoundingClientRect();return [q.left,q.top,q.width,q.height,d];}}\
 return null;}})({x},{y})"
     )
+}
+
+/// The address of the picture the page's answer (`rect_question`) names:
+/// a web address, not too long; nothing for any other.
+pub fn named_address(answer: &str) -> Option<String> {
+    let serde_json::Value::Array(items) = serde_json::from_str(answer).ok()? else { return None };
+    let address = items.get(5)?.as_str()?;
+    (address.len() <= MOST_ADDRESS && (address.starts_with("https://") || address.starts_with("http://"))).then(|| address.to_string())
 }
 
 /// The part of a picture of the page (`png`, in the view's pixels) that
@@ -175,8 +193,9 @@ return null;}})({x},{y})"
 /// nothing worth a search.
 pub fn cut(png: &[u8], answer: &str) -> Option<(&'static str, Vec<u8>)> {
     let page = image::load_from_memory(png).ok()?;
-    let rect: Option<Vec<f64>> = serde_json::from_str(answer).ok();
-    let Some(rect) = rect else { return fit(DynamicImage::ImageRgb8(page.to_rgb8())) };
+    let Some(serde_json::Value::Array(items)) = serde_json::from_str(answer).ok() else { return fit(DynamicImage::ImageRgb8(page.to_rgb8())) };
+    // (A picture's address may follow the five numbers.)
+    let rect: Vec<f64> = items.iter().take(5).map(serde_json::Value::as_f64).collect::<Option<_>>()?;
     let [left, top, width, height, ratio] = rect[..] else { return None };
     if [left, top, width, height, ratio].iter().any(|v| !v.is_finite()) || ratio <= 0.0 {
         return None;
@@ -284,5 +303,22 @@ mod tests {
         assert_eq!(cut(&page, "[0,0,100,100,0]"), None);
         assert_eq!(cut(&[], "null"), None);
         assert!(rect_question(150.0, 75.5).ends_with("(150,75.5)"));
+        // A picture's address after the numbers changes nothing of the cut.
+        let (_, jpeg) = cut(&page, r#"[10,20,100,50,1.5,"https://site.example/a.jpg"]"#).unwrap();
+        assert_eq!(size(&jpeg), (150, 75));
+        assert_eq!(cut(&page, r#"[10,20,"x",50,1.5]"#), None);
+    }
+
+    #[test]
+    fn a_picture_named_by_the_page_is_fetched_only_from_a_web_address() {
+        assert_eq!(named_address(r#"[1,2,3,4,1,"https://site.example/a.jpg"]"#).as_deref(), Some("https://site.example/a.jpg"));
+        assert_eq!(named_address(r#"[1,2,3,4,1,"http://site.example/a.jpg"]"#).as_deref(), Some("http://site.example/a.jpg"));
+        // Not a web address, none, nothing named, or far too long.
+        assert_eq!(named_address(r#"[1,2,3,4,1,"blob:https://site.example/1"]"#), None);
+        assert_eq!(named_address(r#"[1,2,3,4,1,"file:///C:/a.jpg"]"#), None);
+        assert_eq!(named_address(r#"[1,2,3,4,1,""]"#), None);
+        assert_eq!(named_address("[1,2,3,4,1]"), None);
+        assert_eq!(named_address("null"), None);
+        assert_eq!(named_address(&format!(r#"[1,2,3,4,1,"https://site.example/{}"]"#, "a".repeat(9000))), None);
     }
 }

@@ -429,7 +429,7 @@ that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 42 Windows runs used so far by this branch, and about one
+CI budget: 43 Windows runs used so far by this branch, and about one
 each by the threads of his 18 asks (18 to 38 minutes each now,
 billed double) and 2 macOS runs (the first window spike, a minute each,
 billed tenfold), one memory measurement (`target=measure`, run
@@ -441,6 +441,32 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: run 43, pinned shortcuts, ask 6)
+- Windows run 43 (48362034551 at c903879, zoom, Lens posted by the
+  browser, the video and settings work merged): 432 passed, 5 failed. One
+  was SKANPro's: the engine's own Ctrl+0 went back to the site's size a
+  moment after SKANPro had put the default (D-094: keys the page has
+  first are no longer the engine's too). The video's menu now has its
+  download line (the check knew none). Lens: runtime 158 names no address
+  for a picture, so it was cut out of the page (D-095: the page names its
+  address); the upload answers 303 to Google's results page, so the check
+  counts Lens's answers; Google then showed the hosted runner its
+  "unusual traffic" page (429), which no browser can help.
+- D-093: pinned shortcuts in the top bar. Ctrl+D, the main menu or the pin
+  at the address pill's end pins the page; the pins wait out of sight and
+  pop out one after another when the pointer comes to the bar, go back
+  when it leaves; Ctrl+Shift+B (and a setting, `pins_always`) keeps them
+  out. A press opens the pin here, the middle button or Ctrl in a new tab
+  behind, the right button gives its menu, "»" holds what does not fit.
+  `pins.json`, at most 100, listed on the settings page with "Bỏ ghim".
+  On Windows the frame now tells the shell about the pointer over the
+  caption. page.js says the page's keys only after the page's own
+  listeners.
+- Tests: app 189, core 144, UI 53 (3 new pin tests), mini-e2e 90 (3 new "page keys"), pages-e2e
+  all passed, clippy clean on Linux, Windows and macOS. Smoke: a pins part
+  after the band part (shots 26l, 26m).
+- Not yet run on Windows.
+
 ### 2026-12-09 (sixteenth session, continued: the top bar on the page's colour, ask 5)
 - D-092: the top bar has no strip of its own. Its ground takes the colour
   at the top of the page in front (page.js reads it from the computed
@@ -1083,7 +1109,14 @@ and takes a few minutes; those runs are not counted here.
   of the base failed, every check of section 11 passed; its pictures and
   trace showed two more faults (the list frozen half open and empty
   until the pointer moved; the list put up again after a fill), fixed
-  after it (D-110) and checked by the run after it.
+  after it (D-110) and checked by the run after it. Run 62 (48368404445,
+  c112061, merged with the base at 676d590): 457 passed, 5 failed, all
+  five the base's of its run 43 (Ctrl+0, the video menu, Lens x3), fixed
+  by the base in 2426555; all 21 checks of section 11 passed, the list
+  gone after a fill and not put up again, the page told of its sign-in
+  before anything is pressed. Then merged with 2426555 (pins, D-093): the
+  main menu is History, Downloads, the two pin lines, Extensions,
+  Passwords; menus.rs tests and smoke `MainLines` say so.
 - Not done, on purpose: Google sign-in or sync (not allowed), opening
   Chrome's `v20` passwords (only by what stealers do), the list and bubble
   on macOS and Linux (no window over the page there yet), Touch ID on

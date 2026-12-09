@@ -1101,6 +1101,42 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   profiles, a real site's sign-in. Never with his own passwords on the
   screen: a throwaway site account, with his approval.
 
+## Pinned shortcuts in the top bar (D-093)
+- Unit tests: `pins` in the core (only web pages, at most 100, toggling,
+  icons taken from the page, an incognito window changes nothing, a
+  broken file set aside), the settings (`pins_always` off), the keys
+  (Ctrl+D, Ctrl+Shift+B, both the page's first), the menus (the main
+  menu's two lines, a pin's menu, the "»" menu with no title in the trace).
+- Snapshot tests `snapshot_pins`, `pins_come_out_for_the_pointer_and_open_what_they_pin`,
+  `the_pin_in_the_address_bar_pins_the_page`: nothing at rest, out after
+  the pointer rests in the bar (not at once), between the navigation and
+  address pills in order, a press / middle press / right press giving
+  `PinOpen` / `PinOpen { middle }` / `PinMenu`, back a moment after the
+  pointer leaves, out for a moment after Ctrl+D. Look at
+  `topbar-pins-rest-*.png`, `topbar-pins-out-*.png`,
+  `topbar-pins-hover-*.png` (the pill shows the pin's title and site),
+  `topbar-pins-more.png` (a narrow window, the "»" chip),
+  `topbar-pin-button.png` and `topbar-pinned.png`.
+- `tools/dev/pages-e2e.sh`: the settings page lists the pins with their
+  icons and sites, "Bỏ ghim" posts `pins.remove` with the address, the
+  switch posts `pins_always`, the shortcut list has Ctrl+D, and with
+  nothing pinned it says how to pin.
+- `tools/dev/mini-e2e.sh`, "page keys": Ctrl+D and Ctrl+Shift+B said to the
+  browser, Ctrl+Shift+D, Ctrl+B and Ctrl+Shift+K not, and not a key the
+  page uses itself (a listener the page puts on the window after ours).
+- The Windows smoke test, after the band part: Ctrl+D in `long.html` (`pin
+  added 0 1`, the chips out a moment, picture `26l-pinned`, then away),
+  the pointer on the bar's empty stretch (the caption) calls them out
+  (`26m-pins-out`), a press on the chip opens `long.html` in the tab in
+  front, they go back when the pointer goes to the page, Ctrl+Shift+B
+  keeps them out and again puts them away, `pins.json` written, Ctrl+D
+  again takes the pin away. The main menu's lines include "Ghim trang
+  này" and "Luôn hiện lối tắt đã ghim".
+- Trace lines: `pin added|removed AT COUNT`, `pin full|refused -1 COUNT`,
+  `pin-open AT here|behind` (`more here` from the "»" menu),
+  `pins-always on|off`; the chips are `pin0`, `pin1`... and `pinmore` in
+  the `top` line's parts while they are out.
+
 ## Windows build by hand
 ```
 cargo build --release -p skanpro --target x86_64-pc-windows-gnu

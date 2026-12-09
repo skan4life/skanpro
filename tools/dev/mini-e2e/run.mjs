@@ -426,6 +426,27 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.close();
 }
 
+// ----- keys the page has first, then the browser (keys.rs, page_first) -----
+// Ctrl+K and Ctrl+E (the address bar), Ctrl+0 (the default size, D-090),
+// Ctrl+D (pin the page) and Ctrl+Shift+B (keep the pins out, D-093) are
+// said to the browser when the page leaves them alone; a page that uses
+// one keeps it.
+{
+  const keys = async (p, ...presses) => {
+    for (const press of presses) await p.page.keyboard.press(press);
+    await new Promise(done => setTimeout(done, 200));
+    return (await p.said()).filter(m => m.t === 'pagekey').map(m => `${m.code}${m.shift ? '+shift' : ''}`);
+  };
+  let p = await open('<p>text');
+  check('page keys: Ctrl+D and Ctrl+Shift+B are said to the browser', JSON.stringify(await keys(p, 'Control+d', 'Control+Shift+b')) === '["KeyD","KeyB+shift"]', await keys(p));
+  check('... and the others of ours, Ctrl+Shift+D, Ctrl+B and Ctrl+Shift+K are not', JSON.stringify(await keys(p, 'Control+Shift+d', 'Control+b', 'Control+Shift+k')) === '["KeyD","KeyB+shift"]', await keys(p));
+  await p.close();
+  // A web mail's Ctrl+D (delete): the page keeps it.
+  p = await open('<p>mail<script>addEventListener("keydown", function (e) { if (e.ctrlKey && e.code === "KeyD") e.preventDefault(); });</script>');
+  check('... but not a key the page uses itself', JSON.stringify(await keys(p, 'Control+d', 'Control+k')) === '["KeyK"]', await keys(p));
+  await p.close();
+}
+
 await browser.close();
 console.log(`${failures} failed`);
 process.exit(failures ? 1 : 0);
