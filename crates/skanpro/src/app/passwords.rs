@@ -88,6 +88,8 @@ pub(super) struct Passwords {
     sent: HashMap<TabId, Sent>,
     /// Names sent alone, by tab: (origin, name, when).
     users: HashMap<TabId, (String, String, Instant)>,
+    /// The site each tab's page was told SKANPro keeps sign-ins for.
+    known: HashMap<TabId, String>,
     /// What the bubble offers to keep.
     offer: Option<Sent>,
     unlocked_until: Option<Instant>,
@@ -133,6 +135,12 @@ pub(super) fn field_rect(message: &Value, scale: f64, top: f32) -> Option<RectF>
 pub(super) fn fill_script(origin: &str, user: &str, pass: &str) -> String {
     let q = |s: &str| Value::String(s.to_string()).to_string();
     format!("window.__skanproKeys && window.__skanproKeys.fill({}, {}, {});", q(origin), q(user), q(pass))
+}
+
+/// Tells the page SKANPro keeps sign-ins for its site (`keys.js`: its name
+/// fields stop offering what was typed there before).
+pub(super) fn known_script(origin: &str) -> String {
+    format!("window.__skanproKeys && window.__skanproKeys.known && window.__skanproKeys.known({});", Value::String(origin.to_string()))
 }
 
 impl App {
@@ -227,6 +235,7 @@ impl App {
         let Some(origin) = vault::origin_of(source) else { return };
         let text = |name: &str, most: usize| message.get(name).and_then(Value::as_str).filter(|s| s.chars().count() <= most).map(str::to_string);
         match message.get("t").and_then(Value::as_str).unwrap_or("") {
+            "pw.here" => self.tell_known(id, &origin),
             "pw.field" | "pw.move" => {
                 if self.tabs.active() != Some(id) || !self.settings.passwords.fill {
                     return;
@@ -263,6 +272,8 @@ impl App {
             // Whether the page asks for a password. Asked again after a
             // sign-in: it did not work. Not asked: it did.
             "pw.form" => {
+                // (A form a page made after it was read.)
+                self.tell_known(id, &origin);
                 let asks = message.get("pass").and_then(Value::as_bool).unwrap_or(true);
                 let Some(sent) = self.passwords.sent.get(&id) else { return };
                 if sent.at.elapsed() < Duration::from_millis(400) {
@@ -276,6 +287,23 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Where SKANPro keeps sign-ins for the page's site, the page is told
+    /// once, so that the engine's own list of what was typed into a name
+    /// field before does not stand over SKANPro's (D-110).
+    fn tell_known(&mut self, id: TabId, origin: &str) {
+        if !self.settings.passwords.fill || self.passwords.known.get(&id).is_some_and(|o| o == origin) {
+            return;
+        }
+        if !self.vault().is_some_and(|v| !v.for_page(origin).is_empty()) {
+            return;
+        }
+        self.passwords.known.insert(id, origin.to_string());
+        trace::note("pw-known");
+        if let Some(ui) = &self.ui {
+            ui.host.eval(id, &known_script(origin));
         }
     }
 
@@ -309,6 +337,7 @@ impl App {
             return;
         }
         trace::note(&format!("pw-list\t{}", rows.len()));
+        self.tell_known(id, &origin);
         self.passwords.field = Some(Field { tab: id, origin, rect });
         if let Some(ui) = &mut self.ui {
             ui.shell.show_keys(KeyView::Pick { rows, manage: words.1 }, rect);
@@ -477,6 +506,7 @@ impl App {
     pub(super) fn passwords_tab_gone(&mut self, id: TabId) {
         self.passwords.sent.remove(&id);
         self.passwords.users.remove(&id);
+        self.passwords.known.remove(&id);
         if self.passwords.field.as_ref().is_some_and(|f| f.tab == id) || self.passwords.offer.as_ref().is_some_and(|s| s.tab == id) {
             self.passwords_tab_left();
         }
@@ -484,6 +514,7 @@ impl App {
 
     /// A tab's page is moving on.
     pub(super) fn passwords_navigating(&mut self, id: TabId) {
+        self.passwords.known.remove(&id);
         if self.passwords.field.as_ref().is_some_and(|f| f.tab == id) {
             self.hide_accounts();
         }
@@ -916,6 +947,8 @@ mod tests {
         assert!(script.starts_with("window.__skanproKeys && window.__skanproKeys.fill(\"https://a.example\", "));
         assert!(script.contains(r#""an\"); alert(1); (\"""#), "a quote stays inside its string: {script}");
         assert!(script.ends_with(");"));
+        let known = known_script("https://a.example\"); alert(1); (\"");
+        assert!(known.contains(r#"known("https://a.example\"); alert(1); (\"")"#), "{known}");
     }
 
     #[test]

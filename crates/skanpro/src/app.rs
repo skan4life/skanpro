@@ -2206,7 +2206,7 @@ impl App {
             }
             "url" => self.refresh(id),
             // A page's sign-in fields (keys.js): hints, checked there.
-            "pw.field" | "pw.move" | "pw.away" | "pw.user" | "pw.sent" | "pw.form" => self.on_password_message(id, source, &message),
+            "pw.here" | "pw.field" | "pw.move" | "pw.away" | "pw.user" | "pw.sent" | "pw.form" => self.on_password_message(id, source, &message),
             // The page in front has drawn itself after coming back into
             // sight (page.js): how long that took, frozen or not (D-075).
             "shown" if self.tabs.active() == Some(id) => {

@@ -964,7 +964,8 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   page with no form and a button that is a div, a page that asks again
   after a wrong password, a sign-in in a frame): what it says and when, that it fills only
   the page of the site it was given, never a frame, and fires the events
-  sites listen to. 29 checks.
+  sites listen to; a site SKANPro keeps sign-ins for quiets the engine's
+  own list on its name fields, and only those. 38 checks.
 - `tools/dev/pages-e2e.sh`: the passwords page (list, search, show with
   the app's answer, edit, add, delete with undo, never saved sites,
   passkeys, import from browsers and from a file, no Hello, incognito, a
@@ -986,7 +987,8 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   new|changed|known|asked-again`, `pw-offer save|update`, `pw-answer
   save|later|never|away`, `pw-filled`, `pw-page ...`, `pw-hello
   asked|yes|no|unavailable`, `pw-browsers N`, `pw-import ...`, `pw-export
-  true|false`, `pw-passkey-removed true|false`.
+  true|false`, `pw-passkey-removed true|false`, `pw-known` (a page was
+  told SKANPro keeps sign-ins for its site).
 - On the owner's PC only: Windows Hello's prompt, his real Edge and Chrome
   profiles, a real site's sign-in. Never with his own passwords on the
   screen: a throwaway site account, with his approval.

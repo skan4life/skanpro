@@ -15,6 +15,7 @@
   var valueOf = Object.getOwnPropertyDescriptor(Input.prototype, 'value');
   var setValue = valueOf.set, getValue = valueOf.get;
   var Ev = window.Event;
+  var setAttr = window.Element.prototype.setAttribute;
   var MAX_USER = 512, MAX_PASS = 1024;
 
   var textTypes = { '': 1, text: 1, email: 1, tel: 1, number: 1 };
@@ -39,12 +40,23 @@
     for (var i = list.indexOf(pass) - 1; i >= 0; i--) if (isText(list[i])) return list[i];
     return null;
   }
-  function hints(el) { return [el.autocomplete, el.name, el.id, el.getAttribute('aria-label'), el.placeholder].join(' '); }
+  // Where SKANPro keeps sign-ins for this site, its own list hangs under
+  // the name field; the engine's list of what was typed there before would
+  // stand over it. Such a field is told not to offer that ("off"); what it
+  // said before is kept here, and is what this script goes by.
+  var mine = false, muted = new WeakMap();
+  function auto(el) { return muted.has(el) ? muted.get(el) : el.autocomplete; }
+  function mute(el) {
+    if (!mine || !isText(el) || muted.has(el)) return;
+    muted.set(el, el.autocomplete);
+    try { setAttr.call(el, 'autocomplete', 'off'); } catch (e) {}
+  }
+  function hints(el) { return [auto(el), el.name, el.id, el.getAttribute('aria-label'), el.placeholder].join(' '); }
   // What a field is for a sign-in: the password, the username, or nothing.
   function kindOf(el) {
-    if (isPass(el)) return /new-password/.test(el.autocomplete) ? null : 'pass';
+    if (isPass(el)) return /new-password/.test(auto(el)) ? null : 'pass';
     if (!isText(el)) return null;
-    if (/\b(username|email|webauthn)\b/.test(el.autocomplete)) return 'user';
+    if (/\b(username|email|webauthn)\b/.test(auto(el))) return 'user';
     var root = scope(el);
     var pass = passwords(root);
     if (pass.length && userBefore(pass[0]) === el) return 'user';
@@ -77,6 +89,7 @@
   function enter(el) {
     var k = kindOf(el);
     if (!k) return;
+    if (k === 'user') mute(el);
     clearTimeout(away);
     current = el;
     last = el;
@@ -86,8 +99,10 @@
   }
 
   document.addEventListener('focusin', function (e) { if (e.target !== current) enter(e.target); }, true);
-  // Pressed again while it has the keyboard (the list was put away).
+  // Pressed again while it has the keyboard (the list was put away). A
+  // name field is told before the engine looks at it (D-110).
   document.addEventListener('pointerdown', function (e) {
+    if (mine && e.target instanceof Input && kindOf(e.target) === 'user') mute(e.target);
     if (e.target === document.activeElement && e.target !== current) enter(e.target);
     else if (e.target === current) { said = ''; tell('pw.field'); }
   }, true);
@@ -162,6 +177,14 @@
   // Whether this page asks for a password: after a sign-in was sent, a
   // page that asks again means it did not work.
   addEventListener('load', function () { setTimeout(look, 300); });
+  // A page with a sign-in form says so as soon as it is read, so that
+  // the browser can say whether it keeps sign-ins for the site (`known`)
+  // before the person clicks.
+  function here() {
+    if (document.querySelector('input[type=password], input[autocomplete~=username], input[autocomplete~=email], input[autocomplete~=webauthn]')) post({ t: 'pw.here' });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', here);
+  else here();
 
   // ----- filling in, when the browser asks -----
   function put(el, text) {
@@ -182,7 +205,14 @@
     if (current) leave();
     return true;
   }
+  // The browser keeps sign-ins for this site.
+  function known(origin) {
+    if (location.origin !== origin) return false;
+    mine = true;
+    fields(document).filter(function (el) { return kindOf(el) === 'user'; }).forEach(mute);
+    return true;
+  }
   try {
-    Object.defineProperty(window, '__skanproKeys', { value: Object.freeze({ fill: fill }), enumerable: false, configurable: false, writable: false });
+    Object.defineProperty(window, '__skanproKeys', { value: Object.freeze({ fill: fill, known: known }), enumerable: false, configurable: false, writable: false });
   } catch (e) {}
 })();

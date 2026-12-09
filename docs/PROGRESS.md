@@ -962,9 +962,16 @@ and takes a few minutes; those runs are not counted here.
   is not set up (D-112). Settings: Passwords (offer, fill, a row to the
   page); a "Passwords" line in the main menu after Extensions.
 - Checked: `cargo test --workspace`, clippy for Linux, Windows and macOS,
-  keys-e2e 29/29, pages-e2e all passed, snapshots looked at. Windows smoke
-  section 11 written (TESTING, "Saved passwords"); run 51 (48348737113,
-  22c38a8) on `dist-windows--claude-project-thread-dq1v44`.
+  keys-e2e 38/38, pages-e2e all passed, snapshots looked at. Windows smoke
+  section 11 written (TESTING, "Saved passwords"). Run 51 (48348737113,
+  22c38a8): the bubble, Save, the vault and its DPAPI key, the list after a
+  restart, the passwords page, Hello's answer (none on the runner: the
+  page says how to set it up) and no password in any trace or log all
+  passed; one real fault: the engine's own list of names typed before
+  stood over SKANPro's list, so a press filled the name alone. Fixed
+  (D-110, `known`), with the main menu check that counted 15 lines. The
+  other 7 failures of run 51 are the base's (Lens and the page menu, the
+  same in run 42).
 - Not done, on purpose: Google sign-in or sync (not allowed), opening
   Chrome's `v20` passwords (only by what stealers do), the list and bubble
   on macOS and Linux (no window over the page there yet), Touch ID on

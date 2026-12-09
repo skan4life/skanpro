@@ -2106,6 +2106,15 @@ tabs should be dragged to reorder and should have their sites' icons.
   Never; a changed password asks "Update". A press into the page counts as
   Later. Where SKANPro draws no window over the page (macOS and Linux so
   far) there is no list and no bubble: the page still works.
+- The engine keeps what was typed into a form's fields and offers it in a
+  list of its own under the field (general autofill, on by default). On a
+  name field that list stood over SKANPro's, and a press there filled the
+  name alone (Windows run 51). So once a page with a sign-in form is read
+  (`pw.here`), a page of a site SKANPro keeps sign-ins for is told so
+  (`known`), and its name fields get `autocomplete="off"`, which Chromium
+  honours for that list (keys.js keeps what the field said before and
+  goes by that). Other fields, and every site SKANPro keeps nothing for,
+  keep the engine's list; general autofill as a whole stays on.
 - Filling asks nothing: a person who signs in ten times a day must not be
   asked ten times. Showing, copying or exporting a password, and removing
   a passkey, ask Windows Hello first (D-112).

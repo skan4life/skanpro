@@ -138,6 +138,36 @@ async function open(at, { scale = 1 } = {}) {
   await close();
 }
 
+// ---------- the engine's own list of what was typed before ----------
+{
+  const { page, saidOf, close } = await open('https://login.example/login');
+  check('a page with a sign-in form says so once it is read', (await saidOf('pw.here')).length === 1);
+  await page.click('#u');
+  check('a name field is left as the page made it while SKANPro keeps nothing for the site', (await page.getAttribute('#u', 'autocomplete')) === 'username');
+  check('a word from another site changes nothing', (await page.evaluate(() => window.__skanproKeys.known('https://evil.example'))) === false && (await page.getAttribute('#u', 'autocomplete')) === 'username');
+  check('told that SKANPro keeps sign-ins here, the name field stops offering what was typed before', (await page.evaluate(() => window.__skanproKeys.known('https://login.example'))) === true && (await page.getAttribute('#u', 'autocomplete')) === 'off');
+  check('... the password field and the search box stay as they were', (await page.getAttribute('#p', 'autocomplete')) === null && (await page.getAttribute('#q', 'autocomplete')) === null);
+  await page.click('#p');
+  await page.click('#u');
+  check('... and it is still the name field', (await saidOf('pw.field')).pop()?.kind === 'user');
+  await close();
+}
+{
+  // A name field made after the page was told: quieted when pressed.
+  const { page, saidOf, close } = await open('https://accounts.example/step1');
+  check('a page whose name field has no such mark says nothing at first', (await saidOf('pw.here')).length === 0);
+  await page.evaluate(() => window.__skanproKeys.known('https://accounts.example'));
+  await page.evaluate(() => { const f = document.querySelector('form'); const i = document.createElement('input'); i.id = 'u2'; i.name = 'identifier'; i.type = 'email'; f.replaceChild(i, document.getElementById('u')); });
+  await page.click('#u2');
+  check('a name field the page makes later is quieted when pressed, and is the name field', (await page.getAttribute('#u2', 'autocomplete')) === 'off' && (await saidOf('pw.field')).pop()?.kind === 'user');
+  await close();
+}
+{
+  const { page, saidOf, close } = await open('https://example.org/home');
+  check('a page with no sign-in says nothing', (await saidOf('pw.here')).length === 0);
+  await close();
+}
+
 // ---------- two steps ----------
 {
   const { page, saidOf, close } = await open('https://accounts.example/step1');

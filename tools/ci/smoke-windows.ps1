@@ -1228,7 +1228,9 @@ $page = [int](((Tabs) -split " ")[1])
 $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
-Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown 14)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
+# (Its last line, Quit, counted from 0 as the rows are: rules count too.)
+$lastLine = @((MainLines $false) -split ' \| ').Count - 1
+Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown $lastLine)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
 Check "... the line that cannot be picked has no row to press" ($null -eq (MenuRow 2)) "its rows: $(Last 'menu-parts')"
 Check "... and holds the keyboard, as menus do" (((Keyboard) -eq "the window itself") -and ((Last "keyboard") -eq "menu")) (State)
 $b = Part "menu"; $m = MenuBox
@@ -2992,6 +2994,10 @@ StopApp
 # Again, as the next day: the name field offers what was kept.
 StartWatched "passwords-2" 9341 @("--window-size", "1000x660", "$site/login.html")
 Check "(the sign-in page again, after a restart)" (WaitFor 10 { (Title) -like "Login*" }) (State)
+# The engine keeps what was typed into the name field and would offer it
+# in a list of its own, over SKANPro's: the page is told not to, once it
+# is read, for a site SKANPro keeps sign-ins for.
+Check "the page is told that SKANPro keeps a sign-in for its site, before anything is pressed" (WaitFor 5 { Traced "`tpw-known" }) (PwSaid)
 Start-Sleep -Milliseconds 500
 PageButton 0
 Check "the name field offers the kept sign-in, in a list under the field" (WaitFor 5 { (Last "pw-list") -eq "1" }) (PwSaid)
