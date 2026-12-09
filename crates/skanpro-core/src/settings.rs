@@ -211,11 +211,20 @@ pub struct PasswordSettings {
     /// Under a sign-in field, show the accounts saved for the site, one
     /// press away from being filled in.
     pub fill: bool,
+    /// Bring in what is new in another browser each time SKANPro starts
+    /// (D-113): sign-ins, pages visited, the bookmarks bar as pins.
+    pub follow: bool,
+    /// The profile followed (`edge/Default`), as `import::find` names it;
+    /// empty: the one browsed in last, chosen at the next look.
+    pub follow_from: String,
+    /// The person answered the offer to follow (yes or never): it is not
+    /// put to them again.
+    pub follow_asked: bool,
 }
 
 impl Default for PasswordSettings {
     fn default() -> Self {
-        Self { offer: true, fill: true }
+        Self { offer: true, fill: true, follow: false, follow_from: String::new(), follow_asked: false }
     }
 }
 
@@ -388,6 +397,9 @@ impl Settings {
             self.search_engine = Self::default().search_engine;
         }
         self.discard_after_minutes = self.discard_after_minutes.clamp(5, 24 * 60);
+        if self.passwords.follow_from.len() > 300 {
+            self.passwords.follow_from.clear();
+        }
         self.zoom.default = crate::zoom::normal_default(self.zoom.default);
         self.accent = match parse_hex(self.accent.trim()) {
             Some(rgb) => format!("#{rgb:06X}"),
@@ -650,6 +662,10 @@ mod tests {
         s.set("passwords.offer", json!(false)).unwrap();
         assert!(!s.passwords.offer && s.passwords.fill);
         assert!(s.set("passwords.fill", json!("yes")).is_err());
+        // Following another browser is off until asked for (D-113).
+        assert!(!s.passwords.follow && s.passwords.follow_from.is_empty() && !s.passwords.follow_asked);
+        s.set("passwords.follow", json!(true)).unwrap();
+        assert!(s.passwords.follow);
         // A file from before has none: both on.
         let old: Settings = serde_json::from_str(r#"{"language":"vi"}"#).unwrap();
         assert_eq!(old.passwords, PasswordSettings::default());

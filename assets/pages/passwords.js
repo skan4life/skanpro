@@ -178,6 +178,7 @@
     if (m.updated) parts.push(t('passwords.result.updated', { n: number(m.updated) }));
     if ((m.same || 0) + (m.kept || 0)) parts.push(t('passwords.result.same', { n: number((m.same || 0) + (m.kept || 0)) }));
     if (r.visits) parts.push(t('passwords.result.visits', { n: number(r.visits) }));
+    if (r.pinned) parts.push(t('passwords.result.pinned', { n: number(r.pinned) }));
     $('pw-result-title').textContent = t('passwords.result.done');
     var more = [];
     if (r.locked) more.push(t('passwords.result.locked', { n: number(r.locked) }));
@@ -264,10 +265,18 @@
       var what = document.createElement('span');
       what.className = 'hint';
       var bits = [];
+      if (s.bookmarks) bits.push(t('passwords.import.n_bookmarks', { n: number(s.bookmarks) }));
       if (s.passwords) bits.push(t('passwords.import.n_passwords', { n: number(s.passwords) }));
       if (s.history) bits.push(t('passwords.import.n_history', { n: number(s.history) }));
       what.textContent = bits.join(' · ');
       text.append(name, what);
+      var follow = data.follow || {};
+      if (follow.on && follow.from === s.id) {
+        var on = document.createElement('span');
+        on.className = 'hint following';
+        on.textContent = t('follow.badge');
+        text.append(on);
+      }
       if (s.locked) {
         var lock = document.createElement('span');
         lock.className = 'hint lock';
@@ -293,7 +302,11 @@
         return l;
       };
       var openable = s.passwords - (s.locked || 0) > 0;
-      picks.append(pick('passwords', t('passwords.import.what.passwords'), openable, openable), pick('history', t('passwords.import.what.history'), s.history > 0, s.history > 0));
+      picks.append(
+        pick('passwords', t('passwords.import.what.passwords'), openable, openable),
+        pick('bookmarks', t('passwords.import.what.bookmarks'), s.bookmarks > 0, s.bookmarks > 0),
+        pick('history', t('passwords.import.what.history'), s.history > 0, s.history > 0)
+      );
       var go = document.createElement('button');
       go.type = 'button';
       go.className = 'btn small primary';
@@ -302,11 +315,58 @@
       go.textContent = taking ? t('passwords.import.taking') : t('passwords.import.go');
       go.addEventListener('click', function () {
         var boxes = picks.querySelectorAll('input');
-        post({ t: 'passwords.take', id: s.id, passwords: boxes[0].checked, history: boxes[1].checked });
+        post({ t: 'passwords.take', id: s.id, passwords: boxes[0].checked, bookmarks: boxes[1].checked, history: boxes[2].checked });
       });
       r.append(tile, text, picks, go);
       list.append(r);
     });
+  }
+
+  // Every start, from the browser chosen (D-113).
+  function sourceName(s) { return s.profile ? s.name + ' · ' + s.profile : s.name; }
+  function renderFollow() {
+    var data = state.passwords || {};
+    var follow = data.follow || {};
+    var sources = (data.sources || []).slice().sort(function (a, b) { return (b.used || 0) - (a.used || 0); });
+    $('pw-follow-part').hidden = !sources.length && !follow.on;
+    var select = $('pw-follow-from');
+    select.setAttribute('aria-label', t('follow.from'));
+    select.textContent = '';
+    sources.forEach(function (s) {
+      var o = document.createElement('option');
+      o.value = s.id;
+      o.textContent = sourceName(s);
+      select.append(o);
+    });
+    var followed = sources.filter(function (s) { return s.id === follow.from; })[0];
+    if (follow.from && !followed) {
+      // Followed, though the list does not have it (not looked for yet).
+      var o = document.createElement('option');
+      o.value = follow.from;
+      o.textContent = follow.from.split('/')[0];
+      select.append(o);
+    }
+    if (follow.from) select.value = follow.from;
+    select.hidden = sources.length < 2;
+    $('pw-follow').checked = !!follow.on;
+    var browser = followed ? followed.name : (follow.from ? follow.from.split('/')[0] : t('follow.latest'));
+    var hint;
+    var r = follow.report;
+    if (!follow.on) hint = t('follow.hint.off');
+    else if (follow.looking) hint = t('follow.looking', { browser: browser });
+    else if (r && r.gone) hint = t('follow.gone', { browser: browser });
+    else {
+      hint = t('follow.hint.on', { browser: browser });
+      if (r && r.at) {
+        var got = [];
+        if (r.passwords) got.push(t('passwords.import.n_passwords', { n: number(r.passwords) }));
+        if (r.pinned) got.push(t('passwords.import.n_bookmarks', { n: number(r.pinned) }));
+        if (r.visits) got.push(t('passwords.import.n_history', { n: number(r.visits) }));
+        var at = new Intl.DateTimeFormat(state.lang, { timeStyle: 'short' }).format(new Date(r.at * 1000));
+        hint += ' ' + (got.length ? t('follow.last', { time: at, what: got.join(' · ') }) : t('follow.last.nothing', { time: at }));
+      }
+    }
+    $('pw-follow-hint').textContent = hint;
   }
 
   function render() {
@@ -316,6 +376,7 @@
     renderPasskeys();
     renderNever();
     renderSources();
+    renderFollow();
     var data = state.passwords || {};
     var ready = data.state === 'ready';
     ['pw-import', 'pw-add', 'pw-export'].forEach(function (id) { $(id).disabled = !ready; });
@@ -452,6 +513,13 @@
     });
     $('pw-empty-import').addEventListener('click', function () { $('pw-import').click(); });
     $('pw-import-close').addEventListener('click', function () { close($('pw-import-sheet')); });
+    $('pw-follow').addEventListener('change', function () {
+      var select = $('pw-follow-from');
+      post({ t: 'passwords.follow', id: this.checked ? (select.value || '') : '' });
+    });
+    $('pw-follow-from').addEventListener('change', function () {
+      if ($('pw-follow').checked) post({ t: 'passwords.follow', id: this.value });
+    });
     $('pw-export').addEventListener('click', function () { post({ t: 'passwords.export' }); });
     $('pw-result-close').addEventListener('click', function () { post({ t: 'passwords.result.clear' }); });
     $('pw-notice-act').addEventListener('click', function () {
@@ -530,7 +598,10 @@
     state = data;
     t = translate;
     post = send;
+    var first = !bound;
     if (!bound) { bound = true; bind(); }
     render();
+    // Sent here from the settings (D-113): the import sheet, open.
+    if (first && location.hash === '#import' && data.passwords && data.passwords.state === 'ready') $('pw-import').click();
   };
 })();

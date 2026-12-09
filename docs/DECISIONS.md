@@ -2949,3 +2949,54 @@ tabs should be dragged to reorder and should have their sites' icons.
   it the box stays. The Windows smoke test does the same in SKANPro, and
   checks that with the switch off the box stays. Windows only for now (the
   frames of a page are not reachable in wry on Linux and macOS).
+
+## D-113 Bring in another browser at every start, as Edge does; the bookmarks bar becomes pins (accepted, my call; the owner asked for sync "khi đăng nhập tài khoản gg hay edge", and for SKANPro to copy from Edge or Chrome by itself "như mấy trình duyệt kia", showing Edge's "Nhập dữ liệu trình duyệt" page)
+
+- What Edge does: its import page reads the other browser's files on the
+  PC (as D-111 does), and "Nhập dữ liệu duyệt web mỗi lần khởi chạy" does
+  it again at every start. Its "Đăng nhập bằng Google" button in the Chrome
+  dialog is, most likely, Google's Data Portability API (my reading, not
+  said by Microsoft): an archive of Chrome's bookmarks, history and
+  autofill made by Google for a signed-in person. That API has no scope
+  for passwords, is open only to people in the EEA, Switzerland and the
+  UK, its Chrome scopes are "restricted" (an app for everyone needs
+  Google's verification and a yearly security assessment), and an app in
+  "Testing" serves at most 100 listed people, each warned that it is not
+  verified and asked again after 7 days (RESEARCH 18.6). So SKANPro does
+  not build it now: everything it could bring, the files on the PC
+  already give, without an account and without anything leaving the PC.
+  It can be added later if the owner makes a Google Cloud project for it.
+- The import page is now "Nhập dữ liệu trình duyệt", like Edge's: each
+  browser profile with what it has (passwords, bookmarks on its bar,
+  pages), ticks for passwords, bookmarks and history, and the profile
+  used last first. The bookmarks bar's links become pinned shortcuts
+  (D-093), in its order; folders on the bar are left out (a pin is one
+  page); http(s) only; never more than pins allow.
+- "Nhập mỗi lần khởi động" (`passwords.follow`, off by default): SKANPro
+  looks at the chosen profile (or the one used last) 3 s after the start,
+  every 30 minutes, and when its window comes back after 2 minutes or
+  more, on a thread of its own. The size and time of the profile's files
+  are kept (`follow.json`): when nothing changed nothing is read. Pages
+  come in from the last one brought on; new links on the bar are pinned,
+  links taken off the bar are unpinned, a pin the person took out stays
+  out.
+- Passwords follow the other browser, without ever touching what is the
+  person's own here: a new sign-in there comes in; a changed password
+  there changes here if it was not changed here since; a sign-in taken
+  out there goes here only when every file was read whole and it was
+  missing at two looks in a row (the second 10 s after the first, reading
+  the files again, so a file caught half written cannot take anything
+  out); one taken out here is remembered and not brought back unless
+  changed there later; a sign-in saved or edited here is the person's.
+  Which sign-ins came from where is kept inside the sealed vault, not in
+  a file of its own. Switching it off forgets that, and what came stays.
+- The offer: a few seconds after a start, if another browser on the PC
+  has something, the save bubble (with an arrow in place of the key) asks
+  "Mang dữ liệu từ Edge sang?" with what it would bring, "Mang sang",
+  "Để sau", "Không". Once a start at most; "Không" never again; it gives
+  way to a password bubble or list. Windows only for now (where SKANPro
+  draws over the page); on macOS and Linux the switch is on the
+  passwords page and in settings.
+- Not a sync between computers: that needs a place both can reach, which
+  is asked of the owner on its own (cross-device card). What is here
+  follows one profile on this PC, one way.

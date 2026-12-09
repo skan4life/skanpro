@@ -1280,3 +1280,39 @@ minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
+
+### 2026-12-09 (thread "Đồng bộ từ Edge, Chrome và tài khoản": bring in another browser at every start; branch `claude/project-thread-dq1v44`)
+- His asks, verbatim: "Còn phần đồng bộ hoá cũng rất là cùi, tìm cách sao
+  đồng bộ khi đăng nhập tài khoảng đi, tài khoảng gg hay edge gì đó! xong
+  nếu máy có sẵn thì sẽ có phần dồng bộ hoá tự động sao chép từ edge hoặc
+  chrom qua cho nhanh!", then "ủa chứ không được như mấ trình duyệt kia à?
+  tự lấy dự liệu" with Edge's "Nhập dữ liệu trình duyệt" page and its
+  Chrome dialog (a Google sign-in button) as pictures.
+- Researched (RESEARCH 18.6): Edge's page reads the files on the PC and
+  can do it at every start; its Google button is most likely Google's Data
+  Portability API: bookmarks, history and autofill, no passwords, EEA,
+  Switzerland and UK only, restricted scopes (verification and a yearly
+  security assessment for an app open to everyone, 100 warned test users
+  and 7-day consents without). Not built (D-113).
+- Built (D-113): the import page is now "Nhập dữ liệu trình duyệt" with
+  passwords, bookmarks and history ticks; the bookmarks bar comes in as
+  pinned shortcuts; "Nhập mỗi lần khởi động" (`passwords.follow`, on the
+  passwords page and in settings) follows one profile: a look 3 s after
+  the start, every 30 minutes and when the window comes back after 2
+  minutes, skipped when its files did not change; new and changed
+  sign-ins, new pages and the bar's links follow; a sign-in taken out
+  there goes at a second whole look 10 s later; what the person saved,
+  changed or took out here is theirs. Windows: the save bubble (an arrow
+  in place of the key) offers it once a few seconds after a start, with
+  what it would bring; "Không" never asks again.
+- Checked: `cargo test --workspace`, clippy for Linux, Windows and macOS,
+  pages-e2e (every new check passed; the two eyes checks that failed are
+  the new tab page thread's), snapshots `passwords-*-follow.png` looked at
+  (the browser's short name and the counts fit). Windows smoke section
+  11b written (TESTING, "Bringing in another browser at every start"):
+  an Edge profile made on the runner with DPAPI and AES-GCM as Edge keeps
+  it.
+- Not done: Google sign-in (above); sync between two computers (asked of
+  the owner on a card: through his OneDrive or Google Drive folder,
+  sealed end to end, or not at all); the offer on macOS and Linux (no
+  window over the page there yet).

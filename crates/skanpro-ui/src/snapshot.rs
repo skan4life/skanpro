@@ -1593,6 +1593,7 @@ fn saved_passwords_under_a_field_and_the_save_bubble() {
         // After a sign-in: save it?
         shell.show_keys(
             KeyView::Save {
+                icon: crate::icons::Icon::Key,
                 title: "Lưu mật khẩu cho github.com?".into(),
                 user: "duy.le".into(),
                 dots: "••••••••••".into(),
@@ -1615,6 +1616,22 @@ fn saved_passwords_under_a_field_and_the_save_bubble() {
         shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
         shell.input(Input::Up { button: Button::Left }, &mut clip);
         assert_eq!(shell.take_actions(), vec![UiAction::Keys(KeyPart::Save)]);
+        // The same bubble offers to bring things in from another browser
+        // (D-113), with its arrow.
+        shell.show_keys(
+            KeyView::Save {
+                icon: crate::icons::Icon::Download,
+                title: "Mang dữ liệu từ Edge sang?".into(),
+                user: "15 dấu trang · 183 mật khẩu · lịch sử".into(),
+                dots: "Duy".into(),
+                save: "Mang sang".into(),
+                later: "Để sau".into(),
+                never: "Không".into(),
+            },
+            RectF::new(0.0, 0.0, 0.0, 0.0),
+        );
+        settle(&mut shell);
+        shell.keys_pixels().save_png(dir.join(format!("{name}-follow.png"))).unwrap();
         // In fullscreen nothing of it shows.
         shell.set_hidden(true);
         assert!(shell.keys_rect().is_none());

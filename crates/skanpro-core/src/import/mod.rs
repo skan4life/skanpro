@@ -1,8 +1,9 @@
 //! Bringing in what the person has in other browsers (D-111): their saved
-//! passwords and the pages they visited, from Edge, Chrome, Cốc Cốc,
-//! Brave, Opera, Vivaldi and Firefox on this computer. Only when the person
-//! presses for it, one browser profile at a time, and nothing leaves the
-//! computer.
+//! passwords, the pages they visited and the links on their bookmarks bar,
+//! from Edge, Chrome, Cốc Cốc, Brave, Opera, Vivaldi and Firefox on this
+//! computer. Only when the person presses for it, or once they asked for
+//! it to happen on every start (D-113), one browser profile at a time, and
+//! nothing leaves the computer.
 //!
 //! `find` looks and counts without opening any password; `take` opens
 //! them. Both read files that may be large and take the system's key
@@ -13,6 +14,7 @@ pub mod chromium;
 pub mod crypt;
 pub mod der;
 pub mod firefox;
+pub mod follow;
 
 use crate::vault::Incoming;
 use serde::Serialize;
@@ -67,10 +69,23 @@ pub struct Source {
     pub locked: usize,
     pub lock: Option<Lock>,
     pub history: usize,
+    /// Links on its bookmarks bar.
+    pub bookmarks: usize,
+    /// When the person last browsed in it (its history file last changed),
+    /// Unix seconds: the one used last is the one offered (D-113).
+    pub used: u64,
     #[serde(skip)]
     dir: PathBuf,
     #[serde(skip)]
     root: PathBuf,
+}
+
+impl Source {
+    /// The browser's everyday name, without the maker: "Edge", "Chrome",
+    /// "Firefox". For a short line such as the offer's question.
+    pub fn short_name(&self) -> &'static str {
+        ["Microsoft ", "Google ", "Mozilla "].iter().find_map(|maker| self.name.strip_prefix(maker)).unwrap_or(self.name)
+    }
 }
 
 fn profile_id(browser: &str, dir: &std::path::Path) -> String {
@@ -85,34 +100,98 @@ pub fn find(env: &Env) -> Vec<Source> {
         for (profile, dir) in chromium::profiles(&root) {
             let (passwords, locked) = chromium::count_logins(&dir);
             let history = chromium::count_history(&dir);
-            if passwords + history > 0 {
+            let bookmarks = chromium::bookmarks(&dir).map_or(0, |b| b.len());
+            if passwords + history + bookmarks > 0 {
                 let lock = (locked > 0).then_some(Lock::AppBound);
-                out.push(Source { id: profile_id(brand.id, &dir), browser: brand.id, name: brand.name, profile, passwords, locked, lock, history, dir, root: root.clone() });
+                let used = changed_at(&dir.join("History"));
+                out.push(Source { id: profile_id(brand.id, &dir), browser: brand.id, name: brand.name, profile, passwords, locked, lock, history, bookmarks, used, dir, root: root.clone() });
             }
         }
     }
-    let firefox_root = if cfg!(windows) {
-        env.app_data.as_ref().map(|d| d.join("Mozilla").join("Firefox"))
-    } else if cfg!(target_os = "macos") {
-        env.home.as_ref().map(|h| h.join("Library").join("Application Support").join("Firefox"))
-    } else {
-        env.home.as_ref().map(|h| h.join(".mozilla").join("firefox"))
-    };
-    if let Some(root) = firefox_root {
+    if let Some(root) = firefox_root(env) {
         for (profile, dir) in firefox::profiles(&root) {
             let passwords = firefox::count_logins(&dir);
             let history = firefox::count_history(&dir);
-            if passwords + history == 0 {
+            let bookmarks = firefox::bookmarks(&dir).map_or(0, |b| b.len());
+            if passwords + history + bookmarks == 0 {
                 continue;
             }
             // Opening the key is cheap and says whether a primary password
             // stands in the way, which the person had better know first.
             let lock = (passwords > 0 && firefox::key(&dir, b"") == Err(firefox::Locked::PrimaryPassword)).then_some(Lock::PrimaryPassword);
             let locked = if lock.is_some() { passwords } else { 0 };
-            out.push(Source { id: profile_id("firefox", &dir), browser: "firefox", name: "Mozilla Firefox", profile, passwords, locked, lock, history, dir, root: root.clone() });
+            let used = changed_at(&dir.join("places.sqlite")).max(changed_at(&dir.join("places.sqlite-wal")));
+            out.push(Source { id: profile_id("firefox", &dir), browser: "firefox", name: "Mozilla Firefox", profile, passwords, locked, lock, history, bookmarks, used, dir, root: root.clone() });
         }
     }
     out
+}
+
+/// When a file last changed, Unix seconds (0: not there).
+fn changed_at(path: &std::path::Path) -> u64 {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
+}
+
+/// The profile to offer to follow (D-113): the one browsed in last, among
+/// those with something SKANPro can bring in (not only locked passwords).
+pub fn pick(sources: &[Source]) -> Option<&Source> {
+    sources.iter().filter(|s| s.passwords.saturating_sub(s.locked) + s.history + s.bookmarks > 0).max_by_key(|s| s.used)
+}
+
+/// A mark of how things stand in a profile's files (their sizes and times):
+/// when it is the same as last time, nothing there changed and nothing is
+/// read (D-113).
+pub fn stamp(source: &Source) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let files = if source.browser == "firefox" { firefox::watched(&source.dir) } else { chromium::watched(&source.dir) };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for f in files {
+        match std::fs::metadata(&f) {
+            Ok(m) => (m.len(), m.modified().ok()).hash(&mut h),
+            Err(_) => 0u8.hash(&mut h),
+        }
+    }
+    h.finish()
+}
+
+/// The profile named `id` (as `find` names them), without counting what
+/// is in it: for a look at the browser followed (D-113), which reads only
+/// what changed.
+pub fn find_one(env: &Env, id: &str) -> Option<Source> {
+    let (browser, _) = id.split_once('/')?;
+    let bare = |browser: &'static str, name: &'static str, profile: String, dir: PathBuf, root: PathBuf| Source {
+        id: id.to_string(),
+        browser,
+        name,
+        profile,
+        passwords: 0,
+        locked: 0,
+        lock: None,
+        history: 0,
+        bookmarks: 0,
+        used: 0,
+        dir,
+        root,
+    };
+    if browser == "firefox" {
+        let root = firefox_root(env)?;
+        let (profile, dir) = firefox::profiles(&root).into_iter().find(|(_, dir)| profile_id("firefox", dir) == id)?;
+        return Some(bare("firefox", "Mozilla Firefox", profile, dir, root));
+    }
+    let brand = chromium::brand(browser)?;
+    let root = chromium::root(brand, env)?;
+    let (profile, dir) = chromium::profiles(&root).into_iter().find(|(_, dir)| profile_id(brand.id, dir) == id)?;
+    Some(bare(brand.id, brand.name, profile, dir, root))
+}
+
+fn firefox_root(env: &Env) -> Option<PathBuf> {
+    if cfg!(windows) {
+        env.app_data.as_ref().map(|d| d.join("Mozilla").join("Firefox"))
+    } else if cfg!(target_os = "macos") {
+        env.home.as_ref().map(|h| h.join("Library").join("Application Support").join("Firefox"))
+    } else {
+        env.home.as_ref().map(|h| h.join(".mozilla").join("firefox"))
+    }
 }
 
 /// What to bring in.
@@ -120,6 +199,10 @@ pub fn find(env: &Env) -> Vec<Source> {
 pub struct What {
     pub passwords: bool,
     pub history: bool,
+    /// The links on the bookmarks bar, which become pinned shortcuts.
+    pub bookmarks: bool,
+    /// Only pages visited after this (Unix seconds); 0: all.
+    pub since: u64,
 }
 
 /// What came out of a profile.
@@ -135,39 +218,56 @@ pub struct Taken {
     pub locked: usize,
     /// Passwords that should have opened and did not.
     pub failed: usize,
+    /// Every password there was read (opened, or known to be locked): one
+    /// not among `logins` is not in that browser any more.
+    pub whole: bool,
+    /// The bookmarks bar's links, when asked for and readable.
+    pub bar: Option<Vec<(String, String)>>,
 }
 
 /// Open what `source` has. `limit` caps the pages of history, the latest kept.
 pub fn take(source: &Source, what: What, keys: &dyn Keys, limit: usize) -> Taken {
     let mut taken = Taken::default();
     if source.browser == "firefox" {
-        if what.passwords && source.passwords > 0 {
-            match firefox::key(&source.dir, b"") {
-                Ok(key) => {
-                    let (logins, failed) = firefox::logins(&source.dir, &key);
-                    taken.logins = logins;
-                    taken.failed = failed;
+        if what.passwords {
+            let there = firefox::count_logins(&source.dir);
+            taken.whole = firefox::logins_whole(&source.dir);
+            if there > 0 {
+                match firefox::key(&source.dir, b"") {
+                    Ok(key) => {
+                        let (logins, failed) = firefox::logins(&source.dir, &key);
+                        taken.logins = logins;
+                        taken.failed = failed;
+                    }
+                    Err(firefox::Locked::PrimaryPassword) => taken.locked = there,
+                    Err(firefox::Locked::NoKey) => taken.failed = there,
                 }
-                Err(firefox::Locked::PrimaryPassword) => taken.locked = source.passwords,
-                Err(firefox::Locked::NoKey) => taken.failed = source.passwords,
             }
+            taken.whole &= taken.failed == 0;
         }
         if what.history {
-            taken.visits = firefox::history(&source.dir, limit);
+            taken.visits = firefox::history(&source.dir, limit, what.since);
+        }
+        if what.bookmarks {
+            taken.bar = firefox::bookmarks(&source.dir);
         }
         return taken;
     }
     let Some(brand) = chromium::brand(source.browser) else { return taken };
-    if what.passwords && source.passwords > 0 {
+    if what.passwords {
         let key = chromium::key(brand, &source.root, keys);
         let got = chromium::logins(&source.dir, &key, keys);
         taken.logins = got.logins;
         taken.never = got.never;
         taken.locked = got.locked;
         taken.failed = got.failed;
+        taken.whole = got.whole;
     }
     if what.history {
-        taken.visits = chromium::history(&source.dir, limit);
+        taken.visits = chromium::history(&source.dir, limit, what.since);
+    }
+    if what.bookmarks {
+        taken.bar = chromium::bookmarks(&source.dir);
     }
     taken
 }
@@ -217,16 +317,36 @@ mod tests {
         assert_eq!(ids, ["edge/Default", "firefox/x.default"]);
         let edge = &found[0];
         assert_eq!((edge.name, edge.profile.as_str(), edge.passwords, edge.locked, edge.lock, edge.history), ("Microsoft Edge", "Duy", 2, 1, Some(Lock::AppBound), 3));
-        let taken = take(edge, What { passwords: true, history: true }, &keys, 1);
+        assert_eq!(edge.short_name(), "Edge");
+        let taken = take(edge, What { passwords: true, history: true, ..What::default() }, &keys, 1);
         assert_eq!(taken.logins.len(), 1);
         assert_eq!(taken.locked, 1);
         assert_eq!(taken.visits.len(), 1, "the limit holds");
         assert_eq!(taken.visits[0].0, "https://vnexpress.net/", "the latest first");
-        let only_history = take(edge, What { passwords: false, history: true }, &keys, 10);
+        let only_history = take(edge, What { history: true, ..What::default() }, &keys, 10);
         assert!(only_history.logins.is_empty());
         let fx = &found[1];
-        assert_eq!((fx.passwords, fx.lock, fx.history), (2, None, 2));
-        let taken = take(fx, What { passwords: true, history: false }, &keys, 10);
+        assert_eq!((fx.passwords, fx.lock, fx.history, fx.bookmarks), (2, None, 2, 2));
+        // One profile by its name, for a look at the one followed.
+        let one = find_one(&env, "edge/Default").unwrap();
+        assert_eq!((one.browser, one.dir.clone()), ("edge", edge.dir.clone()));
+        assert_eq!(find_one(&env, "firefox/x.default").unwrap().dir, fx.dir);
+        assert!(find_one(&env, "edge/Profile 9").is_none() && find_one(&env, "nonsense").is_none() && find_one(&env, "edge/../x").is_none());
+        // The same files, the same mark; a change there, another.
+        let mark = stamp(&one);
+        assert_eq!(stamp(&one), mark);
+        std::fs::write(one.dir.join("Bookmarks"), "{}").unwrap();
+        assert_ne!(stamp(&one), mark);
+        // The one offered is the one browsed in last.
+        let mut two = found.clone();
+        two[0].used = 10;
+        two[1].used = 20;
+        assert_eq!(pick(&two).unwrap().id, "firefox/x.default");
+        two[1].passwords = 0;
+        two[1].history = 0;
+        two[1].bookmarks = 0;
+        assert_eq!(pick(&two).unwrap().id, "edge/Default", "nothing to bring from the other");
+        let taken = take(fx, What { passwords: true, ..What::default() }, &keys, 10);
         assert_eq!(taken.logins.len(), 2);
         assert!(taken.visits.is_empty());
     }

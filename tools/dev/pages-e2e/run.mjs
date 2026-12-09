@@ -51,7 +51,7 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
     mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
-    passwords: { offer: true, fill: true },
+    passwords: { offer: true, fill: true, follow: false, follow_from: '', follow_asked: false },
     zoom: { default: 100, per_site: true },
   };
 }
@@ -1281,13 +1281,13 @@ const LOGINS = [
   login(6, 'vnexpress.net', 'an@example.com', 5, { note: 'Tài khoản đọc báo' }),
 ];
 const SOURCES = [
-  { id: 'chrome/Default', browser: 'chrome', name: 'Google Chrome', profile: 'Người 1', passwords: 214, locked: 214, lock: 'app-bound', history: 5012 },
-  { id: 'edge/Default', browser: 'edge', name: 'Microsoft Edge', profile: 'Hồ sơ 1', passwords: 38, locked: 0, lock: null, history: 1288 },
-  { id: 'coccoc/Default', browser: 'coccoc', name: 'Cốc Cốc', profile: '', passwords: 12, locked: 0, lock: null, history: 340 },
-  { id: 'firefox/abc.default-release', browser: 'firefox', name: 'Mozilla Firefox', profile: 'default-release', passwords: 9, locked: 9, lock: 'primary-password', history: 77 },
+  { id: 'chrome/Default', browser: 'chrome', name: 'Google Chrome', profile: 'Người 1', passwords: 214, locked: 214, lock: 'app-bound', history: 5012, bookmarks: 7, used: NOW - 86400 * 30 },
+  { id: 'edge/Default', browser: 'edge', name: 'Microsoft Edge', profile: 'Hồ sơ 1', passwords: 38, locked: 0, lock: null, history: 1288, bookmarks: 15, used: NOW - 600 },
+  { id: 'coccoc/Default', browser: 'coccoc', name: 'Cốc Cốc', profile: '', passwords: 12, locked: 0, lock: null, history: 340, bookmarks: 0, used: NOW - 86400 * 200 },
+  { id: 'firefox/abc.default-release', browser: 'firefox', name: 'Mozilla Firefox', profile: 'default-release', passwords: 9, locked: 9, lock: 'primary-password', history: 77, bookmarks: 3, used: NOW - 86400 * 400 },
 ];
 function pw(more = {}) {
-  return { state: 'ready', items: LOGINS, never: ['https://bank.example.vn'], unlocked: false, hello: true, passkeys: [{ id: 'a1b2', site: 'google.com', user: 'an.nguyen@gmail.com', display: 'An Nguyễn', removable: true }, { id: 'c3d4', site: 'github.com', user: 'an-nguyen', display: 'an-nguyen', removable: true }], sources: null, looking: false, taking: null, result: null, undo: null, can_import_files: true, ...more };
+  return { state: 'ready', items: LOGINS, never: ['https://bank.example.vn'], unlocked: false, hello: true, passkeys: [{ id: 'a1b2', site: 'google.com', user: 'an.nguyen@gmail.com', display: 'An Nguyễn', removable: true }, { id: 'c3d4', site: 'github.com', user: 'an-nguyen', display: 'an-nguyen', removable: true }], sources: null, looking: false, taking: null, result: null, undo: null, can_import_files: true, follow: { on: false, from: '', looking: false, report: null }, ...more };
 }
 {
   const { page, said, errors, close } = await open('passwords', boot({ page: 'passwords', passwords: pw() }));
@@ -1407,10 +1407,26 @@ function pw(more = {}) {
   await page.locator('#pw-import-sheet details summary').click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(out, 'passwords-import-dark.png') });
-  await page.locator('.pw-source').nth(1).locator('input').nth(1).uncheck();
+  check('passwords: a browser\'s bookmarks bar is counted', (await page.locator('.pw-source').nth(1).locator('.hint').first().textContent()).startsWith('15 '));
+  check('passwords: one without bookmarks cannot tick them', await page.locator('.pw-source').nth(2).locator('input').nth(1).isDisabled());
+  await page.locator('.pw-source').nth(1).locator('input').nth(2).uncheck();
   await page.locator('.pw-source').nth(1).locator('button').click();
   const take = (await said()).filter(m => m.t === 'passwords.take').pop();
-  check('passwords: Import takes what is ticked', take && take.id === 'edge/Default' && take.passwords === true && take.history === false, take);
+  check('passwords: Import takes what is ticked', take && take.id === 'edge/Default' && take.passwords === true && take.bookmarks === true && take.history === false, take);
+  // Every start (D-113): off, the browser used last first in the list.
+  check('passwords: importing on every start is offered, off', await page.locator('#pw-follow-part').isVisible() && !(await page.locator('#pw-follow').isChecked()));
+  check('passwords: ... from the browser used last, first', (await page.inputValue('#pw-follow-from')) === 'edge/Default' && (await page.locator('#pw-follow-from option').count()) === 4);
+  await page.locator('#pw-follow').click();
+  check('passwords: turning it on asks the app to follow that browser', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === 'edge/Default');
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES, follow: { on: true, from: 'edge/Default', looking: false, report: { at: NOW - 120, passwords: 3, pinned: 2, visits: 41, removed: 0, locked: 0 } } }) }));
+  check('passwords: followed, its row says so', (await page.locator('.pw-source').nth(1).locator('.following').count()) === 1 && (await page.locator('.following').count()) === 1);
+  const followHint = await page.locator('#pw-follow-hint').textContent();
+  check('passwords: ... and the last look says what came', followHint.includes('Microsoft Edge') && followHint.includes('41') && followHint.includes(STRINGS.vi['passwords.import.n_bookmarks'].replace('{n}', '2')), followHint);
+  await page.screenshot({ path: path.join(out, 'passwords-follow-dark.png') });
+  await page.selectOption('#pw-follow-from', 'chrome/Default');
+  check('passwords: another browser chosen is followed instead', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === 'chrome/Default');
+  await page.locator('#pw-follow').click();
+  check('passwords: turned off, it follows none', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === '');
   await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES, taking: 'edge/Default' }) }));
   check('passwords: while one is being brought in, the others wait', await page.locator('.pw-source').nth(2).locator('button').isDisabled() && (await page.locator('.pw-source').nth(1).locator('button').textContent()) === STRINGS.vi['passwords.import.taking']);
   // A CSV file, read by the page.
@@ -1444,6 +1460,8 @@ function pw(more = {}) {
   check('settings: the passwords part has its two switches, on', await page.locator('[data-setting="passwords.offer"]').isChecked() && await page.locator('[data-setting="passwords.fill"]').isChecked());
   await page.locator('[data-setting="passwords.fill"]').click();
   check('settings: a switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.fill' && m.value === false));
+  check('settings: importing on every start is there, off', (await page.locator('[data-setting="passwords.follow"]').count()) === 1 && !(await page.locator('[data-setting="passwords.follow"]').isChecked()));
+  check('settings: ... beside the way to the import page', (await page.locator('a[href="passwords#import"]').count()) === 1);
   await page.screenshot({ path: path.join(out, 'settings-passwords.png') });
   await close();
 }

@@ -63,6 +63,10 @@ impl DataDirs {
     pub fn passwords_key(&self) -> PathBuf {
         self.root.join("passwords.key")
     }
+    /// What following another browser remembers (D-113).
+    pub fn follow(&self) -> PathBuf {
+        self.root.join("follow.json")
+    }
     /// The sizes chosen for sites (D-090).
     pub fn zoom(&self) -> PathBuf {
         self.root.join("zoom.json")
