@@ -1,0 +1,770 @@
+PASS  the test pages are served
+PASS  ... on the addresses of the other test sites too
+PASS  Shield's data pack is beside the program
+note: this script, and so the program it starts, runs as an administrator: True
+PASS  the window comes up
+window shown 243 ms after the launch, by this script's clock
+PASS  the new tab page loads
+window handle 131462, dpi 96, title 'SKANPro'
+memory, new tab page only:
+
+ProcessName      Id  WS_MB Private_MB
+-----------      --  ----- ----------
+msedgewebview2 5076  38.00      10.90
+msedgewebview2 6936  18.50       7.40
+msedgewebview2 7068  43.30      23.10
+msedgewebview2 7248   9.20       2.60
+msedgewebview2 7376 100.60      31.50
+msedgewebview2 8576  42.80      16.60
+skanpro        8244  41.80      15.60
+total private: 107.7 MB in 7 processes
+note: the exe carries 1 icon(s)
+note: icon-exe: 32 x 32, 105 red and 72 white pixels of 1024
+PASS  the exe shows our icon
+note: icon-window-small: 16 x 16, 27 red and 12 white pixels of 256
+PASS  the window shows it too, in lists of windows
+note: icon-window-large: 32 x 32, 105 red and 72 white pixels of 1024
+PASS  ... and on the taskbar
+PASS  the exe says what it is
+PASS  ... and carries its manifest, with the version filled in
+PASS  the program starts on a computer that has nothing but Windows (it asks for no runtime libraries)
+note: the system's controls (comctl32.dll) come from: 'C:\Windows\WinSxS\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.33648_none_ee38cd5ddaee2cd9\comctl32.dll'
+window 54 50 916 628, content 62 50 900 620, work area 0 0 1024 720
+PASS  no title bar: the content starts at the window's top edge
+PASS  the content has the size asked for
+PASS  the window is whole on the screen
+PASS  ... and in the middle of it
+note: as it started: (title: SKANPro | tabs: 1 0 | keyboard: the window itself | the app: keyboard shell, address on 0)
+PASS  a new tab has the keyboard in its address bar
+PASS  what is typed goes into the address bar
+PASS  a click in the page gives the page the keyboard
+PASS  a letter typed on the new tab page lands in the address bar, and the keyboard follows it
+PASS  ... so the next letter is typed there directly
+PASS  Esc hands the keyboard back to the page
+PASS  Ctrl+L inside a page takes it for the address bar, and types nothing there
+PASS  an address typed there arrives whole
+PASS  Enter loads it
+PASS  ... and the page has the keyboard
+PASS  Ctrl+T inside a page opens a tab
+PASS  ... with the keyboard in its address bar
+PASS  Ctrl+W closes it
+PASS  ... and the page behind has the keyboard again
+PASS  window.open opens a tab, in front
+PASS  window.close() closes it; the two pages could talk
+PASS  a window that closes itself comes and goes
+PASS  an empty window can be written into by its opener
+PASS  ... and closed
+PASS  a target=_blank link opens a tab
+PASS  ... which closes
+PASS  a link clicked with the middle button opens its tab behind the page
+PASS  ... which stays in front and keeps the keyboard
+PASS  Ctrl with a click opens the next one behind as well
+PASS  ... in the order they were clicked: the first beside the page
+PASS  ... then the second
+PASS  (both closed)
+PASS  Shift with them brings the tab to the front
+PASS  (closed)
+PASS  a window that a script opens for a click with Ctrl goes behind too
+PASS  ... and the two pages can talk all the same
+PASS  (closed)
+PASS  a plain link clicked with the middle button opens in a tab behind the page
+PASS  ... and the page stays where it was
+PASS  ... with the link's page in the new tab
+PASS  (closed)
+PASS  ... and so with Ctrl and a click
+PASS  (closed)
+PASS  the browser's window was told of every button that went down over a page, and of the keys held with it
+note: what the browser made of each window that was asked for (who asked, where the tab goes, ms since the button went down): window-asked clicked in front 81; window-asked clicked in front 78; window-asked clicked in front 79; window-asked clicked in front 79; window-asked clicked behind 80; window-asked clicked behind 81; window-asked clicked in front 81; window-asked clicked behind 80; window-asked clicked behind 72; window-asked clicked behind 80
+PASS  a page nobody clicked on may not start sound
+PASS  ... but on a site the browser has named to the engine it plays, a moment after the page began
+note: sound on the named site, with the page's first script and a quarter of a second later: 'Sound on 127.0.0.5: refused, later plays - SKANPro'
+PASS  ... and the engine took every site it was told: YouTube's three and the test's
+PASS  a window nobody clicked for is refused
+PASS  ... and no tab appears
+PASS  the fullscreen test page loads
+PASS  a page can fill the screen
+PASS  Esc gives the window back as it was
+PASS  our maximise button maximises
+PASS  maximised, the content covers the work area and no more
+PASS  ... and puts the window back
+PASS  the empty part of the top bar moves the window
+PASS  a double click there maximises
+PASS  ... and another restores
+PASS  the top edge resizes the window
+PASS  the bottom edge resizes the window
+note: after a click on the desktop: (title: Fullscreen: off - SKANPro | tabs: 1 0 | keyboard: SysListView32, another program is in front | the app: keyboard page, address off)
+PASS  a click on the top bar brings the window back in front
+PASS  our minimise button minimises
+PASS  ... and the window comes back
+memory, one small page open:
+
+ProcessName      Id  WS_MB Private_MB
+-----------      --  ----- ----------
+msedgewebview2 3168  22.30       7.90
+msedgewebview2 5076  39.30      11.30
+msedgewebview2 6936  18.90       7.40
+msedgewebview2 7248  18.30       3.50
+msedgewebview2 7376 114.70      34.90
+msedgewebview2 8576  39.40      14.00
+msedgewebview2 8612  56.20      21.30
+skanpro        8244  47.20      18.50
+total private: 118.8 MB in 8 processes
+PASS  our close button closes the browser
+PASS  starts again
+PASS  the address on the command line loads
+PASS  the window is where it was, and as big
+PASS  the tab came back, with the new one next to it
+note: second start: (title: Example Domain - SKANPro | tabs: 2 1 | keyboard: a page (Chrome_WidgetWin_1) | the app: keyboard page, address off)
+memory, example.com + one tab asleep:
+
+ProcessName      Id  WS_MB Private_MB
+-----------      --  ----- ----------
+msedgewebview2  748 108.60      33.40
+msedgewebview2 4164  19.10       7.40
+msedgewebview2 5372  39.80      11.80
+msedgewebview2 5752  44.30      26.10
+msedgewebview2 7604  41.10      13.80
+msedgewebview2 8708   9.30       2.60
+skanpro        4272  40.70      15.90
+total private: 111 MB in 7 processes
+WebView2 runtime 158.0.4370.45
+PASS  maximised for the next start
+PASS  Alt+F4 inside a page closes the browser
+PASS  starts a third time
+PASS  comes back maximised
+PASS  ... covering the work area and no more
+PASS  Ctrl+T in one go, inside a page, opens a tab
+PASS  ... with the keyboard in its address bar
+PASS  Ctrl+T in one go, in the address bar, opens a tab
+PASS  nine characters in one go arrive whole
+PASS  a letter after Alt alone, in the address bar, is typed
+PASS  Alt alone inside a page opens no menu that nobody sees
+PASS  ... and the shortcut after it works
+PASS  the fonts for other scripts were found
+note: after Alt+Space: (title: Chào 日本語 한국어 ไทย 😀 - SKANPro | tabs: 6 5 | keyboard: a page (Chrome_WidgetWin_1), a menu is open (flags 12) | the app: keyboard page, address off)
+note: after Esc: (title: Chào 日本語 한국어 ไทย 😀 - SKANPro | tabs: 6 5 | keyboard: a page (Chrome_WidgetWin_1), a menu is open (flags 12) | the app: keyboard page, address off)
+note: start 'again1': gone by itself: True, after 14 ms; its trace: 9.1 main; 9.6 handed-over
+PASS  started again with an address, the program hands it over and leaves
+PASS  ... and the address opens as a tab of the browser that runs
+PASS  ... which is still the only one
+note: start 'again2': gone by itself: True, after 15 ms; its trace: 10.1 main; 10.5 handed-over
+PASS  two addresses open two tabs, the last one in front
+note: start 'again3': gone by itself: True, after 31 ms; its trace: 12.8 main; 17.7 handed-over
+PASS  started again with nothing to open, it brings the minimised browser back
+PASS  ... and opens nothing
+note: the browser is in front after that: True
+PASS  a start on another profile is a browser of its own
+PASS  a start right after the browser was closed is a browser again
+PASS  ... with the tabs that were open
+--- that start, by the app's clock (ms) ---
+12.8	main
+15.2	loop-ready
+15.9	shield-started
+24.4	window-created
+25.8	colours-read
+29.2	shell-ready
+29.4	surface-ready
+29.5	host-ready
+29.5	more-fonts
+31.2	ext-pill	none
+31.3	dock	[[296.0,570.0,36.0,36.0],[338.0,570.0,36.0,36.0],[380.0,570.0,36.0,36.0],[422.0,570.0,140.0,36.0]]
+31.4	laid-out
+53.7	on-screen
+58.5	window-shown
+67.1	engine-made	9	extensions on
+note: routed1: 'Routed: installed - SKANPro'; the watch on workers: workers-watch on; reports about workers: 12; workers stopped (ms starting, version, script): ; answers: ; requests from workers seen: 2
+PASS  a site installs a worker that serves its pages from a cache
+PASS  the engine tells the browser about its service workers
+note: routed2: 'Routed: data arrived after 1492 ms (page by cache) - SKANPro'; the watch on workers: workers-watch on; reports about workers: 11; workers stopped (ms starting, version, script): worker-stopped 1523 0 http://127.0.0.1:8017/routed-sw.js; answers: worker-stop done; requests from workers seen: 2
+PASS  ... and after a restart its page still gets what it asks for
+note: routed3: 'Routed: data arrived after 1474 ms (page by cache) - SKANPro'; the watch on workers: workers-watch on; reports about workers: 11; workers stopped (ms starting, version, script): worker-stopped 1503 0 http://127.0.0.1:8017/routed-sw.js; answers: worker-stop done; requests from workers seen: 2
+PASS  ... and after another restart
+PASS  a worker that hung and was stopped is noted in Shield's log
+--- five starts in a row, milliseconds: main, on-screen, window-shown, view-created, load-finished ---
+      9      50      59     376     484
+     11      52      58     418     512
+      9      51      56     433     518
+      9      54      59     368     476
+      9      52      58     368     472
+      9      52      58     376     484   the middle one of each
+PASS  Shield has its engine, from the lists that came with the program
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 22 ms, and was there before this visit: false
+PASS  the first page of all: Shield runs its scriptlets before the page's first script
+PASS  the first page of all: Shield hides what a rule for the site names
+PASS  the first page of all: Shield hides what a general rule names
+PASS  the first page of all: Shield hides what a general rule names when it is added later
+PASS  the first page of all: Shield leaves alone what no rule names
+PASS  the first page of all: Shield is at work in an empty frame
+PASS  the first page of all: Shield is at work in a frame from another site, from its start
+PASS  the first page of all: Shield keeps a blocked frame from loading
+PASS  the first page of all: Shield keeps a blocked picture from loading
+PASS  the first page of all: Shield keeps out what the page asks for by script
+PASS  the first page of all: Shield answers a script with its stand-in
+PASS  the first page of all: Shield keeps out what a worker of the page asks for
+PASS  the first page of all: Shield keeps out what the site's service worker asks for
+note: the first page waited  ms for the engine (shield-ready 162.9 11 0); scripts given: shield-script tab 127.0.0.2 56921 true; shield-script frame 127.0.0.3 56921 true
+PASS  what was kept out is counted for the tab
+PASS  ... and the trace names each request that was kept out
+PASS  ... and the count stands beside the shield
+memory, the Shield test page:
+
+ProcessName      Id  WS_MB Private_MB
+-----------      --  ----- ----------
+msedgewebview2 3044  19.00       7.50
+msedgewebview2 3216  49.30      22.20
+msedgewebview2 3328  51.90      32.60
+msedgewebview2 5076   9.30       2.60
+msedgewebview2 6940  37.90      11.40
+msedgewebview2 7220  42.60      16.70
+msedgewebview2 8224 107.60      34.70
+skanpro        7412  40.60      15.80
+total private: 143.5 MB in 8 processes
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 4677 ms, and was there before this visit: true
+PASS  a second visit is filtered the same
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 7 ms, and was there before this visit: false
+PASS  ... and so is the first page of the next site in the same tab
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 35 ms, and was there before this visit: false
+PASS  ... and a page reached through a redirect
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 21 ms, and was there before this visit: false
+PASS  ... and a page reached by a link
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 17225 ms, and was there before this visit: true
+PASS  ... and a page in a window that a page opened (all but what its site's service worker asks for)
+PASS  an address the person typed loads, though the filters block it as a frame
+note: how the documents were told apart: doc-request tab http://127.0.0.2:8017/shield.html; doc-request frame http://127.0.0.3:8017/shield-frame.html?name=other; doc-request frame http://127.0.0.3:8017/shield-blocked-frame.html?name=blocked; doc-request tab http://127.0.0.2:8017/shield.html; doc-request frame http://127.0.0.3:8017/shield-frame.html?name=other; doc-request frame http://127.0.0.3:8017/shield-blocked-frame.html?name=blocked; doc-request tab http://127.0.0.3:8017/shield.html; doc-request frame http://127.0.0.2:8017/shield-frame.html?name=other; doc-request frame http://127.0.0.2:8017/shield-blocked-frame.html?name=blocked; doc-request tab http://127.0.0.2:8017/go?to=http://127.0.0.4:8017/shield.html; doc-request tab http://127.0.0.4:8017/shield.html; doc-request frame http://127.0.0.2:8017/shield-frame.html?name=other; doc-request frame http://127.0.0.2:8017/shield-blocked-frame.html?name=blocked; doc-request tab http://127.0.0.2:8017/shield-opener.html; doc-request tab http://127.0.0.5:8017/shield.html; doc-request frame http://127.0.0.2:8017/shield-frame.html?name=other; doc-request frame http://127.0.0.2:8017/shield-blocked-frame.html?name=blocked; doc-request tab http://127.0.0.2:8017/shield-opener.html; doc-request tab http://127.0.0.3:8017/shield.html; doc-request frame http://127.0.0.2:8017/shield-frame.html?name=other; doc-request frame http://127.0.0.2:8017/shield-blocked-frame.html?name=blocked; doc-request tab http://127.0.0.3:8017/shield-blocked-frame.html
+PASS  nothing was let go before the engine had confirmed its script
+note: the engine confirmed scripts after (ms): shield-script-ready 48.9 127.0.0.2, shield-script-ready 23.5 127.0.0.3, shield-script-ready 139.0 127.0.0.4, shield-script-ready 83.6 127.0.0.5, shield-script-ready 1.7 127.0.0.3, shield-script-ready 9.0 127.0.0.2; what waited for that: held tab 127.0.0.2; held frame 127.0.0.3; held window 127.0.0.3; held frame 127.0.0.2; let go: released tab ready 48.2; released frame ready 18.9; released window ready 1.3; released frame ready 7.6
+note: scripts sent after a page: shield-script-late sent 127.0.0.4; shield-script-late ran 145.4 127.0.0.4; shield-script-late sent 127.0.0.5; shield-script-late ran 83.1 127.0.0.5
+note: what workers asked for: worker-request 4 16 let through http://127.0.0.2:8017/shield-sw.js http://127.0.0.2:8017/shield.html 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw=1796834547470 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p25=1796834547496 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p50=1796834547532 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p100=1796834547579 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p200=1796834547671 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw2=1796834547782 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw3=1796834548971 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw=1796834552124 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p25=1796834552149 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p50=1796834552175 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p100=1796834552225 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p200=1796834552325 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw2=1796834552424 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw3=1796834553625 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 16 let through http://127.0.0.3:8017/shield-sw.js http://127.0.0.3:8017/shield.html 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw=1796834556779 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p25=1796834556805 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p50=1796834556830 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p100=1796834556891 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p200=1796834556985 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw2=1796834557080 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw3=1796834558281 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 16 let through http://127.0.0.4:8017/shield-sw.js http://127.0.0.4:8017/shield.html 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw=1796834562569 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p25=1796834562595 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p50=1796834562625 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p100=1796834562673 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p200=1796834562784 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw2=1796834562870 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw3=1796834564082 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 16 let through http://127.0.0.5:8017/shield-sw.js http://127.0.0.5:8017/shield.html 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?sw=1796834568151 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p25=1796834568178 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p50=1796834568202 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p100=1796834568267 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p200=1796834568361 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?sw2=1796834568452 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?sw3=1796834569662 http://127.0.0.5:8017/shield-sw.js 1
+note: there: scriptlets at the page's start false (ms after its first script: 26), in an empty frame false; the service worker's requests: at once loaded, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 7 ms, and was there before this visit: true
+PASS  the first page of a tab is filtered when a redirect led to it, a moment after its start
+PASS  ... with the script that the app sent after it
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 23 ms, and was there before this visit: true
+PASS  ... and so is a page in a window that a page opened, when a redirect led to it (from its start; all but its service worker's requests)
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 21654 ms, and was there before this visit: true
+PASS  ... and in a window with no tie to the page that asked for it (the same)
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 29360 ms, and was there before this visit: true
+PASS  a new tab that a redirect sends on is filtered from the page's start
+note: journeys through a redirect: nav-start new http://127.0.0.2:8017/go?to=http://127.0.0.5:8017/shield.html 1; nav-start redirect http://127.0.0.5:8017/shield.html 1; nav-start new http://127.0.0.2:8017/shield-opener.html 1; nav-start new http://127.0.0.3:8017/go?to=http%3A%2F%2F127.0.0.4%3A8017%2Fshield.html 2; nav-start redirect http://127.0.0.4:8017/shield.html 2; nav-start new http://127.0.0.2:8017/shield-opener.html 1; nav-start new http://127.0.0.3:8017/go?to=http%3A%2F%2F127.0.0.4%3A8017%2Fshield.html 3; nav-start redirect http://127.0.0.4:8017/shield.html 3; nav-start new skanpro://localhost/newtab 4; nav-start new http://127.0.0.3:8017/go?to=http://127.0.0.4:8017/shield.html 4; nav-start redirect http://127.0.0.4:8017/shield.html 4
+note: ... scripts given: shield-script tab 127.0.0.2 56921 true; shield-script tab 127.0.0.5 56921 true; shield-script tab 127.0.0.3 56921 true; shield-script tab 127.0.0.4 56921 true; shield-script frame 127.0.0.2 56921 true; shield-script tab 127.0.0.3 56921 true; shield-script tab 127.0.0.4 56921 true; shield-script frame 127.0.0.2 56921 true; shield-script tab 127.0.0.3 56921 true; shield-script tab 127.0.0.4 56921 true; shield-script frame 127.0.0.2 56921 true; confirmed after (ms): shield-script-ready 34.5 127.0.0.2, shield-script-ready 44.8 127.0.0.5, shield-script-ready 3.0 127.0.0.3, shield-script-ready 154.2 127.0.0.4, shield-script-ready 44.9 127.0.0.2, shield-script-ready 1.9 127.0.0.3, shield-script-ready 34.6 127.0.0.4, shield-script-ready 34.7 127.0.0.2, shield-script-ready 7.2 127.0.0.3, shield-script-ready 67.2 127.0.0.4, shield-script-ready 27.0 127.0.0.2; sent after a page: shield-script-late sent 127.0.0.5; shield-script-late ran 44.6 127.0.0.5; shield-script-late sent 127.0.0.4; shield-script-late ran 153.7 127.0.0.4; shield-script-late sent 127.0.0.4; shield-script-late ran 54.8 127.0.0.4; shield-script-late sent 127.0.0.4; shield-script-late ran 66.0 127.0.0.4; waited: held tab 127.0.0.2; held window 127.0.0.3; held frame 127.0.0.2; held window 127.0.0.3; held frame 127.0.0.2; held tab 127.0.0.3; held frame 127.0.0.2; let go: released tab ready 33.8; released window ready 2.1; released frame ready 44.0; released window ready 1.5; released frame ready 31.8; released tab ready 6.9; released frame ready 15.3
+note: what workers asked for: worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p25=1796834583092 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p50=1796834583124 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p100=1796834583168 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p200=1796834583267 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?sw2=1796834583369 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?sw3=1796834584568 http://127.0.0.5:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw=1796834618408 http://127.0.0.4:8017/shield-sw.js 4; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p25=1796834618434 http://127.0.0.4:8017/shield-sw.js 4; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p50=1796834618459 http://127.0.0.4:8017/shield-sw.js 4; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p100=1796834618509 http://127.0.0.4:8017/shield-sw.js 4; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p200=1796834618610 http://127.0.0.4:8017/shield-sw.js 4; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw2=1796834618709 http://127.0.0.4:8017/shield-sw.js 4; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw3=1796834619913 http://127.0.0.4:8017/shield-sw.js 4
+note: there: scriptlets at the page's start false (ms after its first script: 36), in an empty frame false; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 20 ms, and was there before this visit: false
+PASS  ... and the first page of a tab when the redirect led to another host of the same site
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 10 ms, and was there before this visit: false
+PASS  a page on another host of the site the tab is on is filtered
+note: there: scriptlets at the page's start false (ms after its first script: 22), in an empty frame false; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 9 ms, and was there before this visit: false
+PASS  ... and so is one reached by a link from another host of its site, a moment after its start
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 18395 ms, and was there before this visit: true
+PASS  a new tab that a redirect inside one site sends on is filtered from the page's start
+note: journeys inside one site: nav-start new http://a.shield.localhost:8017/go?to=http://b.shield.localhost:8017/shield.html 1; nav-start redirect http://b.shield.localhost:8017/shield.html 1; nav-start new http://a.shield.localhost:8017/shield.html 1; nav-start new http://a.shield.localhost:8017/shield-opener.html 1; nav-start new http://c.shield.localhost:8017/shield.html 1; nav-start new skanpro://localhost/newtab 2; nav-start new http://a.shield.localhost:8017/go?to=http://b.shield.localhost:8017/shield.html 2; nav-start redirect http://b.shield.localhost:8017/shield.html 2
+note: ... scripts given: shield-script tab a.shield.localhost 56930 true; shield-script tab b.shield.localhost 56930 true; shield-script frame 127.0.0.2 56921 true; shield-script tab c.shield.localhost 56930 true; shield-script tab a.shield.localhost 56930 true; shield-script tab b.shield.localhost 56930 true; shield-script frame 127.0.0.2 56921 true; confirmed after (ms): shield-script-ready 33.3 a.shield.localhost, shield-script-ready 42.4 b.shield.localhost, shield-script-ready 25.6 127.0.0.2, shield-script-ready 33.2 c.shield.localhost, shield-script-ready 6.9 a.shield.localhost, shield-script-ready 85.1 b.shield.localhost, shield-script-ready 22.0 127.0.0.2; sent after a page: shield-script-late sent b.shield.localhost; shield-script-late ran 42.2 b.shield.localhost; shield-script-late sent c.shield.localhost; shield-script-late ran 32.6 c.shield.localhost; shield-script-late sent b.shield.localhost; shield-script-late ran 84.9 b.shield.localhost; waited: held tab a.shield.localhost; held frame 127.0.0.2; held tab a.shield.localhost; held frame 127.0.0.2; let go: released tab ready 32.5; released frame ready 22.1; released tab ready 6.6; released frame ready 15.6
+note: what workers asked for: worker-request 4 16 let through http://b.shield.localhost:8017/shield-sw.js http://b.shield.localhost:8017/shield.html 1; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?sw=1796834624322 http://b.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?p25=1796834624348 http://b.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?p50=1796834624373 http://b.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?p100=1796834624423 http://b.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?p200=1796834624523 http://b.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?sw2=1796834624627 http://b.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?sw3=1796834625824 http://b.shield.localhost:8017/shield-sw.js 1; worker-request 4 16 let through http://a.shield.localhost:8017/shield-sw.js http://a.shield.localhost:8017/shield.html 1; worker-request 4 7 kept out http://a.shield.localhost:8017/shield-blocked.json?sw=1796834629132 http://a.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://a.shield.localhost:8017/shield-blocked.json?p25=1796834629159 http://a.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://a.shield.localhost:8017/shield-blocked.json?p50=1796834629184 http://a.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://a.shield.localhost:8017/shield-blocked.json?p100=1796834629236 http://a.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://a.shield.localhost:8017/shield-blocked.json?p200=1796834629345 http://a.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://a.shield.localhost:8017/shield-blocked.json?sw2=1796834629439 http://a.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://a.shield.localhost:8017/shield-blocked.json?sw3=1796834630643 http://a.shield.localhost:8017/shield-sw.js 1; worker-request 4 16 let through http://c.shield.localhost:8017/shield-sw.js http://c.shield.localhost:8017/shield.html 1; worker-request 4 7 kept out http://c.shield.localhost:8017/shield-blocked.json?sw=1796834634944 http://c.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://c.shield.localhost:8017/shield-blocked.json?p25=1796834634971 http://c.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://c.shield.localhost:8017/shield-blocked.json?p50=1796834634996 http://c.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://c.shield.localhost:8017/shield-blocked.json?p100=1796834635049 http://c.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://c.shield.localhost:8017/shield-blocked.json?p200=1796834635158 http://c.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://c.shield.localhost:8017/shield-blocked.json?sw2=1796834635245 http://c.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://c.shield.localhost:8017/shield-blocked.json?sw3=1796834636446 http://c.shield.localhost:8017/shield-sw.js 1; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?sw=1796834642698 http://b.shield.localhost:8017/shield-sw.js 2; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?p25=1796834642726 http://b.shield.localhost:8017/shield-sw.js 2; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?p50=1796834642750 http://b.shield.localhost:8017/shield-sw.js 2; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?p100=1796834642801 http://b.shield.localhost:8017/shield-sw.js 2; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?p200=1796834642908 http://b.shield.localhost:8017/shield-sw.js 2; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?sw2=1796834643000 http://b.shield.localhost:8017/shield-sw.js 2; worker-request 4 7 kept out http://b.shield.localhost:8017/shield-blocked.json?sw3=1796834644206 http://b.shield.localhost:8017/shield-sw.js 2
+note: there: scriptlets at the page's start false (ms after its first script: -1), in an empty frame false; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 16 ms, and was there before this visit: true
+PASS  a paused site is left alone, its frames and its workers too
+PASS  ... and nothing is counted there
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once loaded, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 23 ms, and was there before this visit: true
+PASS  ... while other sites are filtered, also where they frame the paused one
+note: with a site paused, a third site: Shield: start=true site=hidden generic=hidden late=hidden plain=shown blank=true frame=start/hidden bframe=blocked img=blocked fetch=blocked script=stand-in worker=blocked sw=loaded sw2=blocked sw3=blocked swage=13 swold=true early=bbbb startlate=0 - SKANPro
+note: ... and the second site again: Shield: start=true site=hidden generic=hidden late=hidden plain=shown blank=true frame=start/hidden bframe=blocked img=blocked fetch=blocked script=stand-in worker=blocked sw=blocked sw2=blocked sw3=blocked swage=9184 swold=true early=bbbb startlate=0 - SKANPro
+note: what workers asked for in this run: worker-request 4 7 let through http://127.0.0.2:8017/shield-blocked.json?p25=1796834648472 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 let through http://127.0.0.2:8017/shield-blocked.json?p50=1796834648487 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 let through http://127.0.0.2:8017/shield-blocked.json?p100=1796834648556 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 let through http://127.0.0.2:8017/shield-blocked.json?p200=1796834648636 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 let through http://127.0.0.2:8017/shield-blocked.json?sw2=1796834648737 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 let through http://127.0.0.2:8017/shield-blocked.json?sw3=1796834649938 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p25=1796834653269 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p50=1796834653294 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p100=1796834653344 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p200=1796834653456 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw2=1796834653549 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw3=1796834654752 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p25=1796834657881 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p50=1796834657907 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p100=1796834657971 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p200=1796834658064 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw2=1796834658158 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw3=1796834659357 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw=1796834662404 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p25=1796834662429 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p50=1796834662455 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p100=1796834662505 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p200=1796834662606 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw2=1796834662704 http://127.0.0.3:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw3=1796834663911 http://127.0.0.3:8017/shield-sw.js 1
+note: scripts in this run: confirmed after (ms) shield-script-ready 8.5 127.0.0.3, shield-script-ready 20.8 127.0.0.2, shield-script-ready 4.8 127.0.0.4; waited: held tab 127.0.0.3; held frame 127.0.0.2; held tab 127.0.0.4; let go: released tab ready 8.1; released frame ready 7.6; released tab ready 4.4
+note: there: scriptlets at the page's start false (ms after its first script: -1), in an empty frame false; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 68 ms, and was there before this visit: true
+PASS  with Shield turned off nothing is touched
+PASS  ... and no engine is built
+note: workers and views: view 1, the first tab, on a site new to the browser: the page says sw=blocked sw2=blocked sw3=blocked early=bbbb, its worker had been running for 8 ms (there before this visit: false); the engine told view 1 of shield-sw.js (let through), sw, p25, p50, p100, p200, sw2, sw3; requests told more than once: 0; tabs: 1 0
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 8 ms, and was there before this visit: false
+PASS  what a site's service worker asks for is kept out in the first tab
+note: workers and views: view 1 on a second new site, where it stays: the page says sw=blocked sw2=blocked sw3=blocked early=bbbb, its worker had been running for 11 ms (there before this visit: false); the engine told view 1 of shield-sw.js (let through), sw, p25, p50, p100, p200, sw2, sw3; requests told more than once: 0; tabs: 1 0
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 11 ms, and was there before this visit: false
+PASS  ... and on the next site there
+note: workers and views: view 2, a second tab, on a site new to the browser: the page says sw=blocked sw2=blocked sw3=blocked early=bbbb, its worker had been running for 10 ms (there before this visit: false); the engine told view 2 of shield-sw.js (let through), sw, p25, p50, p100, p200, sw2, sw3; requests told more than once: 0; tabs: 2 1
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 10 ms, and was there before this visit: false
+PASS  ... and in a second tab
+note: workers and views: view 2 on the site that view 1 has left, whose worker view 1 started: the page says sw=blocked sw2=blocked sw3=blocked early=bbbb, its worker had been running for 15587 ms (there before this visit: true); the engine told view 2 of sw, p25, p50, p100, p200, sw2, sw3; requests told more than once: 0; tabs: 2 1
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 15587 ms, and was there before this visit: true
+PASS  ... also there for a worker that the first tab started
+note: workers and views: view 2 on the site that view 1 is showing: the page says sw=blocked sw2=blocked sw3=blocked early=bbbb, its worker had been running for 15760 ms (there before this visit: true); the engine told view 2 of sw, p25, p50, p100, p200, sw2, sw3; requests told more than once: 0; tabs: 2 1
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 15760 ms, and was there before this visit: true
+PASS  ... and with two tabs on one site
+note: workers and views: view 3, a window that a page opened, on a site new to the browser: the page says sw=loaded sw2=loaded sw3=loaded early=llll, its worker had been running for 17 ms (there before this visit: false); the engine told no view of anything; requests told more than once: 0; tabs: 3 2
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 17 ms, and was there before this visit: false
+PASS  a window that a page opened is filtered, all but what its site's service worker asks for
+note: workers and views: view 3 sent on to another new site: the page says sw=loaded sw2=loaded sw3=loaded early=llll, its worker had been running for 28 ms (there before this visit: false); the engine told no view of anything; requests told more than once: 0; tabs: 3 2
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 28 ms, and was there before this visit: false
+PASS  ... and so is the next site the person sends it to
+note: workers and views: view 3 on the site whose worker view 2 started: the page says sw=loaded sw2=loaded sw3=loaded early=llll, its worker had been running for 25181 ms (there before this visit: true); the engine told no view of anything; requests told more than once: 0; tabs: 3 2
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 25181 ms, and was there before this visit: true
+PASS  ... and a site whose worker another tab started
+note: workers and views: view 2 alone, the first tab closed, on a site new to the browser: the page says sw=blocked sw2=blocked sw3=blocked early=bbbb, its worker had been running for 28 ms (there before this visit: false); the engine told view 2 of shield-sw.js (let through), sw, p25, p50, p100, p200, sw2, sw3; requests told more than once: 0; tabs: 1 0
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 28 ms, and was there before this visit: false
+PASS  with the first tab closed, service workers are kept out in the tab that is left
+note: workers and views: view 2 alone on a site whose worker dates from before: the page says sw=loaded sw2=blocked sw3=blocked early=bbbb, its worker had been running for 6 ms (there before this visit: true); the engine told view 2 of p25, p50, p100, p200, sw2, sw3; requests told more than once: 0; tabs: 1 0
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once loaded, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 6 ms, and was there before this visit: true
+PASS  ... also one that dates from before
+note: workers and views: the views made, in order: view 1, view 2, view 3; the journeys (new or redirect, address, view): nav-start new http://127.0.0.2:8017/shield.html 1; nav-start new http://127.0.0.4:8017/shield.html 1; nav-start new skanpro://localhost/newtab 2; nav-start new http://127.0.0.3:8017/shield.html 2; nav-start new http://127.0.0.2:8017/shield.html 2; nav-start new http://127.0.0.4:8017/shield.html 2; nav-start new http://127.0.0.2:8017/shield-opener.html?to=127.0.0.6 2; nav-start new http://127.0.0.6:8017/shield.html 3; nav-start new http://127.0.0.7:8017/shield.html 3; nav-start new http://127.0.0.3:8017/shield.html 3; nav-start new http://127.0.0.5:8017/shield.html 2; nav-start new http://127.0.0.2:8017/shield.html 2
+note: ... all that workers asked for, as the engine told it (kinds, context, what became of it, address, from, view): worker-request 4 16 let through http://127.0.0.2:8017/shield-sw.js http://127.0.0.2:8017/shield.html 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw=1796834672888 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p25=1796834672915 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p50=1796834672939 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p100=1796834672989 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p200=1796834673089 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw2=1796834673189 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw3=1796834674395 http://127.0.0.2:8017/shield-sw.js 1; worker-request 4 16 let through http://127.0.0.4:8017/shield-sw.js http://127.0.0.4:8017/shield.html 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw=1796834677591 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p25=1796834677617 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p50=1796834677642 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p100=1796834677705 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p200=1796834677792 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw2=1796834677893 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw3=1796834679099 http://127.0.0.4:8017/shield-sw.js 1; worker-request 4 16 let through http://127.0.0.3:8017/shield-sw.js http://127.0.0.3:8017/shield.html 2; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw=1796834683871 http://127.0.0.3:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p25=1796834683896 http://127.0.0.3:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p50=1796834683922 http://127.0.0.3:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p100=1796834683987 http://127.0.0.3:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?p200=1796834684080 http://127.0.0.3:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw2=1796834684175 http://127.0.0.3:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.3:8017/shield-blocked.json?sw3=1796834685381 http://127.0.0.3:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw=1796834688467 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p25=1796834688493 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p50=1796834688519 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p100=1796834688568 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p200=1796834688674 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw2=1796834688783 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw3=1796834689968 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw=1796834693340 http://127.0.0.4:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p25=1796834693368 http://127.0.0.4:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p50=1796834693394 http://127.0.0.4:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p100=1796834693442 http://127.0.0.4:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?p200=1796834693549 http://127.0.0.4:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw2=1796834693642 http://127.0.0.4:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.4:8017/shield-blocked.json?sw3=1796834694847 http://127.0.0.4:8017/shield-sw.js 2; worker-request 4 16 let through http://127.0.0.5:8017/shield-sw.js http://127.0.0.5:8017/shield.html 2; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?sw=1796834715717 http://127.0.0.5:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p25=1796834715743 http://127.0.0.5:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p50=1796834715768 http://127.0.0.5:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p100=1796834715831 http://127.0.0.5:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?p200=1796834715925 http://127.0.0.5:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?sw2=1796834716018 http://127.0.0.5:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.5:8017/shield-blocked.json?sw3=1796834717223 http://127.0.0.5:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p25=1796834720381 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p50=1796834720406 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p100=1796834720456 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?p200=1796834720565 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw2=1796834720656 http://127.0.0.2:8017/shield-sw.js 2; worker-request 4 7 kept out http://127.0.0.2:8017/shield-blocked.json?sw3=1796834721857 http://127.0.0.2:8017/shield-sw.js 2
+note: pages whose scriptlets came after their start in this run, and by how much: 26 ms, 36 ms, 22 ms
+note: a worker that the engine had just started again had its first request pass unseen 3 times (a limit of the engine)
+PASS  the menu button puts up the main menu, with nothing to reopen yet
+PASS  ... drawn by SKANPro in its window over the page, where the app says its rows are
+PASS  ... the line that cannot be picked has no row to press
+PASS  ... and holds the keyboard, as menus do
+PASS  ... under its button, their right edges in line
+PASS  a click on the button while its menu is up closes the menu, and does not open it again
+PASS  ... and the keyboard is where it was
+PASS  ... and the click after that opens it
+PASS  with the keys: Down and Enter pick the first line
+PASS  ... which opens a tab
+PASS  a right click on a tab puts up that tab's menu
+PASS  ... drawn by SKANPro over the page
+PASS  ... without switching to that tab
+PASS  ... above the tab, their left edges in line
+PASS  its last line closes the other tabs
+PASS  ... leaving the tab that was clicked
+PASS  a lone tab has no others to close
+note: after a click on the greyed line the menu up is: 'Tải lại | Nhân đôi thẻ | - | Đóng thẻ | (Đóng các thẻ khác)'
+PASS  ... and a click on that line closes nothing
+PASS  Escape closes a menu and nothing happens
+PASS  Duplicate opens the same page in a tab beside it, in front
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 14909 ms, and was there before this visit: true
+PASS  ... a page of its own, filtered like the first (what its site's service worker asks for apart: another part looks at that)
+PASS  (the second tab's menu is the second tab's)
+PASS  Close tab closes the tab that was clicked
+PASS  now the main menu can reopen a tab
+PASS  ... and does, where the tab was
+PASS  (closed again)
+PASS  the shield button opens SKANFkinAD's panel over the page
+PASS  ... which says how much was kept out of the page, the number beside the shield
+PASS  ... that it is on for this site, with a switch to pause it
+PASS  ... and hangs under the shield button, inside the window
+note: there: scriptlets at the page's start false (ms after its first script: -1), in an empty frame false; the service worker's requests: at once loaded, 25/50/100/200 ms later llll, 0.3 s later loaded, 1.5 s later loaded; the worker had been running for 29600 ms, and was there before this visit: true
+PASS  its switch pauses SKANFkinAD on the site: the page loads again and is left alone, at once
+PASS  ... the panel stays open and says so
+PASS  ... with no count beside the shield
+PASS  ... and the browser remembers the pause
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 32695 ms, and was there before this visit: true
+PASS  the switch again filters the page again, from its start
+PASS  a click beside the panel closes it
+PASS  a click on the shield button while the panel is open closes it, and does not open it again
+PASS  its settings line shows SKANFkinAD's settings inside the panel, with no page opened
+PASS  ... every one of them, with the groups of lists
+PASS  ... a setting's dot says what on and off do, there, and turns nothing
+PASS  ... its back arrow shows the first face again
+PASS  its log line shows the log inside the panel, with the switch that keeps it
+PASS  ... a press on that switch turns the log off, and the browser remembers
+PASS  ... and a second press on again
+PASS  ... with the panel still open on the log
+PASS  the settings' last line opens the settings page in a tab, in front
+PASS  ... and the panel has gone
+PASS  on one of the browser's own pages the panel has no switch
+PASS  (the settings closed)
+PASS  a file that a site offers for keeping lands in the person's Downloads folder
+PASS  ... and the tab still shows the page it was on, under its name
+PASS  ... with what was kept out of that page still beside the shield
+PASS  ... and the browser follows it: it started, and it is done
+PASS  ... and a button for the downloads has come into the top bar
+PASS  a click on it opens the downloads panel, with the file in it
+PASS  ... and its last line opens the downloads page in a tab, in front
+PASS  Ctrl+J opens the downloads page in a tab, in front, as in Chrome and Edge
+PASS  Ctrl+H opens the history page in a tab, in front
+PASS  Ctrl+Shift+N opens an incognito window
+PASS  ... whose window says it is one
+PASS  ... and keeps what it sees in a folder of its own among the temporary files
+PASS  ... which goes with its window
+PASS  ... and the window it came from has kept its one tab
+PASS  (the long page, with a field at its bottom middle)
+PASS  reading on (the wheel turned down) tucks the dock away
+PASS  ... and turning it back up brings the dock back
+PASS  the field at the bottom taking the keyboard tucks the dock away, so that the dock covers nothing of it
+PASS  ... and what is typed goes into the field
+PASS  the pointer at the bottom edge brings the dock up for a look
+PASS  ... and it goes down again a moment after the pointer has left
+PASS  the engine tells pages that it speaks SKANPro's language (D-088)
+PASS  a right click on a picture that is a link puts up SKANPro's menu: the link into a tab or a private window, the picture into Google Lens, then the engine's lines
+PASS  ... drawn by SKANPro over the page, where it was clicked
+PASS  ... and holds the keyboard while it is up
+PASS  Escape puts it away, and the engine hears that nothing was picked
+PASS  ... and the page has the keyboard back
+PASS  a right click elsewhere while a page's menu is up puts up the menu for that place in its stead
+PASS  ... a video's: the frame it shows into Google Lens, and the mini player
+PASS  'Open link in new tab' opens the linked page in a tab behind this one
+FAIL  'Search image with Google Lens' takes the picture from its address and hands it to a page of SKANPro's own that sends it   the app: lens asked image; lens captured 34990; lens ready image/jpeg 8162; lens sent image/jpeg 8162 | failed:  | tabs: 3 1
+PASS  ... in a tab of its own beside the page, in front
+FAIL  ... which sends it to Google Lens, as Chrome's right-click menu does   loaded since: load-started skanpro://localhost/lens/96d7181d18b16caa89435b8c542e5eae, load-started https://lens.google.com/v3/upload
+note: Google Lens answered: False; loaded since: load-started skanpro://localhost/lens/96d7181d18b16caa89435b8c542e5eae, load-started https://lens.google.com/v3/upload; the window says: 'Error 403 (Forbidden)!!1 - SKANPro'
+PASS  Back from Lens's answer never comes to the page that sent the picture
+PASS  a right click on selected words puts up a search for them first, then the engine's lines
+PASS  the engine's Copy copies the selected word
+PASS  ... and the page has the keyboard back
+FAIL  'Search Google for ...' searches the selected word in a new tab, in front   (title: morning - Tìm trên Google - SKANPro | tabs: 3 1 | keyboard: a page (Chrome_WidgetWin_1) | the app: keyboard page, address off); loaded since: load-started https://www.google.com/search, load-started https://www.google.com/search
+FAIL  'Search this frame with Google Lens' cuts the video out of a picture of the page, and sends that   the app: lens asked image; lens captured 34990; lens ready image/jpeg 8162; lens sent image/jpeg 8162; lens asked frame; lens captured 35234; lens ready image/jpeg 16116; lens sent image/jpeg 16116 | failed:  | tabs: 3 1
+FAIL  ... to Google Lens, in a tab of its own   (title: Error 403 (Forbidden)!!1 - SKANPro | tabs: 3 1 | keyboard: a page (Chrome_WidgetWin_1) | the app: keyboard page, address off); loaded since: load-started skanpro://localhost/lens/2a5637444aaafe6380e9d58e79b3e02c, load-started https://lens.google.com/v3/upload
+PASS  'Mini player' puts the video that was clicked into the mini player
+FAIL  ... and then the video's menu has the engine's ticked line that brings it back   the app says: 'page: lens | - | loop | showAllControls | - | saveMediaAs | other | copyLink | other | pictureInPciture | - | inspectElement'
+note: there was no row -1 to click (the menu up: 'lens | - | loop | showAllControls | - | saveMediaAs | other | copyLink | other | pictureInPciture | - | inspectElement')
+FAIL  ... which does   told: mini-told 0 in; the engine's windows: 'Ảnh trong ảnh', on top, at 727 547 284 160
+note: a menu was still up after a page's menus: 'lens | - | loop | showAllControls | - | saveMediaAs | other | copyLink | other | pictureInPciture | - | inspectElement'; put away with a click beside it
+PASS  (naps off: a test page in the first tab)
+note: naps off, nine tabs out of sight, sample 1 of 3: 258.9 MB in memory (491.4 MB committed), 8406 ms of processor time in 10 s
+note: naps off, nine tabs out of sight, sample 2 of 3: 261.8 MB in memory (492.6 MB committed), 8094 ms of processor time in 10 s
+note: naps off, nine tabs out of sight, sample 3 of 3: 262 MB in memory (491 MB committed), 8312 ms of processor time in 10 s
+note: coming back to a tab, naps off (index, ms from the key or click to its page drawn, how it was): tab-back 0 27 awake; tab-back 2 26 awake; tab-back 3 34 awake; tab-back 4 35 awake; tab-back 1 27 awake; tab-back 4 30 awake; tab-back 0 40 awake
+note: naps off, the pages' share of one processor out of sight when they could nap (index, %): 
+note: naps off, napped: ; woken ahead: ; kept awake: tab-live 7 socket; tab-live 9 upload; tab-live 8 title
+PASS  (naps off: no tab napped)
+note: naps off: the timer out of sight counted 95 in 98 s
+PASS  (naps busy: a test page in the first tab)
+PASS  a busy tab out of sight naps within seconds
+PASS  ... and a quiet one stays awake, looked at
+note: naps as shipped, nine tabs out of sight, sample 1 of 3: 226.7 MB in memory (483 MB committed), 94 ms of processor time in 10 s
+note: naps as shipped, nine tabs out of sight, sample 2 of 3: 228.9 MB in memory (483.2 MB committed), 62 ms of processor time in 10 s
+note: naps as shipped, nine tabs out of sight, sample 3 of 3: 229.6 MB in memory (482.7 MB committed), 47 ms of processor time in 10 s
+note: coming back to a tab, naps busy (index, ms from the key or click to its page drawn, how it was): tab-back 0 27 awake; tab-back 2 22 awake; tab-back 3 35 woken; tab-back 4 42 woken; tab-back 1 30 woken; tab-back 4 38 frozen; tab-back 0 38 awake
+note: naps busy, the pages' share of one processor out of sight when they could nap (index, %): tab-cpu 0 0.00; tab-cpu 1 22.89; tab-cpu 2 0.00; tab-cpu 3 21.32; tab-cpu 4 20.70; tab-cpu 5 0.00; tab-cpu 6 1.25; tab-cpu 0 0.00; tab-cpu 2 0.00; tab-cpu 2 0.00; tab-cpu 6 0.37; tab-cpu 5 0.13; tab-cpu 0 0.00; tab-cpu 2 0.00; tab-cpu 3 25.97; tab-cpu 6 0.13; tab-cpu 5 0.10; tab-cpu 4 27.20; tab-cpu 0 0.00; tab-cpu 2 0.00; tab-cpu 6 0.09; tab-cpu 5 0.07
+note: naps busy, napped: tab-frozen 1 yes; tab-frozen 3 yes; tab-frozen 4 yes; tab-frozen 3 yes; tab-frozen 4 yes; woken ahead: tab-woken 1 ctrl; tab-woken 3 hover; tab-woken 4 ctrl; tab-woken 3 ctrl; kept awake: tab-live 7 socket; tab-live 9 upload; tab-live 8 title
+PASS  the pointer on a napping tab's tile wakes it before the click
+PASS  Ctrl going down wakes the tab that Ctrl+Tab brings
+PASS  a napping tab brought back with no warning comes back without loading its page again
+PASS  ... and its page goes on where it was, not loaded again
+PASS  ... and the pages out of sight are judged, not looked at again and again
+PASS  (naps all: a test page in the first tab)
+PASS  (every page napping: a quiet tab out of sight naps as well)
+PASS  a chat (a page with a line open to its site) does not nap
+PASS  a timer counting in its title does not nap
+PASS  a page sending a file in pieces does not nap, and every piece arrives
+note: every page napping, nine tabs out of sight, sample 1 of 3: 189.3 MB in memory (479 MB committed), 78 ms of processor time in 10 s
+note: every page napping, nine tabs out of sight, sample 2 of 3: 160.8 MB in memory (478.9 MB committed), 62 ms of processor time in 10 s
+note: every page napping, nine tabs out of sight, sample 3 of 3: 163.5 MB in memory (479.3 MB committed), 188 ms of processor time in 10 s
+note: coming back to a tab, naps all (index, ms from the key or click to its page drawn, how it was): tab-back 0 25 woken; tab-back 2 26 frozen; tab-back 3 33 woken; tab-back 4 31 woken; tab-back 1 32 woken; tab-back 4 42 frozen; tab-back 0 23 woken
+note: naps all, the pages' share of one processor out of sight when they could nap (index, %): 
+note: naps all, napped: tab-frozen 0 yes; tab-frozen 1 yes; tab-frozen 2 yes; tab-frozen 3 yes; tab-frozen 4 yes; tab-frozen 5 yes; tab-frozen 6 yes; tab-frozen 5 yes; tab-frozen 0 yes; tab-frozen 2 yes; tab-frozen 3 yes; tab-frozen 4 yes; tab-frozen 5 yes; woken ahead: tab-woken 0 ctrl; tab-woken 5 ctrl; tab-woken 1 ctrl; tab-woken 3 hover; tab-woken 4 ctrl; tab-woken 5 ctrl; tab-woken 2 ctrl; tab-woken 0 ctrl; tab-woken 5 ctrl; tab-woken 3 ctrl; kept awake: tab-live 7 socket; tab-live 9 upload; tab-live 8 title
+PASS  (every page napping: the quiet tab came back without loading again)
+PASS  ... and its page goes on where it was, not loaded again
+PASS  ... and the chat out of sight heard its site all along
+PASS  ... and the timer out of sight counted as with no naps at all
+PASS  ... and the file's pieces all went, the page says so
+PASS  the day's picture is fetched once it is chosen
+PASS  ... and the new tab page draws it, served through the engine's own scheme
+PASS  after a restart the kept picture is drawn at once
+PASS  ... and the feed is not asked again so soon
+PASS  one's own picture is drawn on the new tab page
+note: start 'live', to be watched through port 9333: the engine was told through the environment, and through the machine's policy: True; its first page loaded: True; process 3216 was started with the debugging port 9333 and listens on [127.0.0.1:9333]; its command line: "C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.45\msedgewebview2.exe" --embedded-browser-webview=1 --webview-exe-name=skanpro.exe --webview-exe-version=0.4.7 --user-data-dir="D:\a\skanpro\skanpro\ci-data-live\webview\EBWebView" --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --edge-webview-custom-scheme=skanpro,1,1 --embedded-browser-webview-enable-extension --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9333 --lang=vi-VN --mojo-named-platform-channel-pipe=3916.7328.1113936959964828548 /pfhostedapp:d9cebdbbff2400fe81f874774061acebb805feb5
+note: https://vnexpress.net: loaded True, title 'Báo VnExpress - Báo tiếng Việt nhiều người xem nhất - SKANPro', blocked '0 18', scripts given 1, reports of classes 13, advertisements that slipped 0, videos that stayed held back 0
+note: https://www.youtube.com/: loaded True, title 'YouTube - SKANPro', blocked '0 4', scripts given 3, reports of classes 13, advertisements that slipped 0, videos that stayed held back 0
+PASS  a YouTube video page asks for its dislike count
+note: https://www.youtube.com/watch?v=dQw4w9WgXcQ: loaded True, title 'Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube - SKANPro', blocked '0 18', scripts given 4, reports of classes 13, advertisements that slipped 0, videos that stayed held back 0
+note: the video with Shield on: the codec it came in, as YouTube's Stats for nerds say: 'vp09.00.51.08.01.01.01.01.00 (244) / opus (251)'
+note: the video with Shield on: the video itself began to play about 2.2 s after its page began (seen 2.9 s after, 0.7 s into the video); of 49 answers, an advertisement was showing in 0, the player was waiting for data in 1, YouTube's notice against ad blockers stood in 0, the player showed an error in 0; frames shown by the end 504, dropped 0
+note: ... answer by answer (seconds since the page began:seconds into the video; A an advertisement, w waiting for data, p halted): 0.4:-1p 1.7:0w 2.9:0.7 3.6:1.4 4.0:1.8 4.4:2.2 4.8:2.6 5.3:3 5.7:3.4 6.1:3.9 6.6:4.4 7.0:4.8 7.4:5.2 7.8:5.6 8.2:6 8.7:6.4 9.1:6.8 9.5:7.3 9.9:7.7 10.3:8.1 10.7:8.5 11.1:8.9 11.5:9.3 11.9:9.7 12.3:10.1 12.7:10.5 13.2:10.9 13.6:11.3 14.0:11.8 14.4:12.2 14.8:12.6 15.2:13 15.6:13.4 16.0:13.8 16.4:14.2 16.8:14.6 17.3:15 17.7:15.4 18.1:15.8 18.5:16.3 18.9:16.7 19.3:17.1 19.7:17.5 20.1:17.9 20.5:18.3 20.9:18.7 21.4:19.1 21.8:19.6 22.2:20
+note: the video, asked to play as a click on it would: it was playing
+note: the video page in the end: title 'Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube - SKANPro', blocked '0 19', advertisements that slipped 0, videos that stayed held back 0; the engine's word on sound: audible 0 on
+note: the dislike count (Return YouTube Dislike): answered '522706', failed ''; beside the dislike button: '522,7 N'
+PASS  the dislike count is shown beside the dislike button
+memory, a YouTube video page:
+
+ProcessName      Id  WS_MB Private_MB
+-----------      --  ----- ----------
+msedgewebview2 2672 436.50     359.10
+msedgewebview2 3216 131.90      43.50
+msedgewebview2 4868  21.00       8.60
+msedgewebview2 6800  47.20      16.60
+msedgewebview2 7320  21.80       7.80
+msedgewebview2 7616  12.30       3.20
+msedgewebview2 9092  51.60      18.10
+skanpro        3916  52.90      22.40
+total private: 479.3 MB in 8 processes
+note: the codecs YouTube's page is told the engine has: 'av1 false vp9 true h264 true'
+PASS  Shift+Esc opens the task manager in a tab, in front
+PASS  ... which the app answers with the engine's processes, measured
+PASS  ... SKANPro's own and at least three of the engine's, and the tabs' pages named
+PASS  (the task manager closed)
+PASS  typing a search asks the search engine, which answers with suggestions
+PASS  ... at most three rows
+note: the mini video, asked for as a click in the page would: opened, 285 x 160
+note: ... the engine's windows on the screen now: 'Ảnh trong ảnh', on top, at 727 548 285 160
+note: ... with another tab in front (tabs: 2 1), the video's page says {"now":40724,"time":38.5,"paused":false,"ad":false,"waiting":false,"wall":false,"error":false,"frames":967,"dropped":2,"mini":true,"hidden":true,"codec":"vp09.00.51.08.01.01.01.01.00 (244) / opus (251)"} and three seconds later {"now":43728,"time":41.5,"paused":false,"ad":false,"waiting":false,"wall":false,"error":false,"frames":1042,"dropped":2,"mini":true,"hidden":true,"codec":"vp09.00.51.08.01.01.01.01.00 (244) / opus (251)"}
+note: ... the engine's windows then: 'Ảnh trong ảnh', on top, at 727 548 285 160
+note: ... and asked to close: closed (tabs: 1 0); the engine's windows after: 
+PASS  (the clip plays, with sound)
+note: AV1 by the graphics card, as the engine answers a page: 'supported true, smooth true, power-efficient false'
+PASS  another site is told of every codec the engine plays, AV1 too (D-084)
+PASS  ... YouTube is told of AV1 only where the graphics card decodes it
+PASS  ... and sent its video in another codec
+PASS  leaving a tab whose video plays with sound leaves the video in its page: the mini player waits to be asked (D-071)
+PASS  the button on the video puts it into the mini player
+PASS  ... and the video plays on in it
+PASS  ... and the same button brings it back to the page
+PASS  the main menu offers the mini player for the video in front
+PASS  ... and its line puts the video into the mini player
+PASS  ... where it stays while another tab is in front, as asked
+PASS  ... and when its tab comes back
+PASS  then the menu's line says it puts the video back
+PASS  ... which it does
+PASS  Alt+P puts the video in front into the mini player
+PASS  ... and Alt+P again puts it back
+note: a file that a site offers for keeping: in the person's Downloads folder within ten seconds: True (the folder holds: skanpro-download-test.txt); title 'Mini: playing - SKANPro', tabs: 1 0
+PASS  the lists are looked after over the network
+PASS  ... and all of them arrive
+note: engines built in this run: shield-ready 159.2 10 0; shield-ready 98.9 10 0
+note: scripts on the real sites: given shield-script tab vnexpress.net 54909 true; shield-script tab www.youtube.com 110705 true; shield-script frame accounts.google.com 12766 true; shield-script tab www.youtube.com 110705 true; shield-script tab 127.0.0.5 41100 true; shield-script tab 127.0.0.1 12464 true; confirmed after (ms) shield-script-ready 9.1 vnexpress.net, shield-script-ready 8.8 www.youtube.com, shield-script-ready 57.0 accounts.google.com, shield-script-ready 7.9 www.youtube.com, shield-script-ready 7.1 127.0.0.5, shield-script-ready 6.0 127.0.0.1; waited: 6; let go: released tab ready 8.7; released tab ready 8.3; released frame ready 56.6; released tab ready 7.3; released tab ready 6.9; released tab ready 5.8; requests of workers seen: 40
+Shield's own log after the real sites: empty
+note: start 'live-plain', to be watched through port 9334: the engine was told through the environment, and through the machine's policy: True; its first page loaded: True; process 1304 was started with the debugging port 9334 and listens on [127.0.0.1:9334]; its command line: "C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.45\msedgewebview2.exe" --embedded-browser-webview=1 --webview-exe-name=skanpro.exe --webview-exe-version=0.4.7 --user-data-dir="D:\a\skanpro\skanpro\ci-data-live-plain\webview\EBWebView" --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --edge-webview-custom-scheme=skanpro,1,1 --embedded-browser-webview-enable-extension --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9334 --lang=vi-VN --mojo-named-platform-channel-pipe=2440.6408.7250464694986796488 /pfhostedapp:ed7844a891d3a186e97006b749fb226514119dd7
+note: the same video with Shield paused on YouTube: the codec it came in, as YouTube's Stats for nerds say: 'vp09.00.51.08.01.01.01.01.00 (244) / opus (251)'
+note: the same video with Shield paused on YouTube: the video itself began to play about 1.4 s after its page began (seen 2.3 s after, 0.9 s into the video); of 58 answers, an advertisement was showing in 0, the player was waiting for data in 1, YouTube's notice against ad blockers stood in 0, the player showed an error in 0; frames shown by the end 604, dropped 2
+note: ... answer by answer (seconds since the page began:seconds into the video; A an advertisement, w waiting for data, p halted): 0.5:-1p 1.0:0w 2.3:0.9 3.1:1.7 3.7:2.3 4.2:2.8 4.6:3.2 5.0:3.6 5.4:4 5.8:4.4 6.2:4.8 6.6:5.2 7.0:5.6 7.4:6 7.8:6.4 8.2:6.8 8.6:7.2 9.1:7.7 9.5:8.1 9.9:8.5 10.3:8.9 10.7:9.3 11.1:9.7 11.5:10.1 11.9:10.5 12.3:10.9 12.8:11.4 13.2:11.8 13.6:12.2 14.0:12.6 14.4:13 14.8:13.4 15.2:13.8 15.7:14.3 16.1:14.7 16.5:15.1 16.9:15.5 17.3:15.9 17.7:16.3 18.1:16.7 18.5:17.1 18.9:17.5 19.3:17.9 19.7:18.3 20.1:18.7 20.5:19.1 20.9:19.5 21.3:19.9 21.7:20.3 22.1:20.7 22.6:21.2 23.0:21.6 23.4:22 23.8:22.4 24.2:22.8 24.6:23.2 25.0:23.6 25.4:24
+note: ... title 'Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) - YouTube - SKANPro', blocked '', scripts given 0; the engine's word on sound: audible 0 on
+memory, the same video page with Shield paused on YouTube:
+
+ProcessName      Id  WS_MB Private_MB
+-----------      --  ----- ----------
+msedgewebview2  740 432.90     362.40
+msedgewebview2 1304 128.50      43.20
+msedgewebview2 1340  21.90       7.80
+msedgewebview2 4068  51.30      18.40
+msedgewebview2 5732  19.30       7.50
+msedgewebview2 6592  17.90       3.60
+msedgewebview2 8652  47.80      17.60
+msedgewebview2 9088  44.80      20.20
+skanpro        2440  62.90      33.00
+total private: 513.7 MB in 9 processes
+PASS  the program starts from a folder with Vietnamese letters in its name
+note: there: scriptlets at the page's start true (ms after its first script: 0), in an empty frame true; the service worker's requests: at once blocked, 25/50/100/200 ms later bbbb, 0.3 s later blocked, 1.5 s later blocked; the worker had been running for 11 ms, and was there before this visit: false
+PASS  ... finds Shield's data and the person's own filters beside itself, and filters
+PASS  ... and keeps its data there, nowhere else
+PASS  started by a double click, with nothing said, the browser comes up
+PASS  ... and keeps its data in the person's own folder
+PASS  ... and leaves when its window is closed
+PASS  the installer was made
+PASS  ... and is the program with Shield's pack behind it
+PASS  started as a person starts it, the installer shows its window
+PASS  ... and its page, which says where its buttons are
+PASS  ... under its Vietnamese title
+PASS  a press on Install puts SKANPro into the folder it offers, the person's own programs folder
+PASS  ... the program, Shield's pack, and the marker that keeps the data beside it
+PASS  ... the program as it was built, without the pack
+PASS  ... a shortcut in the Start menu and one on the desktop
+PASS  ... and an entry in Installed apps, with the command that removes it
+PASS  ... which names no publisher
+PASS  Open SKANPro starts the browser just installed, and the installer leaves
+PASS  ... which closes when asked
+PASS  Uninstall in Installed apps shows SKANPro's remover
+PASS  ... which, asked to take the data too, takes everything away
+PASS  ... the shortcuts and the entry in Installed apps as well
+PASS  ... and the copy that did it leaves nothing in the temporary folder
+PASS  told where, the installer installs without a window, into a folder with Vietnamese letters in its name
+PASS  ... with a Start menu shortcut and, as asked, none on the desktop
+PASS  a newer release and its signed feed are made for the test
+PASS  the installed program starts and keeps its data beside itself
+PASS  installing over a SKANPro that runs is refused, and changes nothing
+PASS  the newer release is found, fetched, its signature and contents checked, and made ready
+PASS  ... from the test's feed and nowhere else
+PASS  ... and the update button comes into the top bar
+PASS  a click on it puts the new program in place
+PASS  ... the browser closes
+PASS  ... and the new program starts once the old one has gone
+PASS  ... finishes the update
+PASS  ... and opens the same two tabs again
+PASS  the program in the folder is the new one
+PASS  ... and nothing of the old one is left
+note: the update, in the traces: 16.5	updates-on | 7885.4	update-ready	99.0.0 | 9011.3	update-applied	99.0.0	shield-swapped | 149.5	waited-for-old	111 | 154.0	updated	0.4.7	0.4.7 | 157.6	updates-on
+PASS  ... and the new program closes like the old one
+PASS  removed without a window, data too, the folder goes
+PASS  ... with its shortcut and its entry in Installed apps
+PASS  ... while the folder it was in stays
+note: start 'extensions', to be watched through port 9335: the engine was told through the environment, and through the machine's policy: True; its first page loaded: True; process 2884 was started with the debugging port 9335 and listens on [127.0.0.1:9335]; its command line: "C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.45\msedgewebview2.exe" --embedded-browser-webview=1 --webview-exe-name=skanpro.exe --webview-exe-version=0.4.7 --user-data-dir="D:\a\skanpro\skanpro\ci-data-ext\webview\EBWebView" --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --edge-webview-custom-scheme=skanpro,1,1 --embedded-browser-webview-enable-extension --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9335 --lang=vi-VN --mojo-named-platform-channel-pipe=9048.8600.17797560913443755344 /pfhostedapp:35483658aa233f43353b6adc21c898a1a59d65a6
+PASS  extensions: the engine runs them, and the top bar has the puzzle button
+note: page loads with no extension (DOMContentLoaded/load, ms from the start): http://127.0.0.1:8017/long.html 24/25 19/20 18/20; vnexpress.net 4385/6832 162/547
+memory, no extension, one test page:
+
+ProcessName      Id  WS_MB Private_MB
+-----------      --  ----- ----------
+msedgewebview2  520  44.30      14.60
+msedgewebview2 2552 177.90     121.30
+msedgewebview2 2884 115.80      37.60
+msedgewebview2 4864  17.90       3.50
+msedgewebview2 5336  54.50      20.50
+msedgewebview2 6560  21.80      10.30
+msedgewebview2 8316  44.50      16.20
+skanpro        9048  49.10      18.90
+total private: 242.9 MB in 8 processes
+PASS  the test extension: on its page in the store, the top bar offers to add it
+PASS  the test extension: a press fetches it, checks its signatures and unpacks it
+PASS  the test extension: ... then the panel asks, with what it may do
+PASS  the test extension: 'Add' puts it in
+PASS  the test extension: ... the panel lists it, and the offer says it is there
+PASS  its scripts run in web pages, in its own world and in the page's
+PASS  ... but not in SKANPro's own pages
+PASS  the puzzle button lists it
+PASS  a press on it opens the extension's window
+PASS  ... at the size its page asks for
+note: what the extension's window found: {"shim":"number","activeCurrent":["http://127.0.0.1:8017/long.html"],"activeFocused":["http://127.0.0.1:8017/long.html"],"all":2,"current":null,"window":true,"where":"http://127.0.0.1:8017/long.html visible","storage":{"installs":1,"reason":"install","version":"1.0"}}
+PASS  ... SKANPro's helper is in its page
+PASS  ... chrome.tabs says the tab in front is the active one, and no other
+PASS  ... the very tab in front, not the other one at the same address
+PASS  ... and what the extension keeps works (written when it was installed)
+PASS  Escape closes the extension's window
+PASS  ... and so does a click on the page
+PASS  the panel's 'Manage extensions' opens the extensions page in a tab
+PASS  ... with a card for it, switched on
+PASS  its Options open the extension's settings in a tab
+PASS  its switch turns it off
+PASS  ... and then its scripts stay out of pages
+PASS  ... and on again
+PASS  'Check for updates' finds 1.1, which asks for more and so waits
+PASS  ... its card says so, with what more it asks for
+PASS  'Update' puts 1.1 in
+note: what the extension's window found after the update: {"shim":"number","activeCurrent":["http://127.0.0.1:8017/long.html"],"activeFocused":["http://127.0.0.1:8017/long.html"],"all":2,"current":null,"window":true,"error":"Could not establish connection. Receiving end does not exist.","storage":{"installs":2,"reason":"update","version":"1.1"}}
+PASS  ... and what the extension kept is still there (the engine says it was updated, not installed anew)
+PASS  Dark Reader, from the Chrome Web Store: on its page in the store, the top bar offers to add it
+PASS  Dark Reader, from the Chrome Web Store: a press fetches it, checks its signatures and unpacks it
+PASS  Dark Reader, from the Chrome Web Store: ... then the panel asks, with what it may do
+PASS  Dark Reader, from the Chrome Web Store: 'Add' puts it in
+PASS  Dark Reader, from the Chrome Web Store: ... the panel lists it, and the offer says it is there
+note: Dark Reader, from the Chrome Web Store: the extension opened a page of its own in front: 'Help – Dark Reader - SKANPro' (3 1)
+PASS  Google Translate, from the Chrome Web Store: on its page in the store, the top bar offers to add it
+PASS  Google Translate, from the Chrome Web Store: a press fetches it, checks its signatures and unpacks it
+PASS  Google Translate, from the Chrome Web Store: ... then the panel asks, with what it may do
+PASS  Google Translate, from the Chrome Web Store: 'Add' puts it in
+PASS  Google Translate, from the Chrome Web Store: ... the panel lists it, and the offer says it is there
+PASS  Dark Reader, from Edge Add-ons: on its page in the store, the top bar offers to add it
+PASS  Dark Reader, from Edge Add-ons: a press fetches it, checks its signatures and unpacks it
+PASS  Dark Reader, from Edge Add-ons: ... then the panel asks, with what it may do
+PASS  Dark Reader, from Edge Add-ons: 'Add' puts it in
+PASS  Dark Reader, from Edge Add-ons: ... the panel lists it, and the offer says it is there
+note: Dark Reader, from Edge Add-ons: the extension opened a page of its own in front: 'Help – Dark Reader - SKANPro' (4 2)
+note: the page Dark Reader names for its removal, in the engine's preferences after 4 s: 'Secure Preferences: https://darkreader.org/goodluck/'
+PASS  Remove on its card, pressed twice, removes it
+PASS  ... and its files go
+PASS  ... and the page it names for its removal opens in a tab of SKANPro, not in a window of the engine's
+note: after the removal: the engine's windows ''; the window in front 'Thank you! Hope to see you again! - SKANPro'; tabs 5 4
+note: the extensions the engine had at the end: ext-engine 2 again 0 unknown 0 gone 0 other 2; added ext-added ckeadojhnihfblpgchbideckogmfgkdk 1.0; ext-added eimadpbcbfnmbkopoojfekhnkhdbieeh 4.9.135; ext-added aapbdbdomjkkjkaonfhkkikfgjllcleb 2.0.18; ext-added ifoakfbpdcdoeenechcleahebpibofpc 4.9.135; updated ext-updated ckeadojhnihfblpgchbideckogmfgkdk 1.1; failed  
+note: page loads with three extensions (the test one, Dark Reader, Google Translate) (DOMContentLoaded/load, ms from the start): http://127.0.0.1:8017/long.html 66/146 24/35 25/34; vnexpress.net 1635/2060 84/1001
+memory, three extensions, one test page:
+
+ProcessName      Id  WS_MB Private_MB
+-----------      --  ----- ----------
+msedgewebview2  520  43.90      15.90
+msedgewebview2 2524 257.50     192.80
+msedgewebview2 2884 155.90      52.90
+msedgewebview2 4864  11.70       3.00
+msedgewebview2 6560  18.40       9.00
+msedgewebview2 7724  83.80      39.70
+msedgewebview2 8316  42.50      16.20
+msedgewebview2 9068  66.90      39.80
+skanpro        9048  46.80      20.50
+total private: 389.8 MB in 9 processes
+note: at rest on one test page, SKANPro with its engine: 242.9 MB in 7 of the engine's processes with no extension, 389.8 MB in 8 with three
+PASS  after a restart the engine still has them, as SKANPro does, and SKANPro leaves the engine's own alone
+note: after the restart (no debugging port this time, so the page cannot be asked): 'could not ask: No connection could be made because the target machine actively refused it. (127.0.0.1:9335)'
+PASS  ... and the puzzle button lists them all
+note: start 'theme', to be watched through port 9337: the engine was told through the environment, and through the machine's policy: True; its first page loaded: True; process 8476 was started with the debugging port 9337 and listens on [127.0.0.1:9337]; its command line: "C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.45\msedgewebview2.exe" --embedded-browser-webview=1 --webview-exe-name=skanpro.exe --webview-exe-version=0.4.7 --user-data-dir="D:\a\skanpro\skanpro\ci-data-ext\webview\EBWebView" --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --edge-webview-custom-scheme=skanpro,1,1 --embedded-browser-webview-enable-extension --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9337 --lang=vi-VN --mojo-named-platform-channel-pipe=8280.4200.7590833324412782558 /pfhostedapp:35483658aa233f43353b6adc21c898a1a59d65a6
+note: before a theme: the top bar #F4F4F6, the dock #F9F9F9
+PASS  a theme: on its page in the store, the top bar offers to add it
+PASS  ... a press fetches it and checks its signatures
+PASS  ... then the panel asks 'Use theme?' and says what changes: the bars, the pages, the new tab page's picture
+PASS  'Use theme' puts it on: the toolbar's colour from the theme, the frame's from its picture
+PASS  ... the engine is not given it, and its package goes once its picture is kept
+PASS  ... and the offer says it is in use
+PASS  ... the top bar takes the theme's colour
+PASS  ... and the dock its frame's
+PASS  ... its picture is drawn on the new tab page
+PASS  ... where the theme puts it (the middle of the bottom), on the theme's ground
+note: start 'theme-again', to be watched through port 9338: the engine was told through the environment, and through the machine's policy: True; its first page loaded: True; process 8492 was started with the debugging port 9338 and listens on [127.0.0.1:9338]; its command line: "C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.45\msedgewebview2.exe" --embedded-browser-webview=1 --webview-exe-name=skanpro.exe --webview-exe-version=0.4.7 --user-data-dir="D:\a\skanpro\skanpro\ci-data-ext\webview\EBWebView" --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --edge-webview-custom-scheme=skanpro,1,1 --embedded-browser-webview-enable-extension --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9338 --lang=vi-VN --mojo-named-platform-channel-pipe=5620.4792.4051586733114292274 /pfhostedapp:35483658aa233f43353b6adc21c898a1a59d65a6
+PASS  after a restart the theme is still on
+PASS  the settings name it and offer to remove it
+PASS  'Remove theme' takes it off
+PASS  ... the top bar has its own colour again
+PASS  ... and the theme's picture goes
+note: frames, blank-1: 357 frames while the pointer swept the dock (blank 357); of 353 after another, 353 on time, 0 never seen, 0 after a refresh that showed the one before again; painting took 1206 us (median), 1591 us (95th percentile); a refresh lasts 15625 us
+note: frames, timer-1: 348 frames while the pointer swept the dock (timer 348); of 345 after another, 339 on time, 0 never seen, 6 after a refresh that showed the one before again; painting took 1031 us (median), 1210 us (95th percentile); a refresh lasts 15625 us
+note: frames, timer-2: 357 frames while the pointer swept the dock (timer 357); of 354 after another, 347 on time, 0 never seen, 7 after a refresh that showed the one before again; painting took 1028 us (median), 1409 us (95th percentile); a refresh lasts 15625 us
+note: frames, blank-2: 356 frames while the pointer swept the dock (blank 356); of 353 after another, 353 on time, 0 never seen, 0 after a refresh that showed the one before again; painting took 1282 us (median), 1765 us (95th percentile); a refresh lasts 15625 us
+PASS  the shell's frames are begun on the screen's refresh (D-085)
+PASS  ... and come on time at least as often as by the timer
+note: the engine's processes that failed: none
+7 failed
+0 script errors
+--- start-up, first run (milliseconds since Windows created the process) ---
+13.6	main
+16.3	loop-ready
+17.2	shield-started
+27.9	window-created
+30.1	colours-read
+61.2	shell-ready
+61.7	surface-ready
+61.8	host-ready
+63.0	ext-pill	none
+63.2	dock	[[374.0,570.0,110.0,36.0]]
+63.2	laid-out
+113.9	on-screen
+129.0	window-shown
+659.8	engine-made	531	extensions on
+1861.9	view	1
+1893.8	view-created	1764.8
+1914.8	shield-ready	165.1	10	0
+1915.5	more-fonts
+1920.0	sound-from	https://www.youtube.com	yes
+1920.3	nav-start	new	skanpro://localhost/newtab	1
+1920.5	workers-watch	on
+1920.5	workers	{"versions":[]}
+1920.7	sound-from	https://m.youtube.com	yes
+1920.7	sound-from	https://music.youtube.com	yes
+1920.7	sound-from	http://127.0.0.5:8017	yes
+1926.0	ext-engine	2	again 0	unknown 0	gone 0	other 2
+1941.8	load-started	skanpro://localhost/newtab
+1984.0	load-finished	skanpro://localhost/newtab
+--- start-up, third run ---
+9.3	main
+11.7	loop-ready
+12.5	shield-started
+21.3	window-created
+22.8	colours-read
+26.2	shell-ready
+26.5	surface-ready
+26.6	host-ready
+26.6	more-fonts
+28.3	ext-pill	none
+28.4	dock	[[392.0,670.0,36.0,36.0],[434.0,670.0,156.0,36.0]]
+28.4	laid-out
+52.5	on-screen
+57.2	window-shown
+65.6	engine-made	8	extensions on
+424.4	view	1
+425.8	shield-script	tab	example.com	41102	true
+425.9	held	tab	example.com
+426.0	view-created	368.7
+457.1	shield-ready	169.3	10	0
+460.0	sound-from	https://www.youtube.com	yes
+460.1	sound-from	https://m.youtube.com	yes
+460.1	sound-from	https://music.youtube.com	yes
+460.1	shield-script-ready	34.7	example.com
+460.1	released	tab	ready	34.2
+460.3	workers-watch	on
+460.3	workers	{"versions":[]}
+469.8	ext-engine	2	again 0	unknown 0	gone 0	other 2
+470.7	nav-start	new	https://example.com/	1
+470.8	doc-request	tab	https://example.com/
+496.5	load-started	https://example.com/
+518.8	shield-seen	0	1	0
+533.3	load-finished	https://example.com/
+
+Name         Length
+----         ------
+extensions   
+webview      
+history.json 1322
+session.json 472
+
+Name                    Length
+----                    ------
+state.json                2580
+stats.json                  42
+abpvn.txt                52282
+easylist.txt           2154470
+easyprivacy.txt        1517262
+peter-lowe.txt           95922
+ublock-badware.txt      163861
+ublock-cookies.txt      379108
+ublock-filters.txt     1938589
+ublock-privacy.txt      141012
+ublock-quick-fixes.txt   72301
+ublock-unbreak.txt      178874

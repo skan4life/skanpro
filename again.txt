@@ -1,0 +1,229 @@
+33.2	main
+37.0	loop-ready
+37.6	shield-started
+73.8	window-created
+75.3	colours-read
+78.5	shell-ready
+88.2	surface-ready
+88.3	host-ready
+88.3	more-fonts
+89.5	ext-pill	none
+89.6	tabs	1	active	0
+89.6	dock	[[358.0,570.0,142.0,36.0]]
+89.7	laid-out
+112.5	on-screen
+117.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"field":[288.0,5.0,324.0,28.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+119.4	window-shown
+124.2	engine-made	5	extensions on
+438.8	view	1
+440.3	shield-script	tab	127.0.0.1	12464	true
+440.4	held	tab	127.0.0.1
+440.4	view-created	321.0
+451.5	keyboard	page
+453.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,5.0,324.0,28.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+453.8	address	off
+456.8	window-focus	on
+460.1	keyboard	page
+461.8	shield-ready	178.3	10	0
+461.9	window-focus	off
+463.9	beat	blank	-	1271	15625
+464.1	sound-from	https://www.youtube.com	yes
+464.2	workers-watch	on
+464.2	workers	{"versions":[]}
+467.3	sound-from	https://m.youtube.com	yes
+467.3	sound-from	https://music.youtube.com	yes
+467.3	shield-script-ready	27.3	127.0.0.1
+467.4	released	tab	ready	27.0
+479.8	ext-engine	2	again 0	unknown 0	gone 0	other 2
+480.1	nav-start	new	http://127.0.0.1:8017/opener.html	1
+481.7	beat	blank	1	1375	15625
+490.1	beat	blank	1	1299	15625
+506.1	beat	blank	1	1347	15625
+513.1	doc-request	tab	http://127.0.0.1:8017/opener.html
+522.1	beat	blank	1	1508	15625
+537.5	beat	blank	1	1483	15625
+541.9	load-started	http://127.0.0.1:8017/opener.html
+553.1	beat	blank	1	1716	15625
+561.9	dock	moving
+569.0	beat	blank	1	1643	15625
+570.6	load-finished	http://127.0.0.1:8017/opener.html
+584.4	beat	blank	1	1679	15625
+599.8	beat	blank	1	1508	15625
+615.5	beat	blank	1	1498	15625
+631.1	beat	blank	1	1358	15625
+646.2	beat	blank	1	1006	15625
+661.8	beat	blank	1	999	15625
+677.4	beat	blank	1	942	15625
+693.0	beat	blank	1	945	15625
+708.7	beat	blank	1	845	15625
+724.4	beat	blank	1	866	15625
+740.1	beat	blank	1	862	15625
+755.4	beat	blank	1	905	15625
+771.5	beat	blank	1	941	15625
+786.7	beat	blank	1	926	15625
+802.2	beat	blank	1	829	15625
+818.2	beat	blank	1	905	15625
+833.7	beat	blank	1	898	15625
+849.2	beat	blank	1	889	15625
+865.1	beat	blank	1	871	15625
+880.6	beat	blank	1	857	15625
+896.3	beat	blank	1	860	15625
+911.6	beat	blank	1	868	15625
+927.5	beat	blank	1	868	15625
+943.2	beat	blank	1	803	15625
+958.8	beat	blank	1	842	15625
+973.9	beat	blank	1	748	15625
+990.1	beat	blank	1	820	15625
+1005.5	beat	blank	1	721	15625
+1021.0	beat	blank	1	675	15625
+1037.1	beat	blank	1	707	15625
+1052.1	beat	blank	1	693	15625
+1067.7	beat	blank	1	665	15625
+1083.4	beat	blank	1	643	15625
+1099.0	beat	blank	1	718	15625
+1114.4	beat	blank	1	616	15625
+1130.2	beat	blank	1	655	15625
+1146.0	beat	blank	1	642	15625
+1161.0	dock	[[376.0,570.0,106.0,36.0]]
+1161.1	beat	blank	1	0	15625
+2112.7	beat	blank	-	4	15625
+2285.4	beat	blank	-	3	15625
+2536.2	beat	blank	-	3	15625
+2537.4	frame	syscommand	0xf012	4718849
+2537.7	frame	size-move	on	54 50 916 628
+2615.8	frame	size-move	off	54 50 916 628
+2616.2	beat	blank	-	2	15625
+2631.8	beat	blank	-	2	15625
+2941.3	handed	1
+2997.7	view	2
+2998.2	shield-script	tab	127.0.0.1	12464	true
+2998.2	held	tab	127.0.0.1
+2998.5	view-created	57.2
+3012.9	tabs	2	active	1
+3013.2	dock	moving
+3016.4	keyboard	page
+3016.9	shield-script-ready	18.8	127.0.0.1
+3016.9	released	tab	ready	18.7
+3020.0	nav-start	new	http://127.0.0.1:8017/popup.html?one	2
+3022.5	doc-request	tab	http://127.0.0.1:8017/popup.html?one
+3025.2	beat	blank	-	2033	15625
+3038.1	beat	blank	1	1616	15625
+3039.2	load-started	http://127.0.0.1:8017/popup.html?one
+3052.9	load-finished	http://127.0.0.1:8017/popup.html?one
+3054.6	beat	blank	1	1551	15625
+3069.1	beat	blank	1	1449	15625
+3085.3	beat	blank	1	1616	15625
+3100.1	beat	blank	1	1483	15625
+3115.5	beat	blank	1	1251	15625
+3131.0	beat	blank	1	1137	15625
+3147.0	beat	blank	1	1339	15625
+3162.5	beat	blank	1	1319	15625
+3178.5	beat	blank	1	1773	15625
+3180.8	handed	2
+3235.5	view	3
+3236.0	shield-script	tab	127.0.0.1	12464	true
+3236.3	held	tab	127.0.0.1
+3236.4	view-created	55.5
+3249.1	tabs	4	active	3
+3253.4	keyboard	page
+3258.6	shield-script-ready	22.7	127.0.0.1
+3258.7	released	tab	ready	22.4
+3263.4	beat	blank	5	4257	15625
+3264.2	nav-start	new	http://127.0.0.1:8017/fullscreen.html	3
+3264.3	doc-request	tab	http://127.0.0.1:8017/fullscreen.html
+3279.4	beat	blank	1	4561	15625
+3279.7	load-started	http://127.0.0.1:8017/fullscreen.html
+3292.4	beat	blank	1	5857	15625
+3293.0	load-finished	http://127.0.0.1:8017/fullscreen.html
+3304.8	beat	blank	1	2172	15625
+3319.8	beat	blank	1	2140	15625
+3334.9	beat	blank	1	2081	15625
+3349.7	beat	blank	1	1440	15625
+3366.1	beat	blank	1	1753	15625
+3381.0	beat	blank	1	1322	15625
+3397.3	beat	blank	1	1908	15625
+3412.9	beat	blank	1	2055	15625
+3428.8	beat	blank	1	2134	15625
+3444.1	beat	blank	1	2091	15625
+3459.8	beat	blank	1	2033	15625
+3475.8	beat	blank	1	2250	15625
+3493.1	beat	blank	1	2040	15625
+3497.9	handed	0
+3504.4	window-focus	on
+3510.0	keyboard	page
+3510.2	window-focus	off
+3512.6	dock	[[296.0,570.0,36.0,36.0],[338.0,570.0,36.0,36.0],[380.0,570.0,36.0,36.0],[422.0,570.0,140.0,36.0]]
+3514.7	beat	blank	1	2069	15625
+3525.4	beat	blank	1	5215	15625
+3538.1	beat	blank	1	2261	15625
+3553.1	beat	blank	1	1473	15625
+3569.5	beat	blank	1	2014	15625
+3584.0	beat	blank	1	1440	15625
+3600.4	beat	blank	1	1588	15625
+3615.5	beat	blank	1	1279	15625
+3631.3	beat	blank	1	1655	15625
+3646.4	beat	blank	1	1253	15625
+3663.0	beat	blank	1	1904	15625
+3677.9	beat	blank	1	1296	15625
+3693.7	beat	blank	1	1351	15625
+3709.4	beat	blank	1	1322	15625
+3724.4	beat	blank	1	905	15625
+3741.0	beat	blank	1	1058	15625
+3755.8	beat	blank	1	1043	15625
+3771.8	beat	blank	1	1461	15625
+3786.8	beat	blank	1	919	15625
+3802.6	beat	blank	1	1256	15625
+3818.0	beat	blank	1	973	15625
+3834.3	beat	blank	1	1137	15625
+3850.0	beat	blank	1	1321	15625
+3865.0	beat	blank	1	915	15625
+3879.5	beat	blank	1	0	15625
+4054.2	beat	blank	-	3	15625
+4067.2	beat	blank	-	3	15625
+4103.0	beat	blank	-	3	15625
+4207.5	beat	blank	-	3	15625
+4291.7	window-focus	on
+4294.8	keyboard	page
+4294.8	window-focus	off
+4296.9	beat	blank	-	2	15625
+4308.4	beat	blank	-	2	15625
+4323.9	beat	blank	-	4	15625
+4414.4	beat	blank	-	3	15625
+4496.5	beat	blank	-	3	15625
+4512.2	beat	blank	-	3	15625
+4559.7	beat	blank	-	3	15625
+4575.3	beat	blank	-	2	15625
+4618.1	beat	blank	-	2	15625
+4779.4	frame	syscommand	0xf012	4718849
+4779.7	frame	size-move	on	54 50 916 628
+4857.9	frame	size-move	off	54 50 916 628
+4858.4	beat	blank	-	2	15625
+4889.6	beat	blank	-	3	15625
+5016.8	beat	blank	-	3	15625
+5173.8	beat	blank	-	2	15625
+5204.7	beat	blank	-	1501	15625
+5208.1	beat	blank	1	284	15625
+5223.8	beat	blank	1	326	15625
+5239.1	beat	blank	1	265	15625
+5255.0	beat	blank	1	275	15625
+5270.4	beat	blank	1	271	15625
+5286.0	beat	blank	1	258	15625
+5301.9	beat	blank	1	257	15625
+5317.5	beat	blank	1	225	15625
+5332.8	beat	blank	1	255	15625
+5348.6	beat	blank	1	227	15625
+5364.5	beat	blank	1	226	15625
+5379.9	beat	blank	1	225	15625
+5396.0	beat	blank	1	219	15625
+5411.3	beat	blank	1	276	15625
+5426.9	beat	blank	1	290	15625
+5442.6	beat	blank	1	305	15625
+5458.0	beat	blank	1	270	15625
+5473.9	beat	blank	1	280	15625
+5485.7	shell-press	main	Left down	877 19
+5490.5	beat	blank	1	1264	15625
+5504.9	beat	blank	1	284	15625
+5520.8	beat	blank	1	269	15625
+5536.4	beat	blank	1	240	15625
+5552.0	beat	blank	1	251	15625
+5565.2	shell-press	main	Left up	877 19
