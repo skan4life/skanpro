@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- Test page for saved passwords (D-110): a sign-in form, the name field
+     first, the password second, the button third, where the smoke test's
+     hands expect controls (20 px in, 360 x 50, one every 70 px). Signing
+     in is done by the page itself, as many sites do: the form goes away
+     and nothing is sent, so the password reaches no address and no log.
+     The title says what the fields hold as counts only: "Login: 4 11". -->
+<meta charset="utf-8">
+<title>Login</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; background: #eef; }
+  input, button { position: fixed; left: 20px; width: 360px; height: 50px; box-sizing: border-box; font-size: 17px; }
+  #user { top: 20px; }
+  #pass { top: 90px; }
+  #go { top: 160px; }
+  #in { position: fixed; left: 20px; top: 20px; display: none; }
+</style>
+<form id="form" autocomplete="on">
+  <input id="user" name="username" autocomplete="username" placeholder="Name">
+  <input id="pass" name="password" type="password" autocomplete="current-password" placeholder="Password">
+  <button id="go" type="submit">Sign in</button>
+</form>
+<p id="in">Signed in.</p>
+<script>
+var form = document.getElementById('form');
+var user = document.getElementById('user');
+var pass = document.getElementById('pass');
+function said() { document.title = 'Login: ' + user.value.length + ' ' + pass.value.length; }
+user.addEventListener('input', said);
+pass.addEventListener('input', said);
+form.addEventListener('submit', function (e) {
+  e.preventDefault();
+  form.style.display = 'none';
+  document.getElementById('in').style.display = 'block';
+  document.title = 'Login: in';
+});
+</script>

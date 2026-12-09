@@ -23,10 +23,14 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/history" => (HTML, include_bytes!("../../../assets/pages/history.html")),
         "/downloads" => (HTML, include_bytes!("../../../assets/pages/downloads.html")),
         "/extensions" => (HTML, include_bytes!("../../../assets/pages/extensions.html")),
+        "/passwords" => (HTML, include_bytes!("../../../assets/pages/passwords.html")),
         // The installer's window (`setup.rs`); never a tab's.
         "/setup" => (HTML, include_bytes!("../../../assets/pages/setup.html")),
         "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),
         "/pages.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/pages.js")),
+        // The passwords page's own part (D-110).
+        "/passwords.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/passwords.js")),
+        "/passwords.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/passwords.css")),
         // The logo (tools/icon/make.py): whole, and in the two layers of the
         // new tab page's moving eyes.
         "/logo.webp" => (WEBP, include_bytes!("../../../assets/pages/logo.webp")),
@@ -120,6 +124,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The passwords page's script asks for words by name: each has them.
+    #[test]
+    fn every_string_of_the_passwords_script_is_translated() {
+        let script = std::str::from_utf8(get("/passwords.js").body()).unwrap().to_string();
+        let languages: Vec<_> = ["en", "vi"].into_iter().map(skanpro_core::i18n::I18n::new).collect();
+        let mut seen = 0;
+        for (at, _) in script.match_indices("t('") {
+            // `t(` itself, not the end of another name (`createElement(`).
+            if script[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+                continue;
+            }
+            let part = &script[at + 3..];
+            let key = &part[..part.find('\'').unwrap()];
+            seen += 1;
+            for words in &languages {
+                assert_ne!(words.t(key), key, "passwords.js: no words for `{key}` in {}", words.lang());
+            }
+        }
+        assert!(seen > 30, "found {seen}");
+        // Its stylesheet is served too.
+        assert_eq!(get("/passwords.css").status(), StatusCode::OK);
     }
 
     /// The new tab page's picture is only at the address our pages are

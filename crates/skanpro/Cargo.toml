@@ -51,6 +51,8 @@ webkit2gtk = { version = "3", features = ["v2_38"] }
 objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDate", "NSSet", "NSString"] }
+# The vault's key in the keychain (D-110); native-tls builds it already.
+security-framework = "3"
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
 
 # The icon, version details and manifest of the exe (build.rs). A build
@@ -61,4 +63,7 @@ winresource = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Performance", "Win32_System_SystemInformation", "Win32_System_DataExchange", "Win32_Security", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_Globalization", "UI_ViewManagement"] }
+# Windows Hello answers through an IAsyncOperation, which lives here since
+# windows 0.61 (same version as the windows crate pulls in).
+windows-future = "0.3"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Performance", "Win32_System_SystemInformation", "Win32_System_DataExchange", "Win32_Security", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_Globalization", "UI_ViewManagement", "Foundation", "Security_Credentials_UI", "Win32_Networking_WindowsWebServices", "Win32_Security_Cryptography", "Win32_System_WinRT"] }

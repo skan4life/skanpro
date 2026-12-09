@@ -1421,6 +1421,8 @@
     // Parts with nothing behind them on this system stay hidden.
     document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
     if (render[page]) render[page]();
+    // A page with a script of its own (passwords.js) draws itself.
+    else if (typeof window.__skanproRender === 'function') window.__skanproRender(state, t, post);
     root.dataset.ready = '1';
     if (!shown) { shown = true; showPart(); }
   };

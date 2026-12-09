@@ -226,6 +226,45 @@ impl History {
         self.items.iter().filter_map(|v| site_of(&v.url)).collect()
     }
 
+    /// Take in pages visited in another browser (D-111): (address, title,
+    /// visits, last visit in Unix seconds). A page already here keeps the
+    /// larger count and the later visit, so bringing the same pages in
+    /// twice changes nothing. When there are more than fit, the stalest
+    /// go. Returns how many pages are new.
+    pub fn import(&mut self, visits: Vec<(String, String, u32, u64)>) -> usize {
+        let mut index: HashMap<String, usize> = self.items.iter().enumerate().map(|(i, v)| (v.url.clone(), i)).collect();
+        let mut added = 0;
+        for (url, title, count, last) in visits {
+            if !crate::omnibox::is_web(&url) || url.len() > 4096 {
+                continue;
+            }
+            match index.get(&url) {
+                Some(&i) => {
+                    let v = &mut self.items[i];
+                    if count > v.visits || last > v.last || (v.title.is_empty() && !title.is_empty()) {
+                        v.visits = v.visits.max(count);
+                        v.last = v.last.max(last);
+                        if v.title.is_empty() {
+                            v.title = title;
+                        }
+                        self.dirty = true;
+                    }
+                }
+                None => {
+                    index.insert(url.clone(), self.items.len());
+                    self.items.push(Visit { url, title, visits: count.max(1), last });
+                    self.dirty = true;
+                    added += 1;
+                }
+            }
+        }
+        if self.items.len() > CAP {
+            self.items.sort_by_key(|v| std::cmp::Reverse(v.last));
+            self.items.truncate(CAP);
+        }
+        added
+    }
+
     /// Take a site off the new tab page, or (`false`) put it back.
     pub fn hide(&mut self, site: &str, hidden: bool) {
         let site = site.to_ascii_lowercase();
@@ -243,6 +282,23 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pages_from_another_browser_come_in_once() {
+        let mut h = History::default();
+        h.record("https://here.example/", "Here", 500);
+        let from = || vec![("https://here.example/".to_string(), "There".to_string(), 9, 400), ("https://new.example/".to_string(), "New".to_string(), 3, 300), ("chrome://settings/".to_string(), String::new(), 1, 1)];
+        assert_eq!(h.import(from()), 1);
+        let here = h.recent("here", 1)[0].clone();
+        assert_eq!((here.title.as_str(), here.visits, here.last), ("Here", 9, 500));
+        assert_eq!(h.import(from()), 0, "twice is once");
+        assert_eq!(h.len(), 2);
+        assert_eq!(h.top_sites(1)[0].host, "here.example");
+        let many: Vec<_> = (0..CAP as u64 + 10).map(|i| (format!("https://s{i}.example/"), String::new(), 1, 1000 + i)).collect();
+        h.import(many);
+        assert_eq!(h.len(), CAP);
+        assert!(h.recent("here.example", 1).is_empty(), "the stalest went");
+    }
 
     #[test]
     fn clearing_a_time_range_keeps_older_pages() {

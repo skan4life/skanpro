@@ -50,6 +50,7 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
     mini_on_tab_switch: false, youtube_dislikes: true,
     shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
+    passwords: { offer: true, fill: true },
   };
 }
 const NOW = Math.floor(Date.now() / 1000);
@@ -59,7 +60,7 @@ const SHIELD = {
   log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
 };
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true } = {}) {
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true, passwords = null } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
@@ -78,6 +79,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     history: page === 'history' ? history : null,
     downloads: page === 'downloads' ? downloads : null,
     extensions: page === 'extensions' ? extensions : null,
+    passwords: page === 'passwords' ? passwords : null,
     update: { on: true, state: 'idle', version: '', pct: 0, current: '0.1.0' },
     wallpaper,
     wallpaper_own: own,
@@ -153,7 +155,7 @@ function setupBoot({ mode = 'install', theme = 'light', installed = null, lang =
   };
 }
 
-const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/setup': 'setup.html' };
+const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/passwords': 'passwords.html', '/setup': 'setup.html' };
 const browser = await chromium.launch();
 
 /** A page of ours, booted with `data`. */
@@ -842,6 +844,188 @@ for (const theme of ['light', 'dark']) {
   check('settings: ... and asks for it', (await said()).some(m => m.t === 'update.apply'));
   await page.evaluate(() => window.__skanproUpdate({ on: false, state: 'idle', version: '', pct: 0, current: '0.4.0' }));
   check('settings: a copy that does not update itself says so, without a button', (await page.locator('#update-state').textContent()) === STRINGS.vi['settings.update.off'] && !(await page.locator('#update-look').isVisible()));
+  await close();
+}
+
+// ---------- saved passwords (D-110) ----------
+// As app/passwords.rs `passwords_view` sends them: everything but the passwords.
+function login(id, host, user, i, more = {}) {
+  const site = host.split('.').slice(-2).join('.');
+  return { id, origin: `https://${host}`, host, site, user, note: '', length: 10, created: NOW - 86400 * (40 + i), used: i % 2 ? NOW - 3600 : 0, changed: NOW - 86400 * 40, letter: host.replace(/^www\./, '')[0].toUpperCase(), tint: TINTS[i % TINTS.length], icon: ICONS[site] ?? null, ...more };
+}
+const LOGINS = [
+  login(1, 'accounts.google.com', 'an.nguyen@gmail.com', 0),
+  login(2, 'github.com', 'an-nguyen', 1),
+  login(3, 'www.facebook.com', 'an.nguyen.92', 2),
+  login(4, 'shopee.vn', '0912345678', 3),
+  login(5, 'id.zalo.me', '', 4),
+  login(6, 'vnexpress.net', 'an@example.com', 5, { note: 'Tài khoản đọc báo' }),
+];
+const SOURCES = [
+  { id: 'chrome/Default', browser: 'chrome', name: 'Google Chrome', profile: 'Người 1', passwords: 214, locked: 214, lock: 'app-bound', history: 5012 },
+  { id: 'edge/Default', browser: 'edge', name: 'Microsoft Edge', profile: 'Hồ sơ 1', passwords: 38, locked: 0, lock: null, history: 1288 },
+  { id: 'coccoc/Default', browser: 'coccoc', name: 'Cốc Cốc', profile: '', passwords: 12, locked: 0, lock: null, history: 340 },
+  { id: 'firefox/abc.default-release', browser: 'firefox', name: 'Mozilla Firefox', profile: 'default-release', passwords: 9, locked: 9, lock: 'primary-password', history: 77 },
+];
+function pw(more = {}) {
+  return { state: 'ready', items: LOGINS, never: ['https://bank.example.vn'], unlocked: false, hello: true, passkeys: [{ id: 'a1b2', site: 'google.com', user: 'an.nguyen@gmail.com', display: 'An Nguyễn', removable: true }, { id: 'c3d4', site: 'github.com', user: 'an-nguyen', display: 'an-nguyen', removable: true }], sources: null, looking: false, taking: null, result: null, undo: null, can_import_files: true, ...more };
+}
+{
+  const { page, said, errors, close } = await open('passwords', boot({ page: 'passwords', passwords: pw() }));
+  check('passwords: a row per sign-in', (await page.locator('.pw-row').count()) === 6);
+  check('passwords: no password in the page, only dots', !(await page.content()).includes('hunter') && (await page.locator('.pw-row .secret').first().textContent()) === '••••••••••');
+  check('passwords: a sign-in without a name says so', (await page.locator('.pw-row').nth(4).locator('.user').textContent()) === STRINGS.vi['pw.no_user']);
+  await page.locator('.pw-row').nth(1).hover();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(out, 'passwords-light.png') });
+
+  // Showing a password: Windows asks first (the app), then it is shown.
+  await page.locator('.pw-row').nth(1).locator('[data-act=reveal]').click();
+  check('passwords: the eye asks the app to show it', (await said()).some(m => m.t === 'passwords.reveal' && m.id === 2));
+  await page.evaluate(() => window.__skanproPw({ kind: 'shown', id: 2, pass: 'Gh-9xP!q2' }));
+  check('passwords: once allowed, it is shown in its row', (await page.locator('.pw-row').nth(1).locator('.secret').textContent()) === 'Gh-9xP!q2');
+  await page.locator('.pw-row').nth(1).locator('[data-act=copy]').click();
+  check('passwords: copying is asked of the app (Windows asks first)', (await said()).some(m => m.t === 'passwords.copy' && m.id === 2 && m.what === 'pass'));
+  await page.evaluate(() => window.__skanproPw({ kind: 'copied', what: 'pass' }));
+  check('passwords: a note says it was copied', (await page.locator('#toast-text').textContent()) === STRINGS.vi['passwords.copied_pass']);
+  await page.screenshot({ path: path.join(out, 'passwords-shown.png') });
+  await page.locator('.pw-row').nth(1).locator('[data-act=reveal]').click();
+  check('passwords: the eye again hides it', (await page.locator('.pw-row').nth(1).locator('.secret').textContent()).startsWith('•'));
+
+  // Search.
+  await page.fill('#pw-q', 'git');
+  check('passwords: the search box finds by site', (await page.locator('.pw-row').count()) === 1);
+  await page.fill('#pw-q', 'đọc báo');
+  check('passwords: ... and by note', (await page.locator('.pw-row').count()) === 1);
+  await page.fill('#pw-q', 'zzz');
+  check('passwords: nothing found says so', await page.locator('#pw-none-found').isVisible());
+  await page.fill('#pw-q', '');
+
+  // A sign-in in its sheet: change the name, the password is kept.
+  await page.locator('.pw-row').nth(0).click();
+  await page.waitForTimeout(450);
+  check('passwords: a row opens its sheet', await page.locator('#pw-sheet').isVisible() && (await page.inputValue('#pw-user')) === 'an.nguyen@gmail.com');
+  check('passwords: the password stays hidden in it', (await page.inputValue('#pw-pass')) === '' && (await page.getAttribute('#pw-pass', 'type')) === 'password');
+  await page.screenshot({ path: path.join(out, 'passwords-sheet.png') });
+  await page.fill('#pw-user', 'an.nguyen.work@gmail.com');
+  await page.click('#pw-save');
+  const saved = (await said()).filter(m => m.t === 'passwords.save').pop();
+  check('passwords: saving the sheet sends the name, and no password when none was typed', saved && saved.id === 1 && saved.user === 'an.nguyen.work@gmail.com' && !('pass' in saved), saved);
+  await page.evaluate(() => window.__skanproPw({ kind: 'saved' }));
+  await page.waitForTimeout(250);
+  check('passwords: saved, the sheet goes', !(await page.locator('#pw-sheet').isVisible()));
+
+  // Its eye in the sheet asks to show it there.
+  await page.locator('.pw-row').nth(2).click();
+  await page.waitForTimeout(400);
+  await page.click('#pw-pass-show');
+  check('passwords: the sheet\'s eye asks the app', (await said()).filter(m => m.t === 'passwords.reveal').pop()?.id === 3);
+  await page.evaluate(() => window.__skanproPw({ kind: 'shown', id: 3, pass: 'fb-Pass-92' }));
+  check('passwords: ... and shows it in the field', (await page.inputValue('#pw-pass')) === 'fb-Pass-92' && (await page.getAttribute('#pw-pass', 'type')) === 'text');
+  // Delete, then undo.
+  await page.click('#pw-delete');
+  check('passwords: Delete asks the app to remove it', (await said()).some(m => m.t === 'passwords.remove' && m.id === 3));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'passwords', passwords: pw({ items: LOGINS.filter(l => l.id !== 3), undo: 'www.facebook.com' }) }));
+  check('passwords: gone, a note offers to undo', await page.locator('#toast-undo').isVisible());
+  await page.click('#toast-undo');
+  check('passwords: Undo asks for it back', (await said()).some(m => m.t === 'passwords.undo'));
+
+  // Adding one by hand.
+  await page.click('#pw-add');
+  await page.waitForTimeout(400);
+  await page.click('#pw-save');
+  check('passwords: an empty sheet says what is missing', await page.locator('#pw-sheet-error').isVisible());
+  await page.fill('#pw-url', 'tiki.vn');
+  await page.fill('#pw-user', 'an');
+  await page.fill('#pw-pass', 'tiki-123');
+  await page.click('#pw-pass-show');
+  check('passwords: a password being typed is shown at once', (await page.getAttribute('#pw-pass', 'type')) === 'text');
+  await page.screenshot({ path: path.join(out, 'passwords-add.png') });
+  await page.click('#pw-save');
+  const added = (await said()).filter(m => m.t === 'passwords.save').pop();
+  check('passwords: a new one is sent with its site and password', added && added.url === 'tiki.vn' && added.pass === 'tiki-123' && !('id' in added), added);
+  await page.evaluate(() => window.__skanproPw({ kind: 'saved' }));
+  await page.waitForTimeout(250);
+
+  // Passkeys and the sites never saved on.
+  check('passwords: the passkeys Windows keeps are listed', (await page.locator('#pw-passkeys .row').count()) === 2);
+  await page.locator('#pw-passkeys .row').nth(1).locator('button').click();
+  await page.waitForTimeout(400);
+  check('passwords: deleting a passkey asks first', await page.locator('#pw-passkey-sheet').isVisible() && (await page.locator('#pw-passkey-title').textContent()).includes('github.com'));
+  await page.screenshot({ path: path.join(out, 'passwords-passkey.png') });
+  await page.click('#pw-passkey-go');
+  check('passwords: ... then asks the app', (await said()).some(m => m.t === 'passwords.passkey.remove' && m.id === 'c3d4'));
+  await page.locator('#pw-never .row button').click();
+  check('passwords: a site can be taken off the never list', (await said()).some(m => m.t === 'passwords.never' && m.origin === 'https://bank.example.vn'));
+
+  // Windows Hello not set up.
+  await page.evaluate(() => window.__skanproPw({ kind: 'locked', why: 'no-hello' }));
+  check('passwords: without Windows Hello, the page says how to set it up', await page.locator('#pw-notice').isVisible() && (await page.locator('#pw-notice-act').textContent()) === STRINGS.vi['passwords.notice.no-hello.button']);
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: path.join(out, 'passwords-no-hello.png') });
+  await page.click('#pw-notice-act');
+  check('passwords: ... and opens Windows\' page for it', (await said()).some(m => m.t === 'passwords.hello'));
+  await page.click('#pw-export');
+  check('passwords: Export asks the app', (await said()).some(m => m.t === 'passwords.export'));
+  check('passwords: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  // Bringing them in.
+  const { page, said, errors, close } = await open('passwords', boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null }) }));
+  check('passwords: empty, one thing to do', await page.locator('#pw-empty').isVisible() && !(await page.locator('#pw-list').isVisible()) && !(await page.locator('#pw-search').isVisible()));
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: path.join(out, 'passwords-empty-dark.png') });
+  await page.click('#pw-empty-import');
+  await page.waitForTimeout(300);
+  check('passwords: Import looks for the browsers on this computer', (await said()).some(m => m.t === 'passwords.scan'));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, looking: true }) }));
+  check('passwords: ... and says it is looking', await page.locator('#pw-looking').isVisible());
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES }) }));
+  check('passwords: a row per browser profile', (await page.locator('.pw-source').count()) === 4);
+  const chrome = page.locator('.pw-source').nth(0);
+  check('passwords: Chrome\'s locked passwords are said to be locked, and cannot be ticked', (await chrome.locator('.lock').isVisible()) && await chrome.locator('input').nth(0).isDisabled());
+  await page.locator('#pw-import-sheet details summary').click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, 'passwords-import-dark.png') });
+  await page.locator('.pw-source').nth(1).locator('input').nth(1).uncheck();
+  await page.locator('.pw-source').nth(1).locator('button').click();
+  const take = (await said()).filter(m => m.t === 'passwords.take').pop();
+  check('passwords: Import takes what is ticked', take && take.id === 'edge/Default' && take.passwords === true && take.history === false, take);
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES, taking: 'edge/Default' }) }));
+  check('passwords: while one is being brought in, the others wait', await page.locator('.pw-source').nth(2).locator('button').isDisabled() && (await page.locator('.pw-source').nth(1).locator('button').textContent()) === STRINGS.vi['passwords.import.taking']);
+  // A CSV file, read by the page.
+  await page.setInputFiles('#pw-csv', { name: 'Chrome Passwords.csv', mimeType: 'text/csv', buffer: Buffer.from('name,url,username,password,note\ngithub.com,https://github.com/login,an,pa55,\n') });
+  await page.waitForTimeout(400);
+  const csv = (await said()).filter(m => m.t === 'passwords.csv').pop();
+  check('passwords: a CSV file goes to the app as text', csv && csv.text.startsWith('name,url,username,password'), csv && csv.text.slice(0, 40));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: LOGINS.slice(0, 2), never: [], passkeys: null, sources: SOURCES, result: { from: 'edge/Default', merged: { added: 31, same: 4, updated: 2, kept: 1, skipped: 0 }, locked: 0, failed: 0, visits: 1288 } }) }));
+  check('passwords: what the import did is said', (await page.locator('#pw-result-text').textContent()).includes('31') && (await page.locator('#pw-result-text').textContent()).includes('1.288'));
+  await page.screenshot({ path: path.join(out, 'passwords-imported-dark.png') });
+  check('passwords (import): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, close } = await open('passwords', boot({ page: 'passwords', incognito: true, passwords: { state: 'incognito' } }));
+  check('passwords: an incognito window says where to manage them', await page.locator('#pw-notice').isVisible() && (await page.locator('#pw-notice-title').textContent()) === STRINGS.vi['passwords.notice.incognito'] && await page.locator('#pw-add').isDisabled());
+  await close();
+}
+{
+  const { page, said, close } = await open('passwords', boot({ page: 'passwords', passwords: pw({ state: 'unreadable', items: [], never: [], passkeys: null }) }));
+  check('passwords: a vault this account cannot open is said so, with a way on', await page.locator('#pw-notice').isVisible() && (await page.locator('#pw-notice-act').textContent()) === STRINGS.vi['passwords.notice.unreadable.button']);
+  await page.screenshot({ path: path.join(out, 'passwords-unreadable.png') });
+  await page.click('#pw-notice-act');
+  check('passwords: ... which sets it aside', (await said()).some(m => m.t === 'passwords.fresh'));
+  await close();
+}
+{
+  // The settings' part for them.
+  const { page, said, close } = await open('settings', boot({ page: 'settings' }));
+  await page.locator('#passwords').scrollIntoViewIfNeeded();
+  check('settings: the passwords part has its two switches, on', await page.locator('[data-setting="passwords.offer"]').isChecked() && await page.locator('[data-setting="passwords.fill"]').isChecked());
+  await page.locator('[data-setting="passwords.fill"]').click();
+  check('settings: a switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.fill' && m.value === false));
+  await page.screenshot({ path: path.join(out, 'settings-passwords.png') });
   await close();
 }
 

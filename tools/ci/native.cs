@@ -217,4 +217,35 @@ public static class Native {
         for (int i = modifiers.Length - 1; i >= 0; i--) all.Add(KeyInput(modifiers[i], true));
         return SendInput((uint)all.Count, all.ToArray(), Marshal.SizeOf(typeof(INPUT)));
     }
+
+    // DPAPI, as the program seals the key of its saved passwords (D-110):
+    // what Windows opens of a sealed blob for the person running this, with
+    // the given extra words (or none), or null where it will not.
+    [StructLayout(LayoutKind.Sequential)] struct DATA_BLOB { public int cbData; public IntPtr pbData; }
+    [DllImport("crypt32.dll", SetLastError = true)] static extern bool CryptUnprotectData(ref DATA_BLOB input, IntPtr description, ref DATA_BLOB entropy, IntPtr reserved, IntPtr prompt, int flags, ref DATA_BLOB output);
+    [DllImport("crypt32.dll", SetLastError = true, EntryPoint = "CryptUnprotectData")] static extern bool CryptUnprotectDataBare(ref DATA_BLOB input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DATA_BLOB output);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr mem);
+    public static byte[] Unseal(byte[] sealedBytes, byte[] entropy) {
+        GCHandle a = GCHandle.Alloc(sealedBytes, GCHandleType.Pinned);
+        GCHandle b = entropy != null ? GCHandle.Alloc(entropy, GCHandleType.Pinned) : default(GCHandle);
+        try {
+            DATA_BLOB input = new DATA_BLOB(); input.cbData = sealedBytes.Length; input.pbData = a.AddrOfPinnedObject();
+            DATA_BLOB output = new DATA_BLOB();
+            bool ok;
+            if (entropy != null) {
+                DATA_BLOB extra = new DATA_BLOB(); extra.cbData = entropy.Length; extra.pbData = b.AddrOfPinnedObject();
+                ok = CryptUnprotectData(ref input, IntPtr.Zero, ref extra, IntPtr.Zero, IntPtr.Zero, 1, ref output);
+            } else {
+                ok = CryptUnprotectDataBare(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, ref output);
+            }
+            if (!ok) return null;
+            byte[] opened = new byte[output.cbData];
+            Marshal.Copy(output.pbData, opened, 0, output.cbData);
+            LocalFree(output.pbData);
+            return opened;
+        } finally {
+            a.Free();
+            if (entropy != null) b.Free();
+        }
+    }
 }

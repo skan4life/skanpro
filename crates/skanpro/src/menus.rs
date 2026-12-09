@@ -21,6 +21,8 @@ pub enum Pick {
     OpenShield,
     /// The extensions page (D-079).
     OpenExtensions,
+    /// The passwords page (D-110).
+    OpenPasswords,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +72,7 @@ pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool) -> Vec
     if extensions {
         entries.push(line(t.t("menu.extensions"), "", Pick::OpenExtensions));
     }
+    entries.push(line(t.t("menu.passwords"), "", Pick::OpenPasswords));
     entries.extend([
         Entry::Rule,
         only_if(line(mini_label, "Alt+P", Pick::Run(Command::MiniPlayer)), mini != MiniLine::Unavailable),
@@ -144,7 +147,7 @@ mod tests {
         let menu = main(&t, false, MiniLine::Open, false);
         assert_eq!(
             labels(&menu),
-            ["New tab", "New incognito window", "Reopen closed tab", "-", "History", "Downloads", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Task manager", "Settings", "-", "Quit SKANPro"]
+            ["New tab", "New incognito window", "Reopen closed tab", "-", "History", "Downloads", "Passwords", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Task manager", "Settings", "-", "Quit SKANPro"]
         );
         assert_eq!(menu[0], Entry::Line { label: "New tab".into(), keys: "Ctrl+T", pick: Pick::Run(Command::NewTab), enabled: true });
         assert_eq!(menu[4], Entry::Line { label: "History".into(), keys: "Ctrl+H", pick: Pick::Run(Command::History), enabled: true });
@@ -153,15 +156,16 @@ mod tests {
         assert!(matches!(&main(&t, true, MiniLine::Open, false)[2], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
         // Where extensions run, their page is beside the downloads.
         let with = main(&t, false, MiniLine::Open, true);
-        assert_eq!(labels(&with)[4..7], ["History", "Downloads", "Extensions"]);
+        assert_eq!(labels(&with)[4..8], ["History", "Downloads", "Extensions", "Passwords"]);
         assert_eq!(with[6], Entry::Line { label: "Extensions".into(), keys: "", pick: Pick::OpenExtensions, enabled: true });
+        assert_eq!(with[7], Entry::Line { label: "Passwords".into(), keys: "", pick: Pick::OpenPasswords, enabled: true });
     }
 
     #[test]
     fn the_mini_player_line_says_which_way_the_video_goes() {
         // Where the line stands: after the new tab, incognito and reopen
-        // lines, a rule, history, downloads and a rule.
-        const MINI: usize = 7;
+        // lines, a rule, history, downloads, passwords and a rule.
+        const MINI: usize = 8;
         let t = I18n::new("en");
         assert_eq!(
             main(&t, false, MiniLine::Open, false)[MINI],

@@ -38,8 +38,11 @@ use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, Window
 
 mod downloads;
 mod extensions;
+mod passwords;
 mod updates;
 mod wallpapers;
+
+pub(crate) use passwords::PwNews;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
@@ -65,7 +68,7 @@ const MAX_OUR_IPC: usize = 4 * crate::wallpaper::MOST_OWN / 3 + 1024;
 /// Tiles on the new tab page: two rows of four.
 const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
-pub(crate) const INTERNAL_PAGES: [&str; 6] = ["newtab", "settings", "tasks", "history", "downloads", "extensions"];
+pub(crate) const INTERNAL_PAGES: [&str; 7] = ["newtab", "settings", "tasks", "history", "downloads", "extensions", "passwords"];
 /// Visits the history page shows at a time.
 const HISTORY_PAGE: usize = 150;
 
@@ -84,6 +87,9 @@ struct Ui {
     suggest_overlay: Option<platform::Overlay>,
     /// The same for SKANFkinAD's panel.
     panel_overlay: Option<platform::Overlay>,
+    /// The same for saved passwords: the accounts under a sign-in field,
+    /// the bubble that offers to save one (D-110).
+    keys_overlay: Option<platform::Overlay>,
     window: Rc<Window>,
 }
 
@@ -231,6 +237,8 @@ pub struct App {
     extensions: Option<extensions::Extensions>,
     /// The new tab page's picture (D-081).
     wallpapers: wallpapers::Wallpapers,
+    /// Saved passwords (D-110).
+    passwords: passwords::Passwords,
     /// Behind our pages until they paint.
     grounds: Grounds,
 }
@@ -263,6 +271,7 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
         Some("history") => i18n.t("history.title").to_string(),
         Some("downloads") => i18n.t("downloads.title").to_string(),
         Some("extensions") => i18n.t("ext.title").to_string(),
+        Some("passwords") => i18n.t("passwords.title").to_string(),
         Some(page) => page.to_string(),
         None => tab.label(),
     }
@@ -472,6 +481,7 @@ impl App {
             update_news: None,
             extensions,
             wallpapers: Default::default(),
+            passwords: Default::default(),
             grounds: Grounds::default(),
         }
     }
@@ -533,6 +543,7 @@ impl App {
         let overlay = platform::Overlay::new(el, &window);
         let suggest_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
         let panel_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
+        let keys_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
@@ -551,7 +562,7 @@ impl App {
         host.set_insets(shell.top_height(), shell.page_bottom());
         host.set_download_rule(self.download_rule());
         self.scale = scale;
-        self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
+        self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, keys_overlay, window });
         trace::note("host-ready");
         self.add_more_fonts();
         self.apply_wallpaper();
@@ -859,6 +870,21 @@ impl App {
                 None => overlay.set_visible(false),
             }
         }
+        if let Some(overlay) = &mut ui.keys_overlay {
+            let fresh = ui.shell.take_keys_fresh();
+            match ui.shell.keys_rect() {
+                Some(r) => {
+                    if fresh || force {
+                        let scale = ui.window.scale_factor() as f32;
+                        let px = ui.shell.keys_pixels();
+                        overlay.place((r.x * scale).round() as i32, (r.y * scale).round() as i32, px.width(), px.height());
+                        overlay.present(px);
+                    }
+                    overlay.set_visible(true);
+                }
+                None => overlay.set_visible(false),
+            }
+        }
         if let Some(overlay) = &mut ui.suggest_overlay {
             let fresh = ui.shell.take_suggest_fresh();
             match ui.shell.suggest_rect() {
@@ -1086,6 +1112,7 @@ impl App {
         }
         if from != Some(id) {
             self.close_ext_popup("tab");
+            self.passwords_tab_left();
         }
         self.sync();
         self.mini_on_switch(from, id);
@@ -1190,6 +1217,7 @@ impl App {
         let Some(outcome) = self.tabs.close(id) else { return };
         self.icons.remove(&id);
         self.mini.gone(id);
+        self.passwords_tab_gone(id);
         if self.shown == Some(id) {
             self.shown = None;
         }
@@ -1518,6 +1546,7 @@ impl App {
             UiAction::FocusAddress => self.take_keyboard(),
             UiAction::FocusPage => self.give_keyboard(),
             UiAction::DockPeek => self.peek_dock("handle"),
+            UiAction::Keys(part) => self.on_keys(part),
             UiAction::Minimize | UiAction::ToggleMaximize | UiAction::DragWindow => {
                 let Some(ui) = &self.ui else { return };
                 match action {
@@ -1706,6 +1735,7 @@ impl App {
             Pick::Pause(site, pause) => self.set_paused(&site, pause),
             Pick::OpenShield => self.open_shield(),
             Pick::OpenExtensions => self.open_internal("extensions"),
+            Pick::OpenPasswords => self.open_internal("passwords"),
         }
     }
 
@@ -1857,6 +1887,7 @@ impl App {
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
                 self.mini.gone(id);
+                self.passwords_navigating(id);
                 if self.tabs.active() == Some(id) {
                     self.show_dock("load");
                 }
@@ -2073,6 +2104,7 @@ impl App {
         match text("t").unwrap_or("") {
             // The pointer went down inside the page: it has the keyboard now.
             "focus" => {
+                self.passwords_page_pressed(id);
                 if self.tabs.active() == Some(id) {
                     if let Some(ui) = &mut self.ui {
                         ui.shell.blur_address();
@@ -2081,6 +2113,8 @@ impl App {
                 }
             }
             "url" => self.refresh(id),
+            // A page's sign-in fields (keys.js): hints, checked there.
+            "pw.field" | "pw.move" | "pw.away" | "pw.user" | "pw.sent" | "pw.form" => self.on_password_message(id, source, &message),
             // The page in front has drawn itself after coming back into
             // sight (page.js): how long that took, frozen or not (D-075).
             "shown" if self.tabs.active() == Some(id) => {
@@ -2203,6 +2237,9 @@ impl App {
                 }
                 match kind {
                     "page.hello" => {
+                        if omnibox::internal_page(source) == Some("passwords") {
+                            self.open_vault();
+                        }
                         self.boot_page(id);
                         if omnibox::internal_page(source) == Some("downloads") {
                             self.look_for_missing();
@@ -2241,6 +2278,7 @@ impl App {
                     }
                     kind if kind.starts_with("downloads.") => self.downloads_page(id, kind, &message),
                     kind if kind.starts_with("ext.") => self.extensions_page(kind, &message),
+                    kind if kind.starts_with("passwords.") => self.passwords_page(id, kind, &message),
                     // A group of filter lists on or off.
                     "shield.group" => {
                         let on = message.get("on").and_then(Value::as_bool);
@@ -2437,6 +2475,7 @@ impl App {
             "extensions": if page == "extensions" { self.extensions_view() } else { Value::Null },
             "wallpaper": if matches!(page, "newtab" | "settings") { self.wallpaper_view() } else { Value::Null },
             "wallpaper_own": page == "settings" && self.has_own_wallpaper(),
+            "passwords": if page == "passwords" { self.passwords_view(theme) } else { Value::Null },
         })
     }
 
@@ -2729,6 +2768,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),
+            UserEvent::Passwords(news) => self.on_passwords_news(news),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
             UserEvent::Popup(number, event) => self.on_popup(number, event),
@@ -2758,6 +2798,7 @@ impl ApplicationHandler<UserEvent> for App {
         let from_dock = ui.overlay.as_ref().is_some_and(|o| o.id() == id);
         let from_suggestions = ui.suggest_overlay.as_ref().is_some_and(|o| o.id() == id);
         let from_panel = ui.panel_overlay.as_ref().is_some_and(|o| o.id() == id);
+        let from_keys = ui.keys_overlay.as_ref().is_some_and(|o| o.id() == id);
         let origin = if from_dock {
             let scale = ui.window.scale_factor();
             Some((0.0, ui.window.inner_size().to_logical::<f32>(scale).height - ui.shell.dock_height()))
@@ -2765,6 +2806,8 @@ impl ApplicationHandler<UserEvent> for App {
             ui.shell.suggest_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
         } else if from_panel {
             ui.shell.panel_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
+        } else if from_keys {
+            ui.shell.keys_rect().map(|r| (r.x, r.y)).or(Some((-1.0e4, -1.0e4)))
         } else {
             None
         };

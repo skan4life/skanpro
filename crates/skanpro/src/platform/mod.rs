@@ -102,6 +102,33 @@ mod install {
 #[cfg(not(windows))]
 pub use install::*;
 
+/// What came of asking the person to show it is them before a saved
+/// password is shown or given out (D-110).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum Verified {
+    Yes,
+    /// They cancelled, or it was not them.
+    No,
+    /// The system has nothing to ask with (Windows Hello not set up).
+    Unavailable,
+}
+
+/// A passkey the system keeps for a site (Windows Hello's own, or a
+/// passkey manager's that plugs into Windows).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Passkey {
+    /// The credential's id, as hex: what `delete_passkey` takes back.
+    pub id: String,
+    /// The site: `google.com`.
+    pub site: String,
+    /// The account on it: its name, and the name it shows.
+    pub user: String,
+    pub display: String,
+    /// It may be deleted (the system says so per passkey).
+    pub removable: bool,
+}
+
 /// What stands behind a page's request for a window, as the system tells
 /// it (never the page).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

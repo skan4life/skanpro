@@ -10,6 +10,7 @@ pub mod downloadspanel;
 pub mod extpanel;
 pub mod field;
 pub mod icons;
+pub mod keybox;
 pub mod shieldpanel;
 pub mod suggestbox;
 pub mod text;
@@ -20,6 +21,7 @@ pub use canvas::RectF;
 pub use dockbar::TabView;
 pub use downloadspanel::{DownloadRow, DownloadsInfo, DownloadsPart, RowState};
 pub use extpanel::{ExtInfo, ExtPart, ExtRow};
+pub use keybox::{KeyPart, KeyRow, KeyView};
 pub use shieldpanel::{PanelPart, ShieldInfo};
 pub use topbar::{AddPill, DownloadBadge, PillState};
 pub use suggestbox::SuggestRow;
@@ -32,6 +34,7 @@ use dockbar::Dock;
 use downloadspanel::DownloadsPanel;
 use extpanel::ExtPanel;
 use field::FieldEvent;
+use keybox::KeyBox;
 use shieldpanel::ShieldPanel;
 use suggestbox::SuggestBox;
 use skanpro_core::dock::DockMetrics;
@@ -148,6 +151,9 @@ pub enum UiAction {
     AddExtension,
     /// A part of the extensions panel was pressed.
     Extensions(ExtPart),
+    /// A part of the saved-passwords box was pressed: an account to fill
+    /// in, or an answer to "save this password?" (D-110).
+    Keys(KeyPart),
     Back,
     Forward,
     Reload,
@@ -245,6 +251,7 @@ enum Band {
     Dock,
     Suggest,
     Panel,
+    Keys,
     Page,
 }
 
@@ -272,6 +279,14 @@ pub struct Shell {
     panel_px: Pixmap,
     panel_fresh: bool,
     panel_dirty: bool,
+    /// Saved passwords: the accounts under a sign-in field, or the bubble
+    /// that offers to save one (D-110). A window of its own, over the page.
+    keys: KeyBox,
+    /// Where the list hangs from: the sign-in field, in window coordinates.
+    keys_anchor: RectF,
+    keys_px: Pixmap,
+    keys_fresh: bool,
+    keys_dirty: bool,
     reduce_motion: bool,
     top_dirty: bool,
     dock_dirty: bool,
@@ -314,6 +329,11 @@ impl Shell {
             panel_px: pixmap(1.0, 1.0, 1.0),
             panel_fresh: false,
             panel_dirty: false,
+            keys: KeyBox::default(),
+            keys_anchor: RectF::new(0.0, 0.0, 0.0, 0.0),
+            keys_px: pixmap(1.0, 1.0, 1.0),
+            keys_fresh: false,
+            keys_dirty: false,
             reduce_motion: o.reduce_motion,
             top_dirty: true,
             dock_dirty: true,
@@ -340,6 +360,7 @@ impl Shell {
         } else {
             pixmap(1.0, 1.0, 1.0)
         };
+        self.keys_px = self.keys_picture();
         self.dirty();
     }
 
@@ -350,6 +371,7 @@ impl Shell {
         // what lets its picture go.)
         self.suggest_dirty |= !self.suggest.rows.is_empty();
         self.panel_dirty |= self.panel_open();
+        self.keys_dirty |= self.keys.open();
     }
 
     /// The fonts for emoji and for scripts the UI font lacks have been
@@ -830,6 +852,117 @@ impl Shell {
     }
 
     /// Offer an inline completion for what was typed (see `UiAction::Typed`).
+    /// Show the saved-passwords box (D-110). A list hangs from `field`, the
+    /// sign-in field in window coordinates; the bubble that offers to save
+    /// a password sits at the right, under the top bar.
+    pub fn show_keys(&mut self, view: KeyView, field: RectF) {
+        let width = if matches!(view, KeyView::Pick { .. }) { field.w } else { 0.0 };
+        self.keys.show(view, width, self.reduce_motion);
+        self.keys_anchor = field;
+        self.keys_px = self.keys_picture();
+        self.keys_dirty = true;
+    }
+
+    /// Move the list with its field (the page scrolled or was laid out
+    /// again).
+    pub fn move_keys(&mut self, field: RectF) {
+        self.keys_anchor = field;
+    }
+
+    pub fn hide_keys(&mut self) {
+        if self.keys.open() {
+            self.keys.close();
+            self.keys_px = pixmap(1.0, 1.0, 1.0);
+            self.keys_dirty = true;
+        }
+    }
+
+    pub fn keys_view(&self) -> Option<&KeyView> {
+        self.keys.view.as_ref()
+    }
+
+    /// A part of the box is held down: the page's field losing the
+    /// keyboard to that press must not close the box under it.
+    pub fn keys_pressed(&self) -> bool {
+        self.keys.pressed.is_some()
+    }
+
+    fn keys_picture(&self) -> Pixmap {
+        if !self.keys.open() {
+            return pixmap(1.0, 1.0, 1.0);
+        }
+        let (w, h) = self.keys.size();
+        pixmap(w, h, self.scale)
+    }
+
+    /// Where the box's picture goes, in window coordinates (its shadow
+    /// included). Under the field when there is room, else above it; never
+    /// over the top bar or out of the window.
+    pub fn keys_rect(&self) -> Option<RectF> {
+        let view = self.keys.view.as_ref()?;
+        if self.hidden {
+            return None;
+        }
+        let (w, h) = self.keys.size();
+        let m = keybox::MARGIN;
+        let (x, y) = match view {
+            KeyView::Save { .. } => (self.width - w - 6.0 + m, topbar::HEIGHT + 4.0 - m),
+            KeyView::Pick { .. } => {
+                let f = self.keys_anchor;
+                let floor = self.height - self.dock.height();
+                let below = f.bottom() + 4.0;
+                let body = h - 2.0 * m;
+                let y = if below + body > floor && f.y - 4.0 - body >= topbar::HEIGHT { f.y - 4.0 - body } else { below };
+                // Gone with its field: scrolled out of the page's view.
+                if f.bottom() < topbar::HEIGHT || f.y > floor {
+                    return None;
+                }
+                (f.x - m, y.max(topbar::HEIGHT) - m)
+            }
+        };
+        let x = x.min(self.width - w + m).max(-m);
+        Some(RectF::new(x, y, w, h))
+    }
+
+    pub fn keys_pixels(&self) -> &Pixmap {
+        &self.keys_px
+    }
+
+    /// True once after the box was painted again.
+    pub fn take_keys_fresh(&mut self) -> bool {
+        std::mem::take(&mut self.keys_fresh)
+    }
+
+    /// Where the box's parts are in the window, for the trace: rows by
+    /// their place ("row0"), never by what they say.
+    pub fn keys_parts(&self) -> Vec<(String, RectF)> {
+        let Some(r) = self.keys_rect() else { return Vec::new() };
+        let mut row = 0;
+        self.keys
+            .parts()
+            .into_iter()
+            .map(|(part, rect)| {
+                let name = match part {
+                    KeyPart::Row(_) => {
+                        row += 1;
+                        format!("row{}", row - 1)
+                    }
+                    other => format!("{other:?}").to_lowercase(),
+                };
+                (name, rect.offset(r.x, r.y))
+            })
+            .collect()
+    }
+
+    fn keys_part_at(&self, x: f32, y: f32) -> Option<KeyPart> {
+        let r = self.keys_rect()?;
+        self.keys.part_at(x - r.x, y - r.y)
+    }
+
+    fn in_keys(&self, x: f32, y: f32) -> bool {
+        self.keys_rect().is_some_and(|r| self.keys.panel().offset(r.x, r.y).contains(x, y))
+    }
+
     pub fn offer_completion(&mut self, full: &str) {
         if self.top.focused {
             self.top.field.offer_completion(full);
@@ -844,6 +977,8 @@ impl Shell {
             Band::Panel
         } else if self.in_suggestions(self.pointer.0, y) {
             Band::Suggest
+        } else if self.in_keys(self.pointer.0, y) {
+            Band::Keys
         } else if y < topbar::HEIGHT {
             Band::Top
         } else if y >= self.height - self.dock.height() {
@@ -897,8 +1032,16 @@ impl Shell {
                     self.ext_panel.hover = part;
                     self.panel_dirty = true;
                 }
+                let part = self.keys_part_at(x, y);
+                if part != self.keys.hover {
+                    self.keys.hover = part;
+                    self.keys_dirty = true;
+                }
             }
             Input::Leave => {
+                if self.keys.hover.take().is_some() {
+                    self.keys_dirty = true;
+                }
                 if self.suggest.hover.take().is_some() {
                     self.suggest_dirty = true;
                 }
@@ -952,6 +1095,12 @@ impl Shell {
                         self.actions.push(UiAction::Pick(i));
                     }
                 }
+                Band::Keys => {
+                    if button == Button::Left {
+                        self.keys.press(self.keys_part_at(x, y), self.reduce_motion);
+                        self.keys_dirty = true;
+                    }
+                }
                 Band::Page => {}
             },
             Input::Up { button } => {
@@ -972,6 +1121,15 @@ impl Shell {
                         self.actions.push(UiAction::Extensions(part));
                     }
                     self.panel_dirty = true;
+                }
+                if button == Button::Left && self.keys.pressed.is_some() {
+                    let over = self.keys_part_at(x, y);
+                    if let Some(part) = self.keys.release() {
+                        if over == Some(part) {
+                            self.actions.push(UiAction::Keys(part));
+                        }
+                    }
+                    self.keys_dirty = true;
                 }
                 if button == Button::Left {
                     if let Some(b) = self.top.pressed.take() {
@@ -1089,13 +1247,15 @@ impl Shell {
         let panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion))
             | (self.dl_panel.open && self.dl_panel.tick(motion_dt, self.reduce_motion))
             | (self.ext_panel.open && self.ext_panel.tick(motion_dt, self.reduce_motion));
+        let keys = self.keys.open() && self.keys.tick(motion_dt, self.reduce_motion);
         self.panel_dirty |= panel;
+        self.keys_dirty |= keys;
         self.top_dirty |= top;
         self.dock_dirty |= dock;
         if self.top.focused && self.top.field.tick(dt) {
             self.top_dirty = true;
         }
-        self.moving = top || dock || panel;
+        self.moving = top || dock || panel || keys;
         self.moving
     }
 
@@ -1105,7 +1265,7 @@ impl Shell {
     }
 
     pub fn needs_paint(&self) -> bool {
-        self.top_dirty || self.dock_dirty || self.suggest_dirty || self.panel_dirty
+        self.top_dirty || self.dock_dirty || self.suggest_dirty || self.panel_dirty || self.keys_dirty
     }
 
     /// Repaint whatever changed. Returns which bands were repainted
@@ -1143,6 +1303,16 @@ impl Shell {
                 self.suggest_fresh = true;
             }
             self.suggest_dirty = false;
+        }
+        if self.keys_dirty {
+            if self.keys.open() {
+                let mut canvas = Canvas::new(&mut self.keys_px, self.scale);
+                self.keys.paint(&mut canvas, &mut self.engine, &self.theme);
+                self.keys_fresh = true;
+            } else {
+                self.keys_px = pixmap(1.0, 1.0, 1.0);
+            }
+            self.keys_dirty = false;
         }
         self.top_dirty = false;
         self.dock_dirty = false;
