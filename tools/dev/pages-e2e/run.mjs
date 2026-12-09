@@ -47,7 +47,7 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, dock_tuck: true, reduce_motion: reduce,
     eyes_lively: lively, sharp_site_icons: true, newtab_shortcuts: shortcuts,
-    search_engine: 'google', restore_session: true, sleep_tabs: true, discard_after_minutes: 30,
+    search_engine: 'google', restore_session: true, pins_always: false, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true,
     shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
@@ -56,6 +56,16 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
 }
 // The sites' sizes (D-090), as app/zoom.rs tells the settings page.
 const ZOOM = { sites: [{ site: 'docs.rs', percent: 125 }, { site: 'vnexpress.net', percent: 90 }], defaults: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] };
+// The pinned shortcuts (D-093), as app/pins.rs tells the settings page:
+// a site's icon is PNG in base64, or nothing.
+const PIN_ICON = 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAVElEQVR42mNgoBAw4pJ45Wz6H5kvtvc0I1EGoGtEB+gGMZGiGZsaJlI0Y1PLRGkgMpFqO7orqOOCgTcAVyIhJj1QzwukuAJZLRMx6R2fGoozE8UAACM7JBoFkQYiAAAAAElFTkSuQmCC';
+const PINS = {
+  list: [
+    { url: 'https://vnexpress.net/', title: 'VnExpress - Báo tiếng Việt nhiều người xem nhất', site: 'vnexpress.net', icon: '' },
+    { url: 'https://mail.google.com/mail/u/0/', title: 'Gmail', site: 'mail.google.com', icon: PIN_ICON },
+  ],
+  kept: true,
+};
 const NOW = Math.floor(Date.now() / 1000);
 const SHIELD = {
   groups: ['ads', 'privacy', 'malware', 'vietnamese', 'youtube-cookies', 'cookies', 'annoyances'].map(id => ({ id, on: !['cookies', 'annoyances'].includes(id), lists: 2 })),
@@ -86,6 +96,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     wallpaper,
     wallpaper_own: own,
     zoom: page === 'settings' ? ZOOM : null,
+    pins: page === 'settings' ? PINS : null,
   };
 }
 
@@ -635,6 +646,17 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: "Forget" names its site', (await said()).some(m => m.t === 'zoom.forget' && m.site === 'vnexpress.net'));
   await page.locator('#zoom-sites').screenshot({ path: path.join(out, 'settings-zoom-sites.png') });
 
+  // Pinned shortcuts (D-093).
+  await page.locator('#pins').scrollIntoViewIfNeeded();
+  check('settings: the pins, each with its title and site', (await page.locator('#pins-list li').count()) === 2 && (await page.locator('#pins-list li .title').first().textContent()).startsWith('VnExpress') && (await page.locator('#pins-list li .hint').nth(1).textContent()) === 'mail.google.com' && !(await page.locator('#pins-empty').isVisible()));
+  check('settings: a pin shows its site\'s icon when it has one', (await page.locator('#pins-list li').nth(1).locator('img').isVisible()) && !(await page.locator('#pins-list li').first().locator('img').isVisible()));
+  await page.locator('#pins').screenshot({ path: path.join(out, 'settings-pins.png') });
+  await page.locator('#pins-list li', { hasText: 'Gmail' }).locator('button').click();
+  check('settings: "Unpin" names its page', (await said()).some(m => m.t === 'pins.remove' && m.url === 'https://mail.google.com/mail/u/0/'));
+  await page.locator('[data-setting="pins_always"]').check();
+  check('settings: the pins can be kept out in the bar', (await said()).some(m => m.t === 'settings.set' && m.key === 'pins_always' && m.value === true));
+  check('settings: the shortcut for pinning is Chrome\'s', await page.locator('#shortcut-list .row', { hasText: STRINGS.vi['shortcut.pin'] }).locator('kbd').textContent() === 'CtrlD');
+
   // Clearing browsing data.
   await page.locator('#privacy').scrollIntoViewIfNeeded();
   await page.locator('[data-clear="history"]').uncheck();
@@ -772,8 +794,9 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   const { page, errors, close } = await open('settings', boot({ page: 'settings', theme: 'dark', accent: '#D6409F', pick: false }), { scale: 1.5 });
   check('settings: a chosen accent is marked', (await page.locator('#accent .swatch[aria-label="#D6409F"]').getAttribute('aria-checked')) === 'true');
   check('settings: without a folder dialog, no "Change…" and no "ask where"', !(await page.locator('#downloads-change').isVisible()) && !(await page.locator('label.row[data-needs="pick_folder"]').isVisible()));
-  await page.evaluate(d => window.__skanproBoot(d), { ...boot({ page: 'settings', theme: 'dark', accent: '#D6409F', pick: false }), zoom: { sites: [], defaults: ZOOM.defaults } });
+  await page.evaluate(d => window.__skanproBoot(d), { ...boot({ page: 'settings', theme: 'dark', accent: '#D6409F', pick: false }), zoom: { sites: [], defaults: ZOOM.defaults }, pins: { list: [], kept: true } });
   check('settings: no list when no site has a size of its own', !(await page.locator('#zoom-sites').isVisible()));
+  check('settings: nothing pinned, and how to pin', (await page.locator('#pins-list li').count()) === 0 && (await page.locator('#pins-empty').isVisible()));
   await page.locator('#downloads').scrollIntoViewIfNeeded();
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(out, 'settings-dark.png') });

@@ -53,6 +53,10 @@ impl DataDirs {
     pub fn zoom(&self) -> PathBuf {
         self.root.join("zoom.json")
     }
+    /// The pinned shortcuts (D-093).
+    pub fn pins(&self) -> PathBuf {
+        self.root.join("pins.json")
+    }
 }
 
 fn default_root() -> PathBuf {

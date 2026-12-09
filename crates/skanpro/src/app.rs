@@ -40,6 +40,7 @@ mod downloads;
 mod extensions;
 mod newtab;
 mod ownmenu;
+mod pins;
 mod updates;
 mod video;
 mod wallpapers;
@@ -265,6 +266,11 @@ pub struct App {
     zoom: skanpro_core::zoom::Zoom,
     /// When the sites' sizes are due to be written.
     zoom_save_at: Option<Instant>,
+    /// The pinned shortcuts (D-093), when they are due to be written, and
+    /// their icons as the shelf shows them.
+    pins: skanpro_core::pins::Pins,
+    pins_save_at: Option<Instant>,
+    pin_icons: pins::PinIcons,
     /// A form the browser posts as a new tab's first page (D-091), until
     /// the tab's view is made.
     first_post: Option<(TabId, crate::web::Post)>,
@@ -461,6 +467,7 @@ impl App {
         let updater = updates::start(&args, incognito, proxy.clone());
         let extensions = extensions::start(&args, incognito, &dirs);
         let zoom = Self::load_zoom(&args, &dirs, &settings);
+        let pins = Self::load_pins(&args, &dirs);
         let now = Instant::now();
         Self {
             args,
@@ -504,6 +511,9 @@ impl App {
             count_save_at: None,
             zoom,
             zoom_save_at: None,
+            pins,
+            pins_save_at: None,
+            pin_icons: HashMap::new(),
             first_post: None,
             geometry: None,
             scale: 1.0,
@@ -625,6 +635,10 @@ impl App {
         self.scale = scale;
         self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
         trace::note("host-ready");
+        self.push_pins();
+        if let Some(ui) = &mut self.ui {
+            ui.shell.set_pins_always(self.settings.pins_always);
+        }
         self.add_more_fonts();
         self.apply_wallpaper();
 
@@ -1014,6 +1028,8 @@ impl App {
             shield_on: self.shield.active_on(&t.url),
             zoom,
             band,
+            pinned: self.pins.find(&t.url).is_some(),
+            can_pin: self.pins.can_pin(&t.url),
         }));
         let app = if self.incognito { format!("SKANPro ({})", self.i18n.t("window.incognito")) } else { "SKANPro".to_string() };
         let title = match active {
@@ -1085,6 +1101,7 @@ impl App {
             platform::stop_listening();
             self.save();
             self.save_zoom();
+            self.save_pins();
             self.shield.stop();
             self.ui = None;
         }
@@ -1554,6 +1571,8 @@ impl App {
             Command::ZoomIn => self.zoom_asked(Some(true)),
             Command::ZoomOut => self.zoom_asked(Some(false)),
             Command::ZoomReset => self.zoom_asked(None),
+            Command::Pin => self.toggle_pin(),
+            Command::PinsBar => self.toggle_pins_bar(),
             Command::Quit => self.quit(el),
         }
     }
@@ -1640,6 +1659,15 @@ impl App {
             UiAction::DockPeek => self.peek_dock("handle"),
             UiAction::ZoomReset => self.zoom_asked(None),
             UiAction::ZoomStep(up) => self.zoom_asked(Some(up)),
+            UiAction::PinToggle => self.toggle_pin(),
+            UiAction::PinOpen { index, middle } => {
+                // As a link opens: the middle button, or Ctrl held (Command
+                // on a Mac), puts it in a new tab behind this one.
+                let held = if cfg!(target_os = "macos") { self.mods.super_key() } else { self.mods.control_key() };
+                self.open_pin(index, middle || held);
+            }
+            UiAction::PinMenu { index, x, y } => self.pin_menu(index, x, y),
+            UiAction::PinsMore { x, y } => self.pins_more_menu(x, y),
             UiAction::Minimize | UiAction::ToggleMaximize | UiAction::DragWindow => {
                 let Some(ui) = &self.ui else { return };
                 match action {
@@ -1752,7 +1780,7 @@ impl App {
                 // The video panel shows over the page, where the shell has
                 // panels (D-120).
                 let video = self.own_menus().then(|| self.tabs.active_tab().is_some_and(|tab| is_web(&tab.url)));
-                ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), self.mini_line(), self.extensions.is_some(), video))
+                ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), self.mini_line(), self.extensions.is_some(), video, self.pin_lines()))
             }
             Menu::Tab(id) => {
                 // (The trace names the tab by its place in the dock.)
@@ -1786,6 +1814,7 @@ impl App {
             let anchor = match place {
                 MenuPlace::Below { right, top } => MenuAnchor::Below { right, top },
                 MenuPlace::Above { left, bottom } => MenuAnchor::Above { left, bottom },
+                MenuPlace::At { left, top } => MenuAnchor::Point { x: left, y: top },
             };
             let button = match which {
                 Menu::Main => Some(MenuButton::Main),
@@ -1876,6 +1905,7 @@ impl App {
                 self.show_active();
             }
             // A page's menu does these itself (`ownmenu.rs`).
+            Pick::GoTo(_) | Pick::Unpin(_) | Pick::OpenPins => self.pick_pin_line(pick),
             Pick::SearchImage | Pick::Engine(_) | Pick::Open(_) | Pick::Up => {}
         }
     }
@@ -2334,11 +2364,16 @@ impl App {
                     Some(icon) => self.icons.insert(id, icon.clone()),
                     None => self.icons.remove(&id),
                 };
-                // Kept for the new tab page's tile of this site.
-                let site = self.tabs.get(id).and_then(|t| skanpro_core::history::site_of(&t.url));
-                if let (Some(site), Some(png), false) = (site, icon.as_deref().and_then(skanpro_ui::icon_png), self.incognito) {
-                    self.site_icons.set(&site, &png, now_secs());
+                // Kept for the new tab page's tile of this site, and for the
+                // pins of this very page (D-093).
+                let url = self.tabs.get(id).map(|t| t.url.clone()).unwrap_or_default();
+                let png = if self.incognito { None } else { icon.as_deref().and_then(skanpro_ui::icon_png) };
+                if let (Some(site), Some(png)) = (skanpro_core::history::site_of(&url), &png) {
+                    self.site_icons.set(&site, png, now_secs());
                     self.touch();
+                }
+                if let Some(png) = &png {
+                    self.pin_saw_icon(&url, png);
                 }
                 if let Some(ui) = &mut self.ui {
                     ui.shell.set_icon(id, icon);
@@ -2593,7 +2628,8 @@ impl App {
             // through "key" already.
             #[cfg(not(target_os = "linux"))]
             "pagekey" => {
-                let chord = Chord { primary: message.get(if cfg!(target_os = "macos") { "meta" } else { "ctrl" }).and_then(Value::as_bool).unwrap_or(false), shift: false, alt: false, ctrl: message.get("ctrl").and_then(Value::as_bool).unwrap_or(false) };
+                let held = |name: &str| message.get(name).and_then(Value::as_bool).unwrap_or(false);
+                let chord = Chord { primary: held(if cfg!(target_os = "macos") { "meta" } else { "ctrl" }), shift: held("shift"), alt: false, ctrl: held("ctrl") };
                 let command = text("code").and_then(keys::Key::from_code).and_then(|k| keys::command_for(k, chord)).filter(|c| c.page_first());
                 if let (Some(command), true) = (command, self.tabs.active() == Some(id)) {
                     self.trace_key("page", format_args!("command {command:?}"));
@@ -2648,6 +2684,12 @@ impl App {
                         }
                     }
                     "downloads.pick" => self.pick_download_folder(),
+                    // A pin taken away on the settings page (D-093).
+                    "pins.remove" => {
+                        if let Some(url) = text("url").filter(|url| url.len() <= 4096) {
+                            self.unpin(url);
+                        }
+                    }
                     // A site's size, forgotten (D-090).
                     "zoom.forget" => {
                         if let Some(site) = text("site").filter(|site| site.len() <= 300) {
@@ -2854,6 +2896,7 @@ impl App {
             "wallpaper": if matches!(page, "newtab" | "settings") { self.wallpaper_view() } else { Value::Null },
             "wallpaper_own": page == "settings" && self.has_own_wallpaper(),
             "zoom": if page == "settings" { self.zoom_view() } else { Value::Null },
+            "pins": if page == "settings" { self.pins_view() } else { Value::Null },
         })
     }
 
@@ -2969,6 +3012,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         ui.shell.set_placeholder(&placeholder);
         ui.shell.set_reduce_motion(self.settings.reduce_motion);
+        ui.shell.set_pins_always(self.settings.pins_always);
         if before.theme != self.settings.theme || before.accent != self.settings.accent || before.store_theme != self.settings.store_theme {
             ui.window.set_theme(window_theme(self.settings.theme));
             let dark = match self.settings.theme {
@@ -3452,6 +3496,13 @@ impl ApplicationHandler<UserEvent> for App {
         if let Some(at) = self.zoom_save_at {
             if now >= at {
                 self.save_zoom();
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
+        if let Some(at) = self.pins_save_at {
+            if now >= at {
+                self.save_pins();
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }

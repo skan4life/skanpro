@@ -244,6 +244,7 @@ pub fn popup_menu(window: &Window, lines: &[MenuLine<'_>], place: MenuPlace, _bu
     let (point, corner) = match place {
         MenuPlace::Below { right, top } => (at(right, top), Gravity::NorthEast),
         MenuPlace::Above { left, bottom } => (at(left, bottom), Gravity::SouthWest),
+        MenuPlace::At { left, top } => (at(left, top), Gravity::NorthWest),
     };
     let root = Screen::default()?.root_window()?;
     menu.popup_at_rect(&root, &point, Gravity::NorthWest, corner, None);

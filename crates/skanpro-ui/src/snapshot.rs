@@ -80,7 +80,7 @@ impl Scene {
 }
 
 fn youtube_page() -> PageState {
-    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true, zoom: None, band: None }
+    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true, zoom: None, band: None, pinned: false, can_pin: true }
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn snapshot_light() {
 fn snapshot_dark_hidpi() {
     let mut s = scene(1100.0, 300.0, 2.0, true, DockSize::Medium, false);
     s.shell.set_tabs(&sample_tabs(), Some(TabId(1)));
-    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true, zoom: None, band: None });
+    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true, zoom: None, band: None, pinned: false, can_pin: true });
     for _ in 0..20 {
         s.shell.tick(1.0 / 60.0);
     }
@@ -1350,3 +1350,162 @@ fn the_video_button_and_its_panel() {
     }
 }
 
+
+/// A round icon of one colour, as a site's might be.
+fn dot_icon(colour: u32) -> Rc<Pixmap> {
+    let mut icon = Pixmap::new(32, 32).unwrap();
+    let mut paint = tiny_skia::Paint::default();
+    paint.set_color(Rgba::hex(colour).skia());
+    paint.anti_alias = true;
+    let circle = tiny_skia::PathBuilder::from_circle(16.0, 16.0, 14.0).unwrap();
+    icon.fill_path(&circle, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
+    Rc::new(icon)
+}
+
+fn sample_pins(n: usize) -> Vec<PinView> {
+    let named = [
+        ("VnExpress", "https://vnexpress.net/", Some(0xA0_1F_3A)),
+        ("Gmail", "https://mail.google.com/", Some(0xEA_43_35)),
+        ("Thời tiết", "https://nchmf.gov.vn/", None),
+        ("GitHub", "https://github.com/", Some(0x24_29_2F)),
+        ("Zing MP3", "https://zingmp3.vn/", None),
+    ];
+    (0..n)
+        .map(|i| {
+            let (title, url, icon) = named[i % named.len()];
+            PinView { title: if i < named.len() { title.to_string() } else { format!("{title} {i}") }, url: format!("{url}{i}"), icon: icon.map(dot_icon) }
+        })
+        .collect()
+}
+
+/// The pinned shortcuts (D-093): out of sight at rest; out, one after
+/// another, when the pointer comes to the bar; kept out by Ctrl+Shift+B.
+#[test]
+fn snapshot_pins() {
+    for (name, dark, scale) in [("light", false, 1.0), ("dark-2x", true, 2.0)] {
+        let mut s = scene(1100.0, 300.0, scale, dark, DockSize::Medium, false);
+        s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        s.shell.set_page(youtube_page());
+        s.shell.set_pins(sample_pins(5));
+        s.settle();
+        assert!(!s.shell.pins_out(), "at rest they wait out of sight");
+        s.save(&format!("topbar-pins-rest-{name}"));
+        // The pointer comes to the bar's empty stretch, beside the window's
+        // buttons.
+        let close = s.shell.top.rect_of(TopButton::Minimize);
+        s.shell.input(Input::Move { x: close.x - 40.0, y: 19.0 }, &mut MemoryClipboard::default());
+        s.settle();
+        assert!(s.shell.pins_out());
+        s.save(&format!("topbar-pins-out-{name}"));
+        // Over a pin: it lights up, and the address pill says where it goes.
+        let first = s.shell.pin_rect(ShelfHit::Pin(1)).unwrap();
+        s.shell.input(Input::Move { x: first.cx(), y: first.cy() }, &mut MemoryClipboard::default());
+        s.settle();
+        s.save(&format!("topbar-pins-hover-{name}"));
+    }
+    // More than fit: the rest behind a last chip; a narrow window.
+    let mut s = scene(760.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(youtube_page());
+    s.shell.set_pins(sample_pins(12));
+    s.shell.set_pins_always(true);
+    s.settle();
+    assert!(s.shell.pins_out(), "Ctrl+Shift+B keeps them out");
+    assert!(s.shell.pin_rect(ShelfHit::More).is_some());
+    assert!(!s.shell.pins_hidden().is_empty());
+    s.save("topbar-pins-more");
+}
+
+#[test]
+fn pins_come_out_for_the_pointer_and_open_what_they_pin() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    let mut clip = MemoryClipboard::default();
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(youtube_page());
+    s.shell.set_pins(sample_pins(3));
+    s.settle();
+    assert!(!s.shell.pins_out());
+    assert_eq!(s.shell.pin_rect(ShelfHit::Pin(0)), None, "nothing to press while they are away");
+    // A pointer that only passes through the bar does not call them.
+    let empty = s.shell.top.rect_of(TopButton::Minimize).x - 40.0;
+    s.shell.input(Input::Move { x: empty, y: 19.0 }, &mut clip);
+    s.shell.tick(0.05);
+    assert!(!s.shell.pins_out());
+    s.settle();
+    assert!(s.shell.pins_out());
+    // Between the navigation buttons and the address pill, in order.
+    let reload = s.shell.top.rect_of(TopButton::Reload);
+    let field = s.shell.top.field_rect();
+    let pins: Vec<RectF> = (0..3).map(|i| s.shell.pin_rect(ShelfHit::Pin(i)).unwrap()).collect();
+    assert!(pins[0].x > reload.right() && pins[2].right() < field.x, "{pins:?} between {reload:?} and {field:?}");
+    assert!(pins[0].x < pins[1].x && pins[1].x < pins[2].x);
+    // A press opens it; the middle button in a new tab; the right one, its
+    // menu.
+    let (x, y) = (pins[1].cx(), pins[1].cy());
+    s.shell.input(Input::Move { x, y }, &mut clip);
+    s.shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Left }, &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::PinOpen { index: 1, middle: false }]);
+    s.shell.input(Input::Down { button: Button::Middle, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Middle }, &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::PinOpen { index: 1, middle: true }]);
+    s.shell.input(Input::Down { button: Button::Right, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Right }, &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::PinMenu { index: 1, x, y }]);
+    // Let go elsewhere: nothing.
+    s.shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Move { x: x + 200.0, y: 150.0 }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Left }, &mut clip);
+    assert!(s.shell.take_actions().iter().all(|a| !matches!(a, UiAction::PinOpen { .. })));
+    // The pointer leaves the bar: a moment later they go back.
+    s.shell.input(Input::Leave, &mut clip);
+    s.shell.tick(0.1);
+    assert!(s.shell.pins_out(), "not at once");
+    s.settle();
+    assert!(!s.shell.pins_out());
+    // A pin made with Ctrl+D shows them a moment, without the pointer.
+    s.shell.set_pins(sample_pins(4));
+    s.shell.pins_changed_by_hand();
+    s.shell.tick(1.0 / 60.0);
+    for _ in 0..30 {
+        s.shell.tick(1.0 / 60.0);
+    }
+    assert!(s.shell.pins_out());
+    s.settle();
+    s.settle();
+    assert!(!s.shell.pins_out(), "and they go back by themselves");
+}
+
+#[test]
+fn the_pin_in_the_address_bar_pins_the_page() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    let mut clip = MemoryClipboard::default();
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(youtube_page());
+    s.settle();
+    // It shows on the pill while the pointer is over it.
+    let field = s.shell.top.field_rect();
+    s.shell.input(Input::Move { x: field.cx(), y: field.cy() }, &mut clip);
+    s.settle();
+    let pin = s.shell.top.rect_of(TopButton::Pin);
+    assert!(pin.right() <= s.shell.top.field_rect().right() + 0.5 && pin.x > s.shell.top.field_rect().cx(), "at the pill's end: {pin:?}");
+    assert!(s.shell.top.text_area().right() <= pin.x, "the address keeps clear of it");
+    s.save("topbar-pin-button");
+    s.shell.input(Input::Move { x: pin.cx(), y: pin.cy() }, &mut clip);
+    s.shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Left }, &mut clip);
+    assert_eq!(s.shell.take_actions(), vec![UiAction::PinToggle]);
+    assert!(!s.shell.address_focused(), "the press does not take the keyboard");
+    // A pinned page keeps its filled pin, the pointer away or not.
+    s.shell.set_page(PageState { pinned: true, ..youtube_page() });
+    s.shell.input(Input::Leave, &mut clip);
+    s.settle();
+    s.save("topbar-pinned");
+    assert!(s.shell.top.enabled(TopButton::Pin), "a pinned page shows its pin");
+    // A page that cannot be pinned (an incognito window, our own pages):
+    // no pin.
+    s.shell.set_page(PageState { can_pin: false, ..youtube_page() });
+    s.shell.input(Input::Move { x: field.cx(), y: field.cy() }, &mut clip);
+    s.settle();
+    assert!(!s.shell.top.enabled(TopButton::Pin));
+}
