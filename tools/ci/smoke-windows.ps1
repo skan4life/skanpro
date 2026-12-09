@@ -1452,7 +1452,9 @@ $script:folder = $data
 # nine tabs out of sight, and how long coming back to a tab takes, the same
 # ways: Ctrl+3 with no warning, the pointer on a tile and a click, Ctrl+Tab
 # with Ctrl held a moment as fingers do, Ctrl+2, and after half a minute
-# Ctrl+5 and Ctrl+1 with no warning.
+# Ctrl+5 and Ctrl+1 with no warning. (Ctrl+2's tab is not one with no
+# warning: the Ctrl of Ctrl+3 woke it, as a neighbour of the first tab, and
+# a tab woken ahead naps again only after half a minute. Ctrl+5's is.)
 # The engine's processes: the private working set (what Task Manager
 # shows) in MB, processor time used so far in ms, and the private memory
 # committed in MB. A page that naps is asked to use less memory, and the
@@ -1572,7 +1574,7 @@ foreach ($i in 1..3) { Say "note: naps as shipped, nine tabs out of sight, sampl
 SwitchAround "busy"
 Check "the pointer on a napping tab's tile wakes it before the click" ((@(Lines "tab-woken" | Where-Object { $_ -eq "tab-woken 3 hover" }).Count -ge 1) -and (BackLike "3 * woken")) "woken: $((Lines 'tab-woken') -join '; '); back: $((Lines 'tab-back') -join '; ')"
 Check "Ctrl going down wakes the tab that Ctrl+Tab brings" ((@(Lines "tab-woken" | Where-Object { $_ -eq "tab-woken 4 ctrl" }).Count -ge 1) -and (BackLike "4 * woken")) "woken: $((Lines 'tab-woken') -join '; '); back: $((Lines 'tab-back') -join '; ')"
-Check "a napping tab brought back with no warning comes back without loading its page again" ((BackLike "1 * frozen") -and ((LoadsOf "*busy.html*") -eq $script:busyLoads)) "back: $((Lines 'tab-back') -join '; ')"
+Check "a napping tab brought back with no warning comes back without loading its page again" ((BackLike "4 * frozen") -and ((LoadsOf "*busy.html*") -eq $script:busyLoads)) "back: $((Lines 'tab-back') -join '; ')"
 BusyWentOn
 Shot "26h-napped-tab-back"
 StopApp
@@ -1590,10 +1592,14 @@ Ctrl "8"
 [void](WaitFor 5 { (Title) -like "Chat *" })
 Start-Sleep -Milliseconds 500
 Check "... and the chat out of sight heard its site all along" (((ChatWait) -ge 0) -and ((ChatWait) -lt 2.5)) "title '$(Title)' (messages, the longest wait between two in s)"
+# The timer: Chromium itself lets the timers of a page out of sight wake
+# every second only for its first minute out of sight, then once a minute
+# (intensive wake-up throttling, Chrome and Edge alike; RESEARCH 13.6). A
+# page that napped would count nothing at all while it napped.
 [Native]::Press([byte[]]@(0x11), 0x09); Start-Sleep -Milliseconds 300
 [void](WaitFor 5 { (TimerTicks) -ge 0 })
 $timerOn = [math]::Round(((Get-Date) - $script:timerFrom).TotalSeconds)
-Check "... and the timer out of sight counted all along" ((TimerTicks) -ge ($timerOn - 3)) "ticks: $(TimerTicks), seconds since it started: $timerOn"
+Check "... and the timer out of sight counted, as the engine lets any page out of sight count" ((TimerTicks) -ge ([math]::Min($timerOn, 60) - 3)) "ticks: $(TimerTicks), seconds since it started: $timerOn"
 Ctrl "9"
 Check "... and the file's pieces all went, the page says so" (WaitFor 5 { (Title) -like "Upload 10 *" }) "title '$(Title)'"
 StopApp
@@ -2712,81 +2718,6 @@ if ($blankRows.Count -gt 0 -and $timerRows.Count -gt 0) {
     Check "... and come on time at least as often as by the timer" ($blankShare -ge $timerShare - 2) ("on time: {0:n1} percent on the screen's beat, {1:n1} percent by the timer" -f $blankShare, $timerShare)
 } else {
     Say "note: frames: too few runs to compare ($($frameRows.Count))"
-}
-
-# ===== 11. A big file in parts (D-087) =====
-# Many servers let each connection have only so much; a big file then comes
-# faster over a few connections at once, each fetching its own part:
-# Chromium's parallel downloading, which SKANPro asks the engine for. The
-# test server's file (tools\ci\serve.py, /big): 160 MB at most 8 MB a
-# second on each connection, and 400 MB as fast as this machine serves it.
-# (The engine decides once, as the file starts, whether more than 2 s are
-# left at the speed so far. Run 38's 40 MB at 4 MB/s was not split; my
-# reading: the first bytes come here in a burst, and the file seemed
-# nearly done.) Each
-# twice: as shipped, and with the engine told from outside (the machine's
-# policy) to fetch in one piece. Each time: the seconds from the engine's
-# word that the file starts to its word that it is there, how many requests
-# the server had for it, and whether the file is the server's, byte for byte.
-$bigFolder = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads"
-function TraceAt($kind) {
-    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
-    if ($line) { [double](($line -split "`t")[0]) } else { -1 }
-}
-function BigFile($label, $mb, $kbps, $inOnePiece) {
-    $file = Join-Path $bigFolder "skanpro-big-$mb.bin"
-    Get-ChildItem $bigFolder -Filter "skanpro-big-$mb*" -ErrorAction Ignore | Remove-Item -Force -ErrorAction Ignore
-    $made = $false; $told = $false
-    if ($inOnePiece) {
-        if (-not $script:admin) { Say "note: big file ${label}: the engine cannot be told from outside here (not an administrator)"; return $null }
-        $mark = $Error.Count
-        try {
-            if (-not (Test-Path $EnginePolicy)) { New-Item -Path $EnginePolicy -Force -ErrorAction Stop | Out-Null; $made = $true }
-            New-ItemProperty -Path $EnginePolicy -Name "skanpro.exe" -Value "--disable-features=ParallelDownloading" -PropertyType String -Force -ErrorAction Stop | Out-Null
-            $told = $true
-        } catch {
-            Say "note: big file ${label}: the machine's policy for the engine could not be written: $($_.Exception.Message)"
-            while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
-            return $null
-        }
-    }
-    $script:folder = Join-Path $PWD "ci-data-big-$label"
-    New-Item -ItemType Directory -Force $script:folder | Out-Null
-    StartApp "big-$label" @("--window-size", "900x620", "$site/long.html")
-    [void](WaitFor 20 { (Loads) -ge 1 })
-    $engine = EngineSaid
-    if ($told) { Remove-ItemProperty -Path $EnginePolicy -Name "skanpro.exe" -ErrorAction Ignore }
-    if ($made) { Remove-Item -Path $EnginePolicy -ErrorAction Ignore }
-    $before = @(Get-Content "out\served.txt" -ErrorAction Ignore).Count
-    Go "$site/big?mb=$mb&kbps=$kbps"
-    $ended = WaitFor 240 { (@(Lines "download-done").Count -ge 1) -or (@(Lines "download-failed").Count -ge 1) -or (@(Lines "download-cancelled").Count -ge 1) }
-    $seconds = -1
-    $from = TraceAt "download-started"; $to = TraceAt "download-done"
-    if ($from -ge 0 -and $to -ge $from) { $seconds = [math]::Round(($to - $from) / 1000, 2) }
-    Start-Sleep -Milliseconds 500
-    $asked = @(Get-Content "out\served.txt" -ErrorAction Ignore | Select-Object -Skip $before | Where-Object { $_ -like "*GET /big?mb=$mb&kbps=$kbps*" })
-    $parts = @($asked | ForEach-Object { $f = $_ -split "`t"; if ($f.Count -ge 5) { $f[4] } else { "whole" } })
-    $same = "no file"
-    if (Test-Path $file) {
-        $want = "$(Invoke-RestMethod "$site/big?mb=$mb&sum=1" -TimeoutSec 60 -NoProxy)".Trim()
-        $got = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-        $same = if ($got -eq $want) { "the same" } else { "NOT the same ($got, the server's $want)" }
-    }
-    StopApp
-    Get-ChildItem $bigFolder -Filter "skanpro-big-$mb*" -ErrorAction Ignore | Remove-Item -Force -ErrorAction Ignore
-    Say "note: big file ${label}: ended $ended ($((Lines 'download-done') + (Lines 'download-failed') -join '; ')), $seconds s, $($asked.Count) requests ($($parts -join ', ')), the file and the server's are $same"
-    if ($label -like "*shipped*") { Say "note: big file ${label}: $engine" }
-    [pscustomobject]@{ Seconds = $seconds; Requests = $asked.Count; Same = $same }
-}
-$slowParts = BigFile "160mb-shipped" 160 8192 $false
-$slowWhole = BigFile "160mb-one-piece" 160 8192 $true
-$fastParts = BigFile "400mb-shipped" 400 1048576 $false
-$fastWhole = BigFile "400mb-one-piece" 400 1048576 $true
-Check "a big file comes down in parts at once, from a server that allows it (D-087)" ($slowParts -and $slowParts.Requests -ge 2) "requests: $(if ($slowParts) { $slowParts.Requests } else { 'none' })"
-Check "... byte for byte the server's file" ($slowParts -and $slowParts.Same -eq "the same" -and $fastParts -and $fastParts.Same -eq "the same") "160 MB: $(if ($slowParts) { $slowParts.Same }); 400 MB: $(if ($fastParts) { $fastParts.Same })"
-if ($slowWhole -and $fastWhole) {
-    Check "... faster than in one piece where each connection is held back" ($slowParts.Seconds -gt 0 -and $slowWhole.Seconds -gt 0 -and $slowParts.Seconds -lt $slowWhole.Seconds * 0.7) "in parts $($slowParts.Seconds) s, in one piece $($slowWhole.Seconds) s"
-    Say "note: 400 MB as fast as this machine serves it: in parts $($fastParts.Seconds) s, in one piece $($fastWhole.Seconds) s"
 }
 
 # The engine's processes that failed, in every start (the app traces the

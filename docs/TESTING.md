@@ -830,7 +830,7 @@ Windows only (the engines of the Mac and Linux do not run them).
 - In Chromium, the same in seconds: `tools/dev/mini-e2e.sh` (section "the
   video codec YouTube is offered").
 
-## Tabs that nap (D-086), a big file in parts (D-087)
+## Tabs that nap (D-086)
 
 - The Windows smoke test opens the same ten tabs three times in fresh
   profiles (`--window-size 900x620`): a test page in front; a page whose
@@ -848,19 +848,18 @@ Windows only (the engines of the Mac and Linux do not run them).
   `tab-back` times, the pages' `tab-cpu` shares and what napped, woke and
   was kept awake. The checks: the busy tab naps within seconds and the
   quiet one does not; the pointer and Ctrl wake the tab that is then shown;
-  a napping tab brought back with no warning is not loaded again and goes
-  on; with every page napping, the chat, the timer and the upload stay
-  awake and do what they do.
-- Section 11 downloads `/big?mb=40&kbps=4096` (each connection held to
-  4 MB/s) and `/big?mb=400` (as fast as the machine serves it), each as
-  shipped and with the machine's policy for the engine saying
-  `--disable-features=ParallelDownloading` (written for `skanpro.exe`,
-  taken away once the engine is up; needs an administrator). It notes the
-  seconds from `download-started` to `download-done`, the requests the
-  server had for the file and the ranges asked for (`served.txt`), and
-  compares the file's SHA-256 with the server's (`/big?mb=N&sum=1`).
-  Checks: in parts (2 requests or more), byte for byte the server's, and at
-  40 MB faster than in one piece by at least 30 %.
+  a napping tab brought back with no warning (Ctrl+5: Ctrl+2's tab was
+  woken by the Ctrl of Ctrl+3, as the first tab's neighbour, and is still
+  awake) is not loaded again and goes on; with every page napping, the
+  chat, the timer and the upload stay awake and do what they do.
+- The timer's count: Chromium wakes the timers of a page out of sight every
+  second for its first minute out of sight, then once a minute (intensive
+  wake-up throttling, RESEARCH 13.6), so a timer out of sight longer than a
+  minute is behind in any Chromium browser. The check asks for every second
+  of that first minute; a page that napped would have counted none.
+- Downloads in parts (D-087, not shipped) were measured in runs 38 and 39
+  by a section 11 that is gone since; to measure them again, take
+  `tools/ci/serve.py`'s `/big` and the section from commit a29b86d.
 - On Linux (`tools/dev/smoke-linux.sh`): with `--nap-quiet` a tab out of
   sight is asked to nap once (WebKitGTK refuses), the upload page and the
   timer are kept awake.

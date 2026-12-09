@@ -10,7 +10,8 @@
 <p>As a cooking timer's or a focus timer's: the title counts the seconds,
 in sight or not, and the person reads it on the tab. It counts the ticks
 of its clock, not the time since it started: a page that napped out of
-sight would be behind.</p>
+sight would be behind. (So is any page that has been out of sight for
+more than a minute: Chromium then wakes its timers once a minute.)</p>
 <script>
 (function () {
   var ticks = 0;

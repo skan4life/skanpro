@@ -1951,3 +1951,40 @@ tabs should be dragged to reorder and should have their sites' icons.
   busy page naps, a quiet one does not, the pointer and Ctrl wake ahead,
   a napping tab comes back without loading, a chat, a timer and an
   upload out of sight go on.
+- Measured (run 39, a29b86d, RESEARCH 13.5): with three busy pages among
+  nine tabs out of sight, the engine's processor time over 10 s went from
+  7.8 to 8.3 s with no naps to 0.02 to 0.19 s as built; the working set
+  from 258 to 261 MB to 227 to 229 MB, the committed memory from 488 to
+  491 MB to 481 to 482 MB. Coming back took 44 to 58 ms when woken
+  ahead and 41 ms from a nap with no warning, against 33 to 41 ms awake
+  (34 to 41 ms with no naps at all); no page loaded again, and the busy
+  page went on where it was. Out of sight the chat heard every message,
+  the upload's ten pieces all arrived, and the timer never napped.
+- A timer out of sight is behind after a minute in any case: Chromium
+  wakes the timers of a page out of sight once a minute after its first
+  minute out of sight (intensive wake-up throttling, RESEARCH 13.6), on
+  by default in its browsers and in WebView2 as measured here. It is also
+  part of why a quiet page out of sight costs next to nothing awake.
+
+## D-087 Big downloads stay in one piece: Chromium's downloads in parts are not turned on (rejected after measuring, my call; the owner asked for downloads that use the whole line, and to leave what cannot be done right)
+
+- Tried: `--enable-features=ParallelDownloading` in the engine's switches
+  (RESEARCH 13.3). A big file from a server that allows it comes over
+  three connections at once, each fetching a part, when more than 2 s
+  are left at the speed so far. Chromium turns it on only on Android.
+- Measured on the test machine (runs 38 and 39, RESEARCH 13.5): where the
+  server holds each connection to 8 MB/s, 160 MB came in 7.5 s in parts
+  against 20.1 s in one piece. Where one connection already gets all the
+  speed there is, parts were slower: 400 MB in 4.19 and 5.00 s against
+  3.93 and 3.07 s.
+- Why slower, from Chromium's source (`BaseFile`): a file written with a
+  hole loses its running hash, and when it is done the engine reads the
+  whole file back to compute it; a file in one piece is hashed as it
+  comes. And Windows fills a file with zeros up to where a write lands
+  past what was written. Both grow with the file: on a fast line, or onto
+  a slow disk, a big file in parts comes later.
+- So parts are faster only where the server holds back each connection,
+  and slower where one connection fills the line, and SKANPro cannot know
+  beforehand which it is. The owner (11:58 Berlin): "Nếu không làm được thì
+  thôi chứ đừng cố r sai nhé". Not turned on: downloads are as in 0.4.5.
+  The measuring section is in the Windows smoke test of commit a29b86d.

@@ -367,12 +367,9 @@ fn pressed(event: u32) {
 /// - msSmartScreenProtection: a cloud lookup on every navigation
 ///   (DECISIONS.md, D-021).
 ///
-/// And one of Chromium's own, off on computers unless asked for:
-/// - ParallelDownloading: a big file from a server that allows it comes
-///   down over three connections at once, each fetching a part (D-087).
-///   The engine merges these lists with its own and with any it is given
-///   from outside.
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=ParallelDownloading";
+/// Chromium's downloads in parts (ParallelDownloading) were measured and
+/// are not asked for (D-087).
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 
 /// How long ago the system started this program. What happens before
 /// `main` (loading the program and its libraries) counts as start-up too.

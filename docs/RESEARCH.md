@@ -1460,8 +1460,8 @@ The owner (11:35 Berlin): tabs out of sight should sleep within 5 or 1
 seconds, yet come back with no lag and nothing loaded again; pages and
 downloads fast, the whole line used; little processor and memory, on 4K
 video too, the quality untouched. 11:58: if it cannot be done, leave it
-rather than get it wrong. What was built: D-086 (naps), D-087 (downloads
-in parts).
+rather than get it wrong. What was built: D-086 (naps). Downloads in
+parts were measured and are not turned on (D-087).
 
 ### 13.1 What other browsers do with tabs out of sight
 
@@ -1523,6 +1523,18 @@ in parts).
 - The risk measured: the parts are written into one file at their
   places, and Windows fills a file with zeros up to where a write lands;
   on a big file that may hold the download up a moment.
+- Measured (13.5): faster where the server holds back each connection
+  (160 MB at 8 MB/s a connection: 7.51 s against 20.13 s), slower where
+  one connection is enough (400 MB as fast as the test machine serves
+  it: 4.19 and 5.00 s against 3.93 and 3.07 s).
+- Why slower, in the source
+  ([base_file.cc](https://source.chromium.org/chromium/chromium/src/+/main:components/download/internal/common/base_file.cc)):
+  a write that leaves a hole marks the download sparse (Chromium's own
+  word: the file is not made sparse for Windows) and drops its running
+  SHA-256; `Finish` then reads the whole file back to compute it
+  (`CalculatePartialHash`). A file in one piece is hashed as it comes.
+  With the zeros above, both costs grow with the file. Not turned on
+  (D-087).
 
 ### 13.4 Not done: loading pages ahead
 
@@ -1535,7 +1547,9 @@ in parts).
   0.4.5). Nothing more was found to take off it without taking off
   quality.
 
-### 13.5 Measured: run 38 (48293700395, commit 7b33c34)
+### 13.5 Measured: runs 38 (48293700395, commit 7b33c34) and 39 (48300214948, commit a29b86d)
+
+Run 38:
 
 Hosted Windows Server 2025, 2 cores, no graphics card, WebView2
 158.0.4370.45. Ten tabs, nine out of sight (TESTING.md, "Tabs that nap");
@@ -1579,3 +1593,68 @@ engine's processes.
   far; my reading is that the first bytes arrive here in a burst and the
   file seemed nearly done. Run 39 uses 160 MB at 8 MB/s. Both files came
   down byte for byte.
+
+Run 39, with the test pages put right (the busy pages count in their
+titles only in sight; the timer's and the upload's titles are read with
+" - SKANPro" after them; 160 MB at 8 MB/s a connection):
+
+| round | private working set (Task Manager) | committed | processor time in 10 s |
+|---|---|---|---|
+| no naps | 258.1, 260.0, 260.8 MB | 491.1, 491.1, 488.2 MB | 7781, 8172, 8328 ms |
+| as built (busy pages nap) | 226.6, 228.8, 229.2 MB | 481.4, 481.8, 481.4 MB | 188, 16, 78 ms |
+| every page naps (`--nap-quiet`) | 165.4, 133.9, 135.7 MB | 491.2, 491.2, 491.4 MB | 78, 62, 47 ms |
+
+- As built, the three busy pages (`tab-cpu` 25.8 to 26.1 % of one
+  processor each) napped and the quiet ones (0 to 0.9 %) stayed awake.
+  Nine tabs out of sight went from about 8.1 s of processor time in
+  10 s, nearly one of the machine's two processors, to about 0.1 s. The
+  working set fell by about 31 MB, the committed memory by 8 MB.
+- Every page napping took the working set down by another 60 to 90 MB
+  and the committed memory not at all: paged out, not given back, as in
+  run 38. The processor time hardly moved: quiet pages cost next to
+  nothing out of sight.
+- Coming back (ms from the key or click to the page drawn): with no
+  naps 34 to 41, all awake. As built: awake 33 to 39, woken ahead 44, 50
+  and 58, from a nap with no warning 41. Every page napping: woken ahead
+  30 to 43, from a nap with no warning 33 and 39. No page loaded again;
+  the busy page went on where it was. On this machine waking ahead did
+  not make coming back faster: the engine wakes a napping page as it
+  shows it about as fast.
+- The pointer on tile 3 woke its tab (`tab-woken 3 hover`); Ctrl going
+  down woke the tabs on either side of the one in front (1, 3, 4). Tab 1,
+  woken by the Ctrl of Ctrl+3 as the first tab's neighbour, was still
+  awake when Ctrl+2 brought it (a tab woken ahead naps again only after
+  30 s); the check of a nap with no warning now reads Ctrl+5's tab.
+- Out of sight the chat heard every message (the longest wait under
+  2.5 s), the upload's ten pieces all arrived, and the timer was never
+  napped; it had counted 61 in 104 s, Chromium's own doing (13.6).
+- Downloads: 160 MB at 8 MB/s a connection in parts 7.51 s (three
+  requests, the second and third 0.13 s after the first), in one piece
+  20.13 s; 400 MB as fast as the machine serves it in parts 5.00 s, in
+  one piece 3.07 s. Byte for byte the server's file all four times.
+
+### 13.6 Chromium's own rule for timers out of sight
+
+- A page out of sight has its timers woken at most once a second, and
+  after 10 s out of sight they get 1 % of the processor's time
+  ([features.h](https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/platform/scheduler/common/features.h)).
+- Intensive wake-up throttling, on by default
+  ([blink features.cc](https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/common/features.cc),
+  `kIntensiveWakeUpThrottling`): the timers of a page out of sight that
+  run again and again (setInterval, a chain of setTimeout) wake at most
+  once a minute once the page has been out of sight for its grace
+  period: 5 minutes while it is loading, 60 s once it has loaded
+  (`GetIntensiveWakeUpThrottlingGracePeriod`,
+  `kIntensiveWakeUpThrottling_GracePeriodSecondsLoaded_Default`, in the
+  [scheduler's features.cc](https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/platform/scheduler/common/features.cc)).
+  An administrator can turn it off (policy
+  `IntensiveWakeUpThrottlingEnabled`).
+- Measured in WebView2 158 (run 39): a page that counts a tick a second
+  in its title, out of sight for about 100 s and never napped, counted
+  61: every second for the first minute, then once a minute.
+- What it means for SKANPro: a quiet page out of sight is held to a
+  wake-up a minute by the engine itself after a minute, which is much of
+  why it costs next to nothing awake (D-086). Pages that must keep time
+  out of sight (a cooking timer, a focus timer) read the clock rather than
+  count ticks, as they must in Chrome and Edge. SKANPro leaves the rule as
+  it is.
