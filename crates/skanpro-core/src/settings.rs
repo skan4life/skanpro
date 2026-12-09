@@ -291,6 +291,12 @@ pub struct Settings {
     /// it takes and load the page again (D-145): the cookies its scripts
     /// set, biggest first; all of them only if the server still refuses.
     pub fix_big_cookies: bool,
+    /// The extensions page's developer mode, as Chrome's and Edge's
+    /// (D-180): extensions of the person's own can be added from a folder
+    /// or a .crx/.zip file, and each card shows its id and where it came
+    /// from. Off by default, as there: a page that talks someone into
+    /// adding a file would need it turned on first.
+    pub ext_developer: bool,
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
     pub passwords: PasswordSettings,
@@ -322,6 +328,7 @@ impl Default for Settings {
             mini_button: true,
             youtube_dislikes: true,
             fix_big_cookies: true,
+            ext_developer: false,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
             passwords: PasswordSettings::default(),
@@ -486,6 +493,16 @@ mod tests {
         s.set("dock_tuck", json!(false)).unwrap();
         s.set("mini_button", json!(false)).unwrap();
         assert!(!s.dock_tuck && !s.mini_button);
+    }
+
+    #[test]
+    fn developer_mode_for_extensions_starts_off_and_turns_on() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
+        assert!(!older.ext_developer && !Settings::default().ext_developer);
+        let mut s = Settings::default();
+        s.set("ext_developer", json!(true)).unwrap();
+        assert!(s.ext_developer);
+        assert!(s.set("ext_developer", json!("yes")).is_err());
     }
 
     #[test]

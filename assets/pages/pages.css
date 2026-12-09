@@ -1277,6 +1277,115 @@ html[data-theme="dark"] .dl .kind { background: color-mix(in srgb, var(--tint) 3
 .ext.arriving { animation: ext-arrive .42s var(--spring); }
 @keyframes ext-arrive { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
 
+/* Developer mode (D-180): a row like a setting's, with its dot. Turned
+   on, the row opens downwards, and the two ways in drop into place with a
+   little bounce; what went wrong comes in the same place, under them. */
+.ext-dev-group { margin: 0 0 14px; }
+.ext-dev { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s cubic-bezier(.2, .8, .3, 1); }
+.ext-dev-group.on .ext-dev { grid-template-rows: 1fr; }
+.ext-dev-in { min-height: 0; overflow: hidden; margin-left: 16px; border-top: 1px solid var(--hairline); transition: border-color .2s ease; }
+.ext-dev-group:not(.on) .ext-dev-in { border-top-color: transparent; }
+.ext-dev-in > * { transition: transform .55s var(--spring), opacity .2s ease; }
+.ext-dev-in > :nth-child(2) { transition-delay: .04s; }
+.ext-dev-group:not(.on) .ext-dev-in > * { opacity: 0; transform: translateY(-10px) scale(.97); transition-delay: 0s; transition-duration: .15s; }
+.ext-dev-lede { margin: 11px 16px 10px 0; color: var(--ink2); font-size: 12.5px; line-height: 1.5; }
+.ext-dev-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 14px 0; }
+.ext-own-busy { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; color: var(--ink2); font-size: 12.5px; animation: pop-in .3s var(--spring); }
+.spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: ext-turn .7s linear infinite;
+}
+@keyframes ext-turn { to { transform: rotate(360deg); } }
+.ext-own-failed {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px 14px 0;
+  padding: 10px 6px 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  font-size: 12.5px;
+  line-height: 1.45;
+  transform-origin: 50% 0;
+  animation: ext-oops .5s var(--spring);
+}
+@keyframes ext-oops { from { opacity: 0; transform: translateY(-6px) scale(.96); } 45% { transform: translateX(-3px); } 65% { transform: translateX(2px); } }
+.ext-own-failed-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ext-own-failed strong { color: var(--danger); font-weight: 600; }
+.ext-own-failed code { margin-top: 2px; color: var(--ink2); font: 11.5px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
+.ext-own-failed code:empty { display: none; }
+.ext-own-failed .btn { align-self: center; }
+.ext-own-failed .drop {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+  transition: transform .35s var(--spring), background-color .15s ease;
+}
+.ext-own-failed .drop svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.ext-own-failed .drop:active { transform: scale(.82); transition-duration: .08s; }
+@media (hover: hover) { .ext-own-failed .drop:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--ink); } }
+
+/* On a card: one of the person's own says so beside its version; in
+   developer mode every card shows its id (a press copies it) and where an
+   own one was loaded from (a press shows it in its folder). Reload turns
+   its arrow once, and keeps turning while the copy is made. */
+.ext-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--accent) 75%, var(--ink));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: 1px;
+}
+.ext-dev-info { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: -4px 0 0 52px; animation: ext-info-in .42s var(--spring); }
+@keyframes ext-info-in { from { opacity: 0; transform: translateY(-4px); } }
+.ext-chip {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--hover);
+  color: var(--ink2);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform .4s var(--spring), background-color .15s ease, color .15s ease;
+}
+.ext-chip b { flex: none; color: var(--ink3); font-weight: 600; }
+.ext-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.ext-chip:active { transform: scale(.95); transition-duration: .08s; }
+.ext-chip.done { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--ink); }
+@media (hover: hover) { .ext-chip:hover { color: var(--ink); } }
+.ext-reload.turn svg { animation: ext-once .6s var(--spring); }
+@keyframes ext-once { from { transform: rotate(-200deg); } }
+.ext-reload.busy svg { animation: ext-turn .7s linear infinite; }
+
 /* No extension yet: one picture, two lines, one way to the store. */
 .ext-empty { display: flex; flex-direction: column; align-items: center; margin: 54px auto 0; max-width: 440px; text-align: center; }
 .ext-empty-art {

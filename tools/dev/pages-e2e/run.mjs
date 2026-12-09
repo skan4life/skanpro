@@ -83,7 +83,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     settings: settings({ lang, reduce, lively, shortcuts, accent, wallpaper: mode, store_theme: store }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
-    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, dock_floats: true, video_button: true },
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, extensions: themes && !incognito, dock_floats: true, video_button: true },
     platform: 'windows',
     downloads_folder: 'C:\\Users\\An\\Downloads',
     sites,
@@ -1193,6 +1193,82 @@ const EXTENSIONS = {
 {
   const { page, close } = await open('extensions', boot({ page: 'extensions', lang: 'en', extensions: EXTENSIONS }), { width: 560, height: 900 });
   await page.screenshot({ path: path.join(out, 'extensions-narrow-en.png'), fullPage: true });
+  await close();
+}
+
+// Developer mode and the person's own extensions (D-180).
+const MINE = {
+  id: 'kpbhnjcmmbdpkkjdpaeabfneehbgoaak', name: 'Bộ đếm chữ của tôi', version: '0.3.1',
+  description: 'Đếm chữ trên trang đang mở.', enabled: true, popup: true, options: false, store: 'own', page: null,
+  icon: null, perms: [V['ext.perm.tabs']], partly: false, waiting: null, source: 'E:\\Tạo Web SKANPro\\my-extension',
+};
+const OWN_IDLE = { busy: null, failed: null, done: 0, last: '', again: false };
+{
+  const { page, said, errors, close } = await open('extensions', boot({ page: 'extensions', extensions: EXTENSIONS }));
+  const group = page.locator('#ext-dev-group');
+  check('extensions: developer mode is a row with its switch, off', await group.isVisible() && !(await page.locator('#ext-dev').isChecked()) && !(await group.getAttribute('class')).includes(' on'));
+  check('extensions: ... closed, its buttons out of reach', await page.locator('#ext-dev-bar').evaluate(b => b.inert && b.getBoundingClientRect().height < 2));
+  check('extensions: ... with a dot that says what it does', await group.locator('.dot').isVisible());
+  await group.locator('.dot').click();
+  const bubble = await page.locator('#bubble').textContent();
+  check('extensions: the dot tells what on and off do', bubble.includes(V['settings.ext_developer.on']) && bubble.includes(V['settings.ext_developer.off']), bubble);
+  await page.keyboard.press('Escape');
+  check('extensions: no ID on the cards while it is off', (await page.locator('.ext-dev-info').count()) === 0);
+  await page.locator('#ext-dev').click();
+  check('extensions: the switch turns developer mode on', (await said()).some(m => m.t === 'settings.set' && m.key === 'ext_developer' && m.value === true));
+  check('extensions: ... and the bar opens at once', (await group.getAttribute('class')).includes('on') && !(await page.locator('#ext-dev-bar').evaluate(b => b.inert)));
+  await page.waitForTimeout(600);
+  check('extensions: ... with its two ways in', await page.locator('#ext-own-folder').isVisible() && (await page.locator('#ext-own-folder').textContent()).trim() === V['ext.own.folder'] && (await page.locator('#ext-own-file').textContent()).trim() === V['ext.own.file']);
+
+  // The app's answer: developer mode on, one of the person's own among them.
+  const dev = (own, items) => boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: true, own } });
+  const items = [MINE, ...EXTENSIONS.items];
+  await page.evaluate(d => window.__skanproBoot(d), dev(OWN_IDLE, items));
+  const mine = page.locator('#ext-list .ext').first();
+  check('extensions: one of the person\'s own says so', (await mine.locator('.ext-badge').textContent()) === V['ext.own.badge'] && (await page.locator('#ext-list .ext-badge').count()) === 1);
+  check('extensions: ... has no store link, and a Reload', (await mine.locator('.quiet-link').count()) === 0 && await mine.locator('.ext-reload').isVisible());
+  check('extensions: in developer mode every card shows its ID', (await page.locator('#ext-list .ext-id').count()) === 4 && (await mine.locator('.ext-id span').textContent()) === MINE.id);
+  check('extensions: ... and one of the person\'s own where it came from', (await mine.locator('.ext-source span').textContent()) === MINE.source && (await page.locator('#ext-list .ext-source').count()) === 1);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-light.png') });
+  await page.click('#ext-own-folder');
+  check('extensions: "Load unpacked" asks the app for the folder dialog', (await said()).some(m => m.t === 'ext.own.folder'));
+  await page.click('#ext-own-file');
+  check('extensions: "Add .crx or .zip" asks for the file dialog', (await said()).some(m => m.t === 'ext.own.file'));
+  await mine.locator('.ext-reload').click();
+  check('extensions: Reload asks to copy it again, and its arrow turns', (await said()).some(m => m.t === 'ext.own.reload' && m.id === MINE.id) && (await mine.locator('.ext-reload').getAttribute('class')).includes('turn'));
+  await mine.locator('.ext-source').click();
+  check('extensions: where it came from opens its folder', (await said()).some(m => m.t === 'ext.own.show' && m.id === MINE.id));
+
+  // Being copied: the bar says so, and its card's arrow keeps turning.
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, busy: MINE.source }, items));
+  check('extensions: while one is copied the bar says so and waits', await page.locator('#ext-own-busy').isVisible() && await page.locator('#ext-own-folder').isDisabled() && await page.locator('#ext-own-file').isDisabled());
+  check('extensions: ... and its card\'s arrow turns', (await mine.locator('.ext-reload').getAttribute('class')).includes('busy'));
+  // Done: a note says so.
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, again: true }, items));
+  check('extensions: done, the bar is free again', !(await page.locator('#ext-own-busy').isVisible()) && !(await page.locator('#ext-own-folder').isDisabled()) && !(await mine.locator('.ext-reload').getAttribute('class')).includes('busy'));
+  check('extensions: ... and a note says it was reloaded', (await page.locator('#toast-text').textContent()) === V['ext.own.reloaded'].replace('{name}', MINE.name));
+  // It could not be: why, in words, with the reader's own under them.
+  const failed = { source: 'C:\\Users\\An\\Desktop\\half-made', name: 'half-made', why: V['ext.own.why.manifest'], detail: 'manifest.json cannot be read: expected `,` or `}` at line 6 column 3' };
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, failed }, items));
+  check('extensions: what went wrong is said, with the details', await page.locator('#ext-own-failed').isVisible() && (await page.locator('#ext-own-failed-title').textContent()) === V['ext.own.failed'].replace('{name}', 'half-made') && (await page.locator('#ext-own-failed-detail').textContent()) === failed.detail);
+  await page.waitForTimeout(550);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-failed.png') });
+  await page.click('#ext-own-retry');
+  check('extensions: "Try again" asks again', (await said()).some(m => m.t === 'ext.own.retry'));
+  await page.click('#ext-own-dismiss');
+  check('extensions: the cross puts it away', (await said()).some(m => m.t === 'ext.own.dismiss') && !(await page.locator('#ext-own-failed').isVisible()));
+  // Off again: the bar closes, the IDs go; the person's own stays.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: false, own: OWN_IDLE } }));
+  check('extensions: off again, the bar closes and the IDs go; one\'s own keeps its Reload', !(await group.getAttribute('class')).includes(' on') && (await page.locator('.ext-dev-info').count()) === 0 && await mine.locator('.ext-reload').isVisible());
+  check('extensions (developer mode): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const failed = { source: 'C:\\x\\old-one', name: 'old-one', why: V['ext.own.why.mv2'], detail: 'the engine refused (0x80004005); manifest v2' };
+  const { page, errors, close } = await open('extensions', boot({ page: 'extensions', theme: 'dark', extensions: { ...EXTENSIONS, items: [MINE, ...EXTENSIONS.items], developer: true, own: { ...OWN_IDLE, failed } } }), { scale: 1.5 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-dark.png') });
+  check('extensions (developer mode, dark): no errors in the page', errors.length === 0, errors);
   await close();
 }
 

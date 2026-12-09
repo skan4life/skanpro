@@ -1280,3 +1280,28 @@ minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
+
+### 2026-12-09 (thread "Thêm phần mở rộng tự làm": the person's own extensions, D-180; branch `claude/project-thread-fnd151`)
+- His words: the extensions page cannot add an extension he made himself,
+  as other browsers can. Built as Chrome and Edge have it (D-180): a
+  switch "Chế độ nhà phát triển cho tiện ích" (`ext_developer`, off) on the
+  extensions page and in Settings, with its dot; on, a bar springs open
+  with "Nạp thư mục tiện ích" and "Thêm từ tệp .crx/.zip" (the system's
+  dialogs), each card shows its id (copied by a press) and, for one of
+  his own, where it came from (shown in Explorer by a press), a badge
+  "Tự thêm" and "Tải lại". The folder is copied into the profile (the
+  engine drops an extension whose files change), under an id that
+  follows the folder (a key made from its place); a .crx is checked as a
+  store's is; a .zip is unpacked with the store's checks. Failures are
+  said in words in a box that shakes once, with "Thử lại".
+- New: `crates/skanpro/src/ext/own.rs`; `Store::Own`, `Installed.source`;
+  the worker's `Order::Own`; `platform::pick_file` (Windows; none on
+  macOS and Linux, where extensions do not run); locale keys
+  `settings.ext_developer*`, `ext.own.*`, `ext.id*`. No menu line changed.
+- Checks: `cargo test --workspace` and clippy (Linux, Windows target,
+  macOS) clean; pages-e2e all passed, pictures looked at (light, dark,
+  the failure box). The Windows smoke test has a part for it in section 9
+  (TESTING.md, "Extensions"): the real folder dialog answered by Windows
+  messages, a folder named with Vietnamese letters, Reload with the
+  version unchanged, a .zip, a folder that is no extension, removal.
+  RESEARCH 23 has the engine's and Chromium's facts behind it.

@@ -17,6 +17,7 @@
 
 pub mod crx;
 pub mod manifest;
+pub mod own;
 pub mod store;
 pub mod theme;
 pub mod unzip;
@@ -113,6 +114,10 @@ pub struct Installed {
     /// person's yes on the extensions page.
     #[serde(default)]
     pub waiting: Option<Waiting>,
+    /// The person's own (D-180): the folder or file it was copied from, so
+    /// that "Reload" copies it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 fn on() -> bool {
@@ -145,6 +150,7 @@ impl Installed {
             partly: m.partly,
             enabled,
             waiting: None,
+            source: staged.source.as_ref().map(|p| p.to_string_lossy().into_owned()),
         }
     }
 
@@ -249,12 +255,14 @@ pub struct Staged {
     /// It is a theme (D-082): what SKANPro takes of it. A theme is never
     /// given to the engine.
     pub theme: Option<theme::ThemeFound>,
+    /// The person's own (D-180): where it was copied from.
+    pub source: Option<PathBuf>,
 }
 
 /// Is this file of the package left out of the folder? The engine refuses
 /// an extension with a name starting with `_` at its top, except
 /// `_locales`; the stores put their `_metadata` there.
-fn left_out(name: &str) -> bool {
+pub(crate) fn left_out(name: &str) -> bool {
     let top = name.split('/').next().unwrap_or(name);
     (top.starts_with('_') && top != "_locales") || top == "__MACOSX"
 }
@@ -284,7 +292,7 @@ pub fn stage(bytes: &[u8], store: Store, id: &str, dir: &Path, lang: &str) -> Re
         }
         let folder = home.join(&folder_name);
         std::fs::rename(&unpacking, &folder).map_err(|e| format!("putting the extension in place: {e}"))?;
-        Ok(Staged { id: id.to_string(), store, manifest, folder_name: format!("{id}/{folder_name}"), folder, theme })
+        Ok(Staged { id: id.to_string(), store, manifest, folder_name: format!("{id}/{folder_name}"), folder, theme, source: None })
     })();
     if staged.is_err() {
         let _ = std::fs::remove_dir_all(&unpacking);
@@ -301,6 +309,9 @@ pub enum Order {
     Fetch { store: Store, id: String },
     /// Look for newer versions now.
     Look,
+    /// Copy the person's own extension (a folder, a .crx or a .zip, D-180)
+    /// into the profile, for the engine: new, or again after a change.
+    Own { source: PathBuf },
 }
 
 #[derive(Debug)]
@@ -319,6 +330,11 @@ pub enum News {
     Failed { id: String, why: String },
     /// A look for newer versions is over.
     Looked,
+    /// The person's own extension, copied and read: it goes to the engine
+    /// at once (D-180).
+    Own(Staged),
+    /// It could not be (no manifest, a broken package...).
+    OwnFailed { source: PathBuf, why: String },
 }
 
 pub struct Worker {
@@ -371,6 +387,14 @@ impl Worker {
                         }
                         tell(News::Looked);
                     }
+                    Order::Own { source } => {
+                        let news = match own::stage(&source, &setup.dir, &setup.lang) {
+                            Ok(staged) => News::Own(staged),
+                            Err(why) => News::OwnFailed { source, why },
+                        };
+                        trace_news(&news);
+                        tell(news);
+                    }
                 }
             }
         });
@@ -391,6 +415,8 @@ fn trace_news(news: &News) {
         News::Update(s) => format!("ext-update-found\t{}\t{}", s.id, s.manifest.version),
         News::Waiting(s) => format!("ext-update-waits\t{}\t{}", s.id, s.manifest.version),
         News::Failed { id, why } => format!("ext-failed\t{id}\t{why}"),
+        News::Own(s) => format!("ext-own\t{}\t{}\t{}", s.id, s.manifest.version, s.source.as_deref().map(|p| p.display().to_string()).unwrap_or_default()),
+        News::OwnFailed { source, why } => format!("ext-own-failed\t{}\t{why}", source.display()),
         News::Fetching { .. } | News::Looked => return,
     });
 }
@@ -628,6 +654,41 @@ pub mod tests {
         registry.save();
         assert_eq!(Registry::load(dir.clone()).list.len(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_worker_copies_ones_own_extension_and_says_why_one_cannot_go() {
+        let root = scratch("worker-own");
+        let folder = root.join("mine");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("manifest.json"), r#"{"manifest_version": 3, "name": "Mine", "version": "0.1"}"#).unwrap();
+        let dir = root.join("extensions");
+        let setup = Setup { dir: dir.clone(), stores: Stores::default(), engine: "143.0.0.0".into(), lang: "vi".into(), updates: false };
+        let (tx, rx) = channel();
+        let worker = Worker::start(setup, move |news| {
+            let _ = tx.send(news);
+        });
+        worker.send(Order::Own { source: folder.clone() });
+        match rx.recv_timeout(Duration::from_secs(20)).unwrap() {
+            News::Own(staged) => {
+                assert_eq!((staged.store, staged.manifest.name.as_str()), (Store::Own, "Mine"));
+                assert!(staged.folder.starts_with(&dir) && staged.source.is_some());
+                // As SKANPro keeps it: where it came from, for "Reload".
+                let installed = Installed::from_staged(&staged, true);
+                assert!(installed.source.as_deref().is_some_and(|s| s.ends_with("mine")));
+                let mut registry = Registry::load(dir.clone());
+                registry.put(installed);
+                registry.save();
+                assert_eq!(Registry::load(dir.clone()).list[0].store, Store::Own);
+            }
+            other => panic!("{other:?}"),
+        }
+        worker.send(Order::Own { source: root.join("nothing here") });
+        match rx.recv_timeout(Duration::from_secs(20)).unwrap() {
+            News::OwnFailed { source, why } => assert_eq!((source, why.as_str()), (root.join("nothing here"), "the folder or file is not there")),
+            other => panic!("{other:?}"),
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -2949,3 +2949,71 @@ tabs should be dragged to reorder and should have their sites' icons.
   it the box stays. The Windows smoke test does the same in SKANPro, and
   checks that with the switch off the box stays. Windows only for now (the
   frames of a page are not reachable in wry on Linux and macOS).
+
+## D-180 The person's own extensions: "Load unpacked", a .crx or .zip file, and Reload, in developer mode (accepted, owner asked; how, my call)
+
+- The owner (2026-12-09, batch 2): the extensions page cannot add an
+  extension he made himself, as other browsers can. Chrome and Edge do it
+  with "Developer mode" and "Load unpacked"; SKANPro now does the same.
+- A switch, "Chế độ nhà phát triển cho tiện ích" (`ext_developer`, off by
+  default, as in Chrome and Edge), at the top of the extensions page and
+  in Settings (Browsing), with its info dot. On, the page opens a bar (it
+  springs open, its buttons pop in) with "Nạp thư mục tiện ích" and "Thêm
+  từ tệp .crx/.zip", and every card shows its id (a press copies it) and,
+  for one of the person's own, where it was loaded from (a press shows it
+  in Explorer). Off, the buttons go; what was loaded keeps running.
+- The system's own dialogs (IFileOpenDialog, the folder one with
+  `FOS_PICKFOLDERS`, the file one filtered to `*.crx;*.zip`), on a thread
+  of their own as the downloads' are, starting where the last one was
+  loaded from, else in Downloads. No command line flag: Chrome 137 took
+  `--load-extension` out of its own builds because malware used it to
+  slip extensions in (RESEARCH 23), and a switch a page or another program
+  cannot reach is the safer door.
+- WebView2 does not copy the folder it is given, and drops an extension
+  whose files change (RESEARCH 23). So the folder is copied, on the
+  extensions worker (never the main thread), into the profile's
+  `extensions/<id>/<version>/` (or `<version>.N` when that is there, so a
+  copy in use is never written over), leaving out `.git`, `.svn`, `.hg`
+  and the top-level names starting with `_` that the engine refuses
+  (`_locales` kept), with the store's limits (50,000 files, 512 MB a
+  file). The person's folder is only read. A project whose extension is
+  one folder down (a folder with one folder in it that has the manifest)
+  is found there.
+- The id: Chrome makes an unpacked extension's id from its path, but the
+  engine here sees the copy's path, which changes with every Reload. So
+  SKANPro gives the copy a `key` in its manifest, made from where the
+  person's folder is (an RSA-2048 public key whose numbers come from
+  SHA-256 of the lowercased path; only its bytes matter, Chromium never
+  checks it as a key), and the id comes from that key as Chrome makes
+  every id. The same folder always gets the same id, so what the
+  extension saved survives a Reload and a restart. A manifest with a
+  `key` of its own (a developer who wants Chrome's id) keeps it.
+- A .crx is checked as one from a store (its signature, and its id from
+  its key); a .zip is unpacked with the store's checks, from its top or
+  from the one folder in it, and gets a key made from where the file is.
+- Reload, on the card of one of the person's own: copied again from where
+  it came from, given to the engine under the same id (the engine keeps
+  the later one), its version the same or not. The copy it replaced goes
+  with the other unused folders. The panel does not pop up for one added
+  on the page; the page says it in a toast ("Đã thêm", "Đã tải lại").
+- What goes wrong is said in words in a box on the page that shakes once,
+  with the detail underneath, "Thử lại" and a close button: not there,
+  not an extension, no manifest.json, a manifest that does not read (the
+  reason from the manifest reader), Manifest V2 (the engine refuses it
+  without saying why; SKANPro looks at the manifest), a copy that fails,
+  a package that does not check out. Traced: `ext-own-asked`,
+  `ext-own-picked`, `ext-own`, `ext-own-failed`, `ext-own-reload`.
+- Registry: an extension of the person's own has `store: own` and its
+  `source`; no store page, no update checks. Removing it removes SKANPro's
+  copy only.
+- Checks: unit tests (`ext::own`: copy and key, the id following the
+  folder, a key of its own winning, the key read as RSA-2048, one folder
+  down, zips both ways, a .crx checked, plain reasons; the worker;
+  the reasons in both languages; the setting); `tools/dev/pages-e2e.sh`
+  (switch, dot, bar, buttons, card, busy, toast, failure box, off again;
+  pictures `extensions-dev-*.png`); the Windows smoke test, section 9:
+  developer mode, "Load unpacked" through the real dialog (the path
+  written into it by Windows messages) from a folder whose name has
+  Vietnamese letters and spaces, its script in a page, Reload with the
+  script changed and the version not, a .zip, a folder that is no
+  extension, both removed and the person's folder still there.
