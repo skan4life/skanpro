@@ -2949,3 +2949,36 @@ tabs should be dragged to reorder and should have their sites' icons.
   it the box stays. The Windows smoke test does the same in SKANPro, and
   checks that with the switch off the box stays. Windows only for now (the
   frames of a page are not reachable in wry on Linux and macOS).
+
+## D-200 A pin of the site in front is opened through the page's own link to it (batch 2, the owner's "pins load slowly"; how, my call)
+
+- What was slow (RESEARCH 19.2): a pin always loaded its address, so
+  pressing the YouTube pin while on YouTube threw the page away and
+  loaded the whole site again (about 920 ms on the runner until the page
+  stands still), where the site's own link to the same page changes only
+  what differs (about 220 ms). Edge is no faster by address (837 ms);
+  the gain is in using the site's own way.
+- Now, when the tab in front shows a page of the same site (same scheme,
+  host and port; http or https; not loading, not asleep),
+  `assets/scripts/pin-link.js` looks in that page for a link a person
+  could press to exactly the pinned page: same origin, path and query, no
+  `#`, opening in the same tab, not a download, and showing on the page.
+  If there is one it is clicked (a plain left click, as the page would
+  get from the mouse) and the page does the rest. The page's answer:
+  - `followed`: the page let the click through, the engine loads the
+    link as from any click.
+  - `taken`: the page's own router took the click (YouTube, most new
+    sites). If the tab has not left the old page 3 s later, the app loads
+    the pin's address after all (trace `pin-link late`), so a press is
+    never lost; otherwise `pin-link shown`.
+  - `none` (no such link, a different site, any error, no answer): the
+    pin's address is loaded as before.
+- Only the pinned page's exact address is followed, never a link that
+  merely looks like it, so a pin always ends on what was pinned. Nothing
+  of the page reaches the app except one of the three words; the trace
+  says the word only, never an address.
+- No setting: it is only faster and ends in the same place.
+- Checked by the smoke tests on Linux and Windows on `tools/ci/www/spa.html`
+  (a page with its own router, counting its loads): the pin of the page in
+  front is taken by the router and the page does not load again; from a
+  page with no such link the pin loads its address as before.

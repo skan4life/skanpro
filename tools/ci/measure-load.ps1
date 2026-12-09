@@ -49,7 +49,7 @@ param(
     [string]$PageScript = "assets\scripts\page.js",
     [string]$PinLink = "assets\scripts\pin-link.js",
     [string]$Browsers = "skanpro,filter,pagefilter,bare,edge",
-    [string]$Sites = "https://www.youtube.com/,https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam,https://vnexpress.net/,https://github.com/microsoft/WebView2Feedback",
+    [string]$Sites = "https://www.youtube.com/,https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam,https://vnexpress.net/,https://github.com/MicrosoftEdge/WebView2Feedback",
     [int]$Rounds = 4,
     [int]$Repeat = 6,
     [string]$Extra = ""
@@ -257,7 +257,7 @@ function BackCross($s, $name) {
     [void](Call $s "Page.navigate" @{ url = "$local/bf-a.html" })
     [void](Hear $s "Page.loadEventFired" 15000)
     Start-Sleep -Milliseconds 500
-    [void](Call $s "Page.navigate" @{ url = "https://github.com/microsoft/WebView2Feedback" })
+    [void](Call $s "Page.navigate" @{ url = "https://github.com/MicrosoftEdge/WebView2Feedback" })
     [void](Hear $s "Page.loadEventFired" 30000)
     Start-Sleep -Milliseconds 800
     $s.Heard.Clear()
@@ -464,11 +464,11 @@ function Run($name, $port, $at) {
             }
             foreach ($url in $siteList) { Load $s $name $round $url }
         }
-        foreach ($url in @("https://www.youtube.com/", "https://github.com/microsoft/WebView2Feedback")) { Again $s $name $url }
+        foreach ($url in @("https://www.youtube.com/", "https://github.com/MicrosoftEdge/WebView2Feedback")) { Again $s $name $url }
         Start-Sleep -Seconds 3
         Memory $name $launched.Id $folder
         Pinned $s $name "youtube" "https://www.youtube.com/@YouTube" "https://www.youtube.com/"
-        Pinned $s $name "github" "https://github.com/microsoft/WebView2Feedback/issues" "https://github.com/microsoft/WebView2Feedback"
+        Pinned $s $name "github" "https://github.com/MicrosoftEdge/WebView2Feedback/issues" "https://github.com/MicrosoftEdge/WebView2Feedback"
         Pinned $s $name "wikipedia" "https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i" "https://vi.wikipedia.org/wiki/Trang_Ch%C3%ADnh"
     } catch {
         Say "  stopped: $($_.Exception.Message)"
