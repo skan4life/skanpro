@@ -383,6 +383,12 @@ pub fn has_file_dialogs() -> bool {
     false
 }
 
+/// The engine's cookies for addresses (D-120): not asked of this engine
+/// yet, so video downloads go without them here.
+pub fn cookies(_webview: &WebView, _urls: Vec<String>, done: crate::platform::CookiesDone) {
+    done(Vec::new())
+}
+
 /// Freezing a hidden page (D-075): WKWebView has no such call; the page goes on as it is.
 /// The engine here does not say how the server answered a page, so no
 /// page is ever reported refused and nothing is trimmed (D-145).

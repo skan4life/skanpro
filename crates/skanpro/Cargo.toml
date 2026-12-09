@@ -15,6 +15,8 @@ path = "src/main.rs"
 skanpro-core = { path = "../skanpro-core" }
 skanpro-shield = { path = "../skanpro-shield" }
 skanpro-ui = { path = "../skanpro-ui" }
+# Video downloads (D-120): manifests, qualities, joining picture and sound.
+skanpro-media = { path = "../skanpro-media" }
 serde.workspace = true
 serde_json.workspace = true
 url.workspace = true

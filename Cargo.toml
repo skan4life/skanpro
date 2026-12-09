@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/skanpro-core", "crates/skanpro-shield", "crates/skanpro-ui", "crates/skanpro"]
+members = ["crates/skanpro-core", "crates/skanpro-shield", "crates/skanpro-ui", "crates/skanpro-media", "crates/skanpro"]
 
 [workspace.package]
 version = "0.4.7"

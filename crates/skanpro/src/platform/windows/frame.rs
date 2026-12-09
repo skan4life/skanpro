@@ -49,9 +49,12 @@ struct State {
     proxy: RefCell<Option<EventLoopProxy<UserEvent>>>,
     map: RefCell<FrameMap>,
     scale: Cell<f64>,
-    /// The pointer is over our maximise button, which the system counts as
-    /// frame (that is what brings up the snap layouts).
-    over_maximize: Cell<bool>,
+    /// The pointer is on a part of the top bar that the system counts as
+    /// frame: our maximise button (that is what brings up the snap
+    /// layouts), or the bar's empty ground, which moves the window. The
+    /// shell hears of the pointer there too: its pinned shortcuts come out
+    /// when the pointer comes to the bar (D-093).
+    on_frame: Cell<bool>,
 }
 
 thread_local! {
@@ -61,7 +64,7 @@ thread_local! {
             proxy: RefCell::new(None),
             map: RefCell::new(FrameMap { height: 0.0, client: Vec::new(), maximize: None }),
             scale: Cell::new(1.0),
-            over_maximize: Cell::new(false),
+            on_frame: Cell::new(false),
         }
     };
 }
@@ -95,7 +98,7 @@ pub fn set_map(map: FrameMap, scale: f64) {
 /// The pointer is over a part of our frame that winit believes is outside
 /// the window.
 pub fn pointer_on_frame() -> bool {
-    STATE.try_with(|s| s.over_maximize.get()).unwrap_or(false)
+    STATE.try_with(|s| s.on_frame.get()).unwrap_or(false)
 }
 
 /// Thickness of the border the system keeps at the sides and the bottom of
@@ -197,29 +200,25 @@ unsafe fn handle(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option
             WM_SYSCOMMAND if wparam.0 & 0xFFF0 == SC_KEYMENU as usize && lparam.0 == 0 => Some(LRESULT(0)),
             WM_NCMOUSEMOVE => {
                 let _ = STATE.try_with(|s| {
-                    if on_maximize {
-                        if !s.over_maximize.replace(true) {
-                            // Be told when the pointer leaves the frame.
-                            let mut track = TRACKMOUSEEVENT {
-                                cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-                                dwFlags: TME_LEAVE | TME_NONCLIENT,
-                                hwndTrack: hwnd,
-                                dwHoverTime: 0,
-                            };
-                            let _ = TrackMouseEvent(&mut track);
-                        }
-                        if let Some(point) = client_point(hwnd, lparam) {
-                            post(s, FrameEvent::Pointer(f64::from(point.x), f64::from(point.y)));
-                        }
-                    } else if s.over_maximize.replace(false) {
-                        post(s, FrameEvent::Leave);
+                    if !s.on_frame.replace(true) {
+                        // Be told when the pointer leaves the frame.
+                        let mut track = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE | TME_NONCLIENT,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
+                        let _ = TrackMouseEvent(&mut track);
+                    }
+                    if let Some(point) = client_point(hwnd, lparam) {
+                        post(s, FrameEvent::Pointer(f64::from(point.x), f64::from(point.y)));
                     }
                 });
                 None
             }
             WM_NCMOUSELEAVE => {
                 let _ = STATE.try_with(|s| {
-                    if s.over_maximize.replace(false) {
+                    if s.on_frame.replace(false) {
                         post(s, FrameEvent::Leave);
                     }
                 });

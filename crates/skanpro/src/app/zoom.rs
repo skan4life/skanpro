@@ -148,7 +148,7 @@ impl App {
     }
 
     /// The settings page, if one is open, shows the sites' sizes again.
-    fn boot_settings_page(&self) {
+    pub(super) fn boot_settings_page(&self) {
         let Some(ui) = &self.ui else { return };
         for id in ui.host.ids() {
             if ui.host.url(id).as_deref().and_then(omnibox::internal_page) == Some("settings") {

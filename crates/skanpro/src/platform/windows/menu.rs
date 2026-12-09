@@ -47,6 +47,7 @@ pub fn popup_menu(window: &Window, lines: &[MenuLine<'_>], place: MenuPlace, but
         let (mut corner, align) = match place {
             MenuPlace::Below { right, top } => (POINT { x: pixels(right), y: pixels(top) }, TPM_RIGHTALIGN | TPM_TOPALIGN),
             MenuPlace::Above { left, bottom } => (POINT { x: pixels(left), y: pixels(bottom) }, TPM_LEFTALIGN | TPM_BOTTOMALIGN),
+            MenuPlace::At { left, top } => (POINT { x: pixels(left), y: pixels(top) }, TPM_LEFTALIGN | TPM_TOPALIGN),
         };
         let _ = ClientToScreen(hwnd, &mut corner);
         // A menu closes when its window stops being the one in front; a

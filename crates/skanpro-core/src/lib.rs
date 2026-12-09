@@ -14,6 +14,7 @@ pub mod mini;
 pub mod naps;
 pub mod omnibox;
 pub mod paths;
+pub mod pins;
 pub mod session;
 pub mod settings;
 pub mod site_icons;

@@ -4,19 +4,29 @@
 //! update button (once a newer version is ready, D-078), the downloads
 //! button (once something is downloaded), the extensions button, the
 //! Shield counter, the menu button and, on Windows, the caption buttons.
+//!
+//! Since D-092 it has no strip of its own: its ground takes the colour at
+//! the top of the page (or the theme's, where the page has none to give),
+//! so that the page seems to run up to the window's edge, and the controls
+//! float on it in glass pills like the dock's. The empty ground between
+//! them is still what moves the window.
 
 use crate::canvas::{Canvas, RectF};
 use crate::field::TextField;
 use crate::icons::{self, Icon};
+use crate::shelf::{self, Shelf};
 use crate::text::{TextEngine, REGULAR, SEMIBOLD};
-use crate::theme::{Rgba, Theme};
+use crate::theme::{luminance, Rgba, Theme};
 use crate::{PageState, ZoomBadge};
 use skanpro_core::omnibox;
 use skanpro_core::spring::Spring;
 
 pub const HEIGHT: f32 = 38.0;
 const BUTTON: f32 = 30.0;
-const FIELD_H: f32 = 28.0;
+const FIELD_H: f32 = 30.0;
+/// How much the address pill swells under the pointer (D-092): wider by
+/// this, and taller by a fifth of it.
+const FIELD_SWELL: f32 = 14.0;
 /// The pill at rest: as wide as an address needs to be read.
 const FIELD_REST: f32 = 400.0;
 /// The pill while typing: room for long addresses and the suggestions.
@@ -36,6 +46,36 @@ pub const ZOOM_TEXT: f32 = 11.5;
 const ZOOM_ICON: f32 = 13.0;
 const ZOOM_PAD: f32 = 7.0;
 const ZOOM_INSET: f32 = 4.0;
+/// The pin button at the address pill's right end (D-093).
+const PIN: f32 = 24.0;
+const PIN_INSET: f32 = 3.0;
+/// The pinned shortcuts keep this far from the navigation buttons and from
+/// the address pill (swollen).
+const SHELF_GAP: f32 = 10.0;
+
+/// A glass pill like the dock's (D-092): a soft shadow, the theme's ground
+/// under it so that the page's colour does not show through, the dock's
+/// translucent body, a bright upper lip and a hairline rim.
+fn glass(canvas: &mut Canvas, theme: &Theme, r: RectF) {
+    if r.w <= 0.0 {
+        return;
+    }
+    let radius = r.h / 2.0;
+    canvas.shadow(r, radius, 4.0, 1.0, theme.shadow);
+    canvas.rrect(r, radius, theme.bg_top.alpha(0.96));
+    canvas.rrect(r, radius, theme.pill);
+    canvas.rrect_gradient(r, radius, theme.pill_shine.alpha(0.45), theme.pill_shine.alpha(0.0));
+    canvas.rrect_stroke(r, radius, 1.0, theme.pill_edge);
+}
+
+/// What reads on the ground: dark on a light one, light on a dark one.
+fn band_ink(band: Rgba) -> Rgba {
+    if luminance(band) > 0.36 {
+        Rgba::hex(0x1B1B1F)
+    } else {
+        Rgba::hex(0xF2F2F5)
+    }
+}
 
 /// Words on the accent colour: dark on a light accent (Windows' dark
 /// theme), white on a deep one.
@@ -67,15 +107,23 @@ pub enum TopButton {
     /// The page's size, in the address pill while it is not the default:
     /// a press puts the default back (D-090).
     Zoom,
+    /// Download the page's video (D-120): there while the page in front
+    /// has one.
+    Video,
+    /// Pin the page to the top bar, or take its pin away (D-093): at the
+    /// address pill's right end while the pointer is on the pill, and
+    /// always, filled, while the page is pinned.
+    Pin,
 }
 
-const COUNT: usize = 13;
+const COUNT: usize = 15;
 
 const BUTTONS: [TopButton; COUNT] = [
     TopButton::Back,
     TopButton::Forward,
     TopButton::Reload,
     TopButton::AddExtension,
+    TopButton::Video,
     TopButton::Update,
     TopButton::Downloads,
     TopButton::Extensions,
@@ -85,6 +133,7 @@ const BUTTONS: [TopButton; COUNT] = [
     TopButton::Maximize,
     TopButton::Close,
     TopButton::Zoom,
+    TopButton::Pin,
 ];
 
 /// What the offer to add an extension says (D-079).
@@ -175,6 +224,26 @@ pub struct TopBar {
     zoom_last: Option<(ZoomBadge, f32)>,
     /// Its size: it pops in, bounces at each change, shrinks away.
     zoom_pop: Spring,
+    /// The video button is there: the page in front has a video that may
+    /// be downloaded (D-120).
+    pub video: bool,
+    /// Its size: it pops in.
+    video_pop: Spring,
+    /// The ground's colour (D-092): the one it comes from, the one it goes
+    /// to, and how far along it is.
+    band_from: Rgba,
+    band_to: Rgba,
+    band_mix: Spring,
+    /// The pointer is on the address pill, which swells under it.
+    pub field_hover: bool,
+    field_swell: Spring,
+    /// Where the right-hand pill begins: it grows to take a button that
+    /// comes, and shrinks after one that goes.
+    group_left: Spring,
+    /// The pinned shortcuts (D-093).
+    pub shelf: Shelf,
+    /// The pin button's size: it pops in and out.
+    pin_pop: Spring,
 }
 
 impl TopBar {
@@ -194,7 +263,8 @@ impl TopBar {
             glow: [Spring::snappy(0.0); COUNT],
             hover: None,
             pressed: None,
-            focus: Spring::snappy(0.0),
+            // Wide when pressed, with a bounce (D-092).
+            focus: Spring::with(0.0, 420.0, 26.0),
             loading: Spring::snappy(0.0),
             phase: 0.0,
             downloads: DownloadBadge::default(),
@@ -213,6 +283,78 @@ impl TopBar {
             zoom: None,
             zoom_last: None,
             zoom_pop: Spring::bouncy(0.0),
+            video: false,
+            video_pop: Spring::bouncy(0.0),
+            band_from: Rgba::hex(0xF4F4F6),
+            band_to: Rgba::hex(0xF4F4F6),
+            band_mix: Spring::snappy(1.0),
+            field_hover: false,
+            field_swell: Spring::bouncy(0.0),
+            group_left: Spring::with(0.0, 420.0, 26.0),
+            shelf: Shelf::default(),
+            pin_pop: Spring::bouncy(0.0),
+        }
+    }
+
+    /// Whether the pin button is wanted: on a page that can be pinned,
+    /// while the pointer is on the pill or the page is pinned, not while
+    /// typing.
+    fn pin_wanted(&self) -> bool {
+        self.page.can_pin && !self.focused && (self.field_hover || self.page.pinned)
+    }
+
+    fn pin_shown(&self) -> f32 {
+        if self.focused {
+            0.0
+        } else {
+            self.pin_pop.value.clamp(0.0, 1.3)
+        }
+    }
+
+    /// The pin button, at the pill's right end.
+    fn pin_rect(&self) -> RectF {
+        let r = self.field_rect();
+        RectF::new(r.right() - PIN_INSET - PIN, r.cy() - PIN / 2.0, PIN, PIN)
+    }
+
+    /// A pin was added or taken away with the keys or the menu: the button
+    /// bounces as a press would make it.
+    pub fn pin_bounce(&mut self) {
+        self.pin_pop = Spring { target: 1.0, velocity: 6.0, ..Spring::bouncy(self.pin_pop.value.max(0.85)) };
+    }
+
+    /// The ground's colour: the page's (D-092) or the theme's. A change
+    /// fades over a moment, from wherever the last one had got to.
+    pub fn set_band(&mut self, colour: Rgba, reduce_motion: bool) {
+        if colour == self.band_to {
+            return;
+        }
+        self.band_from = self.band_shown();
+        self.band_to = colour;
+        if reduce_motion {
+            self.band_mix.jump(1.0);
+        } else {
+            self.band_mix.jump(0.0);
+            self.band_mix.set(1.0);
+        }
+    }
+
+    /// The ground's colour as it shows now.
+    pub fn band_shown(&self) -> Rgba {
+        self.band_from.mix(self.band_to, self.band_mix.value.clamp(0.0, 1.0))
+    }
+
+    /// The pointer came onto the address pill or left it: it swells or
+    /// settles back, with a bounce.
+    pub fn set_field_hover(&mut self, on: bool, reduce_motion: bool) {
+        if on == self.field_hover {
+            return;
+        }
+        self.field_hover = on;
+        if reduce_motion {
+            self.field_swell.jump(if on { 1.0 } else { 0.0 });
+        } else {
+            self.field_swell.set(if on { 1.0 } else { 0.0 });
         }
     }
 
@@ -260,7 +402,23 @@ impl TopBar {
         let r = self.field_rect();
         let w = (ZOOM_ICON + 3.0 + text_w + 2.0 * ZOOM_PAD).round();
         let h = r.h - 2.0 * ZOOM_INSET;
-        RectF::new(r.right() - ZOOM_INSET - w, r.y + ZOOM_INSET, w, h)
+        let pin = self.pin_shown().min(1.0) * (PIN + 2.0);
+        RectF::new(r.right() - ZOOM_INSET - w - pin, r.y + ZOOM_INSET, w, h)
+    }
+
+    /// The video button comes or goes. True when it did, which changes the
+    /// layout.
+    pub fn set_video(&mut self, on: bool, reduce_motion: bool) -> bool {
+        if on == self.video {
+            return false;
+        }
+        self.video = on;
+        if on && !reduce_motion {
+            self.video_pop = Spring { target: 1.0, ..Spring::bouncy(0.3) };
+        } else {
+            self.video_pop.jump(if on { 1.0 } else { 0.0 });
+        }
+        true
     }
 
     /// The offer to add an extension, with the width of its words (None:
@@ -407,6 +565,12 @@ impl TopBar {
         } else {
             RectF::default()
         };
+        self.rects[TopButton::Video as usize] = if self.video {
+            right_group -= BUTTON + 2.0;
+            RectF::new(right_group, y, BUTTON, BUTTON)
+        } else {
+            RectF::default()
+        };
         self.rects[TopButton::Update as usize] = match &self.update {
             Some((_, text_w)) => {
                 let w = (text_w + 2.0 * UPDATE_PAD).round();
@@ -436,17 +600,22 @@ impl TopBar {
         };
         self.field_full = place((width * 0.6).min(FIELD_MAX));
         self.field_rest = place((width * 0.36).min(FIELD_REST));
+        // The pinned shortcuts: between the navigation buttons and the
+        // address pill, swollen (D-093).
+        self.shelf.layout(left_end + SHELF_GAP, self.field_rest.x - FIELD_SWELL / 2.0 - SHELF_GAP);
     }
 
-    /// Where the pill is now: small at rest, wide while the user types.
+    /// Where the pill is now: small at rest, wide while the user types,
+    /// a little past either while its spring bounces (D-092), and swollen
+    /// a little under the pointer.
     pub fn field_rect(&self) -> RectF {
-        let f = self.focus.value.clamp(0.0, 1.0);
-        if f <= 0.0 {
-            return self.field_rest;
-        }
+        let f = self.focus.value.clamp(-0.04, 1.08);
         let (a, b) = (self.field_rest, self.field_full);
         let lerp = |p: f32, q: f32| p + (q - p) * f;
-        RectF::new(lerp(a.x, b.x), a.y, lerp(a.w, b.w), a.h)
+        let swell = self.field_swell.value.clamp(-0.2, 1.3) * (1.0 - f.clamp(0.0, 1.0));
+        let w = lerp(a.w, b.w) + FIELD_SWELL * swell;
+        let h = a.h + FIELD_SWELL * 0.2 * swell;
+        RectF::new(lerp(a.cx(), b.cx()) - w / 2.0, (HEIGHT - h) / 2.0, w, h)
     }
 
     /// Where the pill ends up when typing, which is where the suggestions
@@ -461,12 +630,18 @@ impl TopBar {
         let r = self.field_rect();
         let zoom = self.zoom_shown().min(1.0);
         let taken = if zoom > 0.0 { (self.zoom_rect().w + ZOOM_INSET - FIELD_PAD + 6.0).max(0.0) * zoom } else { 0.0 };
-        RectF::new(r.x + FIELD_PAD, r.y, (r.w - 2.0 * FIELD_PAD - taken).max(0.0), r.h)
+        // The pin button takes room at both ends, so that the address
+        // stays where it is when the button comes under the pointer.
+        let pin = self.pin_shown().min(1.0) * (PIN + PIN_INSET);
+        RectF::new(r.x + FIELD_PAD + pin, r.y, (r.w - 2.0 * FIELD_PAD - taken - 2.0 * pin).max(0.0), r.h)
     }
 
     pub fn rect_of(&self, b: TopButton) -> RectF {
         if b == TopButton::Zoom {
             return self.zoom_rect();
+        }
+        if b == TopButton::Pin {
+            return self.pin_rect();
         }
         if b == TopButton::Shield {
             // Only the icon and the number are the button, not the whole
@@ -486,7 +661,7 @@ impl TopBar {
         BUTTONS.into_iter().find(|&b| self.rect_of(b).contains(x, y) && self.enabled(b))
     }
 
-    fn enabled(&self, b: TopButton) -> bool {
+    pub(crate) fn enabled(&self, b: TopButton) -> bool {
         match b {
             TopButton::Back => self.page.can_back,
             TopButton::Forward => self.page.can_forward,
@@ -494,10 +669,12 @@ impl TopBar {
             TopButton::Downloads => self.downloads.shown,
             TopButton::Update => self.update.is_some(),
             TopButton::Extensions => self.extensions,
+            TopButton::Video => self.video,
             // Ours in every state, so that a press while it fetches does
             // not drag the window (the app has nothing to do then).
             TopButton::AddExtension => self.add.is_some(),
             TopButton::Zoom => self.zoom.is_some() && !self.focused,
+            TopButton::Pin => self.pin_wanted() && self.pin_shown() > 0.5,
             _ => true,
         }
     }
@@ -534,6 +711,16 @@ impl TopBar {
         }
         self.focus.set(if self.focused { 1.0 } else { 0.0 });
         moving |= self.focus.step(dt);
+        moving |= self.band_mix.step(dt);
+        moving |= self.field_swell.step(dt);
+        self.pin_pop.set(if self.pin_wanted() { 1.0 } else { 0.0 });
+        moving |= self.pin_pop.step(dt);
+        let left = self.group_target().x;
+        if self.group_left.value <= 0.0 {
+            self.group_left.jump(left);
+        }
+        self.group_left.set(left);
+        moving |= self.group_left.step(dt);
         self.loading.set(if self.page.loading { 1.0 } else { 0.0 });
         moving |= self.loading.step(dt);
         if self.page.loading || self.loading.value > 0.02 {
@@ -549,6 +736,9 @@ impl TopBar {
                 self.zoom_pop.jump(0.0);
                 self.zoom_last = None;
             }
+        }
+        if self.video {
+            moving |= self.video_pop.step(dt);
         }
         if let Some((pill, _)) = &self.add {
             moving |= self.add_pop.step(dt);
@@ -577,18 +767,46 @@ impl TopBar {
     fn icon_button(&self, canvas: &mut Canvas, theme: &Theme, b: TopButton, icon: Icon, color: Rgba) {
         let r = self.rect_of(b);
         let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
         if glow > 0.01 {
             let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
-            canvas.rrect(r.inset(1.0), 9.0, fill.alpha(glow));
+            let g = r.inset(2.5).scaled(squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
         }
-        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
         icons::draw(canvas, icon, r, 16.0 * squash, color);
     }
 
+    /// The buttons right of the address pill that share one glass pill:
+    /// video, downloads, extensions, the shield and the menu, as they are
+    /// laid out now.
+    fn group_target(&self) -> RectF {
+        let menu = self.rects[TopButton::Menu as usize];
+        let left = [TopButton::Video, TopButton::Downloads, TopButton::Extensions, TopButton::Shield]
+            .into_iter()
+            .map(|b| self.rects[b as usize])
+            .filter(|r| r.w > 0.0)
+            .map(|r| r.x)
+            .fold(menu.x, f32::min);
+        RectF::new(left, menu.y, menu.right() - left, menu.h)
+    }
+
+    /// The right-hand pill as it shows, its left edge following its springs.
+    fn group_rect(&self) -> RectF {
+        let target = self.group_target();
+        let left = if self.group_left.value > 0.0 { self.group_left.value } else { target.x };
+        RectF::new(left, target.y, target.right() - left, target.h)
+    }
+
     pub fn paint(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
-        canvas.clear(theme.bg_top);
-        // One hairline separates the chrome from the page.
-        canvas.rect(RectF::new(0.0, HEIGHT - 1.0, self.width, 1.0), theme.hairline);
+        // No strip of its own (D-092): the ground is the page's colour, or
+        // the theme's, and the controls float on it in glass pills.
+        let band = self.band_shown();
+        canvas.clear(band);
+        let back = self.rects[TopButton::Back as usize];
+        let reload = self.rects[TopButton::Reload as usize];
+        glass(canvas, theme, RectF::new(back.x, back.y, reload.right() - back.x, back.h));
+        glass(canvas, theme, self.group_rect());
+        self.shelf.paint(canvas, engine, theme, glass);
 
         let dim = |on: bool| if on { theme.ink } else { theme.ink3.alpha(0.55) };
         self.icon_button(canvas, theme, TopButton::Back, Icon::Back, dim(self.page.can_back));
@@ -603,6 +821,9 @@ impl TopBar {
         if self.update.is_some() {
             self.paint_update(canvas, engine, theme);
         }
+        if self.video {
+            self.paint_video(canvas, theme);
+        }
         if self.downloads.shown {
             self.paint_downloads(canvas, theme);
         }
@@ -613,6 +834,8 @@ impl TopBar {
         self.icon_button(canvas, theme, TopButton::Menu, Icon::Menu, theme.ink);
 
         if self.caption_buttons {
+            // On the ground itself, in a colour that reads on it.
+            let ink = band_ink(band);
             for (b, icon) in [
                 (TopButton::Minimize, Icon::WinMinimize),
                 (TopButton::Maximize, if self.maximized { Icon::WinRestore } else { Icon::WinMaximize }),
@@ -620,18 +843,36 @@ impl TopBar {
             ] {
                 let r = self.rects[b as usize];
                 let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
-                let mut color = theme.ink;
+                let mut color = ink;
                 if glow > 0.01 {
                     if b == TopButton::Close {
                         canvas.rect(r, Rgba::hex(0xC42B1C).alpha(glow));
-                        color = theme.ink.mix(Rgba::WHITE, glow);
+                        color = ink.mix(Rgba::WHITE, glow);
                     } else {
-                        canvas.rect(r, if self.pressed == Some(b) { theme.pressed } else { theme.hover }.alpha(glow));
+                        canvas.rect(r, ink.alpha(if self.pressed == Some(b) { 0.16 } else { 0.09 } * glow));
                     }
                 }
                 icons::draw(canvas, icon, r, 16.0, color);
             }
         }
+    }
+
+    /// The video button: it pops in, and gives under a press like the others.
+    fn paint_video(&self, canvas: &mut Canvas, theme: &Theme) {
+        let b = TopButton::Video;
+        let r = self.rect_of(b);
+        let pop = self.video_pop.value.clamp(0.0, 1.3);
+        if pop < 0.05 {
+            return;
+        }
+        let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
+        if glow > 0.01 {
+            let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
+            let g = r.inset(2.5).scaled(pop.min(1.0) * squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
+        }
+        icons::draw(canvas, Icon::Video, r, 17.0 * squash * pop, theme.ink.alpha(pop.min(1.0)));
     }
 
     /// The downloads button: the arrow into a tray, a ring around it while
@@ -648,7 +889,8 @@ impl TopBar {
         let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
         if glow > 0.01 {
             let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
-            canvas.rrect(r.inset(1.0).scaled(squash), 9.0, fill.alpha(glow));
+            let g = r.inset(2.5).scaled(squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
         }
         let (cx, cy) = (r.cx(), r.cy());
         let ring = self.dl_ring_alpha.value.clamp(0.0, 1.0);
@@ -776,7 +1018,9 @@ impl TopBar {
         let glow = self.glow[TopButton::Shield as usize].value.clamp(0.0, 1.0);
         if glow > 0.01 {
             let fill = if self.pressed == Some(TopButton::Shield) { theme.pressed } else { theme.hover };
-            canvas.rrect(r.inset(1.0), 9.0, fill.alpha(glow));
+            let squash = if self.pressed == Some(TopButton::Shield) { 0.94 } else { 1.0 };
+            let g = r.inset(2.5).scaled(squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
         }
         let icon_box = RectF::new(r.x, r.y, BUTTON, r.h);
         if self.page.shield_on {
@@ -792,9 +1036,16 @@ impl TopBar {
     fn paint_field(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
         let r = self.field_rect();
         let f = self.focus.value.clamp(0.0, 1.0);
+        let swell = self.field_swell.value.clamp(0.0, 1.0) * (1.0 - f);
         let radius = r.h / 2.0;
-        canvas.rrect(r, radius, theme.surface.mix(theme.surface_focus, f));
-        canvas.rrect_stroke(r, radius, 1.0, theme.hairline.alpha(1.0 - f));
+        // Raised a little more under the pointer and while typing.
+        let lift = swell.max(f);
+        canvas.shadow(r, radius, 4.0 + 3.0 * lift, 1.0 + lift, theme.shadow.alpha(0.9 + 0.4 * lift));
+        // The theme's ground under it, so that the page's colour does not
+        // show through the glass.
+        canvas.rrect(r, radius, theme.bg_top);
+        canvas.rrect(r, radius, theme.surface.mix(theme.surface_focus, f.max(0.5 * swell)));
+        canvas.rrect_stroke(r, radius, 1.0, theme.pill_edge.alpha(1.0 - f));
         if f > 0.01 {
             canvas.rrect_stroke(r, radius, 1.5, theme.accent.alpha(0.85 * f));
         }
@@ -810,6 +1061,7 @@ impl TopBar {
         }
 
         self.paint_zoom(canvas, engine, theme);
+        self.paint_pin(canvas, theme);
 
         // Loading: a short accent segment gliding along the pill's lower edge.
         let a = self.loading.value.clamp(0.0, 1.0);
@@ -856,10 +1108,45 @@ impl TopBar {
         engine.draw(canvas, &label, x + icon + 3.0, r.cy(), text_size, SEMIBOLD, ink, None);
     }
 
+    /// The pin button (D-093): an outline under the pointer, filled in the
+    /// accent while the page is pinned. It pops in and gives under a press.
+    fn paint_pin(&self, canvas: &mut Canvas, theme: &Theme) {
+        let pop = self.pin_shown();
+        if pop < 0.05 {
+            return;
+        }
+        let b = TopButton::Pin;
+        let r = self.pin_rect();
+        let squash = if self.pressed == Some(b) { 0.88 } else { 1.0 };
+        let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        if glow > 0.01 {
+            let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
+            let g = r.scaled(pop.min(1.0) * squash);
+            canvas.rrect(g, g.h / 2.0, fill.alpha(glow));
+        }
+        shelf::pin_icon(canvas, r, 15.0 * pop * squash, theme, self.page.pinned);
+    }
+
     /// The pill while not being edited: site first and strong, the rest
-    /// quiet, everything centred.
+    /// quiet, everything centred. While the pointer is on a pinned
+    /// shortcut, that pin's name and site instead (D-093).
     fn paint_resting(&mut self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme, area: RectF) {
         let s = canvas.scale;
+        if let Some(pin) = self.shelf.preview() {
+            let site = omnibox::display_parts(&pin.url).0;
+            let title_room = (area.w - 20.0).max(0.0);
+            let title_w = engine.width(&pin.title, TEXT_SIZE, REGULAR, s).min(title_room);
+            let site_room = (title_room - title_w - 8.0).max(0.0);
+            let site_w = if site.is_empty() || site == pin.title || site_room < 40.0 { 0.0 } else { engine.width(&site, TEXT_SIZE, REGULAR, s).min(site_room) };
+            let gap = if site_w > 0.0 { 8.0 } else { 0.0 };
+            let x = (area.cx() - (20.0 + title_w + gap + site_w) / 2.0).max(area.x);
+            shelf::pin_icon(canvas, RectF::new(x, area.y, 14.0, area.h), 13.0, theme, true);
+            engine.draw(canvas, &pin.title, x + 20.0, area.cy(), TEXT_SIZE, REGULAR, theme.ink, Some(title_w + 1.0));
+            if site_w > 0.0 {
+                engine.draw(canvas, &site, x + 20.0 + title_w + gap, area.cy(), TEXT_SIZE, REGULAR, theme.ink3, Some(site_w + 1.0));
+            }
+            return;
+        }
         let (site, rest) = omnibox::display_parts(&self.page.url);
         if site.is_empty() {
             let text_w = engine.width(&self.placeholder, TEXT_SIZE, REGULAR, s).min(area.w - 22.0);

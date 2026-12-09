@@ -164,7 +164,7 @@ impl StoreTheme {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct DownloadSettings {
     /// Where downloads are saved: an absolute path, or empty for the
@@ -172,6 +172,15 @@ pub struct DownloadSettings {
     pub folder: String,
     /// Ask where to save each file, as Chrome and Edge can.
     pub ask: bool,
+    /// The small "Download video" button on a video in a page (D-120).
+    /// The top bar's button and the right-click menu stay either way.
+    pub video_button: bool,
+}
+
+impl Default for DownloadSettings {
+    fn default() -> Self {
+        Self { folder: String::new(), ask: false, video_button: true }
+    }
 }
 
 /// Page zoom (D-090).
@@ -210,7 +219,20 @@ pub struct Settings {
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
+    /// Where the dock floats (Windows): it slides down out of the way
+    /// while the person types in a page or scrolls down (D-070). The owner
+    /// chose this on a card; the switch lets it be turned off (D-100).
+    pub dock_tuck: bool,
     pub reduce_motion: bool,
+    /// The top bar's ground takes the colour at the top of the page, so
+    /// that the page seems to run up to the window's edge (D-092). Off: it
+    /// keeps the theme's colour. A theme from the store keeps its own.
+    pub top_follows_page: bool,
+    /// The pinned shortcuts stay out in the top bar, as a bookmarks bar
+    /// does (D-093). Off: they wait out of sight and come out when the
+    /// pointer comes to the bar. Ctrl+Shift+B turns it on and off, as in
+    /// Chrome.
+    pub pins_always: bool,
     /// Search engine id, see `omnibox::ENGINES`.
     pub search_engine: String,
     /// Bring the tabs of the last time back at the start (they load when
@@ -230,6 +252,9 @@ pub struct Settings {
     /// the video is how a video goes there. A new name, so that a file that
     /// still holds the old switch (`auto_mini_player`, on) does not keep it.
     pub mini_on_tab_switch: bool,
+    /// The mini player's button on a video (D-071). Off: no button; Alt+P
+    /// and the menu still do it (D-100).
+    pub mini_button: bool,
     /// Show the dislike count on YouTube, from the Return YouTube Dislike
     /// service (the owner asked for it; the video's id goes to that
     /// service, which the switch's hint says).
@@ -254,12 +279,16 @@ impl Default for Settings {
             store_theme: None,
             dock_size: DockSize::Medium,
             dock_compact: false,
+            dock_tuck: true,
             reduce_motion: false,
+            top_follows_page: true,
+            pins_always: false,
             search_engine: "google".into(),
             reopen_tabs: false,
             sleep_tabs: true,
             discard_after_minutes: 30,
             mini_on_tab_switch: false,
+            mini_button: true,
             youtube_dislikes: true,
             fix_big_cookies: true,
             shield: ShieldSettings::default(),
@@ -402,6 +431,37 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_the_two_new_switches_keeps_both_on() {
+        // Both did their thing before they had a switch (D-100).
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small","dock_compact":true}"#).unwrap();
+        assert!(older.dock_tuck && older.mini_button);
+        let mut s = Settings::default();
+        s.set("dock_tuck", json!(false)).unwrap();
+        s.set("mini_button", json!(false)).unwrap();
+        assert!(!s.dock_tuck && !s.mini_button);
+    }
+
+    #[test]
+    fn the_top_bar_follows_the_page_also_for_a_file_from_before() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
+        assert!(older.top_follows_page);
+        let mut s = Settings::default();
+        s.set("top_follows_page", json!(false)).unwrap();
+        assert!(!s.top_follows_page);
+        assert!(s.set("top_follows_page", json!("#fff")).is_err());
+    }
+
+    #[test]
+    fn the_pins_wait_out_of_sight_until_asked_to_stay() {
+        let older: Settings = serde_json::from_str(r#"{"top_follows_page":false}"#).unwrap();
+        assert!(!older.pins_always);
+        let mut s = Settings::default();
+        s.set("pins_always", json!(true)).unwrap();
+        assert!(s.pins_always);
+        assert!(s.set("pins_always", json!(1)).is_err());
+    }
+
+    #[test]
     fn partial_file_keeps_other_defaults() {
         let s: Settings = serde_json::from_str(r#"{"dock_size":"large","unknown":1}"#).unwrap();
         assert_eq!(s.dock_size, DockSize::Large);
@@ -526,6 +586,9 @@ mod tests {
         assert_eq!(s.downloads, DownloadSettings::default());
         s.set("downloads.ask", json!(true)).unwrap();
         assert!(s.downloads.ask);
+        assert!(s.downloads.video_button, "on by default");
+        s.set("downloads.video_button", json!(false)).unwrap();
+        assert!(!s.downloads.video_button);
         s.set("downloads.folder", json!("relative/dir")).unwrap();
         assert_eq!(s.downloads.folder, "");
         let absolute = if cfg!(windows) { r"E:\Downloads" } else { "/data/downloads" };

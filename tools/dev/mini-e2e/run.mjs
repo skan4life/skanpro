@@ -15,6 +15,7 @@ const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const MINI = fs.readFileSync(path.join(root, 'assets/scripts/mini.js'), 'utf8');
 const PAGE = fs.readFileSync(path.join(root, 'assets/scripts/page.js'), 'utf8');
+const GRAB = fs.readFileSync(path.join(root, 'assets/scripts/grab.js'), 'utf8');
 const CLIP = fs.readFileSync(path.join(root, 'tools/ci/www/clip.webm'));
 
 let failures = 0;
@@ -38,14 +39,16 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
  * frame (`/frame.html`); `at`: the page's address (nothing goes out to
  * the network: every request is answered here). Waits until its videos
  * are where `ready` says. */
-async function open(body, { frame = '', ready = 'true', at = 'http://site.test/' } = {}) {
+async function open(body, { frame = '', ready = 'true', at = 'http://site.test/', button = true } = {}) {
   const context = await browser.newContext();
   const page = await context.newPage();
   // The message channel the web view library defines before any script of
   // ours. What is sent stays in the page until it is read: a binding of
   // Playwright's would answer each message with a script run as a click
   // would run it, and the page would count as clicked.
-  await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(s); } }) });");
+  // The browser's one answer here: whether the person wants the mini
+  // player's button (D-100), as app.rs gives it, a moment later.
+  await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(s); if (JSON.parse(s).t === 'mini.button') setTimeout(function () { window.__skanproMiniButton && window.__skanproMiniButton(" + button + "); }, 5); } }) });");
   await context.addInitScript(PAGE);
   await context.route('**/*', route => {
     const address = new URL(route.request().url());
@@ -207,14 +210,66 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.page.waitForTimeout(1500);
   check('the button goes a moment after the pointer has left the video', !(await ours(right - 30, middle)));
   check('a press on the button does not reach the page (the video did not pause)', await p.value("!document.getElementById('main').paused"));
+  // The download button (D-120), under the mini player's.
+  check('the page told the browser once that it plays a video', (await p.said()).filter(m => m.t === 'video' && m.a === 'seen').length === 1, await p.said());
+  await p.page.mouse.move((left + right) / 2, middle);
+  await p.page.waitForTimeout(500);
+  check('the download button comes under the mini player\'s', await ours(right - 30, middle + 44));
+  await p.page.mouse.click(right - 30, middle + 44);
+  await p.page.waitForTimeout(300);
+  check('pressing it asks the browser for the qualities', (await p.said()).filter(m => m.t === 'video' && m.a === 'get').length === 1, await p.said());
+  check('... the video plays on and stays in the page', (await p.value("!document.getElementById('main').paused")) && (await p.inWindow()) === '');
+  await p.value('window.__skanproVideoButton(false), true');
+  await p.page.mouse.move((left + right) / 2, middle + 10);
+  await p.page.waitForTimeout(500);
+  check('turned off in the settings, it is gone and the mini player\'s stays', !(await ours(right - 30, middle + 44)) && (await ours(right - 30, middle)));
   await p.close();
 }
 {
+  // The person turned the button off (D-100): the page asks, hears no,
+  // shows nothing; told yes later (the setting changed), it shows.
+  const p = await open(video('main', { size: 640 }), { ready: playing(['main']), button: false });
+  await p.value("Object.defineProperty(document.getElementById('main'), 'duration', { get: () => 120 }), true");
+  // (The download button, D-120, off: it would take the middle alone.)
+  await p.value('window.__skanproVideoButton(false), true');
+  const r = await p.value("(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left, r.right, (r.top + r.bottom) / 2]; })()");
+  const ours = () => p.value(`(() => { const el = document.elementFromPoint(${r[1] - 30}, ${r[2]}); return !!el && el === document.documentElement.lastElementChild && el.style.zIndex === '2147483647'; })()`);
+  await p.page.mouse.move((r[0] + r[1]) / 2, r[2]);
+  await p.page.waitForTimeout(500);
+  check('the page asks once whether the button is wanted', (await p.said()).filter(m => m.t === 'mini.button').length === 1);
+  check('... and, told no, shows none', !(await ours()));
+  await p.value('window.__skanproMiniButton(true), true');
+  await p.page.mouse.move((r[0] + r[1]) / 2 + 5, r[2]);
+  await p.page.waitForTimeout(500);
+  check('told yes after all, it shows the button', await ours());
+  await p.value('window.__skanproMiniButton(false), true');
+  await p.page.waitForTimeout(300);
+  check('told no again, the button goes at once', !(await ours()));
+  await p.close();
+}
+{
+  // A short clip gets no mini player button; the download button (D-120)
+  // takes the middle alone: a press there downloads, it does not open the
+  // mini player.
   const p = await open(video('short', { size: 640 }), { ready: playing(['short']) });
   const r = await p.value("(() => { const r = document.getElementById('short').getBoundingClientRect(); return [r.right, (r.top + r.bottom) / 2]; })()");
   await p.page.mouse.move(r[0] - 200, r[1]);
   await p.page.waitForTimeout(500);
-  check('a short video (a loop, an animation) gets no button', !(await p.value(`document.elementFromPoint(${r[0] - 30}, ${r[1]}) === document.documentElement.lastElementChild`)));
+  const at = (x, y) => p.value(`document.elementFromPoint(${x}, ${y}) === document.documentElement.lastElementChild`);
+  check('a short video (a clip) gets one button, in the middle', (await at(r[0] - 30, r[1])) && !(await at(r[0] - 30, r[1] + 44)));
+  await p.page.mouse.click(r[0] - 30, r[1]);
+  await p.page.waitForTimeout(300);
+  check('... which is the download button, not the mini player\'s', (await p.inWindow()) === '' && (await p.said()).some(m => m.t === 'video' && m.a === 'get'), await p.said());
+  await p.close();
+}
+{
+  // A background loop, silent and without controls, is part of the page.
+  const p = await open(video('loop', { size: 640, muted: true }), { ready: playing(['loop']) });
+  const r = await p.value("(() => { const r = document.getElementById('loop').getBoundingClientRect(); return [r.right, (r.top + r.bottom) / 2]; })()");
+  await p.page.mouse.move(r[0] - 200, r[1]);
+  await p.page.waitForTimeout(500);
+  check('a silent background loop gets no button', !(await p.value(`document.elementFromPoint(${r[0] - 30}, ${r[1]}) === document.documentElement.lastElementChild`)));
+  check('... and is not told of as a video', !(await p.said()).some(m => m.t === 'video'), await p.said());
   await p.close();
 }
 {
@@ -243,6 +298,7 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.page.mouse.click(right - 30, middle);
   await p.page.waitForTimeout(500);
   check('... and pressing it puts the video into the mini player', (await p.inWindow()) === 'main', await p.inWindow());
+  check('no download button on YouTube (the owner\'s choice, D-121)', !(await p.value(`(() => { const el = document.elementFromPoint(${right - 30}, ${middle + 44}); return !!el && el === document.documentElement.lastElementChild; })()`)));
   check('the page asks the browser for the video\'s dislike count', (await p.said()).some(m => m.t === 'dislikes' && m.id === 'dQw4w9WgXcQ'), await p.said());
   await p.value("window.__skanproDislikes('dQw4w9WgXcQ', 1234567), true");
   await p.page.waitForTimeout(100);
@@ -339,6 +395,95 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   const look = await open('<p>a page', { at: 'https://notyoutube.com/' });
   check('a site whose name only ends like YouTube\'s is left alone', JSON.parse(await look.value(probe)).mse === true);
   await look.close();
+}
+
+// ----- what the page script finds of a page's video (D-120) -----
+{
+  const manifest = '<MPD xmlns=\\"urn:mpeg:dash:schema:mpd:2011\\" type=\\"static\\"><Period></Period></MPD>';
+  const body = video('main', { size: 640 }) +
+    '<meta property="og:video" content="https://cdn.site.test/og/clip.mp4">' +
+    '<script>var player = { hls: "https:\\/\\/cdn.site.test\\/v\\/master.m3u8?token=a\\u0026b=1", mpd: "' + manifest.replace(/</g, '\\u003C') + '" };</script>' +
+    '<script>var unrelated = "https://cdn.site.test/app.js";</script>';
+  const p = await open(body, { ready: playing(['main']), at: 'https://site.test/watch/42' });
+  const found = await p.value(GRAB);
+  const urls = Object.fromEntries((found.urls || []).map(u => [u.url, u.how]));
+  check('it names the page and its title', found.page === 'https://site.test/watch/42' && typeof found.title === 'string', found);
+  check('it finds the video element, its size, length and that it plays', found.videos.length === 1 && found.videos[0].w === 192 && found.videos[0].dur > 3 && found.videos[0].playing && !found.videos[0].eme, found.videos);
+  check('... and the file it plays', urls['https://site.test/clip.webm'] === 'video', urls);
+  check('it reads what the page says of its video', urls['https://cdn.site.test/og/clip.mp4'] === 'meta', urls);
+  check('it finds a playlist written into a script, escapes undone', urls['https://cdn.site.test/v/master.m3u8?token=a&b=1'] === 'script', urls);
+  check('... and a whole manifest', found.mpds.length === 1 && found.mpds[0].startsWith('<MPD') && found.mpds[0].includes('type="static"'), found.mpds);
+  check('... and nothing else of the scripts', !('https://cdn.site.test/app.js' in urls), urls);
+  check('it hands over the engine\'s user agent', /Mozilla/.test(found.ua), found.ua);
+  check('it changed nothing in the page', await p.value("!document.getElementById('main').paused && document.querySelectorAll('script').length === 2"));
+  await p.close();
+}
+
+// ----- the colour at the top of the page, which the top bar takes (D-092) -----
+{
+  /** What the page said of its top so far, after waiting `ms`. */
+  const tops = async (p, ms = 400) => {
+    await new Promise(done => setTimeout(done, ms));
+    return (await p.said()).filter(m => m.t === 'top').map(m => m.c);
+  };
+  const header = (style, more = '') => `<style>body{margin:0}</style><header style="height:64px;${style}">${more}</header><main style="height:3000px">text`;
+  const cases = [
+    ['a header\'s own colour', header('background:#1e6b52'), '#1e6b52'],
+    ['a page with no colours: white', '<p>text', '#ffffff'],
+    ['a page that asks for a dark canvas', '<style>:root{color-scheme:dark}</style><p>text', '#121212'],
+    ['a body colour under a see-through header', '<style>body{background:#fafafa;margin:0}</style><header style="height:64px;background:rgba(0,0,0,.4)"></header>', '#fafafa'],
+    ['below a thin accent line at the very top', '<style>body{margin:0;background:#fff}</style><div style="height:4px;background:#e00"></div><header style="height:60px;background:#f6f8fa"></header>', '#f6f8fa'],
+    ['a picture at the top gives none', '<style>body{margin:0}</style><img src="/clip.webm" style="display:block;width:100%;height:200px">', ''],
+    ['a gradient at the top gives none', header('background:linear-gradient(90deg,#123,#456)'), ''],
+    ['two of three points agreeing make the colour', '<style>body{margin:0}</style><div style="display:flex;height:64px"><div style="flex:1;background:#202124"></div><div style="width:20%;background:#ff0"></div><div style="flex:1;background:#202124"></div></div>', '#202124'],
+  ];
+  for (const [name, body, want] of cases) {
+    const p = await open(body);
+    const said = await tops(p);
+    check(`top colour: ${name}`, said.length >= 1 && said[said.length - 1] === want, said);
+    await p.close();
+  }
+  // Said once, not again while nothing changes.
+  const page = '<style>body{margin:0}header{position:sticky;top:0;height:64px;background:#fff}header.down{background:#0f0f0f}html.dark body{background:#111}</style>' +
+    '<header id="h"></header><main style="height:5000px">text</main>' +
+    '<script>addEventListener("scroll", function () { document.getElementById("h").className = scrollY > 100 ? "down" : ""; });</script>';
+  const p = await open(page);
+  let said = await tops(p);
+  check('top colour: said once at the start', said.length === 1 && said[0] === '#ffffff', said);
+  await p.value('window.scrollTo(0, 50)');
+  said = await tops(p);
+  check('... not again for a scroll that changes nothing', said.length === 1, said);
+  await p.value('window.scrollTo(0, 400)');
+  said = await tops(p);
+  check('... and again when a sticky header changes colour on scrolling', said.length === 2 && said[1] === '#0f0f0f', said);
+  await p.value('window.scrollTo(0, 0)');
+  said = await tops(p);
+  check('... and back', said.length === 3 && said[2] === '#ffffff', said);
+  await p.value("document.getElementById('h').remove(); document.documentElement.className = 'dark'");
+  said = await tops(p);
+  check('... and when the page switches a class on its root (a dark mode switch)', said.length === 4 && said[3] === '#111111', said);
+  await p.close();
+}
+
+// ----- keys the page has first, then the browser (keys.rs, page_first) -----
+// Ctrl+K and Ctrl+E (the address bar), Ctrl+0 (the default size, D-090),
+// Ctrl+D (pin the page) and Ctrl+Shift+B (keep the pins out, D-093) are
+// said to the browser when the page leaves them alone; a page that uses
+// one keeps it.
+{
+  const keys = async (p, ...presses) => {
+    for (const press of presses) await p.page.keyboard.press(press);
+    await new Promise(done => setTimeout(done, 200));
+    return (await p.said()).filter(m => m.t === 'pagekey').map(m => `${m.code}${m.shift ? '+shift' : ''}`);
+  };
+  let p = await open('<p>text');
+  check('page keys: Ctrl+D and Ctrl+Shift+B are said to the browser', JSON.stringify(await keys(p, 'Control+d', 'Control+Shift+b')) === '["KeyD","KeyB+shift"]', await keys(p));
+  check('... and the others of ours, Ctrl+Shift+D, Ctrl+B and Ctrl+Shift+K are not', JSON.stringify(await keys(p, 'Control+Shift+d', 'Control+b', 'Control+Shift+k')) === '["KeyD","KeyB+shift"]', await keys(p));
+  await p.close();
+  // A web mail's Ctrl+D (delete): the page keeps it.
+  p = await open('<p>mail<script>addEventListener("keydown", function (e) { if (e.ctrlKey && e.code === "KeyD") e.preventDefault(); });</script>');
+  check('... but not a key the page uses itself', JSON.stringify(await keys(p, 'Control+d', 'Control+k')) === '["KeyK"]', await keys(p));
+  await p.close();
 }
 
 await browser.close();

@@ -77,6 +77,10 @@ pub enum WebEvent {
     /// by the engine: Ctrl+Tab may follow (D-086).
     #[cfg_attr(not(windows), allow(dead_code))]
     Ctrl,
+    /// The page (or a frame in it) fetched a video's playlist, manifest
+    /// or file (D-120): where the engine tells of every request.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Media { url: String, seen: skanpro_media::Seen },
     /// The page was right-clicked: the engine waits while SKANPro shows its
     /// own menu (D-089), until `TabHost::finish_menu`.
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -216,6 +220,9 @@ struct Shared {
     on_internal: Cell<bool>,
     /// What Shield has registered and counted for this view.
     shield: ViewShield<platform::ScriptId>,
+    /// The video addresses told of since the page came (D-120), so that
+    /// each is told once; YouTube's once in all.
+    media: RefCell<Vec<String>>,
     platform: Rc<platform::ViewState>,
 }
 
@@ -263,6 +270,25 @@ impl Shared {
             id
         };
         shield.navigating(&self.shield, url, top, &add, &|id| platform::remove_script(&self.platform, id));
+    }
+
+    /// A video's address went by (D-120): told to the app once per page.
+    /// Never one of the browser's own pages'.
+    fn saw_media(&self, url: &str, seen: skanpro_media::Seen, send: &Send) {
+        if self.on_internal.get() || url.len() > 4096 {
+            return;
+        }
+        let key = if seen == skanpro_media::Seen::YouTube { "youtube" } else { url };
+        let mut told = self.media.borrow_mut();
+        if told.iter().any(|t| t == key) {
+            return;
+        }
+        if told.len() >= 64 {
+            told.remove(0);
+        }
+        told.push(key.to_string());
+        drop(told);
+        send(WebEvent::Media { url: url.to_string(), seen });
     }
 
     /// Take back the scripts Shield registered under settings or lists
@@ -447,6 +473,7 @@ impl Maker {
                 on_load(match event {
                     PageLoadEvent::Started => {
                         load_shared.shield.committed(&url);
+                        load_shared.media.borrow_mut().clear();
                         WebEvent::LoadStarted(url)
                     }
                     PageLoadEvent::Finished => WebEvent::LoadFinished(url),
@@ -530,6 +557,8 @@ impl Maker {
                     if shared.shield.tell() {
                         send(WebEvent::Blocked);
                     }
+                } else if let Some(seen) = skanpro_media::classify(url, kind == Kind::Media) {
+                    shared.saw_media(url, seen, &send);
                 }
                 verdict
             }
@@ -993,6 +1022,34 @@ impl TabHost {
     pub fn eval(&self, id: TabId, js: &str) {
         if let Some(view) = self.views.get(&id) {
             let _ = view.webview.evaluate_script(js);
+        }
+    }
+
+    /// Run `js` in a tab's page and hand its value, as JSON, to `done`
+    /// (D-120). `None` when the tab has no page, or the page gave nothing.
+    /// Never for one of the browser's own pages.
+    pub fn look_in_page(&self, id: TabId, js: &str, done: Box<dyn FnOnce(Option<String>) + std::marker::Send>) {
+        let Some(view) = self.views.get(&id).filter(|view| !view.shared.on_internal.get()) else { return done(None) };
+        let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
+        let answer_to = done.clone();
+        let asked = view.webview.evaluate_script_with_callback(js, move |said| {
+            if let Some(done) = answer_to.lock().ok().and_then(|mut d| d.take()) {
+                done((!said.is_empty() && said != "null").then_some(said));
+            }
+        });
+        if asked.is_err() {
+            if let Some(done) = done.lock().ok().and_then(|mut d| d.take()) {
+                done(None);
+            }
+        }
+    }
+
+    /// The engine's cookies for each of `urls` (D-120): what a request to
+    /// it from the page would carry, `name=value; ...`.
+    pub fn cookies(&self, id: TabId, urls: Vec<String>, done: platform::CookiesDone) {
+        match self.views.get(&id) {
+            Some(view) if !urls.is_empty() => platform::cookies(&view.webview, urls, done),
+            _ => done(Vec::new()),
         }
     }
 

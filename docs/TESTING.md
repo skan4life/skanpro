@@ -22,7 +22,7 @@ After a change to anything Shield puts into pages, also run
 
 `tools/dev/mini-e2e.sh` runs the mini player's script
 (`assets/scripts/mini.js`) and the page script (`assets/scripts/page.js`)
-in a real Chromium (Playwright): 25 checks, about 10 s, no network. It
+in a real Chromium (Playwright): 87 checks, about 20 s, no network. It
 asks as the browser asks, through the DevTools protocol's
 `Runtime.evaluate` with `userGesture: true`, and checks that without it
 the engine refuses. A trap it had to step around: Playwright's own
@@ -868,6 +868,43 @@ Windows only (the engines of the Mac and Linux do not run them).
   sight is asked to nap once (WebKitGTK refuses), the upload page and the
   timer are kept awake.
 
+## Video downloads (D-120 to D-122)
+
+- `cargo test -p skanpro-media`: manifests (HLS master and media
+  playlists, DASH MPD with templates, lists and base URLs), the offers
+  they make, refusing DRM and encrypted HLS, MPEG-TS and ADTS to MP4,
+  joining a picture track and a sound track into one MP4 untouched.
+- `cargo test -p skanpro video`: the app's side. `video/served.rs` starts
+  a small HTTP server on 127.0.0.1 and downloads from it end to end: HLS
+  in fMP4 with its own sound, DASH, MPEG-TS, a plain MP4 with and without
+  ranges, a pause and going on, encrypted HLS refused, a 403 that fails
+  and keeps what came, the page sent as the referrer. These tests make
+  their streams with `ffmpeg` and check the result with `ffprobe`; with
+  neither on `PATH` they say so and pass without checking.
+- `node tools/dev/mini-e2e/run.mjs`: the button on a video (under the mini
+  player's button, none on short or silent looping videos, none on
+  YouTube, the setting turns it off, a press posts `video/get`) and
+  `assets/scripts/grab.js` on a test page (video tags, `<source>`, meta
+  tags, URLs in scripts, an MPD written in the page, the user agent; the
+  page is left as it was).
+- The panel's pictures: `cargo test -p skanpro-ui snapshot` writes
+  `video-{light,dark}-{bar,looking,coming,offers,protected}.png`.
+- Windows smoke test (`tools/ci/smoke-windows.ps1`, the section after the
+  downloads): `www/video.html` plays `www/video/master.m3u8` (HLS fMP4,
+  320x180 and 160x90 with a separate sound group, 3 s, made with ffmpeg).
+  Checks: the judge saw the playlist (`video-seen ... hls`), the button
+  shows, a click lists 180p, 90p and sound alone (`video-found`,
+  `video-panel`), picking the first row saves
+  `Downloads\SKANPro video test (180p).mp4` with `ftyp`, `moov`, `avc1`
+  and `mp4a` in it and leaves no `.skanpro` work folder. Shots 26v (the
+  panel) and 26w (the downloads page).
+- Trace lines: `video-seen`, `video-look`, `video-scanned`,
+  `video-cookies` (how many, never their values), `video-found`,
+  `video-panel`, `video-picked`, `video-started`, `video-failed`,
+  `video-declined`.
+- Linux and macOS have no panel windows, so the button and the panel are
+  hidden there; the download itself is the same code everywhere.
+
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and
@@ -920,7 +957,8 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   its address; sizes, `data:` addresses, the cut out of a picture of the
   page), `pages` (no page of ours sends a form). Snapshots
   `menu-light*.png` and `menu-dark-hidpi*.png` (the menu up and in the
-  middle of its spring): look at them.
+  middle of its spring), `menu-video-*.png` (a video's menu with "Tải
+  video" and its icon): look at them.
 - Since D-091 no page of SKANPro's sends the picture (the browser posts
   it: WebView2 `NavigateWithWebResourceRequest`), so pages-e2e has no Lens
   part any more; only Windows shows the post and Google's answer.
@@ -933,13 +971,17 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   and for the video's frame (cut out of a picture of the page), Google's
   answer not an error, Back in Lens's tab not posting again, Copy, a
   search for the word, one mini player line in a video's menu (not the
-  engine's beside ours), the mini player for the video and back.
+  engine's beside ours), the mini player for the video and back, "Tải
+  video" in the video's menu opening the video panel, which looks at the
+  page (`video-look`, `video-found`; D-120). The main menu has "Tải
+  video" after the mini player where the window has panels over the page.
   Pictures `29b-page-menu`, `29c-lens` (Google's answer on the test
-  machine), `29d-page-menu-mini`. (`Told KIND` reads trace lines without
+  machine), `29d-page-menu-mini`, `29e-page-menu-video`. (`Told KIND` reads trace lines without
   their kind: `Lines` keeps it, which run 42's first page-menu checks
   forgot.)
 - Trace lines: `menu NAME OUTLINE` (a page's: `open-link-tab`,
-  `open-link-incognito`, `lens`, `search-text`, `MiniPlayer`, `more`, `up`
+  `open-link-incognito`, `lens`, `search-text`, `download-video`,
+  `MiniPlayer`, `more`, `up`
   and the engine's names, `(...)` for a line that cannot be picked, `-`
   for a rule), `menu-parts {rowN: [x,y,w,h]}`, `menu-closed ROW|-1`,
   `page-menu-done COMMAND|-`, `keyboard menu`, `page-menu-target KIND
@@ -987,6 +1029,69 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   (a new view's size before its first page, when not 100), `zoom-asked
   in|out|reset PERCENT` (the keys while the address bar has them, the
   size in the bar), `zoom-forgot`.
+
+## The top bar on the page's colour (D-092)
+- Unit tests: `page_colour` in the app (only `#rrggbb` from a page),
+  settings (`top_follows_page` on for a file from before). Snapshot test
+  `snapshot_top_follows_page`: the ground between the controls is the
+  page's colour (white, YouTube's dark, green under the dark theme), the
+  pill swells under the pointer around its middle and settles back after,
+  a press opens it past its wide size for a moment, and with no colour the
+  ground is the theme's again. Look at `topbar-band-white.png`,
+  `topbar-band-youtube-dark.png`, `topbar-band-green-on-dark.png`,
+  `topbar-swell-midway.png`, `topbar-swell.png` and
+  `topbar-focused-on-page.png` (drawn over a page whose first 64 px have
+  the header's colour).
+- `tools/dev/mini-e2e.sh`, "top colour": a header's colour, white with no
+  colours, #121212 for a page that asks for a dark scheme, the body under
+  a see-through header, below a 4 px accent line, nothing for a picture
+  or a gradient, two of three points agreeing; said once, not again for a
+  scroll that changes nothing, again for a sticky header that changes on
+  scrolling and back, and for a class switched on the root.
+- The Windows smoke test, at the end of the zoom part, on `www/band.html`
+  (a green header; a press on the page switches its dark mode): the bar's
+  ground green (`band TAB #1e6b52`, picture `26j-top-follows-page`), dark
+  after the press (`26k-top-follows-dark`), neither on the new tab page.
+  The store theme part reads the bar on `long.html` before the theme and
+  again after "Remove theme", once the page has said its colour.
+- Trace line: `band TAB COLOUR|-` when the colour of the tab in front
+  changes (`-`: none, the theme's).
+
+## Pinned shortcuts in the top bar (D-093)
+- Unit tests: `pins` in the core (only web pages, at most 100, toggling,
+  icons taken from the page, an incognito window changes nothing, a
+  broken file set aside), the settings (`pins_always` off), the keys
+  (Ctrl+D, Ctrl+Shift+B, both the page's first), the menus (the main
+  menu's two lines, a pin's menu, the "»" menu with no title in the trace).
+- Snapshot tests `snapshot_pins`, `pins_come_out_for_the_pointer_and_open_what_they_pin`,
+  `the_pin_in_the_address_bar_pins_the_page`: nothing at rest, out after
+  the pointer rests in the bar (not at once), between the navigation and
+  address pills in order, a press / middle press / right press giving
+  `PinOpen` / `PinOpen { middle }` / `PinMenu`, back a moment after the
+  pointer leaves, out for a moment after Ctrl+D. Look at
+  `topbar-pins-rest-*.png`, `topbar-pins-out-*.png`,
+  `topbar-pins-hover-*.png` (the pill shows the pin's title and site),
+  `topbar-pins-more.png` (a narrow window, the "»" chip),
+  `topbar-pin-button.png` and `topbar-pinned.png`.
+- `tools/dev/pages-e2e.sh`: the settings page lists the pins with their
+  icons and sites, "Bỏ ghim" posts `pins.remove` with the address, the
+  switch posts `pins_always`, the shortcut list has Ctrl+D, and with
+  nothing pinned it says how to pin.
+- `tools/dev/mini-e2e.sh`, "page keys": Ctrl+D and Ctrl+Shift+B said to the
+  browser, Ctrl+Shift+D, Ctrl+B and Ctrl+Shift+K not, and not a key the
+  page uses itself (a listener the page puts on the window after ours).
+- The Windows smoke test, after the band part: Ctrl+D in `long.html` (`pin
+  added 0 1`, the chips out a moment, picture `26l-pinned`, then away),
+  the pointer on the bar's empty stretch (the caption) calls them out
+  (`26m-pins-out`), a press on the chip opens `long.html` in the tab in
+  front, they go back when the pointer goes to the page, Ctrl+Shift+B
+  keeps them out and again puts them away, `pins.json` written, Ctrl+D
+  again takes the pin away. The main menu's lines include "Ghim trang
+  này" and "Luôn hiện lối tắt đã ghim".
+- Trace lines: `pin added|removed AT COUNT`, `pin full|refused -1 COUNT`,
+  `pin-open AT here|behind` (`more here` from the "»" menu),
+  `pins-always on|off`; the chips are `pin0`, `pin1`... and `pinmore` in
+  the `top` line's parts while they are out.
 
 ## Windows build by hand
 ```

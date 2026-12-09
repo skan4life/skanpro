@@ -41,7 +41,7 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2, ICoreWebView2Environment, ICoreWebView2Environment2, ICoreWebView2Profile4, ICoreWebView2_2, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2_19, ICoreWebView2_22, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
-    ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
+    ICoreWebView2_8, ICoreWebView2AcceleratorKeyPressedEventArgs2, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
@@ -1228,6 +1228,16 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                     if matches!(command, keys::Command::ZoomIn | keys::Command::ZoomOut) {
                         keyed.zoom_key.set(Some(Instant::now()));
                     }
+                    // A key the page has first is the page's, and then ours:
+                    // never the engine's as well. The engine's own Ctrl+0
+                    // went back to the size SKANPro last put (a site's),
+                    // and said so a moment after SKANPro had put the
+                    // default (run 43). The page still gets the key.
+                    if command.page_first() {
+                        if let Ok(args) = args.cast::<ICoreWebView2AcceleratorKeyPressedEventArgs2>() {
+                            args.SetIsBrowserAcceleratorKeyEnabled(false)?;
+                        }
+                    }
                     return Ok(());
                 }
                 // Ours, held down or not; but a held key acts once.
@@ -1723,6 +1733,69 @@ pub fn freeze(webview: &WebView, done: Box<dyn FnOnce(bool)>) {
             done(false);
         }
     }
+}
+
+/// The engine's cookies for each of `urls` (D-120), as a `Cookie` header
+/// to that address would carry them (`name=value; ...`), asked one after
+/// another and told to `done` on this thread. An address whose cookies
+/// cannot be had is left out.
+pub fn cookies(webview: &WebView, urls: Vec<String>, done: crate::platform::CookiesDone) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2;
+    let manager = unsafe { webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_2>()).and_then(|core| core.CookieManager()) };
+    match manager {
+        Ok(manager) => next_cookies(manager, urls, Vec::new(), done),
+        Err(_) => done(Vec::new()),
+    }
+}
+
+type CookiesLeft = (Vec<String>, Vec<(String, String)>, crate::platform::CookiesDone);
+
+fn next_cookies(
+    manager: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieManager,
+    mut left: Vec<String>,
+    got: Vec<(String, String)>,
+    done: crate::platform::CookiesDone,
+) {
+    let Some(url) = left.pop() else { return done(got) };
+    let state: Rc<RefCell<Option<CookiesLeft>>> = Rc::new(RefCell::new(Some((left, got, done))));
+    let (later, again, asked_for) = (state.clone(), manager.clone(), url.clone());
+    let handler = webview2_com::GetCookiesCompletedHandler::create(Box::new(move |result, list| {
+        let Some((left, mut got, done)) = later.borrow_mut().take() else { return Ok(()) };
+        if let (Ok(()), Some(list)) = (result, list) {
+            let header = unsafe { cookie_header(&list) };
+            if !header.is_empty() {
+                got.push((asked_for, header));
+            }
+        }
+        next_cookies(again, left, got, done);
+        Ok(())
+    }));
+    let uri = HSTRING::from(url.as_str());
+    if unsafe { manager.GetCookies(&uri, &handler) }.is_err() {
+        if let Some((left, got, done)) = state.borrow_mut().take() {
+            next_cookies(manager, left, got, done);
+        }
+    }
+}
+
+/// A cookie list as a `Cookie` header carries it.
+unsafe fn cookie_header(list: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieList) -> String {
+    let mut count = 0u32;
+    if unsafe { list.Count(&mut count) }.is_err() {
+        return String::new();
+    }
+    let mut parts = Vec::new();
+    for i in 0..count.min(300) {
+        let Ok(cookie) = (unsafe { list.GetValueAtIndex(i) }) else { continue };
+        let (mut name, mut value) = (PWSTR::null(), PWSTR::null());
+        let named = unsafe { cookie.Name(&mut name) }.is_ok();
+        let valued = unsafe { cookie.Value(&mut value) }.is_ok();
+        let (name, value) = (take_pwstr(name), take_pwstr(value));
+        if named && valued && !name.is_empty() {
+            parts.push(format!("{name}={value}"));
+        }
+    }
+    parts.join("; ")
 }
 
 /// Wake a page that `freeze` froze while it is still out of sight (D-086),

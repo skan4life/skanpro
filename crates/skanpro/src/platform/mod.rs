@@ -41,6 +41,9 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
 
+/// Told the engine's cookies, as `(address, "name=value; ...")` (D-120).
+pub type CookiesDone = Box<dyn FnOnce(Vec<(String, String)>)>;
+
 /// A drive SKANPro can be installed on (`setup.rs`).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Drive {
@@ -145,6 +148,8 @@ pub enum MenuPlace {
     Below { right: f32, top: f32 },
     /// Over a tab in the dock: the menu's bottom left corner here.
     Above { left: f32, bottom: f32 },
+    /// Where something was right-clicked: the menu's top left corner here.
+    At { left: f32, top: f32 },
 }
 
 /// A window size that leaves the window whole on the screen it is on. A

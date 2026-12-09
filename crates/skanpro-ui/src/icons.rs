@@ -34,6 +34,12 @@ pub enum Icon {
     /// magnifying glass with a plus or a minus in it.
     ZoomIn,
     ZoomOut,
+    /// Downloading a page's video (D-120): a screen with an arrow down
+    /// into it, over a tray.
+    Video,
+    /// A pushpin: pin the page to the top bar (D-093); filled once it is.
+    Pin,
+    PinFilled,
     WinMinimize,
     WinMaximize,
     WinRestore,
@@ -196,6 +202,37 @@ pub fn draw(canvas: &mut Canvas, icon: Icon, rect: RectF, size: f32, color: Rgba
             p.move_to(3.2, 13.4);
             p.line_to(12.8, 13.4);
             st(canvas, place, k, color, p, width);
+        }
+        Icon::Video => {
+            if let Some(frame) = crate::canvas::rrect_path(RectF::new(2.2, 2.4, 11.6, 9.0), 2.1) {
+                canvas.stroke(&frame, place, 1.4 * k, color);
+            }
+            let mut p = polyline(&[(8.0, 4.6), (8.0, 9.0)]);
+            p.move_to(6.0, 7.1);
+            p.line_to(8.0, 9.1);
+            p.line_to(10.0, 7.1);
+            p.move_to(4.6, 13.9);
+            p.line_to(11.4, 13.9);
+            st(canvas, place, k, color, p, 1.4);
+        }
+        Icon::Pin | Icon::PinFilled => {
+            // A pushpin standing up: its cap, a body that flares into a
+            // collar, and the needle under it.
+            let body = [(6.4, 2.2), (9.6, 2.2), (10.0, 6.3), (11.7, 8.5), (4.3, 8.5), (6.0, 6.3)];
+            if icon == Icon::PinFilled {
+                let mut f = polyline(&body);
+                f.close();
+                if let Some(path) = f.finish() {
+                    canvas.fill(&path, place, color);
+                }
+            }
+            let mut p = polyline(&body);
+            p.close();
+            p.move_to(5.2, 2.2);
+            p.line_to(10.8, 2.2);
+            p.move_to(8.0, 8.5);
+            p.line_to(8.0, 14.4);
+            st(canvas, place, k, color, p, 1.4);
         }
         Icon::Speaker => {
             let mut p = PathBuilder::new();

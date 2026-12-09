@@ -378,6 +378,9 @@ pub struct Runtime {
     page_notes: Cell<(u64, u32)>,
     /// The worker request counted last: its address (hashed) and when.
     counted: Cell<Option<(u64, Instant)>>,
+    /// When the lists in use were checked (`checked`), until news or other
+    /// settings: SKANFkinAD's panel asks for it often, and it is a file.
+    checked: Cell<Option<u64>>,
 }
 
 impl Runtime {
@@ -426,6 +429,7 @@ impl Runtime {
             unsaved: Cell::new(false),
             page_notes: Cell::new((0, 0)),
             counted: Cell::new(None),
+            checked: Cell::new(None),
         }
     }
 
@@ -495,6 +499,7 @@ impl Runtime {
         self.accept_cookies.set(settings.accept_cookies);
         *self.paused.borrow_mut() = paused;
         self.log.set_on(settings.diagnostics);
+        self.checked.set(None);
         if !settings.enabled {
             // Its memory goes back; turning Shield on builds it again.
             while self.incoming.try_recv().is_ok() {}
@@ -778,6 +783,28 @@ impl Runtime {
         self.log.clear();
     }
 
+    /// The newest lines of the log, newest first.
+    pub fn recent_log(&self, most: usize) -> Vec<skanpro_shield::diag::Entry> {
+        self.log.recent(most)
+    }
+
+    /// When the lists in use were last checked (Unix seconds; 0: never).
+    /// "Checked" means all of them: the list checked longest ago counts.
+    pub fn checked(&self, settings: &ShieldSettings) -> u64 {
+        if let Some(at) = self.checked.get() {
+            return at;
+        }
+        let state = self.store.state();
+        let at = catalog::enabled(&settings.lists).iter().map(|list| state.lists.get(list.id).map_or(0, |s| s.checked)).min().unwrap_or(0);
+        self.checked.set(Some(at));
+        at
+    }
+
+    /// Lists were checked again: what `checked` said is old.
+    pub fn forget_checked(&self) {
+        self.checked.set(None);
+    }
+
     /// Requests blocked since counting began.
     pub fn total(&self) -> u64 {
         self.stats.get().blocked
@@ -804,10 +831,7 @@ impl Runtime {
 
     /// What the settings page shows about Shield.
     pub fn status(&self, settings: &ShieldSettings) -> Value {
-        let state = self.store.state();
-        let in_use = catalog::enabled(&settings.lists);
-        // "Checked" means all of them: the list checked longest ago counts.
-        let checked = in_use.iter().map(|list| state.lists.get(list.id).map_or(0, |s| s.checked)).min().unwrap_or(0);
+        let checked = self.checked(settings);
         let groups: Vec<Value> = catalog::GROUPS
             .iter()
             .map(|group| json!({ "id": group.id, "on": catalog::group_on(group.id, &settings.lists), "lists": catalog::LISTS.iter().filter(|list| list.group == group.id).count() }))

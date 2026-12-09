@@ -129,6 +129,29 @@ function ToScreen($x, $y) {
 }
 function Hover($x, $y) { $at = ToScreen $x $y; [Native]::MoveTo($at[0], $at[1]); Start-Sleep -Milliseconds 250 }
 function Click($x, $y) { Hover $x $y; [Native]::Down(); Start-Sleep -Milliseconds 70; [Native]::Up(); Start-Sleep -Milliseconds 300 }
+# The colour of a point of the window's content (logical pixels) on the screen, as #RRGGBB.
+function ColourAt($x, $y) {
+    $at = ToScreen $x $y
+    $bmp = New-Object System.Drawing.Bitmap 1, 1
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    try { $g.CopyFromScreen($at[0], $at[1], 0, 0, $bmp.Size); $c = $bmp.GetPixel(0, 0); "#{0:X2}{1:X2}{2:X2}" -f $c.R, $c.G, $c.B }
+    catch { "none ($($_.Exception.Message))" }
+    finally { $g.Dispose(); $bmp.Dispose() }
+}
+# Whether two colours (#RRGGBB) differ by at most $by in each of red, green and blue.
+function Near($colour, $want, $by) {
+    if ("$colour" -notmatch '^#[0-9A-F]{6}$') { return $false }
+    foreach ($at in 1, 3, 5) {
+        if ([math]::Abs([Convert]::ToInt32($colour.Substring($at, 2), 16) - [Convert]::ToInt32($want.Substring($at, 2), 16)) -gt $by) { return $false }
+    }
+    $true
+}
+# The top bar's empty stretch, and the dock's pill just left of the first tab.
+function BarColour { $gap = Gap; ColourAt $gap[0] 30 }
+# The dock's pill between the last tab and the new tab button: left of the
+# first tab lies the shadow of that tab when it is the one in front (runs 52
+# and 55, where it was the only one).
+function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; $g = $script:tiles[-1].Groups; ColourAt ([double]$g[1].Value + [double]$g[3].Value + 8) ($t[1] + $t[3] / 2) }
 function DoubleClick($x, $y) {
     Hover $x $y
     foreach ($i in 1..2) { [Native]::Down(); Start-Sleep -Milliseconds 40; [Native]::Up(); Start-Sleep -Milliseconds 60 }
@@ -1170,10 +1193,12 @@ function MainLines($reopen) {
     $again = Word "menu.reopen_tab"
     if (-not $reopen) { $again = "($again)" }
     # The page in front is a web page: its video can go into the mini
-    # player (D-063), whether it has one or not.
+    # player (D-063), whether it has one or not, and the page can be
+    # looked at for a video to download (D-120).
     $mini = Word "menu.mini_player"
     # (Extensions have a line of their own: this window runs them, D-079.)
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.extensions"), "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    # The page can be pinned, and is not (D-093).
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 # Where a line is in the main menu, counted from 0 as ClickLine counts.
 function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
@@ -1309,7 +1334,7 @@ $page = [int](((Tabs) -split " ")[1])
 $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
-Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown 14)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
+Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown 15)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
 Check "... the line that cannot be picked has no row to press" ($null -eq (MenuRow 2)) "its rows: $(Last 'menu-parts')"
 Check "... and holds the keyboard, as menus do" (((Keyboard) -eq "the window itself") -and ((Last "keyboard") -eq "menu")) (State)
 $b = Part "menu"; $m = MenuBox
@@ -1442,12 +1467,48 @@ OpenPanel
 $c = Center (Part "shield"); Click $c[0] $c[1]
 Start-Sleep -Milliseconds 500
 Check "a click on the shield button while the panel is open closes it, and does not open it again" ((PanelClosed)) "the app last said: '$(Last 'panel')'"
+# SKANFkinAD's settings and its log are inside the panel (D-102): its two
+# lines turn the panel to them, and only its last line opens the page.
 OpenPanel
 PanelClick "settings"
-Check "its settings line opens the settings in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'settings.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+[void](WaitFor 3 { (PanelSaid).view -eq "settings" })
+$said = PanelSaid
+Check "its settings line shows SKANFkinAD's settings inside the panel, with no page opened" ($said -and $said.view -eq "settings" -and $said.parts.'switch(0)' -and $said.parts.'info(0)' -and $said.parts.more -and ((Tabs) -eq "1 0")) "the panel: $($said | ConvertTo-Json -Compress -Depth 4); $(State)"
+Check "... every one of them, with the groups of lists" ($said -and @($said.switches | Where-Object { "$($_[0])" -like "group:*" }).Count -eq 7) "the switches: $($said.switches | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 500
+Shot "31-shield-panel-settings"
+PanelClick "info(0)"
+[void](WaitFor 3 { (PanelSaid).explain -eq "info(0)" })
+$said = PanelSaid
+Check "... a setting's dot says what on and off do, there, and turns nothing" ($said -and $said.explain -eq "info(0)" -and $said.switches[0][1] -eq $true -and $said.on -eq $true) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 400
+Shot "31b-shield-panel-dot"
+PanelClick "info(0)"
+[void](WaitFor 3 { $null -eq (PanelSaid).explain })
+PanelClick "back"
+Check "... its back arrow shows the first face again" (WaitFor 3 { (PanelSaid).view -eq "main" }) "the app last said: '$(Last 'panel')'"
+PanelClick "log"
+[void](WaitFor 3 { (PanelSaid).view -eq "log" })
+$said = PanelSaid
+$logSwitch = if ($said) { "switch($(@($said.switches).Count - 1))" } else { "" }
+Check "its log line shows the log inside the panel, with the switch that keeps it" ($said -and $said.view -eq "log" -and $said.parts.$logSwitch -and "$($said.switches[-1][0])" -eq "diagnostics") "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 400
+Shot "31c-shield-panel-log"
+PanelClick $logSwitch
+Check "... a press on that switch turns the log off, and the browser remembers" (WaitFor 10 { "$(Get-Content $remembered -Raw -ErrorAction Ignore)" -match '"diagnostics"\s*:\s*false' }) "settings.json: $(Get-Content $remembered -Raw -ErrorAction Ignore)"
+[void](WaitFor 3 { (PanelSaid).switches[-1][1] -eq $false })
+PanelClick $logSwitch
+Check "... and a second press on again" (WaitFor 10 { "$(Get-Content $remembered -Raw -ErrorAction Ignore)" -match '"diagnostics"\s*:\s*true' }) "settings.json: $(Get-Content $remembered -Raw -ErrorAction Ignore)"
+Check "... with the panel still open on the log" ((PanelSaid).view -eq "log") "the app last said: '$(Last 'panel')'"
+PanelClick "back"
+[void](WaitFor 3 { (PanelSaid).view -eq "main" })
+PanelClick "settings"
+[void](WaitFor 3 { (PanelSaid).view -eq "settings" })
+PanelClick "more"
+Check "the settings' last line opens the settings page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'settings.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
 Check "... and the panel has gone" (PanelClosed) "the app last said: '$(Last 'panel')'"
 Start-Sleep -Seconds 1
-Shot "31-shield-settings"
+Shot "31d-shield-settings"
 OpenPanel
 $said = PanelSaid
 Check "on one of the browser's own pages the panel has no switch" ($said -and -not $said.parts.toggle -and $null -eq $said.site) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
@@ -1505,6 +1566,52 @@ if ($script:button -and ($script:button[2] -gt 0)) {
     }
 }
 Remove-Item $saved -ErrorAction Ignore
+
+# ----- downloading a page's video (D-120) -----
+# A page that plays a video, and whose player fetched an HLS playlist
+# (tools/ci/www/video: 320x180 and 160x90, their sound apart): the top
+# bar's video button comes, its panel lists the qualities, largest first,
+# then the sound; the first one is downloaded, its pieces four at a time,
+# and joined into one MP4 file in the Downloads folder.
+function TracedJson($kind) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    try { ($line -split "`t", 3)[2] | ConvertFrom-Json } catch { $null }
+}
+$videoFile = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\SKANPro video test (180p).mp4"
+$videoWork = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\.SKANPro video test (180p).skanpro"
+Remove-Item $videoFile -ErrorAction Ignore
+Remove-Item $videoWork -Recurse -Force -ErrorAction Ignore
+Go "$site/video.html"
+$script:vb = $null
+Check "a page that plays a video gets the video button in the top bar" (WaitFor 15 { $script:vb = Part "video"; $script:vb -and ($script:vb[2] -gt 0) }) "the app said: $((Lines 'video-seen') -join '; '); top bar: '$(Last 'top')'"
+if ($script:vb -and ($script:vb[2] -gt 0)) {
+    Check "... seen in what the page fetched, as the engine tells of it" (Traced "`tvideo-seen`t0`thls") "the app said: $((Lines 'video-seen') -join '; ')"
+    $c = Center $script:vb; Click $c[0] $c[1]
+    Check "a click on it looks at the page and finds the video's qualities" (WaitFor 20 { Traced "`tvideo-found`t\d+`toffers" }) "the app said: $((Lines 'video-look') -join '; ') | $((Lines 'video-scanned') -join '; ') | $((Lines 'video-cookies') -join '; ') | $((Lines 'video-found') -join '; ')"
+    $found = @()
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "video-found" } | Select-Object -Last 1
+    if ($line) { try { $found = @(($line -split "`t", 5)[4] | ConvertFrom-Json) } catch { $found = @() } }
+    $heights = @($found | ForEach-Object { $_[1] }) -join ","
+    Check "... largest first, then the smaller, then the sound alone" (($heights -eq "180,90,0") -and $found[2][5]) "the app found: $line"
+    Start-Sleep -Milliseconds 700
+    Shot "26v-video-panel"
+    $parts = TracedJson "video-panel"
+    if ($parts -and $parts.'pick(0)') {
+        $c = Center $parts.'pick(0)'; Click $c[0] $c[1]
+        Check "picking the first downloads it, beside the other downloads" (WaitFor 30 { (Traced "`tvideo-started`t") -and (Test-Path $videoFile) }) "the app said: $((Lines 'video-picked') -join '; ') | $((Lines 'video-started') -join '; ') | $((Lines 'download-done') -join '; ') | $((Lines 'download-failed') -join '; ') | $((Lines 'video-failed') -join '; ')"
+        Start-Sleep -Milliseconds 500
+        $bytes = if (Test-Path $videoFile) { [System.IO.File]::ReadAllBytes($videoFile) } else { [byte[]]@() }
+        $head = if ($bytes.Length -gt 8) { [System.Text.Encoding]::ASCII.GetString($bytes, 4, 4) } else { "" }
+        $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+        Check "... as one MP4 file, its pictures and its sound in it" (($head -eq "ftyp") -and $text.Contains("moov") -and $text.Contains("avc1") -and $text.Contains("mp4a") -and ($bytes.Length -gt 60000)) "the file: $($bytes.Length) bytes, starting '$head'"
+        Check "... and nothing of the pieces is left beside it" (-not (Test-Path $videoWork)) "left: $videoWork"
+        Shot "26w-video-downloaded"
+    } else {
+        Check "picking the first downloads it, beside the other downloads" $false "the panel has no such row: '$(Last 'video-panel')'"
+    }
+}
+Remove-Item $videoFile -ErrorAction Ignore
 
 # ----- Chrome's and Edge's keys for the browser's own pages -----
 Ctrl "J"
@@ -1668,6 +1775,65 @@ ClickPage
 Ctrl "0"
 Check "... where Ctrl+0 leaves it" (SettledAt 125) (ZoomSaid)
 Shot "26i-zoom-default-125"
+
+# ----- the top bar takes the page's colour (D-092) -----
+# The top bar has no strip of its own: its ground takes the colour at the
+# top of the page in front (page.js says it; the app traces "band <tab>
+# <colour>" when the one in front changes), and its controls float on it in
+# glass pills like the dock's. www\band.html has a green header that a
+# press on the page turns dark (a class on its root, as dark mode switches
+# do); SKANPro's own pages keep the theme's ground.
+function BandSaid { "the app: $((Lines 'band') -join '; ') | the bar: $(BarColour)" }
+Visit "$site/band.html"
+Check "the top bar takes the colour at the top of the page" ((WaitFor 5 { (Last "band") -like "* #1e6b52" }) -and (WaitFor 3 { Near (BarColour) "#1E6B52" 3 })) (BandSaid)
+Shot "26j-top-follows-page"
+ClickPage
+Check "... and follows it when the page changes it (its dark mode)" ((WaitFor 5 { (Last "band") -like "* #0f0f0f" }) -and (WaitFor 3 { Near (BarColour) "#0F0F0F" 3 })) (BandSaid)
+Shot "26k-top-follows-dark"
+Ctrl "T"
+Check "... while SKANPro's own pages keep the theme's ground" (WaitFor 5 { $b = BarColour; -not (Near $b "#0F0F0F" 24) -and -not (Near $b "#1E6B52" 24) }) (BandSaid)
+CloseExtraTab
+
+# ----- pinned shortcuts in the top bar (D-093) -----
+# Ctrl+D pins the page in front: the pins come out a moment to show it,
+# beside the navigation buttons, then wait out of sight. The pointer in the
+# bar's empty stretch (the window's caption, which Windows tells only the
+# frame about) calls them out; a press on one opens its page. Ctrl+Shift+B
+# keeps them out. The app says "pin added|removed <at> <how many>",
+# "pin-open <at> here|behind" and "pins-always on|off", never a page's
+# address or title; the trace's "top" lines have the chips (pin0, pin1...)
+# while they are out.
+function PinsSaid { "the app: $((Lines 'pin') -join '; ') | $((Lines 'pin-open') -join '; ') | $((Lines 'pins-always') -join '; ') | the first chip: $(Part 'pin0') | $(State)" }
+function PinsOut { $null -ne (Part "pin0") }
+Visit "$site/long.html"
+ClickPage
+Ctrl "D"
+Check "Ctrl+D in a page pins it" (WaitFor 3 { (Last "pin") -eq "added 0 1" }) (PinsSaid)
+Check "... and the pins come out a moment to show it" (WaitFor 2 { PinsOut }) (PinsSaid)
+Shot "26l-pinned"
+Check "... then wait out of sight" (WaitFor 5 { -not (PinsOut) }) (PinsSaid)
+Visit "$site2/zoom.html"
+$gap = Gap
+Hover $gap[0] $gap[1]
+Check "the pointer in the top bar's empty stretch calls them out" (WaitFor 3 { PinsOut }) (PinsSaid)
+Start-Sleep -Milliseconds 400
+Shot "26m-pins-out"
+$loads = Loads
+$chip = Part "pin0"
+if ($chip) { $c = Center $chip; Click $c[0] $c[1] }
+Check "a press on one opens its page in the tab in front" ((WaitFor 5 { (Last "pin-open") -eq "0 here" }) -and (WaitFor 10 { ((Loads) -gt $loads) -and ((Last "load-finished") -like "*/long.html*") }) -and ((TabCount) -eq 1)) (PinsSaid)
+Hover 450 400
+Check "... and when the pointer leaves the bar they go back" (WaitFor 4 { -not (PinsOut) }) (PinsSaid)
+[Native]::Press([byte[]]@($Control, $Shift), 0x42); Start-Sleep -Milliseconds 300
+Check "Ctrl+Shift+B keeps them out" ((WaitFor 3 { (Last "pins-always") -eq "on" }) -and (WaitFor 3 { PinsOut }) -and -not (WaitFor 3 { -not (PinsOut) })) (PinsSaid)
+[Native]::Press([byte[]]@($Control, $Shift), 0x42); Start-Sleep -Milliseconds 300
+Check "... and again puts them away" ((WaitFor 3 { (Last "pins-always") -eq "off" }) -and (WaitFor 4 { -not (PinsOut) })) (PinsSaid)
+Start-Sleep -Milliseconds 1500
+$kept = Get-Content (Join-Path $script:folder "pins.json") -Raw -ErrorAction Ignore
+Check "the pin is written down" ($kept -like "*long.html*") "(pins.json: $kept)"
+ClickPage
+Ctrl "D"
+Check "Ctrl+D on a pinned page takes its pin away" (WaitFor 3 { (Last "pin") -eq "removed 0 0" }) (PinsSaid)
 StopApp
 $script:folder = $data
 
@@ -1697,7 +1863,10 @@ function LensSaid { "the app: $((Told 'lens') -join '; ') | failed: $((Told 'len
 # The addresses pages began to load at since the $from'th, without what
 # follows a '?' (Google's answer carries a session in it).
 function LoadedSince($from) { @(Told "load-started" | Select-Object -Skip $from | ForEach-Object { ($_ -split '\?')[0] }) -join ", " }
-function LensUploadsSince($from) { @(Told "load-started" | Select-Object -Skip $from | Where-Object { $_ -like "https://lens.google.com/v3/upload?*" }).Count }
+# The pictures the browser has posted to Lens, by Lens's answers to the
+# posts. The upload's address never starts loading as a page of its own:
+# Lens answers 303 and the tab goes on to Google's page of results (run 43).
+function LensPosts { @(Told "doc-response" | Where-Object { $_ -like "POST * document https://lens.google.com/v3/upload?*" }).Count }
 # The engine's line for its own picture-in-picture window, by the names
 # the engine gives it (the runtime spells it "pictureInPciture"), or
 # SKANPro's own line for the mini player where the engine has none.
@@ -1740,7 +1909,7 @@ RightClick 580 (130 + $top)
 [void](WaitFor 3 { (MenusPut) -gt $put })
 Start-Sleep -Milliseconds 400
 Check "a right click elsewhere while a page's menu is up puts up the menu for that place in its stead" (((MenuSaid) -like "page: lens | *") -and (((MenusPut) - (MenusGone)) -eq 1) -and (MenuShown 0)) "the app says: '$(MenuSaid)'; menus put up: $(MenusPut), gone: $(MenusGone)"
-Check "... a video's: the frame it shows into Google Lens, and the mini player" ((MenuSaid) -match '^page: lens \| (MiniPlayer|pictureInPicture|pictureInPciture) \| - \| ') "the app says: '$(MenuSaid)'"
+Check "... a video's: the frame it shows into Google Lens, the mini player, and its download" ((MenuSaid) -match '^page: lens \| (MiniPlayer|pictureInPicture|pictureInPciture) \| download-video \| - \| ') "the app says: '$(MenuSaid)'"
 $gone = MenusGone
 Press $Esc
 [void](WaitFor 3 { (MenusGone) -gt $gone })
@@ -1758,21 +1927,24 @@ Check "'Open link in new tab' opens the linked page in a tab behind this one" ((
 # Chrome's own menu sends it (D-091).
 $lens = @(Lines "lens").Count
 $loads = Started
+$posts = LensPosts
 $finished = @(Lines "load-finished").Count
 PageMenuAt 200 130
 PickLine (RowOf "lens")
-[void](WaitFor 15 { (LensUploadsSince $loads) -ge 1 })
-$said = @(Told "lens" | Select-Object -Skip $lens)
+[void](WaitFor 15 { (LensPosts) -gt $posts })
+# (Where the engine names no address with its menu, the page names the
+# picture's: "named-by-page".)
+$said = @(Told "lens" | Select-Object -Skip $lens | Where-Object { $_ -ne "named-by-page" })
 Check "'Search image with Google Lens' takes the picture from its address, and the browser posts it" (($said.Count -ge 3) -and ($said[0] -eq "asked image") -and ($said[1] -like "ready image/jpeg *") -and ($said[2] -eq ($said[1] -replace '^ready', 'sent'))) (LensSaid)
 Check "... in a tab of its own beside the page, in front" (((TabCount) -eq 3) -and ((Tabs) -ne "3 0")) (State)
-Check "... which sends it to Google Lens, as Chrome's right-click menu does" ((LensUploadsSince $loads) -ge 1) "loaded since: $(LoadedSince $loads)"
+Check "... which sends it to Google Lens, as Chrome's right-click menu does" ((LensPosts) -gt $posts) "Lens answered: $((Told 'doc-response' | Where-Object { $_ -like 'POST * https://lens.google.com/*' } | ForEach-Object { ($_ -split '\?')[0] }) -join '; '); loaded since: $(LoadedSince $loads)"
 $answered = WaitFor 20 { @(Told "load-finished" | Select-Object -Skip $finished | Where-Object { $_ -like "https://*google.com/*" }).Count -ge 1 }
 Start-Sleep -Seconds 2
 Check "... and Google Lens answers with what it found, not with an error" ($answered -and ((Title) -notlike "Error *") -and ((Title) -notlike "*403*")) "the window says: '$(Title)'; what came back: $((Told 'doc-response') -join '; '); loaded since: $(LoadedSince $loads)"
 Shot "29c-lens"
-$posted = LensUploadsSince 0
+$posted = LensPosts
 [Native]::Press([byte[]]@($Alt), 0x25); Start-Sleep -Seconds 2
-Check "Back in Lens's tab never sends the picture a second time" ((LensUploadsSince 0) -eq $posted) "loaded since: $(LoadedSince $loads)"
+Check "Back in Lens's tab never sends the picture a second time" ((LensPosts) -eq $posted) "loaded since: $(LoadedSince $loads)"
 BackToFirst 2
 
 # A word, selected with a double click: into a search, and the engine's
@@ -1797,12 +1969,13 @@ BackToFirst 2
 # the page shows, where the page says the video is.
 $lens = @(Lines "lens").Count
 $loads = Started
+$posts = LensPosts
 PageMenuAt 580 130
 PickLine (RowOf "lens")
 [void](WaitFor 15 { @(Told "lens" | Select-Object -Skip $lens | Where-Object { $_ -like "sent *" }).Count -ge 1 })
 $said = @(Told "lens" | Select-Object -Skip $lens)
 Check "'Search this frame with Google Lens' cuts the video out of a picture of the page, and sends that" (($said.Count -ge 4) -and ($said[0] -eq "asked frame") -and ($said[1] -like "captured *") -and ($said[2] -like "ready image/jpeg *") -and ($said[3] -eq ($said[2] -replace '^ready', 'sent'))) (LensSaid)
-Check "... to Google Lens, in a tab of its own" ((WaitFor 15 { (LensUploadsSince $loads) -ge 1 }) -and ((TabCount) -eq 3)) "$(State); loaded since: $(LoadedSince $loads)"
+Check "... to Google Lens, in a tab of its own" ((WaitFor 15 { (LensPosts) -gt $posts }) -and ((TabCount) -eq 3)) "$(State); loaded since: $(LoadedSince $loads)"
 BackToFirst 2
 
 # The mini player, for the video that was clicked: the engine's own line
@@ -1817,6 +1990,22 @@ PageMenuAt 580 130
 Check "... and then the video's menu has the engine's ticked line that brings it back" (((RowOf "pictureInPciture") -ge 0) -or ((RowOf "pictureInPicture") -ge 0)) "the app says: '$(MenuSaid)'"
 PickLine (PipRow)
 Check "... which does" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not (MiniWindow) })) "told: $((Lines 'mini-told') -join '; '); the engine's windows: $(EngineWindows)"
+
+# The video's file, from its menu (D-120): the video panel opens over the
+# page and looks at it, as the top bar's video button does.
+$looks = @(Lines "video-look").Count
+$found = @(Lines "video-found").Count
+PageMenuAt 580 130
+$row = RowOf "download-video"
+Check "the video's menu has a line to download it" ($row -ge 0) "the app says: '$(MenuSaid)'"
+if ($row -ge 0) {
+    PickLine $row
+    Check "... which looks at the page for its video, the video panel open over it" ((WaitFor 5 { @(Lines "video-look").Count -gt $looks }) -and (WaitFor 15 { @(Lines "video-found").Count -gt $found })) "the app said: $((Told 'video-look') -join '; ') | $((Told 'video-scanned') -join '; ') | $((Told 'video-found') -join '; ') | $((Told 'video-panel') -join '; ')"
+    Start-Sleep -Milliseconds 500
+    Shot "29e-page-menu-video"
+    $beside = Gap; Click $beside[0] $beside[1]
+    Start-Sleep -Milliseconds 500
+}
 NoMenuLeft "after a page's menus"
 StopApp
 $script:folder = $data
@@ -3013,31 +3202,12 @@ if (Test-Path (Join-Path $PWD "tools\ci\www\store\update\$extId.xml")) { & git c
 # tab page, where the theme puts it. It stays after a restart; "Remove
 # theme" in the settings takes it off.
 $themeId = "$(Get-Content 'tools\ci\www\store\theme-id.txt' -ErrorAction Ignore)".Trim()
-# The colour of a point of the window's content (logical pixels) on the screen, as #RRGGBB.
-function ColourAt($x, $y) {
-    $at = ToScreen $x $y
-    $bmp = New-Object System.Drawing.Bitmap 1, 1
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    try { $g.CopyFromScreen($at[0], $at[1], 0, 0, $bmp.Size); $c = $bmp.GetPixel(0, 0); "#{0:X2}{1:X2}{2:X2}" -f $c.R, $c.G, $c.B }
-    catch { "none ($($_.Exception.Message))" }
-    finally { $g.Dispose(); $bmp.Dispose() }
-}
-# Whether two colours (#RRGGBB) differ by at most $by in each of red, green and blue.
-function Near($colour, $want, $by) {
-    if ("$colour" -notmatch '^#[0-9A-F]{6}$') { return $false }
-    foreach ($at in 1, 3, 5) {
-        if ([math]::Abs([Convert]::ToInt32($colour.Substring($at, 2), 16) - [Convert]::ToInt32($want.Substring($at, 2), 16)) -gt $by) { return $false }
-    }
-    $true
-}
-# The top bar's empty stretch, and the dock's pill between the last tab and
-# the new tab button: left of the first tab lies the shadow of that tab when
-# it is the one in front (runs 52 and 55, where it was the only one).
-function BarColour { $gap = Gap; ColourAt $gap[0] 30 }
-function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; $g = $script:tiles[-1].Groups; ColourAt ([double]$g[1].Value + [double]$g[3].Value + 8) ($t[1] + $t[3] / 2) }
 function ThemeSaid { "the app said: $(@((Lines 'theme-on') + (Lines 'theme-refused') + (Lines 'theme-off') + (Lines 'ext-failed')) -join '; ')" }
 StartWatched "theme" 9337 @("--extension-store", $store, "$site/long.html")
 Start-Sleep -Seconds 1
+# The top bar's ground is the page's colour (D-092): read once the page has
+# said it, and the ground has faded to it.
+[void](WaitFor 5 { (Last "band") -ne "" }); Start-Sleep -Milliseconds 600
 $barBefore = BarColour; $dockBefore = DockColour
 Say "note: before a theme: the top bar $barBefore, the dock $dockBefore"
 GoAndWait "$($store)detail/theme/$themeId" 45
@@ -3081,7 +3251,11 @@ Check "the settings name it and offer to remove it" ($row -like "*SKANPro Test T
 Shot "64-theme-settings"
 [void](AskPage "*://localhost/settings*" "document.getElementById('store-theme-remove').click()" $true)
 Check "'Remove theme' takes it off" (WaitFor 5 { Traced "theme-off" }) (ThemeSaid)
-Start-Sleep -Milliseconds 800
+# On the page it was read on before the theme: the ground is that page's
+# colour again (D-092), not the theme's.
+$bands = @(Lines "band").Count
+GoAndWait "$site/long.html" 15
+[void](WaitFor 5 { @(Lines "band").Count -gt $bands }); Start-Sleep -Milliseconds 800
 $bar = BarColour
 Check "... the top bar has its own colour again" ((Near $bar $barBefore 6) -and -not (Near $bar "#E8F0FE" 3)) "the top bar: $bar (before the theme: $barBefore)"
 Check "... and the theme's picture goes" (WaitFor 5 { -not (Test-Path (Join-Path $script:folder "wallpaper\theme")) }) "left: $(@(Get-ChildItem (Join-Path $script:folder 'wallpaper') -Name -ErrorAction Ignore) -join ', ')"

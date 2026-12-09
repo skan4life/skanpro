@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- Test page for video downloads (D-120): a video that plays, and a
+     player that fetched an HLS playlist of its own (video/, made by
+     ffmpeg: 320x180 and 160x90 with their sound apart, three seconds in
+     fragmented MP4), as players that build on Media Source do. The video
+     element plays the short test clip, which is too small to be offered. -->
+<meta charset="utf-8">
+<title>SKANPro video test</title>
+<body style="margin:24px;background:#111;color:#eee;font:14px system-ui">
+<video id="v" src="clip.webm" autoplay muted loop controls playsinline width="640" height="360"></video>
+<p id="said">fetching the playlist…</p>
+<script>
+fetch('video/master.m3u8').then(function (r) { return r.text(); }).then(function (t) {
+  document.getElementById('said').textContent = 'playlist: ' + t.split('\n').length + ' lines';
+});
+</script>

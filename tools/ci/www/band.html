@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Test page for the top bar that takes the page's colour (D-092): a green
+     header at the very top; a press anywhere on the page switches its dark
+     mode, as sites do, by a class on the root, and the header goes dark. -->
+<meta charset="utf-8">
+<title>Band</title>
+<style>
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; }
+  header { height: 64px; background: #1e6b52; }
+  html.dark header { background: #0f0f0f; }
+  html.dark body { background: #181818; color: #eee; }
+  main { padding: 24px; min-height: 1600px; }
+</style>
+<header></header>
+<main>A page whose header is green. A press on the page switches its dark mode.</main>
+<script>
+  addEventListener('click', function () { document.documentElement.classList.toggle('dark'); });
+</script>

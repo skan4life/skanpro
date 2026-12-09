@@ -261,6 +261,7 @@ pub fn popup_menu(window: &Window, lines: &[MenuLine<'_>], place: MenuPlace, _bu
     let (point, corner) = match place {
         MenuPlace::Below { right, top } => (at(right, top), Gravity::NorthEast),
         MenuPlace::Above { left, bottom } => (at(left, bottom), Gravity::SouthWest),
+        MenuPlace::At { left, top } => (at(left, top), Gravity::NorthWest),
     };
     let root = Screen::default()?.root_window()?;
     menu.popup_at_rect(&root, &point, Gravity::NorthWest, corner, None);
@@ -459,6 +460,12 @@ pub fn clear_data(webview: &WebView, what: Clear, since: u64, done: Box<dyn FnOn
 
 pub fn has_file_dialogs() -> bool {
     false
+}
+
+/// The engine's cookies for addresses (D-120): not asked of this engine
+/// yet, so video downloads go without them here.
+pub fn cookies(_webview: &WebView, _urls: Vec<String>, done: crate::platform::CookiesDone) {
+    done(Vec::new())
 }
 
 /// Freezing a hidden page (D-075): WebKitGTK has no such call; the page goes on as it is.

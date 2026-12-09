@@ -45,9 +45,9 @@ const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 't
 // Settings as serde writes them (crates/skanpro-core/src/settings.rs).
 function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null } = {}) {
   return {
-    language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
-    search_engine: 'google', reopen_tabs: false, sleep_tabs: true, discard_after_minutes: 30,
-    mini_on_tab_switch: false, youtube_dislikes: true, fix_big_cookies: true,
+    language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, dock_tuck: true, reduce_motion: reduce,
+    search_engine: 'google', reopen_tabs: false, pins_always: false, sleep_tabs: true, discard_after_minutes: 30,
+    mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
     zoom: { default: 100, per_site: true },
@@ -55,6 +55,16 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
 }
 // The sites' sizes (D-090), as app/zoom.rs tells the settings page.
 const ZOOM = { sites: [{ site: 'docs.rs', percent: 125 }, { site: 'vnexpress.net', percent: 90 }], defaults: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] };
+// The pinned shortcuts (D-093), as app/pins.rs tells the settings page:
+// a site's icon is PNG in base64, or nothing.
+const PIN_ICON = 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAVElEQVR42mNgoBAw4pJ45Wz6H5kvtvc0I1EGoGtEB+gGMZGiGZsaJlI0Y1PLRGkgMpFqO7orqOOCgTcAVyIhJj1QzwukuAJZLRMx6R2fGoozE8UAACM7JBoFkQYiAAAAAElFTkSuQmCC';
+const PINS = {
+  list: [
+    { url: 'https://vnexpress.net/', title: 'VnExpress - Báo tiếng Việt nhiều người xem nhất', site: 'vnexpress.net', icon: '' },
+    { url: 'https://mail.google.com/mail/u/0/', title: 'Gmail', site: 'mail.google.com', icon: PIN_ICON },
+  ],
+  kept: true,
+};
 const NOW = Math.floor(Date.now() / 1000);
 const SHIELD = {
   groups: ['ads', 'privacy', 'malware', 'vietnamese', 'youtube-cookies', 'cookies', 'annoyances'].map(id => ({ id, on: !['cookies', 'annoyances'].includes(id), lists: 2 })),
@@ -71,7 +81,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     settings: settings({ lang, reduce, accent, wallpaper: mode, store_theme: store }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
-    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito },
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, dock_floats: true, video_button: true },
     platform: 'windows',
     downloads_folder: 'C:\\Users\\An\\Downloads',
     sites,
@@ -85,6 +95,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     wallpaper,
     wallpaper_own: own,
     zoom: page === 'settings' ? ZOOM : null,
+    pins: page === 'settings' ? PINS : null,
   };
 }
 
@@ -379,27 +390,36 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: a paused site has a button that looks like one', (await page.locator('#shield-paused-list .btn.small').count()) === 1);
   await page.screenshot({ path: path.join(out, 'settings-light.png') });
 
-  // The tabs of the last time (D-140) and cookie boxes (D-143).
-  const reopen = page.locator('[data-setting="reopen_tabs"]');
+  // The tabs of the last time (D-140) and cookie boxes (D-143), each with
+  // its dot saying what on and off do.
+  const dotSays = async (row, words) => {
+    await row.locator('.dot').click();
+    const says = await page.locator('#bubble').isVisible() && (await page.locator('#bubble').textContent()).includes(words);
+    await row.locator('.dot').click();
+    return says;
+  };
+  const reopen = page.locator('label.row[data-info="settings.reopen_tabs"]');
   await reopen.scrollIntoViewIfNeeded();
-  check('settings: "Reopen my tabs at startup" is there, off, with its hint', !(await reopen.isChecked()) && (await page.locator('[data-i18n="settings.reopen_tabs.hint"]').textContent()).includes('Ctrl+Shift+T'));
+  check('settings: "Reopen my tabs at startup" is there, off, and its dot names Ctrl+Shift+T', !(await reopen.locator('.switch').isChecked()) && await dotSays(reopen, 'Ctrl+Shift+T'));
   await page.screenshot({ path: path.join(out, 'settings-tabs.png') });
-  const cookies = page.locator('[data-setting="shield.accept_cookies"]');
+  const cookies = page.locator('label.row[data-info="settings.shield.accept_cookies"]');
   await cookies.scrollIntoViewIfNeeded();
-  check('settings: "Answer cookie boxes" is there, on, and says it agrees for the person', (await cookies.isChecked()) && (await page.locator('[data-i18n="settings.shield.accept_cookies.hint"]').textContent()).includes('quảng cáo'));
-  await page.locator('label.row', { has: cookies }).click();
+  check('settings: "Answer cookie boxes" is there, on, and its dot says it agrees for the person', (await cookies.locator('.switch').isChecked()) && await dotSays(cookies, 'quảng cáo'));
+  await cookies.click();
   check('settings: ... and turning it off asks for that', (await said()).some(m => m.t === 'settings.set' && m.key === 'shield.accept_cookies' && m.value === false));
   await page.screenshot({ path: path.join(out, 'settings-cookies.png') });
   // Pages refused for piled-up cookies (D-145).
-  const mend = page.locator('[data-setting="fix_big_cookies"]');
+  const mend = page.locator('label.row[data-info="settings.privacy.fix_cookies"]');
   await mend.scrollIntoViewIfNeeded();
-  check('settings: "Mend pages refused for too many cookies" is there, on, and says a sign-in may go', (await mend.isChecked()) && (await page.locator('[data-i18n="settings.privacy.fix_cookies.hint"]').textContent()).includes('đăng nhập lại'));
+  check('settings: "Mend pages refused for too many cookies" is there, on, and its dot says a sign-in may go', (await mend.locator('.switch').isChecked()) && await dotSays(mend, 'đăng nhập lại'));
   await page.screenshot({ path: path.join(out, 'settings-fix-cookies.png') });
   // How big pages are shown (D-090).
   await page.locator('#appearance').scrollIntoViewIfNeeded();
   await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-zoom.png') });
-  check('settings: the page size offers the steps, 100% chosen', (await page.locator('#zoom_default option').count()) === 13 && (await page.locator('#zoom_default').inputValue()) === '100');
-  await page.selectOption('#zoom_default', '110');
+  check('settings: the page size offers the steps, 100% chosen', (await page.locator('#zoom_default option').count()) === 13 && (await page.locator('#zoom_default').inputValue()) === '100' && (await page.locator('#zoom_default-pick').textContent()) === '100%');
+  // A menu of ours over the select (D-100).
+  await page.click('#zoom_default-pick');
+  await page.locator('.menu .option', { hasText: /^110%$/ }).click();
   check('settings: a new page size goes to the app as a number', (await said()).some(m => m.t === 'settings.set' && m.key === 'zoom.default' && m.value === 110));
   await page.locator('[data-setting="zoom.per_site"]').uncheck();
   check('settings: remembering sizes can be turned off', (await said()).some(m => m.t === 'settings.set' && m.key === 'zoom.per_site' && m.value === false));
@@ -408,11 +428,28 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: "Forget" names its site', (await said()).some(m => m.t === 'zoom.forget' && m.site === 'vnexpress.net'));
   await page.locator('#zoom-sites').screenshot({ path: path.join(out, 'settings-zoom-sites.png') });
 
+  // Pinned shortcuts (D-093).
+  await page.locator('#pins').scrollIntoViewIfNeeded();
+  check('settings: the pins, each with its title and site', (await page.locator('#pins-list li').count()) === 2 && (await page.locator('#pins-list li .title').first().textContent()).startsWith('VnExpress') && (await page.locator('#pins-list li .hint').nth(1).textContent()) === 'mail.google.com' && !(await page.locator('#pins-empty').isVisible()));
+  check('settings: a pin shows its site\'s icon when it has one', (await page.locator('#pins-list li').nth(1).locator('img').isVisible()) && !(await page.locator('#pins-list li').first().locator('img').isVisible()));
+  await page.locator('#pins').screenshot({ path: path.join(out, 'settings-pins.png') });
+  await page.locator('#pins-list li', { hasText: 'Gmail' }).locator('button').click();
+  check('settings: "Unpin" names its page', (await said()).some(m => m.t === 'pins.remove' && m.url === 'https://mail.google.com/mail/u/0/'));
+  await page.locator('[data-setting="pins_always"]').check();
+  check('settings: the pins can be kept out in the bar', (await said()).some(m => m.t === 'settings.set' && m.key === 'pins_always' && m.value === true));
+  check('settings: the shortcut for pinning is Chrome\'s', await page.locator('#shortcut-list .row', { hasText: STRINGS.vi['shortcut.pin'] }).locator('kbd').textContent() === 'CtrlD');
+
   // Clearing browsing data.
   await page.locator('#privacy').scrollIntoViewIfNeeded();
   await page.locator('[data-clear="history"]').uncheck();
   await page.locator('[data-clear="cookies"]').check();
-  await page.selectOption('#clear-range', '86400');
+  // The list is SKANPro's own menu (D-100): it opens under its button and
+  // the choice goes into the select behind it.
+  await page.click('#clear-range-pick');
+  check('settings: a list opens as a menu of ours, the current choice ticked', await page.locator('.menu').isVisible() && (await page.locator('.menu .option[aria-selected="true"]').textContent()) === STRINGS.vi['settings.privacy.range.all']);
+  await page.screenshot({ path: path.join(out, 'settings-menu.png') });
+  await page.locator('.menu .option', { hasText: STRINGS.vi['settings.privacy.range.day'] }).click();
+  check('settings: a choice closes it and shows on the button', !(await page.locator('.menu').count()) && (await page.locator('#clear-range-pick').textContent()) === STRINGS.vi['settings.privacy.range.day']);
   await page.click('#clear-go');
   const asked = (await said()).find(m => m.t === 'privacy.clear');
   check('settings: clearing names what and from when', asked && asked.since === 86400 && asked.kinds.history === false && asked.kinds.cookies === true && asked.kinds.cache === true && asked.kinds.downloads === false, asked);
@@ -435,12 +472,113 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await close();
 }
 
+// The dots (D-100): every setting says what it does.
+{
+  const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
+  const rows = await page.evaluate(() => Array.from(document.querySelectorAll('[data-info]')).filter(r => !r.closest('[hidden]')).map(r => ({ key: r.dataset.info, dot: !!r.querySelector('.dot:not([hidden])') })));
+  check('dots: every setting shown has its dot', rows.length >= 30 && rows.every(r => r.dot), rows.filter(r => !r.dot));
+  const switches = await page.evaluate(() => Array.from(document.querySelectorAll('label.row[data-info]')).filter(r => r.querySelector('.switch')).map(r => r.dataset.info));
+  check('dots: every switch says what on and what off do, in both languages', switches.length >= 18 && switches.every(k => STRINGS.vi[k + '.on'] && STRINGS.vi[k + '.off'] && STRINGS.en[k + '.on'] && STRINGS.en[k + '.off']), switches.filter(k => !(STRINGS.vi[k + '.on'] && STRINGS.vi[k + '.off'] && STRINGS.en[k + '.on'] && STRINGS.en[k + '.off'])));
+  const motion = page.locator('label.row[data-info="settings.reduce_motion"]');
+  await motion.locator('.dot').click();
+  const bubble = page.locator('#bubble');
+  check('dots: a press shows what on and off do, off ringed (it is off)', await bubble.isVisible() && (await bubble.locator('.case').count()) === 2 && (await bubble.locator('.tag.now').textContent()) === STRINGS.vi['settings.info.off'] && (await bubble.textContent()).includes(STRINGS.vi['settings.reduce_motion.on']));
+  check('... and does not turn the switch', !(await motion.locator('.switch').isChecked()) && !(await said()).some(m => m.t === 'settings.set' && m.key === 'reduce_motion'));
+  await page.locator('label.row[data-info="settings.reduce_motion"] .dot').screenshot({ path: path.join(out, 'settings-dot.png') });
+  await page.screenshot({ path: path.join(out, 'settings-bubble.png') });
+  await motion.locator('.dot').click();
+  check('dots: a second press puts it away', !(await bubble.isVisible()));
+  await page.locator('label.row[data-info="settings.dock_compact"] .dot').click();
+  await page.mouse.click(5, 700);
+  check('dots: so does a press elsewhere', !(await bubble.isVisible()));
+  await page.locator('label.row[data-info="settings.dock_compact"] .dot').hover();
+  await page.waitForTimeout(600);
+  check('dots: the pointer resting on a dot shows it too', await bubble.isVisible());
+  await page.mouse.move(600, 20);
+  await page.waitForTimeout(400);
+  check('... and it goes with the pointer', !(await bubble.isVisible()));
+  await page.locator('label.row[data-info="settings.dock_compact"] .dot').focus();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  check('dots: from the keyboard, the words come with the focus', await bubble.isVisible());
+  await page.keyboard.press('Escape');
+  check('... and Esc puts them away', !(await bubble.isVisible()));
+
+  // Searching.
+  await page.fill('#find', 'giam chuyen dong');
+  check('find: words without their marks find the setting', await motion.isVisible() && !(await page.locator('label.row[data-info="settings.dock_compact"]').isVisible()) && !(await page.locator('#preview').isVisible()));
+  check('... and parts with nothing found go, from the list beside as well', !(await page.locator('#shield').isVisible()) && (await page.locator('.side .nav[href="#shield"]').getAttribute('class')).includes('miss'));
+  await page.fill('#find', 'Bing');
+  check('find: what a dot says is searched as well', await page.locator('[data-info="settings.wallpaper"]').isVisible() && await page.locator('[data-info="settings.search_engine"]').isVisible());
+  await page.screenshot({ path: path.join(out, 'settings-find.png') });
+  await page.fill('#find', 'zzzz');
+  check('find: nothing found says so', await page.locator('#nothing').isVisible() && (await page.locator('#nothing').textContent()).includes('zzzz'));
+  await page.locator('#find').press('Escape');
+  check('find: Esc empties it and everything comes back', (await page.inputValue('#find')) === '' && await page.locator('#preview').isVisible() && await page.locator('#shield').isVisible());
+
+  // A list from the keyboard.
+  await page.locator('#search_engine-pick').focus();
+  await page.keyboard.press('ArrowDown');
+  check('menus: the arrow key opens the list', await page.locator('.menu').isVisible());
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  check('menus: and Enter chooses', (await said()).some(m => m.t === 'settings.set' && m.key === 'search_engine' && m.value === 'bing'), { said: (await said()).filter(m => m.t === 'settings.set'), menu: await page.locator('.menu').count(), focus: await page.evaluate(() => document.activeElement.className + '#' + document.activeElement.id) });
+
+  // The small SKANPro.
+  check('preview: the dock is the size chosen', (await page.locator('#preview').getAttribute('data-dock')) === 'medium');
+  await page.locator('.pv-tab').first().click();
+  check('preview: a press on a tab brings it in front, as in the dock', (await page.locator('.pv-tab').first().getAttribute('class')).includes('on'));
+  const big = boot({ page: 'settings' });
+  big.settings.dock_size = 'large';
+  big.settings.dock_compact = true;
+  await page.evaluate(d => window.__skanproBoot(d), big);
+  check('preview: it follows the dock size and compactness', (await page.locator('#preview').getAttribute('data-dock')) === 'large' && (await page.locator('#preview').getAttribute('data-compact')) === '1');
+  await page.locator('#preview').screenshot({ path: path.join(out, 'settings-preview-large-compact.png') });
+
+  // The two new switches.
+  await page.locator('label.row[data-info="settings.dock_tuck"]').click();
+  check('new: "Tuck the dock away" can be turned off', (await said()).some(m => m.t === 'settings.set' && m.key === 'dock_tuck' && m.value === false), { said: (await said()).filter(m => m.t === 'settings.set'), visible: await page.locator('label.row[data-info="settings.dock_tuck"]').isVisible() });
+  await page.locator('label.row[data-info="settings.mini_button"]').click();
+  check('new: and so can the mini player\'s button', (await said()).some(m => m.t === 'settings.set' && m.key === 'mini_button' && m.value === false));
+  const off = boot({ page: 'settings' });
+  off.settings.sleep_tabs = false;
+  await page.evaluate(d => window.__skanproBoot(d), off);
+  check('settings: with tab sleep off, when to let a tab go is greyed', await page.locator('#discard_after_minutes-pick').isDisabled());
+
+  // A row written the old way (name and hint side by side), as other work
+  // may add one: it takes the new look, and a hint "On: ... Off: ..."
+  // gives the two cases.
+  const older = boot({ page: 'settings' });
+  older.strings = Object.assign({}, older.strings, {
+    'settings.test_older': 'Một công tắc cũ',
+    'settings.test_older.hint': 'Thử cách viết cũ. ' + STRINGS.vi['settings.info.off'] + ': mọi thứ như cũ. ' + STRINGS.vi['settings.info.on'] + ': có thêm một điều.',
+  });
+  await page.evaluate(() => {
+    const row = document.createElement('label');
+    row.className = 'row';
+    row.id = 'older';
+    row.innerHTML = '<span class="text"><span data-i18n="settings.test_older"></span><span class="hint" data-i18n="settings.test_older.hint"></span></span><input class="switch" type="checkbox" role="switch" data-setting="reduce_motion">';
+    document.querySelector('#appearance .group').append(row);
+  });
+  await page.evaluate(d => window.__skanproBoot(d), older);
+  const oldRow = page.locator('#older');
+  check('dots: a row written the old way gets its dot, and its hint goes behind it', await oldRow.locator('.dot').isVisible() && !(await oldRow.locator('.hint').isVisible()) && (await oldRow.locator('.hint').textContent()).startsWith('Thử') && (await oldRow.getAttribute('data-info')) === 'settings.test_older');
+  await oldRow.locator('.dot').click();
+  const cases = await page.locator('#bubble .case').allTextContents();
+  check('... and "Off: ... On: ..." in its hint become the two cases, on first, off ringed', cases.length === 2 && cases[0].includes('có thêm một điều') && cases[1].includes('mọi thứ như cũ') && (await page.locator('#bubble .tag.now').textContent()) === STRINGS.vi['settings.info.off'] && (await page.locator('#bubble p').textContent()) === 'Thử cách viết cũ.', cases);
+  await oldRow.locator('.dot').click();
+  check('dots: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
 {
   const { page, errors, close } = await open('settings', boot({ page: 'settings', theme: 'dark', accent: '#D6409F', pick: false }), { scale: 1.5 });
   check('settings: a chosen accent is marked', (await page.locator('#accent .swatch[aria-label="#D6409F"]').getAttribute('aria-checked')) === 'true');
   check('settings: without a folder dialog, no "Change…" and no "ask where"', !(await page.locator('#downloads-change').isVisible()) && !(await page.locator('label.row[data-needs="pick_folder"]').isVisible()));
-  await page.evaluate(d => window.__skanproBoot(d), { ...boot({ page: 'settings', theme: 'dark', accent: '#D6409F', pick: false }), zoom: { sites: [], defaults: ZOOM.defaults } });
+  await page.evaluate(d => window.__skanproBoot(d), { ...boot({ page: 'settings', theme: 'dark', accent: '#D6409F', pick: false }), zoom: { sites: [], defaults: ZOOM.defaults }, pins: { list: [], kept: true } });
   check('settings: no list when no site has a size of its own', !(await page.locator('#zoom-sites').isVisible()));
+  check('settings: nothing pinned, and how to pin', (await page.locator('#pins-list li').count()) === 0 && (await page.locator('#pins-empty').isVisible()));
   await page.locator('#downloads').scrollIntoViewIfNeeded();
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(out, 'settings-dark.png') });
@@ -464,7 +602,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   // The app keeps it and boots the page again.
   await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'own', wallpaper: OWN, own: true }));
   await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
-  check('settings: then it shows, small, with a way to change it', await page.locator('#wallpaper-choose').isVisible() && (await page.locator('#wallpaper-hint').textContent()) === STRINGS.vi['settings.wallpaper.hint.own']);
+  check('settings: then it shows, small, with a way to change it', await page.locator('#wallpaper-choose').isVisible() && await page.locator('#wallpaper-preview').isVisible());
   await page.waitForTimeout(600);
   await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-wallpaper-own.png') });
   // The day's picture: a word about Bing, and who took today's.
@@ -472,7 +610,9 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: "Picture of the day" is asked for', (await said()).some(m => m.t === 'settings.set' && m.key === 'wallpaper' && m.value === 'daily'));
   await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'daily', wallpaper: null, own: true }));
   check('settings: until it comes, it says it is on its way', (await page.locator('#wallpaper-note').textContent()) === STRINGS.vi['settings.wallpaper.waiting'] && !(await page.locator('#wallpaper-choose').isVisible()));
-  check('settings: and says Bing is asked', (await page.locator('#wallpaper-hint').textContent()).includes('Bing'));
+  await page.locator('[data-info="settings.wallpaper"] .dot').click();
+  check('settings: its dot says Bing is asked, and rings the choice in force', (await page.locator('#bubble').textContent()).includes('Bing') && (await page.locator('#bubble .tag.now').textContent()) === STRINGS.vi['settings.wallpaper.daily']);
+  await page.keyboard.press('Escape');
   await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'daily', wallpaper: DAILY, own: true }));
   await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
   check('settings: then who took it', (await page.locator('#wallpaper-note').textContent()).startsWith('Snow-covered forest'));
@@ -495,7 +635,10 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
 // A theme from the Chrome Web Store in the settings (D-082).
 {
   const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
-  check('store theme: without one, the row says where to find one', await page.locator('#store-theme-row').isVisible() && (await page.locator('#store-theme-hint').textContent()) === STRINGS.vi['settings.store_theme.hint']);
+  check('store theme: without one, the row offers to find one, and its dot says how', await page.locator('#store-theme-row').isVisible() && await page.locator('#store-theme-find').isVisible() && (await page.locator('#store-theme-hint').textContent()) === '');
+  await page.locator('#store-theme-row .dot').click();
+  check('... (the dot)', (await page.locator('#bubble').textContent()) === STRINGS.vi['settings.store_theme.hint']);
+  await page.keyboard.press('Escape');
   check('store theme: and has nothing to take off', !(await page.locator('#store-theme-remove').isVisible()) && !(await page.locator('#wallpaper-theme-choice').isVisible()));
   await page.click('#store-theme-find');
   check('store theme: "Find themes" asks the app to open the store\'s themes', (await said()).some(m => m.t === 'ext.themes'));
@@ -503,7 +646,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'theme', wallpaper: THEME, store: STORE }));
   check('store theme: the one in use is named', (await page.locator('#store-theme-hint').textContent()).includes('“SKANPro Test Theme”'));
   check('store theme: no theme colour is marked while it gives the colours', (await page.locator('#accent .swatch[aria-checked="true"]').count()) === 0);
-  check('store theme: its picture is a choice for the new tab page, and the chosen one', await page.locator('#wallpaper-theme-choice').isVisible() && (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'theme' && (await page.locator('#wallpaper-hint').textContent()) === STRINGS.vi['settings.wallpaper.hint.theme']);
+  check('store theme: its picture is a choice for the new tab page, and the chosen one', await page.locator('#wallpaper-theme-choice').isVisible() && (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'theme');
   await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
   check('store theme: shown small, with no way to change it there', !(await page.locator('#wallpaper-choose').isVisible()));
   await page.waitForTimeout(600);

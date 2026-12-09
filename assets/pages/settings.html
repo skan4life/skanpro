@@ -7,12 +7,16 @@
 <link rel="stylesheet" href="/pages.css">
 </head>
 <body data-page="settings">
+<!-- The settings (D-100). One column of parts, the list of them beside it;
+     a search box over them; one picture that moves, the small SKANPro at
+     the top of Appearance, which shows what the choices under it do.
+     Every row says what it does through its dot (i): data-info names the
+     key whose ".hint", ".on" and ".off" (or ".<choice>.info") it shows. -->
 <div class="frame">
   <nav class="side" id="side" data-i18n-label="settings.nav">
     <a class="brand" href="#appearance"><img src="/logo.webp" alt="" width="44" height="23"><span data-i18n="settings.title"></span></a>
     <a class="nav" href="#appearance"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3v14a7 7 0 0 0 0-14z" class="fill"/></svg><span data-i18n="settings.appearance"></span></a>
-    <a class="nav" href="#tabs"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="11.5" width="15" height="5" rx="2.5"/><path d="M5.5 14h1M9.5 14h1M13.5 14h1"/></svg><span data-i18n="settings.tabs"></span></a>
-    <a class="nav" href="#start"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.25 12.25 17 17"/></svg><span data-i18n="settings.start"></span></a>
+    <a class="nav" href="#browsing"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2 2.2 2.9 4.5 2.9 7s-.9 4.8-2.9 7c-2-2.2-2.9-4.5-2.9-7S8 5.2 10 3z"/></svg><span data-i18n="settings.browsing"></span></a>
     <a class="nav" href="#video"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2.5"/><path d="M8.5 7.75v4.5l3.75-2.25z" class="fill"/></svg><span data-i18n="settings.video"></span></a>
     <a class="nav" href="#shield" data-needs="shield"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16 5v4.5c0 3.75-2.6 6.6-6 8-3.4-1.4-6-4.25-6-8V5z"/></svg><span data-i18n="settings.shield"></span></a>
     <a class="nav" href="#privacy"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8.5" width="12" height="9" rx="2.5"/><path d="M6.75 8.5V6.25a3.25 3.25 0 0 1 6.5 0V8.5"/></svg><span data-i18n="settings.privacy"></span></a>
@@ -23,30 +27,66 @@
   </nav>
 
   <main class="content">
+    <div class="find-bar">
+      <label class="search-field find">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75"/><path d="M10.5 10.5 14 14"/></svg>
+        <input type="search" id="find" autocomplete="off" spellcheck="false" data-i18n-placeholder="settings.find" data-i18n-label="settings.find">
+      </label>
+    </div>
+    <p class="nothing" id="nothing" role="status" hidden></p>
+
     <section class="part" id="appearance">
       <h2 data-i18n="settings.appearance"></h2>
+      <!-- SKANPro, small: the new tab page with the bars and the dock as
+           the choices below make them. It answers the pointer like the
+           real dock does. Drawn, not a picture: it changes as they change. -->
+      <div class="preview" id="preview" aria-hidden="true">
+        <div class="pv-window">
+          <div class="pv-top">
+            <i class="pv-dot"></i><i class="pv-dot"></i><i class="pv-dot"></i>
+            <span class="pv-address"><span class="pv-load"></span></span>
+            <svg class="pv-shield" viewBox="0 0 20 20"><path d="M10 2.5 16 5v4.5c0 3.75-2.6 6.6-6 8-3.4-1.4-6-4.25-6-8V5z"/></svg>
+          </div>
+          <div class="pv-page">
+            <img class="pv-picture" id="pv-picture" alt="">
+            <img class="pv-logo" src="/logo.webp" alt="">
+            <span class="pv-search"></span>
+          </div>
+          <div class="pv-dock">
+            <div class="pv-pill" id="pv-pill">
+              <button type="button" tabindex="-1" class="pv-tab" style="--tint:#3B7DDD"><span>G</span><i class="pv-title"></i></button>
+              <button type="button" tabindex="-1" class="pv-tab on" style="--tint:#D93A3A"><span>Y</span><i class="pv-title"></i></button>
+              <button type="button" tabindex="-1" class="pv-tab" style="--tint:#2F8F5B"><span>V</span><i class="pv-title"></i></button>
+              <button type="button" tabindex="-1" class="pv-tab" style="--tint:#8A63C9"><span>W</span><i class="pv-title"></i></button>
+              <i class="pv-plus"></i>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="group">
-        <div class="row">
-          <span id="l-theme" data-i18n="settings.theme"></span>
+        <div class="row" data-info="settings.theme" data-info-options="system light dark">
+          <span class="name" id="l-theme" data-i18n="settings.theme"></span>
           <div class="seg" role="radiogroup" aria-labelledby="l-theme" data-setting="theme">
             <label><input type="radio" name="theme" value="system"><span data-i18n="settings.theme.system"></span></label>
             <label><input type="radio" name="theme" value="light"><span data-i18n="settings.theme.light"></span></label>
             <label><input type="radio" name="theme" value="dark"><span data-i18n="settings.theme.dark"></span></label>
           </div>
         </div>
-        <div class="row">
-          <span class="text"><span id="l-accent" data-i18n="settings.accent"></span><span class="hint" data-i18n="settings.accent.hint"></span></span>
+        <div class="row" data-info="settings.accent">
+          <span class="name" id="l-accent" data-i18n="settings.accent"></span>
           <div class="swatches" id="accent" role="radiogroup" aria-labelledby="l-accent"></div>
         </div>
-        <!-- A theme from the Chrome Web Store (D-082): the one in use and a way
-             back, or where to find one. -->
-        <div class="row" id="store-theme-row" data-needs="store_themes">
-          <span class="text"><span data-i18n="settings.store_theme"></span><span class="hint" id="store-theme-hint"></span></span>
-          <button type="button" class="btn" id="store-theme-remove" data-i18n="settings.store_theme.remove" hidden></button>
-          <button type="button" class="btn" id="store-theme-find" data-i18n="settings.store_theme.find"></button>
+        <!-- A theme from the Chrome Web Store (D-082): the one in use and a
+             way back, or where to find one. -->
+        <div class="row" id="store-theme-row" data-needs="store_themes" data-info="settings.store_theme">
+          <span class="text"><span class="name" data-i18n="settings.store_theme"></span><span class="state" id="store-theme-hint"></span></span>
+          <span class="actions">
+            <button type="button" class="btn" id="store-theme-remove" data-i18n="settings.store_theme.remove" hidden></button>
+            <button type="button" class="btn" id="store-theme-find" data-i18n="settings.store_theme.find"></button>
+          </span>
         </div>
-        <div class="row" data-needs="wallpaper">
-          <span class="text"><span id="l-wallpaper" data-i18n="settings.wallpaper"></span><span class="hint" id="wallpaper-hint"></span></span>
+        <div class="row" data-needs="wallpaper" data-info="settings.wallpaper" data-info-options="off daily own theme">
+          <span class="name" id="l-wallpaper" data-i18n="settings.wallpaper"></span>
           <div class="seg" role="radiogroup" aria-labelledby="l-wallpaper" data-setting="wallpaper">
             <label><input type="radio" name="wallpaper" value="off"><span data-i18n="settings.wallpaper.off"></span></label>
             <label><input type="radio" name="wallpaper" value="daily"><span data-i18n="settings.wallpaper.daily"></span></label>
@@ -57,77 +97,101 @@
         <!-- The picture itself, small, with who took it or a way to change it. -->
         <div class="row wallpaper" id="wallpaper-row" hidden>
           <span class="wallpaper-frame"><img id="wallpaper-preview" alt="" hidden></span>
-          <span class="text"><span class="hint" id="wallpaper-note"></span></span>
+          <span class="text"><span class="state" id="wallpaper-note"></span></span>
           <button type="button" class="btn" id="wallpaper-choose" data-i18n="settings.wallpaper.change"></button>
           <input type="file" id="wallpaper-file" accept="image/*" hidden>
         </div>
-        <!-- How big pages are shown (D-090): the size every page opens at,
-             whether a size given to a page stays for its site, and the sites
-             that have one. -->
-        <label class="row">
-          <span class="text"><span data-i18n="settings.zoom"></span><span class="hint" data-i18n="settings.zoom.hint"></span></span>
-          <select id="zoom_default" data-setting="zoom.default" data-number></select>
+        <label class="row" data-info="settings.top_follows_page">
+          <span class="name" data-i18n="settings.top_follows_page"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="top_follows_page">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.zoom_per_site"></span><span class="hint" data-i18n="settings.zoom_per_site.hint"></span></span>
-          <input class="switch" type="checkbox" role="switch" data-setting="zoom.per_site">
-        </label>
-        <div class="row stack" id="zoom-sites" hidden>
-          <span data-i18n="settings.zoom_sites"></span>
-          <ul class="sites-paused" id="zoom-sites-list"></ul>
-        </div>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.reduce_motion"></span><span class="hint" data-i18n="settings.reduce_motion.hint"></span></span>
-          <input class="switch" type="checkbox" role="switch" data-setting="reduce_motion">
-        </label>
-      </div>
-    </section>
-
-    <section class="part" id="tabs">
-      <h2 data-i18n="settings.tabs"></h2>
-      <div class="group">
-        <div class="row">
-          <span id="l-dock" data-i18n="settings.dock_size"></span>
+        <div class="row" data-info="settings.dock_size" data-info-options="small medium large">
+          <span class="name" id="l-dock" data-i18n="settings.dock_size"></span>
           <div class="seg" role="radiogroup" aria-labelledby="l-dock" data-setting="dock_size">
             <label><input type="radio" name="dock_size" value="small"><span data-i18n="settings.dock_size.small"></span></label>
             <label><input type="radio" name="dock_size" value="medium"><span data-i18n="settings.dock_size.medium"></span></label>
             <label><input type="radio" name="dock_size" value="large"><span data-i18n="settings.dock_size.large"></span></label>
           </div>
         </div>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.dock_compact"></span><span class="hint" data-i18n="settings.dock_compact.hint"></span></span>
+        <label class="row" data-info="settings.dock_compact">
+          <span class="name" data-i18n="settings.dock_compact"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="dock_compact">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.reopen_tabs"></span><span class="hint" data-i18n="settings.reopen_tabs.hint"></span></span>
-          <input class="switch" type="checkbox" role="switch" data-setting="reopen_tabs">
+        <label class="row" data-needs="dock_floats" data-info="settings.dock_tuck">
+          <span class="name" data-i18n="settings.dock_tuck"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="dock_tuck">
         </label>
+        <label class="row" data-info="settings.reduce_motion">
+          <span class="name" data-i18n="settings.reduce_motion"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="reduce_motion">
+        </label>
+        <!-- How big pages are shown (D-090): the size every page opens at,
+             whether a size given to a page stays for its site, and the sites
+             that have one. -->
+        <div class="row" data-info="settings.zoom">
+          <label class="name" for="zoom_default" data-i18n="settings.zoom"></label>
+          <select id="zoom_default" data-setting="zoom.default" data-number></select>
+        </div>
+        <label class="row" data-info="settings.zoom_per_site">
+          <span class="name" data-i18n="settings.zoom_per_site"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="zoom.per_site">
+        </label>
+        <div class="row stack" id="zoom-sites" hidden>
+          <span class="name" data-i18n="settings.zoom_sites"></span>
+          <ul class="sites-paused" id="zoom-sites-list"></ul>
+        </div>
       </div>
     </section>
 
-    <section class="part" id="start">
-      <h2 data-i18n="settings.start"></h2>
+    <section class="part" id="browsing">
+      <h2 data-i18n="settings.browsing"></h2>
       <div class="group">
-        <label class="row">
-          <span class="text"><span data-i18n="settings.language"></span><span class="hint" data-i18n="settings.language.hint"></span></span>
-          <select id="language" data-setting="language"></select>
-        </label>
-        <label class="row">
-          <span data-i18n="settings.search_engine"></span>
+        <div class="row" data-info="settings.search_engine">
+          <label class="name" for="search_engine" data-i18n="settings.search_engine"></label>
           <select id="search_engine" data-setting="search_engine"></select>
+        </div>
+        <div class="row" data-info="settings.language">
+          <label class="name" for="language" data-i18n="settings.language"></label>
+          <select id="language" data-setting="language"></select>
+        </div>
+        <label class="row" data-info="settings.reopen_tabs">
+          <span class="name" data-i18n="settings.reopen_tabs"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="reopen_tabs">
         </label>
+        <!-- Pinned shortcuts in the top bar (D-093): kept out like a
+             bookmarks bar, or out of sight until the pointer comes; and the
+             pins themselves, each with a way to take it away. -->
+        <label class="row" data-info="settings.pins_always">
+          <span class="name" data-i18n="settings.pins_always"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="pins_always">
+        </label>
+        <div class="row stack" id="pins">
+          <span class="name" data-i18n="settings.pins"></span>
+          <ul class="sites-paused pins" id="pins-list"></ul>
+          <span class="state" id="pins-empty" data-i18n="settings.pins.empty" hidden></span>
+        </div>
       </div>
     </section>
 
     <section class="part" id="video">
       <h2 data-i18n="settings.video"></h2>
       <div class="group">
-        <label class="row" data-needs="mini">
-          <span class="text"><span data-i18n="settings.mini_on_tab_switch"></span><span class="hint" data-i18n="settings.mini_on_tab_switch.hint"></span></span>
+        <label class="row" data-needs="mini" data-info="settings.mini_button">
+          <span class="name" data-i18n="settings.mini_button"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="mini_button">
+        </label>
+        <label class="row" data-needs="mini" data-info="settings.mini_on_tab_switch">
+          <span class="name" data-i18n="settings.mini_on_tab_switch"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="mini_on_tab_switch">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.youtube_dislikes"></span><span class="hint" data-i18n="settings.youtube_dislikes.hint"></span></span>
+        <!-- The download button on videos (D-122), where the window has
+             buttons over the page. -->
+        <label class="row" data-needs="video_button" data-info="settings.downloads.video_button">
+          <span class="name" data-i18n="settings.downloads.video_button"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="downloads.video_button">
+        </label>
+        <label class="row" data-info="settings.youtube_dislikes">
+          <span class="name" data-i18n="settings.youtube_dislikes"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="youtube_dislikes">
         </label>
       </div>
@@ -136,64 +200,64 @@
     <section class="part" id="shield" data-needs="shield">
       <h2 data-i18n="settings.shield"></h2>
       <div class="group">
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.enabled"></span><span class="hint" id="shield-count"></span></span>
+        <label class="row" data-info="settings.shield.enabled">
+          <span class="text"><span class="name" data-i18n="settings.shield.enabled"></span><span class="state" id="shield-count"></span></span>
           <input class="switch" type="checkbox" role="switch" data-setting="shield.enabled">
         </label>
-        <label class="row" data-shield-on>
-          <span class="text"><span data-i18n="settings.shield.youtube"></span><span class="hint" data-i18n="settings.shield.youtube.hint"></span></span>
+        <label class="row" data-shield-on data-info="settings.shield.youtube">
+          <span class="name" data-i18n="settings.shield.youtube"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="shield.youtube_guard">
         </label>
         <div class="row stack" id="shield-paused" hidden>
-          <span data-i18n="settings.shield.paused"></span>
+          <span class="name" data-i18n="settings.shield.paused"></span>
           <ul class="sites-paused" id="shield-paused-list"></ul>
         </div>
       </div>
 
       <h3 data-shield-on data-i18n="settings.shield.lists"></h3>
       <div class="group" data-shield-on>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.group.ads"></span><span class="hint" data-i18n="settings.shield.group.ads.hint"></span></span>
+        <label class="row" data-info="settings.shield.group.ads">
+          <span class="name" data-i18n="settings.shield.group.ads"></span>
           <input class="switch" type="checkbox" role="switch" data-group="ads">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.group.privacy"></span><span class="hint" data-i18n="settings.shield.group.privacy.hint"></span></span>
+        <label class="row" data-info="settings.shield.group.privacy">
+          <span class="name" data-i18n="settings.shield.group.privacy"></span>
           <input class="switch" type="checkbox" role="switch" data-group="privacy">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.group.malware"></span><span class="hint" data-i18n="settings.shield.group.malware.hint"></span></span>
+        <label class="row" data-info="settings.shield.group.malware">
+          <span class="name" data-i18n="settings.shield.group.malware"></span>
           <input class="switch" type="checkbox" role="switch" data-group="malware">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.group.vietnamese"></span><span class="hint" data-i18n="settings.shield.group.vietnamese.hint"></span></span>
+        <label class="row" data-info="settings.shield.group.vietnamese">
+          <span class="name" data-i18n="settings.shield.group.vietnamese"></span>
           <input class="switch" type="checkbox" role="switch" data-group="vietnamese">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.accept_cookies"></span><span class="hint" data-i18n="settings.shield.accept_cookies.hint"></span></span>
+        <label class="row" data-info="settings.shield.accept_cookies">
+          <span class="name" data-i18n="settings.shield.accept_cookies"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="shield.accept_cookies">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.group.youtube-cookies"></span><span class="hint" data-i18n="settings.shield.group.youtube-cookies.hint"></span></span>
+        <label class="row" data-info="settings.shield.group.youtube-cookies">
+          <span class="name" data-i18n="settings.shield.group.youtube-cookies"></span>
           <input class="switch" type="checkbox" role="switch" data-group="youtube-cookies">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.group.cookies"></span><span class="hint" data-i18n="settings.shield.group.cookies.hint"></span></span>
+        <label class="row" data-info="settings.shield.group.cookies">
+          <span class="name" data-i18n="settings.shield.group.cookies"></span>
           <input class="switch" type="checkbox" role="switch" data-group="cookies">
         </label>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.group.annoyances"></span><span class="hint" data-i18n="settings.shield.group.annoyances.hint"></span></span>
+        <label class="row" data-info="settings.shield.group.annoyances">
+          <span class="name" data-i18n="settings.shield.group.annoyances"></span>
           <input class="switch" type="checkbox" role="switch" data-group="annoyances">
         </label>
-        <div class="row">
-          <span class="hint" id="shield-checked"></span>
+        <div class="row" data-info="settings.shield.refresh">
+          <span class="text"><span class="name" data-i18n="settings.shield.refresh"></span><span class="state" id="shield-checked"></span></span>
           <button type="button" class="btn" id="shield-update" data-i18n="settings.shield.update"></button>
         </div>
       </div>
 
       <h3 data-shield-on data-i18n="settings.shield.log"></h3>
       <div class="group" data-shield-on>
-        <label class="row">
-          <span class="text"><span data-i18n="settings.shield.diagnostics"></span><span class="hint" data-i18n="settings.shield.diagnostics.hint"></span></span>
+        <label class="row" data-info="settings.shield.diagnostics">
+          <span class="name" data-i18n="settings.shield.diagnostics"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="shield.diagnostics">
         </label>
         <div class="row stack" id="shield-log-row">
@@ -205,28 +269,26 @@
 
     <section class="part" id="privacy">
       <h2 data-i18n="settings.privacy"></h2>
+      <h3 data-i18n="settings.privacy.clear"></h3>
       <div class="group" id="clear">
-        <div class="row head">
-          <span class="text"><span data-i18n="settings.privacy.clear"></span><span class="hint" data-i18n="settings.privacy.clear.hint"></span></span>
-        </div>
-        <label class="row check">
+        <label class="row check" data-info="settings.privacy.history">
           <input type="checkbox" class="tick" data-clear="history" checked>
-          <span class="text"><span data-i18n="settings.privacy.history"></span><span class="hint" data-i18n="settings.privacy.history.hint"></span></span>
+          <span class="name" data-i18n="settings.privacy.history"></span>
         </label>
-        <label class="row check">
+        <label class="row check" data-info="settings.privacy.cookies">
           <input type="checkbox" class="tick" data-clear="cookies">
-          <span class="text"><span data-i18n="settings.privacy.cookies"></span><span class="hint" data-i18n="settings.privacy.cookies.hint"></span></span>
+          <span class="text"><span class="name" data-i18n="settings.privacy.cookies"></span><span class="state warn" data-i18n="settings.privacy.cookies.warn"></span></span>
         </label>
-        <label class="row check">
+        <label class="row check" data-info="settings.privacy.cache">
           <input type="checkbox" class="tick" data-clear="cache" checked>
-          <span class="text"><span data-i18n="settings.privacy.cache"></span><span class="hint" data-i18n="settings.privacy.cache.hint"></span></span>
+          <span class="name" data-i18n="settings.privacy.cache"></span>
         </label>
-        <label class="row check">
+        <label class="row check" data-info="settings.privacy.downloads">
           <input type="checkbox" class="tick" data-clear="downloads">
-          <span class="text"><span data-i18n="settings.privacy.downloads"></span><span class="hint" data-i18n="settings.privacy.downloads.hint"></span></span>
+          <span class="name" data-i18n="settings.privacy.downloads"></span>
         </label>
         <div class="row">
-          <label for="clear-range" data-i18n="settings.privacy.range"></label>
+          <label class="name" for="clear-range" data-i18n="settings.privacy.range"></label>
           <div class="actions">
             <select id="clear-range">
               <option value="3600" data-i18n="settings.privacy.range.hour"></option>
@@ -241,8 +303,8 @@
       </div>
       <h3 data-i18n="settings.privacy.upkeep"></h3>
       <div class="group">
-        <label class="row">
-          <span class="text"><span data-i18n="settings.privacy.fix_cookies"></span><span class="hint" data-i18n="settings.privacy.fix_cookies.hint"></span></span>
+        <label class="row" data-info="settings.privacy.fix_cookies">
+          <span class="name" data-i18n="settings.privacy.fix_cookies"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="fix_big_cookies">
         </label>
       </div>
@@ -251,12 +313,12 @@
     <section class="part" id="downloads">
       <h2 data-i18n="settings.downloads"></h2>
       <div class="group">
-        <div class="row">
-          <span class="text"><span data-i18n="settings.downloads.folder"></span><span class="hint path" id="downloads-folder"></span></span>
+        <div class="row" data-info="settings.downloads.folder">
+          <span class="text"><span class="name" data-i18n="settings.downloads.folder"></span><span class="state path" id="downloads-folder"></span></span>
           <button type="button" class="btn" id="downloads-change" data-needs="pick_folder" data-i18n="settings.downloads.change"></button>
         </div>
-        <label class="row" data-needs="pick_folder">
-          <span class="text"><span data-i18n="settings.downloads.ask"></span><span class="hint" data-i18n="settings.downloads.ask.hint"></span></span>
+        <label class="row" data-needs="pick_folder" data-info="settings.downloads.ask">
+          <span class="name" data-i18n="settings.downloads.ask"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="downloads.ask">
         </label>
       </div>
@@ -265,14 +327,14 @@
     <section class="part" id="performance" data-needs="sleep">
       <h2 data-i18n="settings.performance"></h2>
       <div class="group">
-        <label class="row">
-          <span class="text"><span data-i18n="settings.sleep_tabs"></span><span class="hint" data-i18n="settings.sleep_tabs.hint"></span></span>
+        <label class="row" data-info="settings.sleep_tabs">
+          <span class="name" data-i18n="settings.sleep_tabs"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="sleep_tabs">
         </label>
-        <label class="row">
-          <span data-i18n="settings.discard_after"></span>
+        <div class="row" id="discard-row" data-info="settings.discard_after">
+          <label class="name" for="discard_after_minutes" data-i18n="settings.discard_after"></label>
           <select id="discard_after_minutes" data-setting="discard_after_minutes" data-number></select>
-        </label>
+        </div>
       </div>
     </section>
 
@@ -287,16 +349,17 @@
       <div class="group">
         <div class="row about">
           <img src="/logo.webp" alt="" width="76" height="40">
-          <span class="text"><span>SKANPro</span><span class="hint" id="version"></span><span class="hint" data-i18n="settings.about.promise"></span></span>
+          <span class="text"><span class="name">SKANPro</span><span class="state" id="version"></span><span class="state" data-i18n="settings.about.promise"></span></span>
         </div>
-        <div class="row">
-          <span class="text"><span data-i18n="settings.update"></span><span class="hint" id="update-state"></span></span>
+        <div class="row" data-info="settings.update">
+          <span class="text"><span class="name" data-i18n="settings.update"></span><span class="state" id="update-state"></span></span>
           <button type="button" class="btn small" id="update-look" data-i18n="settings.update.look"></button>
         </div>
       </div>
     </section>
   </main>
 </div>
+<div id="bubble" class="bubble" role="tooltip" hidden></div>
 <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span></div>
 <script src="/pages.js"></script>
 </body>
