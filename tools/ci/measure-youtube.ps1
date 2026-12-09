@@ -29,12 +29,16 @@
 # kind (tools/ci/regions.cs).
 #
 # With -Long MINUTES (the owner's ask 16: YouTube lags more the longer it
-# is open), only SKANPro and Edge, each for that long: a sample every
-# minute, and every -NextEvery minutes the next video, picked from the
-# page's own list as a person would (YouTube stays one page all along).
-# Each sample adds how soon the page answers (a message to itself, 50
-# times: what a click waits for) and the page's long tasks (50 ms or more)
-# in that minute; SKANPro keeps its trace (out\skanpro-long.trace).
+# is open), SKANPro, the engine alone (bare) and Edge, each for that long:
+# a sample every minute, the video kept playing all along (wound back to
+# its start when it ends). With -NextEvery N, every N minutes the next
+# video instead, picked from the page's own list as a person would
+# (YouTube stays one page all along); on GitHub's machines YouTube asks
+# for a sign-in to prove the visitor is no robot from the second video on
+# (run 48358448329), so that is for a person's own connection. Each sample
+# adds how soon the page answers (a message to itself, 50 times: what a
+# click waits for) and the page's long tasks (50 ms or more) in that
+# minute; SKANPro keeps its trace (out\skanpro-long.trace).
 #
 # Runs in PowerShell 7 (build.yml). Never fails the job. Writes
 # out\youtube.log (a table at the end), out\youtube.csv (a row per process
@@ -48,7 +52,7 @@ param(
     [int]$Warm = 25,
     [string]$Quality = "hd1080",
     [int]$Long = 0,
-    [int]$NextEvery = 3
+    [int]$NextEvery = 0
 )
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
@@ -345,6 +349,18 @@ $LongTasks = @'
   return said;
 })()
 '@
+# The same video kept playing: wound back to its start near its end, and
+# played again if it stands.
+$KeepPlaying = @'
+(function () {
+  var v = document.querySelector('#movie_player video') || document.querySelector('video');
+  if (!v) return 'no video';
+  v.loop = true;
+  if (v.ended || (isFinite(v.duration) && v.duration > 0 && v.currentTime > v.duration - 3)) v.currentTime = 0;
+  if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); return 'played again at ' + Math.round(v.currentTime); }
+  return 'playing at ' + Math.round(v.currentTime) + ' of ' + Math.round(v.duration);
+})()
+'@
 # The next video, from the page's own list of what to watch next, as a
 # person would click it (not a playlist, not a short).
 $NextVideo = @'
@@ -465,7 +481,7 @@ function Sample($browser, $round, $s, $rootId, $folder, $port) {
 function LongRun($browser, $round, $rootId, $folder, $port) {
     [void](Ask $port $LongTasks)
     $began = Get-Date
-    $nextAt = $began.AddMinutes($NextEvery)
+    $nextAt = $began.AddMinutes([math]::Max($NextEvery, 1))
     $minute = 0
     $videos = 1
     while ($minute -lt $Long) {
@@ -475,6 +491,10 @@ function LongRun($browser, $round, $rootId, $folder, $port) {
         if ($wait -gt 0) { Start-Sleep -Seconds $wait }
         Say "  minute $minute (video $videos)"
         Sample $browser $round $minute $rootId $folder $port
+        if ($NextEvery -le 0) {
+            Say "    the video: $(Ask $port $KeepPlaying $true)"
+            continue
+        }
         if ((Get-Date) -ge $nextAt -and $minute -lt $Long) {
             $to = Ask $port $NextVideo $true
             Say "  the next video, picked from the page: $to"
@@ -618,9 +638,9 @@ function Run($browser, $round, $port) {
 $script:adsSeen = 0
 $port = 9400
 if ($Long -gt 0) {
-    Say "Long: $Long minutes each, the next video every $NextEvery minutes"
+    Say "Long: $Long minutes each, $(if ($NextEvery -gt 0) { "the next video every $NextEvery minutes" } else { 'the same video kept playing' })"
     $Rounds = 0
-    foreach ($browser in @("skanpro", "edge")) {
+    foreach ($browser in @("skanpro", "bare", "edge")) {
         $port++
         Run $browser 1 $port
         if ($browser -eq "skanpro" -and -not $script:view) { $script:view = "984x600" }

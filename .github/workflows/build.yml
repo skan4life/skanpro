@@ -19,9 +19,9 @@
 # `youtube` builds SKANPro and the engine alone in a window
 # (crates/skanpro/examples/bare.rs) and measures what each, and Edge, takes
 # for one YouTube video playing (tools/ci/measure-youtube.ps1); findings on
-# the branch `dist-youtube`. With `minutes`, SKANPro and Edge each keep
-# YouTube open that long instead, going on to the next video every three
-# minutes (the owner's ask 16).
+# the branch `dist-youtube`. With `minutes`, SKANPro, the engine alone and
+# Edge each keep one YouTube video playing that long instead (the owner's
+# ask 16).
 name: build
 
 on:
@@ -37,7 +37,7 @@ on:
         type: string
         default: "45"
       minutes:
-        description: "youtube: minutes each of SKANPro and Edge keep YouTube open, the next video every 3 (0: the short measurement)"
+        description: "youtube: minutes each of SKANPro, the engine alone and Edge keep a YouTube video playing (0: the short measurement)"
         type: string
         default: "0"
 
