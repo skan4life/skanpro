@@ -25,7 +25,7 @@ its own.
 ## Layout (logical pixels)
 ```
 +--------------------------------------------------------------------------+
-| <  >  R            [  lock  youtube.com               ]      S 12  ...  _ # X |  top bar, 44
+| (<  >  R)          [  lock  youtube.com               ]     (S 12  ...) _ # X |  top bar, 38
 +--------------------------------------------------------------------------+
 |                                                                          |
 |                               web page                                   |
@@ -38,7 +38,34 @@ its own.
   (max width 720); Shield button with the page's blocked count and the menu
   button on the right; then the caption buttons on Windows. macOS keeps its
   traffic lights on the left, so the navigation buttons start after an inset.
+- Since D-092 the top bar (38 high) has no strip of its own and no hairline
+  under it: its ground is the colour at the top of the page in front (the
+  theme's on SKANPro's own pages, under a store theme, where the page gives
+  none, or with `top_follows_page` off), fading over about 150 ms. Back,
+  forward and reload share one glass pill, the buttons right of the
+  address another (30 high, radius 15): shadow 4 px blur 1 px down, the
+  theme's top colour at 96 %, the dock's pill colour, its shine from 45 %
+  to nothing downwards, a 1 px rim in the pill edge colour. The right pill's
+  left edge follows a spring (420/26) as buttons come and go. Hover and
+  press glows are round (2.5 px in from the button, pressed 90 %). Caption
+  buttons: ink #1B1B1F on a ground lighter than luminance 0.36, else
+  #F2F2F5; hover is that ink at 9 %, press 16 %, close red as before.
+- The address pill: 30 high, the theme's top colour under its surface, a
+  pill-edge rim and a shadow (4 px blur, 1 px down; 7 px and 2 px raised).
+  Under the pointer it swells 14 px wider and 2.8 px taller around its
+  middle on the bouncy spring (380/18), its surface halfway to the focused
+  one; pressed, it opens to its wide size on a spring (420/26) that
+  overshoots about 8 %.
 - Dock strip: a centred pill that holds one tile per tab and a "+" tile.
+- A page's size (D-090): while it is not the default, a capsule at the
+  right end of the address pill, 4 px in from its edges: a 13 px
+  magnifier (plus when bigger, minus when smaller), 3 px, "110%" in
+  11.5 px semibold, 7 px padding each side. Accent at 22 % (dark) or
+  13 % (light), its ink the accent mixed into the text colour; it glows
+  under the pointer and dips to 92 % under a press. It pops in from 30 %
+  with a spring, bounces on every change, shrinks to nothing at the
+  default (jumps with less motion), and the address's text makes room for
+  it as it grows. Not shown while the address is being typed in.
 
 ## Dock geometry
 | Preset  | strip | pill | tile | active chip max |
@@ -88,7 +115,9 @@ Where the shell has no window over the page, the system's menus stay.
 - The shield: how much was kept out of the page in front (a line that only
   says so), Pause on this site or the way back, a rule, Open SKANFkinAD.
   Where the dock floats, the shield button opens SKANFkinAD's panel
-  instead.
+  instead: the count and the switch for this site, then two lines that
+  turn the panel to its settings and to its log, with a back arrow; only
+  the settings' last line opens the settings page (D-102).
 - A page, by a right click: SKANPro's lines for what was clicked first (a
   link: Open in new tab, Open in incognito window; a picture: Search image
   with Google Lens, with the search icon; a video: Search this frame with
@@ -101,6 +130,17 @@ that keeps it inside the window. The button's menus hang under the button
 with their right edges in line, a tab's menu above the tab with their left
 edges in line. A click on a menu's own button closes it. macOS has no
 menus yet.
+
+## Settings
+One centred column of groups beside a side list of the parts (a row of
+icons under 860 px), a search at the top, and one memorable thing: a small
+SKANPro at the top of Appearance that shows the theme, colour, new tab
+picture and dock as they are chosen (D-100). Every setting has an info dot
+after its name (D-101): pressed, it says what the setting is, what on does
+and what off does, the current one ringed. A new row needs `data-info`
+with its key, a `.name`, its control, and the words `<key>.on`,
+`<key>.off` (and `<key>.hint` when it needs a sentence of what it is) in
+both languages. Long choices open a menu of ours, never the system's.
 
 ## Motion
 All motion is a damped spring integrated per frame; nothing uses fixed-time

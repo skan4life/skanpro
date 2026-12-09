@@ -175,7 +175,7 @@ impl App {
             State::Done => size(d.total.max(d.received)),
             State::Cancelled => t.t("downloads.cancelled").to_string(),
             State::Failed => {
-                let known = ["network", "disk_full", "denied", "file", "unsafe", "forbidden", "server", "interrupted"];
+                let known = ["network", "disk_full", "denied", "file", "unsafe", "forbidden", "server", "interrupted", "video_format", "video_protected"];
                 let reason = if known.contains(&d.reason.as_str()) { d.reason.as_str() } else { "failed" };
                 t.t(&format!("downloads.failed.{reason}")).to_string()
             }
@@ -186,6 +186,12 @@ impl App {
     /// cancelled).
     fn key_of(&self, id: u64) -> Option<u64> {
         self.download_keys.iter().find(|(_, v)| **v == id).map(|(k, _)| *k)
+    }
+
+    /// It can be paused and go on: SKANPro's own video downloads always,
+    /// the engine's where the engine can.
+    fn can_pause(&self, id: u64) -> bool {
+        self.key_of(id).is_some_and(|key| cfg!(windows) || crate::video::is_ours(key))
     }
 
     /// What the panel shows: the latest downloads.
@@ -203,7 +209,7 @@ impl App {
                 // A file that has gone can only be downloaded again.
                 state: if self.is_missing(d) { RowState::Cancelled } else { row_state(d.state) },
                 fraction: d.fraction(),
-                can_pause: cfg!(windows) && self.key_of(d.id).is_some(),
+                can_pause: self.can_pause(d.id),
             })
             .collect();
         DownloadsInfo {
@@ -235,7 +241,7 @@ impl App {
                     "fraction": d.fraction(),
                     "status": self.download_status(d),
                     "started": d.started,
-                    "can_pause": cfg!(windows) && self.key_of(d.id).is_some(),
+                    "can_pause": self.can_pause(d.id),
                     "ext": ending,
                     "tint": css(theme.tint_for(&ending)),
                 })
@@ -344,6 +350,9 @@ impl App {
 
     fn download_action(&mut self, id: u64, action: Action) {
         let Some(key) = self.key_of(id) else { return };
+        if self.video_action(key, action) {
+            return;
+        }
         let worked = self.ui.as_ref().is_some_and(|ui| ui.host.download_action(key, action));
         trace::note(&format!("download-action\t{action:?}\t{}", if worked { "done" } else { "refused" }));
     }
@@ -353,9 +362,18 @@ impl App {
     /// closes again once the download has started.
     fn retry_download(&mut self, id: u64) {
         if let Some(key) = self.key_of(id) {
-            if self.ui.as_ref().is_some_and(|ui| ui.host.download_action(key, Action::Resume)) {
+            if crate::video::is_ours(key) {
+                if self.video.act(key, Action::Resume, &self.proxy) {
+                    trace::note("download-action\tResume\tdone");
+                    return;
+                }
+            } else if self.ui.as_ref().is_some_and(|ui| ui.host.download_action(key, Action::Resume)) {
                 return;
             }
+        }
+        // A video download whose download is gone: its page finds it again.
+        if self.video_again(id) {
+            return;
         }
         let Some(url) = self.downloads.get(id).map(|d| d.url.clone()).filter(|u| is_web(u)) else { return };
         self.downloads.remove(id);
@@ -406,11 +424,13 @@ impl App {
             "downloads.cancel" => self.download_action(id, Action::Cancel),
             "downloads.retry" => self.retry_download(id),
             "downloads.remove" => {
+                self.forget_stopped_videos(Some(id));
                 self.downloads.remove(id);
                 self.touch();
                 self.downloads_changed(false, true);
             }
             "downloads.clear" => {
+                self.forget_stopped_videos(None);
                 self.downloads.clear_since(0);
                 self.touch();
                 self.downloads_changed(false, true);
@@ -418,6 +438,22 @@ impl App {
             "downloads.folder" => platform::open_file(&self.download_rule().folder()),
             "downloads.look" => self.look_for_missing(),
             _ => {}
+        }
+    }
+
+    /// Video downloads of ours that stopped short (failed) and leave the
+    /// list (`id`, or all): what they had fetched goes too.
+    fn forget_stopped_videos(&mut self, id: Option<u64>) {
+        let keys: Vec<u64> = self
+            .download_keys
+            .iter()
+            .filter(|(key, d)| crate::video::is_ours(**key) && id.is_none_or(|id| id == **d))
+            .filter(|(_, d)| self.downloads.get(**d).is_some_and(|d| !d.state.active()))
+            .map(|(key, _)| *key)
+            .collect();
+        for key in keys {
+            self.download_keys.remove(&key);
+            self.video_forget(key);
         }
     }
 

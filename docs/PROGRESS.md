@@ -7,7 +7,7 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17. Since D-089 SKANPro draws every menu itself, a page's right-click menu too, with Google Lens on pictures and videos (not yet run on Windows); macOS glue compiles but has never run, and has no menus |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17. Since D-089 SKANPro draws every menu itself, a page's right-click menu too, with Google Lens on pictures and videos (run 42: menus work; Google answered the form with 403, so since D-091 the browser posts it itself, not yet run). A page's size with Ctrl and the wheel, shown in the address field and kept per site (D-090, not yet run on Windows); macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 seconds that keeps the processor busy naps (the engine freezes its page) and is woken before it is wanted, by the pointer on its tile or Ctrl going down (D-086, since 0.4.6; before, 5 minutes as Chrome does, D-077): with three busy pages among nine tabs out of sight the engine's processor time fell from about 8 s to under 0.2 s in 10 s, coming back 33 to 60 ms with nothing loaded again. Quiet pages stay awake: napping them only pages memory out (RESEARCH.md 13.5). Downloads in parts were measured and not turned on (D-087). The task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Since 0.4.5 YouTube is told of AV1 only where the graphics card decodes it, so that it sends VP9 or H.264, which his card decodes (D-084; on the test machine YouTube sent VP9 to every browser, so its effect is not measured there), and the shell's frames begin on the screen's refresh, up to 500 Hz (D-085: 710 of 710 frames on time against 11 late of 699 by the old timer, RESEARCH.md 12.4). Not started: Mica |
 | M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
@@ -429,7 +429,8 @@ that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 41 Windows runs used so far (18 to 29 minutes each now,
+CI budget: 42 Windows runs used so far by this branch, and about one
+each by the threads of his 18 asks (18 to 38 minutes each now,
 billed double) and 2 macOS runs (the first window spike, a minute each,
 billed tenfold), one memory measurement (`target=measure`, run
 48172337969) and five of a YouTube video (`target=youtube`, about 20
@@ -440,6 +441,113 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: the top bar on the page's colour, ask 5)
+- D-092: the top bar has no strip of its own. Its ground takes the colour
+  at the top of the page in front (page.js reads it from the computed
+  styles 6 px down at three points, after a frame so it never forces a
+  layout; the app takes only `#rrggbb`, per tab and per site), SKANPro's
+  own pages and store themes keep the theme's. Back/forward/reload and the
+  buttons right of the address sit in glass pills like the dock's; the
+  caption buttons take dark or light ink by the ground. The address pill
+  is 30 high, swells under the pointer on a bouncy spring, and opens wide
+  with an overshoot when pressed. Setting `top_follows_page` (on), in
+  Appearance with its dot.
+- Tests: app 184 (+1), core 136 (+1), UI 50 (+1 snapshot test,
+  `snapshot_zoom` now lets the pointer leave the pill first); mini-e2e 87
+  (13 new "top colour" checks); pages-e2e all passed; clippy clean on
+  Linux, Windows and macOS. Smoke: a band part at the end of the zoom part
+  (`www/band.html`, shots 26j/26k); the store theme part reads the bar on
+  the same page before and after the theme.
+- Not yet run on Windows.
+
+### 2026-12-09 (sixteenth session, continued: run 42, a page's size, Lens posted by the browser)
+- Windows run 42 (48347256161 at 1b346d2, the menus of D-089): 386
+  passed, 8 failed. Read line by line: several page-menu checks compared
+  the trace's kind with its fields (`Lines` keeps the kind; the new
+  `Told` strips it), so some failed and some passed for nothing; the
+  engine's picture-in-picture line is named `pictureInPciture` by runtime
+  158, so the video's menu had two mini player lines (`menus.rs` knows
+  both names now); Google answered Lens with its 403 page for a picture
+  and a video's frame alike; a picture's address did not reach the menu
+  once (now traced as `page-menu-target`); the hidden page's timer ticked
+  41 times in 103 s, so its check asks for 15.
+- D-091: Lens's form is posted by the browser itself, as the first page
+  of a new tab (`NavigateWithWebResourceRequest`), no page of SKANPro's
+  behind it, and without Chrome's entry point in the address.
+  `assets/pages/lens.js` and the `/lens/` page are gone; a test checks
+  that every page of ours keeps `form-action 'none'`. The trace says what
+  came back for a form or a document that was not a plain answer
+  (`doc-response`). Whether Google answers the test machine is run 43's
+  to say; if not, the owner's PC.
+- D-090 (his ask 2): a page's size with Ctrl and the wheel or the keys,
+  kept for each site in `zoom.json`, a capsule at the right end of the
+  address field ("110%", pressed: back to the default; the wheel over it
+  steps), and in the settings the default size, a switch to keep sizes per
+  site and the list of sites with "Quên" (`skanpro-core/src/zoom.rs`,
+  `app/zoom.rs`, the top bar's capsule, RESEARCH 16). New smoke part on
+  `www/zoom.html` (shots 26h, 26i).
+- Tests: `cargo test --workspace` 381 passed (166 app, 133 core, 38
+  Shield, 44 UI); clippy clean on Linux, Windows and macOS; pages-e2e
+  passed (the eyes' reduced-motion check failed once, a known flake the
+  new tab thread fixed); `check-ps.py` clean. Not yet run on Windows.
+### 2026-12-09 (settings thread: SKANFkinAD's settings in its panel, the settings page made again, info dots; asks 7, 8, 15)
+- Branch `claude/project-thread-2p8mco`, from d1b2027. For the integration
+  thread to merge, check on Windows and release.
+- The settings page made again (D-100): side list and one column, a search
+  that ignores Vietnamese marks, a small SKANPro at the top of Appearance
+  that changes with the theme, colour, picture and dock, menus of ours for
+  long choices, a pressed feel on every control.
+- An info dot after every setting (D-101): what it is, what on does, what
+  off does, the current one ringed. Every switch has `.on` and `.off`
+  words in en and vi.
+- SKANFkinAD's panel holds its settings and its log (D-102): the panel's
+  two lines turn it to them; only its last line opens the page. Snapshots
+  `panel-settings-*`, `panel-log-*`, `panel-settings-short*`.
+- Two new settings (D-103): `dock_tuck` and `mini_button`, both on.
+- The new tab page's eyes no longer follow the pointer before the page is
+  booted (`look()` waits for `state`): the engine's own pointer move at the
+  first layout made the reduced-motion check flaky.
+- Rows other threads add the old way get their dot by themselves, and a
+  hint "Bật: ... Tắt: ..." splits into the two cases (D-101); any other
+  Shield switch with words shows in the panel (D-102).
+- Windows smoke test: the panel section walks the new faces (31 to 31d).
+  Run 54 (48350941716) at 022aff9, merged with 0.4.7 (1b346d2).
+- Tests after the merge with 0.4.7: `cargo test --workspace` passed (166
+  app, 122 core, 38 Shield, 44 UI); clippy clean on Linux, Windows and
+  macOS; `tools/dev/pages-e2e.sh` all passed; `tools/dev/mini-e2e.sh` 0
+  failed; `tools/dev/smoke-linux.sh` 90 of 90.
+### 2026-12-09 (video download thread, "Thêm tải video chất lượng gốc": ask 14)
+- The owner asked for a small download button on pages with a video, the
+  qualities the video really has up to 4K and the original, picked from a
+  menu. Built (D-120): a top bar button while the page in front has a
+  video, its panel of qualities (largest first, the original marked, then
+  the sound alone), a button on the video itself under the mini player's
+  (D-122, setting `downloads.video_button`), and the download in the
+  downloads list with pause, resume, cancel and retry.
+- New crate `skanpro-media`: HLS and DASH read into qualities, and
+  fragmented MP4, MPEG-TS and packed audio joined into one MP4 without
+  re-encoding. App side `crates/skanpro/src/video/` (finding, fetching four
+  pieces at a time, resuming), `app/video.rs`, `assets/scripts/grab.js`,
+  `skanpro-ui/src/videopanel.rs`, `Icon::Video`, `TopButton::Video`.
+- Never downloaded (D-121): YouTube (the owner's choice on a card, 17:08
+  Berlin), DRM, encrypted HLS, live broadcasts; the panel says why.
+- Tested: `cargo test --workspace` (the joining against ffprobe; nine end
+  to end downloads through a local server in `video/served.rs`: HLS fMP4
+  with its sound apart, DASH, TS, a plain MP4 with and without parts,
+  pause and go on, AES-128 refused, a server saying no, the referrer);
+  `tools/dev/mini-e2e.sh` (the button on the video, `grab.js` in
+  Chromium); `tools/dev/pages-e2e.sh` (one known flaky check on the new
+  tab page's eyes, not touched here); UI snapshots `video-*.png`; clippy
+  on Linux, Windows and macOS. Windows smoke: a section with
+  `tools/ci/www/video.html` and a three-second HLS stream in
+  `tools/ci/www/video/`.
+- Not yet: macOS and Linux have no panels over the page, so the button
+  does not show there; cookies are only asked of WebView2.
+- Windows run 50 (48348233637) at 5c6e4c0, merged with 1b346d2 (0.4.7):
+  all 7 video checks passed (the engine saw the playlist, the button,
+  180p/90p/sound alone, one MP4 with avc1 and mp4a, no pieces left);
+  shots 26v and 26w. 7 failed, all in the page menu and Google Lens part
+  (D-089), the same 7 as run 49 at 1b346d2 on the integration branch.
 ### 2026-12-09 (sixteenth session, continued: his 18 asks; the menus and Google Lens)
 - He sent 18 asks at 16:04 Berlin and asked for them to be shared out
   over several threads and put together after. Five threads took asks 3,
@@ -973,7 +1081,7 @@ and takes a few minutes; those runs are not counted here.
   ms ticks), racing the press on its way through the engine to the app;
   one was lost in the switch. Now timed to 60 ms by a stopwatch, inside
   the view's 90 ms, and the app writes `newtab-hold` when it takes the
-  keyboard (RESEARCH 15.2). The address bar variant passed.
+  keyboard (RESEARCH 17.2). The address bar variant passed.
 - Tests, after merging the integration branch at 1b346d2: `cargo test
   --workspace` 385 passed (175 app, 129 core, 38 Shield, 43 UI); clippy
   clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh` 260 of 260

@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2Profile4, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2_19, ICoreWebView2_22, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+    ICoreWebView2, ICoreWebView2Environment, ICoreWebView2Environment2, ICoreWebView2Profile4, ICoreWebView2_2, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2WebResourceRequestedEventArgs2, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2_19, ICoreWebView2_22, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
     ICoreWebView2_8, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
@@ -60,7 +60,7 @@ use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, CoreWebView2CustomSchemeRegistration, CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
     CapturePreviewCompletedHandler, ContentLoadingEventHandler, ContextMenuRequestedEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, ProcessFailedEventHandler, SetPermissionStateCompletedHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
-    WindowCloseRequestedEventHandler,
+    WebResourceResponseReceivedEventHandler, WindowCloseRequestedEventHandler, ZoomFactorChangedEventHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{FILETIME, HWND, POINT, RECT};
@@ -68,7 +68,7 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFr
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RCONTROL, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RCONTROL, VK_SHIFT};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowRect, KillTimer, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, MSG,
@@ -210,7 +210,15 @@ pub struct ViewState {
     /// its own way (D-089), by its number, until the menu closes: the
     /// engine waits on it.
     menu: RefCell<Option<(u64, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2Deferral)>>,
+    /// When the person last pressed Ctrl+plus or Ctrl+minus in the page
+    /// (D-090). The engine makes the page bigger or smaller for it, and
+    /// says so, maybe after Ctrl is up again: that word is the person's.
+    zoom_key: Cell<Option<Instant>>,
 }
+
+/// How long a zoom key pressed in a page vouches for the engine's next
+/// word on the page's size.
+const ZOOM_KEY_MEMORY: Duration = Duration::from_millis(1500);
 
 /// Something that waits for a script: whose it is (for the trace), and how
 /// it goes on.
@@ -1108,6 +1116,7 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
         let mut token = 0i64;
 
         let on_key = send.clone();
+        let keyed = state.clone();
         controller.add_AcceleratorKeyPressed(
             &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
@@ -1134,6 +1143,9 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                 // The engine's own, and the page's first (page.js reports
                 // the press when the page leaves it alone).
                 if command.engine_does_it() || command.page_first() {
+                    if matches!(command, keys::Command::ZoomIn | keys::Command::ZoomOut) {
+                        keyed.zoom_key.set(Some(Instant::now()));
+                    }
                     return Ok(());
                 }
                 // Ours, held down or not; but a held key acts once.
@@ -1149,7 +1161,8 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
         )?;
 
         // wry reports a page load once its first bytes are in; the dock
-        // should show the tab working from the click on.
+        // should show the tab working from the click on. Where it goes
+        // tells whether a size the person made goes with it (D-090).
         let on_start = send.clone();
         core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
@@ -1157,12 +1170,70 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                 let mut cancelled = BOOL::default();
                 args.Cancel(&mut cancelled)?;
                 if !cancelled.as_bool() {
-                    on_start(WebEvent::Navigating);
+                    let mut uri = PWSTR::null();
+                    args.Uri(&mut uri)?;
+                    on_start(WebEvent::Navigating(take_pwstr(uri)));
                 }
                 Ok(())
             })),
             &mut token,
         )?;
+
+        // The page's size changed (D-090): by SKANPro, by the engine going
+        // back to the view's own size on a new page, or by the person
+        // (Ctrl+wheel, Ctrl+plus, Ctrl+minus), who holds Ctrl for it or has
+        // just pressed one of those keys.
+        let on_zoom = send.clone();
+        let zoomed = state.clone();
+        controller.add_ZoomFactorChanged(
+            &ZoomFactorChangedEventHandler::create(Box::new(move |controller, _| {
+                let Some(controller) = controller else { return Ok(()) };
+                let mut factor = 1.0f64;
+                controller.ZoomFactor(&mut factor)?;
+                let keyed = zoomed.zoom_key.take().is_some_and(|at| at.elapsed() < ZOOM_KEY_MEMORY);
+                let by_person = keyed || GetAsyncKeyState(i32::from(VK_CONTROL.0)) < 0;
+                on_zoom(WebEvent::Zoom { factor, by_person });
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        // For the trace only, as every response passes through here: what
+        // came back for a document (a tab's or a frame's) that was not a
+        // plain answer, and for every form a document sent (D-091).
+        if trace::on() {
+            if let Ok(core) = core.cast::<ICoreWebView2_2>() {
+                core.add_WebResourceResponseReceived(
+                    &WebResourceResponseReceivedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let read = |get: &dyn Fn(*mut PWSTR) -> windows::core::Result<()>| -> String {
+                            let mut value = PWSTR::null();
+                            match get(&mut value) {
+                                Ok(()) => take_pwstr(value).chars().filter(|c| !c.is_control()).collect(),
+                                Err(_) => String::new(),
+                            }
+                        };
+                        let request = args.Request()?;
+                        let method = read(&|v| request.Method(v));
+                        let dest = request.Headers().map(|h| read(&|v| h.GetHeader(&HSTRING::from("Sec-Fetch-Dest"), v))).unwrap_or_default();
+                        let response = args.Response()?;
+                        let mut status = 0i32;
+                        response.StatusCode(&mut status)?;
+                        let document = dest == "document" || dest == "iframe";
+                        if (method == "POST" && (document || dest.is_empty())) || (document && status >= 300) {
+                            let to = if (300..400).contains(&status) {
+                                response.Headers().map(|h| read(&|v| h.GetHeader(&HSTRING::from("Location"), v))).unwrap_or_default()
+                            } else {
+                                String::new()
+                            };
+                            trace::note(&format!("doc-response\t{method}\t{status}\t{dest}\t{}\t{to}", read(&|v| request.Uri(v))));
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+            }
+        }
 
         let asking = state.clone();
         core.add_NewWindowRequested(
@@ -1320,6 +1391,20 @@ unsafe fn read_menu(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> window
         };
         let link = text(&|v| target.HasLinkUri(v), &|v| target.LinkUri(v)).filter(|url| url.starts_with("https://") || url.starts_with("http://"));
         let source = text(&|v| target.HasSourceUri(v), &|v| target.SourceUri(v));
+        if trace::on() {
+            // What the engine says the menu is about: the schemes of the
+            // addresses only, never the addresses.
+            let mut has = BOOL::default();
+            let said = match target.HasSourceUri(&mut has) {
+                Ok(()) if has.as_bool() => "has-source",
+                Ok(()) => "no-source",
+                Err(_) => "source-unknown",
+            };
+            let scheme = |url: &Option<String>| -> String {
+                url.as_deref().and_then(|u| u.split_once(':')).map_or("-".to_string(), |(s, _)| s.chars().filter(char::is_ascii_alphanumeric).take(12).collect())
+            };
+            trace::note(&format!("page-menu-target\t{}\tlink {}\tsource {} ({said})", kind.0, scheme(&link), scheme(&source)));
+        }
         let selection = text(&|v| target.HasSelection(v), &|v| target.SelectionText(v));
         let mut editable = BOOL::default();
         target.IsEditable(&mut editable)?;
@@ -1486,6 +1571,24 @@ pub fn set_in_front(webview: &WebView, front: bool) {
     }
 }
 
+/// Post a form to `url` as the tab's next page, as the browser itself
+/// (D-091): Chrome's own menu sends a picture to Google Lens this way. No
+/// page is behind it, so no page's origin goes with it, and the answer is
+/// the first page in the tab's history.
+pub fn navigate_post(webview: &WebView, url: &str, post: &crate::web::Post) -> Result<(), String> {
+    unsafe {
+        let run = || -> windows::core::Result<()> {
+            let core: ICoreWebView2_2 = webview.controller().CoreWebView2()?.cast()?;
+            let environment: ICoreWebView2Environment2 = core.Environment()?.cast()?;
+            let body = SHCreateMemStream(Some(&post.body)).ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_OUTOFMEMORY))?;
+            let headers = HSTRING::from(format!("Content-Type: {}", post.content_type));
+            let request = environment.CreateWebResourceRequest(&HSTRING::from(url), &HSTRING::from("POST"), &body, &headers)?;
+            core.NavigateWithWebResourceRequest(&request)
+        };
+        run().map_err(|e| e.to_string())
+    }
+}
+
 /// Freeze the page of a view that is not shown (D-075, RESEARCH 11): the
 /// engine pauses its timers and animations, keeps its CPU down and lets the
 /// system reuse its memory. The page is not reloaded: it wakes by itself
@@ -1506,6 +1609,69 @@ pub fn freeze(webview: &WebView, done: Box<dyn FnOnce(bool)>) {
             done(false);
         }
     }
+}
+
+/// The engine's cookies for each of `urls` (D-120), as a `Cookie` header
+/// to that address would carry them (`name=value; ...`), asked one after
+/// another and told to `done` on this thread. An address whose cookies
+/// cannot be had is left out.
+pub fn cookies(webview: &WebView, urls: Vec<String>, done: crate::platform::CookiesDone) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2;
+    let manager = unsafe { webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_2>()).and_then(|core| core.CookieManager()) };
+    match manager {
+        Ok(manager) => next_cookies(manager, urls, Vec::new(), done),
+        Err(_) => done(Vec::new()),
+    }
+}
+
+type CookiesLeft = (Vec<String>, Vec<(String, String)>, crate::platform::CookiesDone);
+
+fn next_cookies(
+    manager: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieManager,
+    mut left: Vec<String>,
+    got: Vec<(String, String)>,
+    done: crate::platform::CookiesDone,
+) {
+    let Some(url) = left.pop() else { return done(got) };
+    let state: Rc<RefCell<Option<CookiesLeft>>> = Rc::new(RefCell::new(Some((left, got, done))));
+    let (later, again, asked_for) = (state.clone(), manager.clone(), url.clone());
+    let handler = webview2_com::GetCookiesCompletedHandler::create(Box::new(move |result, list| {
+        let Some((left, mut got, done)) = later.borrow_mut().take() else { return Ok(()) };
+        if let (Ok(()), Some(list)) = (result, list) {
+            let header = unsafe { cookie_header(&list) };
+            if !header.is_empty() {
+                got.push((asked_for, header));
+            }
+        }
+        next_cookies(again, left, got, done);
+        Ok(())
+    }));
+    let uri = HSTRING::from(url.as_str());
+    if unsafe { manager.GetCookies(&uri, &handler) }.is_err() {
+        if let Some((left, got, done)) = state.borrow_mut().take() {
+            next_cookies(manager, left, got, done);
+        }
+    }
+}
+
+/// A cookie list as a `Cookie` header carries it.
+unsafe fn cookie_header(list: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieList) -> String {
+    let mut count = 0u32;
+    if unsafe { list.Count(&mut count) }.is_err() {
+        return String::new();
+    }
+    let mut parts = Vec::new();
+    for i in 0..count.min(300) {
+        let Ok(cookie) = (unsafe { list.GetValueAtIndex(i) }) else { continue };
+        let (mut name, mut value) = (PWSTR::null(), PWSTR::null());
+        let named = unsafe { cookie.Name(&mut name) }.is_ok();
+        let valued = unsafe { cookie.Value(&mut value) }.is_ok();
+        let (name, value) = (take_pwstr(name), take_pwstr(value));
+        if named && valued && !name.is_empty() {
+            parts.push(format!("{name}={value}"));
+        }
+    }
+    parts.join("; ")
 }
 
 /// Wake a page that `freeze` froze while it is still out of sight (D-086),

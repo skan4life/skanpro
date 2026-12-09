@@ -5,16 +5,13 @@
 //! the picture is got here: fetched again from its address, taken from a
 //! `data:` address, or cut out of what the page shows when neither works
 //! (a video's frame, a picture drawn on a canvas). It is made no bigger
-//! than Lens looks at, as Chrome does, and held for one page of ours at an
-//! address nobody else is told (`skanpro://localhost/lens/<token>`). That
-//! page carries the picture and posts it to Lens as a form while it is
-//! still being read, the way a person uploading a picture there would; a
-//! form sent before the page has finished loading takes the page's place in
-//! the tab's history, so Back never comes to it.
+//! than Lens looks at, as Chrome does, and the browser itself posts it to
+//! Lens as a form, in a new tab, the way Chrome's own menu sends it (D-091):
+//! no page of anybody's sends it, so Lens hears from no page's origin, the
+//! picture is held nowhere, and the tab's history starts at Lens's answer.
 
 use image::{DynamicImage, ImageFormat};
 use std::io::Cursor;
-use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// How far a search has come (`UserEvent::Lens`): the steps that take a
@@ -51,75 +48,35 @@ pub const SIDE: u32 = 1600;
 /// Where Lens takes a picture's bytes.
 pub const UPLOAD: &str = "https://lens.google.com/v3/upload";
 
-struct Held {
-    token: String,
-    mime: &'static str,
-    bytes: Vec<u8>,
-    /// The language Lens answers in.
-    lang: String,
-    /// When the search began, in milliseconds since 1970 (Lens asks).
-    at: u128,
+/// The request that sends a picture to Lens: posted by the browser
+/// itself, in a new tab.
+pub struct Upload {
+    pub url: String,
+    pub post: crate::web::Post,
 }
 
-/// The one picture held for Lens: the last one asked for.
-static HELD: Mutex<Option<Held>> = Mutex::new(None);
-
-/// Hold a picture for Lens; the address of the page that sends it. `lang`:
-/// the language Lens answers in ("vi").
-pub fn hold(mime: &'static str, bytes: Vec<u8>, lang: &str) -> String {
-    let token = crate::wallpaper::token();
-    let page = format!("skanpro://localhost/lens/{token}");
+/// The request that sends a picture (as `prepare` made it) to Lens: the
+/// picture as the one part of a form, as Lens's own upload form sends it,
+/// and in the address the language the answer is wanted in, when the
+/// search began, and how big the answer will be shown (`view`, the page's
+/// size in pixels), as Chrome tells Lens. Nothing names Chrome or any other
+/// browser's menu: SKANPro has no word with Google about that.
+pub fn upload(mime: &'static str, bytes: &[u8], lang: &str, view: (u32, u32)) -> Upload {
     let lang: String = lang.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(16).collect();
     let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    *HELD.lock().unwrap_or_else(|e| e.into_inner()) = Some(Held { token, mime, bytes, lang, at });
-    page
-}
-
-/// The page at this address (`/lens/<token>`): the one that sends the held
-/// picture, once. Asked again (reloaded, or come back to some other way),
-/// it is the page that sends nothing and makes way for a new tab page.
-pub fn page(path: &str) -> String {
-    let token = path.strip_prefix("/lens/").unwrap_or("");
-    let held = {
-        let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
-        if held.as_ref().is_some_and(|h| !token.is_empty() && h.token == token) {
-            held.take()
-        } else {
-            None
-        }
-    };
-    match held {
-        Some(held) => {
-            crate::trace::note(&format!("lens\tsent\t{}\t{}", held.mime, held.bytes.len()));
-            sending(&held)
-        }
-        None => {
-            crate::trace::note("lens\tnothing-held");
-            shell("")
-        }
-    }
-}
-
-fn sending(held: &Held) -> String {
-    use base64::Engine;
-    let data = base64::engine::general_purpose::STANDARD.encode(&held.bytes);
-    let action = format!("{UPLOAD}?ep=ccm&amp;re=df&amp;s=4&amp;hl={}&amp;st={}", held.lang, held.at);
-    let name = match held.mime {
+    let url = format!("{UPLOAD}?hl={lang}&st={at}&vpw={}&vph={}", view.0, view.1);
+    let name = match mime {
         "image/png" => "image.png",
         "image/webp" => "image.webp",
         _ => "image.jpg",
     };
-    shell(&format!(
-        r#"<form id="send" method="post" enctype="multipart/form-data" action="{action}"><input type="file" name="encoded_image" hidden></form><script type="text/plain" id="picture" data-type="{}" data-name="{name}">{data}</script>"#,
-        held.mime
-    ))
-}
-
-/// The page around what it holds; its script (`lens.js`) does the rest.
-fn shell(inside: &str) -> String {
-    format!(
-        r#"<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Google Lens</title><style>html,body{{margin:0;height:100%;background:transparent}}body{{display:grid;place-items:center}}.ring{{width:28px;height:28px;border-radius:50%;border:3px solid rgba(128,128,128,.25);border-top-color:rgba(128,128,128,.8);animation:turn .8s linear infinite}}@keyframes turn{{to{{transform:rotate(1turn)}}}}@media (prefers-reduced-motion:reduce){{.ring{{animation:none}}}}</style></head><body><div class="ring"></div>{inside}<script src="/lens.js"></script></body></html>"#
-    )
+    // 128 bits no picture is likely to hold.
+    let boundary = format!("----SKANProLens{}", crate::wallpaper::token());
+    let mut body = Vec::with_capacity(bytes.len() + 256);
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"encoded_image\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    Upload { url, post: crate::web::Post { content_type: format!("multipart/form-data; boundary={boundary}"), body } }
 }
 
 /// The kinds of picture Lens takes as they are.
@@ -254,46 +211,33 @@ mod tests {
         (picture.width(), picture.height())
     }
 
-    /// One test at a time holds a picture: there is one place for it.
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
+    /// The form as Lens's own upload form sends it: the picture as its one
+    /// part, named and typed, between boundaries no picture holds; the
+    /// language made safe for an address.
     #[test]
-    fn a_held_picture_is_sent_by_its_own_page_once() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let page = hold("image/png", vec![1, 2, 3], "vi\"><script>");
-        let token = page.strip_prefix("skanpro://localhost/lens/").unwrap();
-        assert_eq!(token.len(), 32);
-        // Someone else's address gets the page that sends nothing.
-        let other = super::page("/lens/someone-elses");
-        assert!(!other.contains("encoded_image") && other.contains("/lens.js"));
-        let sending = super::page(&format!("/lens/{token}"));
-        assert!(sending.contains(r#"action="https://lens.google.com/v3/upload?ep=ccm&amp;re=df&amp;s=4&amp;hl=viscript&amp;st="#), "{sending}");
-        assert!(sending.contains(r#"name="encoded_image""#));
-        assert!(sending.contains(r#"data-type="image/png" data-name="image.png">AQID</script>"#), "{sending}");
-        // Once only.
-        assert!(!super::page(&format!("/lens/{token}")).contains("encoded_image"));
-        assert!(!super::page("/lens/").contains("encoded_image"));
-    }
-
-    /// The page as the app serves it, with its policy, and the picture it
-    /// sends: written to target/lens/ for tools/dev/pages-e2e to try in a
-    /// real engine.
-    #[test]
-    fn the_sending_page_is_written_out_for_the_pages_test() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    fn the_picture_goes_as_the_one_part_of_a_form() {
         let picture = png(64, 48);
-        let address = hold("image/png", picture.clone(), "vi");
-        let request = wry::http::Request::builder().uri(address).body(Vec::new()).unwrap();
-        let response = crate::pages::respond(&request);
-        assert_eq!(response.status(), wry::http::StatusCode::OK);
-        assert!(std::str::from_utf8(response.body()).unwrap().contains("encoded_image"));
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/lens");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("sending.html"), response.body()).unwrap();
-        std::fs::write(dir.join("policy.txt"), response.headers()["Content-Security-Policy"].as_bytes()).unwrap();
-        std::fs::write(dir.join("picture.png"), &picture).unwrap();
-        // And what the same address is asked again: the page that sends nothing.
-        std::fs::write(dir.join("nothing.html"), super::page(&format!("/lens/{}", "0".repeat(32)))).unwrap();
+        let sent = upload("image/png", &picture, "vi\"&x=<script>", (1000, 700));
+        let query = sent.url.strip_prefix("https://lens.google.com/v3/upload?").unwrap();
+        let pairs: Vec<(&str, &str)> = query.split('&').map(|pair| pair.split_once('=').unwrap()).collect();
+        assert_eq!(pairs.iter().map(|(k, _)| *k).collect::<Vec<_>>(), ["hl", "st", "vpw", "vph"]);
+        assert_eq!(pairs[0].1, "vixscript");
+        assert!(pairs[1].1.len() >= 12 && pairs[1].1.bytes().all(|b| b.is_ascii_digit()));
+        assert_eq!((pairs[2].1, pairs[3].1), ("1000", "700"));
+        // Nothing that names another browser's menu.
+        assert!(!sent.url.contains("ep=") && !sent.url.contains("re=") && !sent.url.contains("s=4"));
+        let boundary = sent.post.content_type.strip_prefix("multipart/form-data; boundary=").unwrap();
+        assert!(boundary.len() > 40 && boundary.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+        let body = &sent.post.body;
+        let head = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"encoded_image\"; filename=\"image.png\"\r\nContent-Type: image/png\r\n\r\n");
+        let tail = format!("\r\n--{boundary}--\r\n");
+        assert!(body.starts_with(head.as_bytes()) && body.ends_with(tail.as_bytes()));
+        assert_eq!(&body[head.len()..body.len() - tail.len()], &picture[..]);
+        // A new boundary every time.
+        assert_ne!(upload("image/jpeg", &[1, 2, 3], "vi", (1, 1)).post.content_type, sent.post.content_type);
+        let jpeg = upload("image/jpeg", &[1, 2, 3], "en", (1, 1)).post.body;
+        let named = b"filename=\"image.jpg\"\r\nContent-Type: image/jpeg";
+        assert!(jpeg.windows(named.len()).any(|w| w == named));
     }
 
     #[test]

@@ -23,6 +23,7 @@ mod suggest;
 mod tasks;
 mod trace;
 mod update;
+mod video;
 // (Only WebView2 makes anything wait for a script; the tests run everywhere.)
 #[cfg(any(windows, test))]
 mod waits;
@@ -93,6 +94,8 @@ pub enum UserEvent {
     Popup(u64, web::PopupEvent),
     /// The new tab page's picture was found, or not (D-081).
     Wallpaper(wallpaper::News),
+    /// Looking for a page's video, and downloading it (D-120).
+    Video(video::News),
     /// A search with Google Lens from a tab's page went a step further (D-089).
     Lens(TabId, Box<lens::Step>),
 }
