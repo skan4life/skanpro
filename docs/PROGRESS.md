@@ -598,8 +598,21 @@ and takes a few minutes; those runs are not counted here.
   shows SKANPro (shot `11-task-manager`), the writer (history.json took
   the window up to 120 ms per write before; the window's part is now
   0.05 ms median, 9 ms most).
-- Still to do in this thread: the long YouTube measurement beside Edge,
-  more of 18.
+- All of the above is in 0.4.7 (run 44, 499/499).
+- After 0.4.7, for 0.4.8 (RESEARCH 19.1): YouTube kept open 20 minutes
+  with one video grows in none of SKANPro, the bare engine and Edge
+  (the one jump to 731 MB came on YouTube's sign-in page for robots and
+  never again). SKANPro takes 2-3 % of a core more while a video plays,
+  all of it Shield's: uBlock's JSON.stringify rules for YouTube (kept:
+  they keep the ads away; uBlock in Chrome costs the same) and Shield's
+  own watch on the player, which searched the whole page three times a
+  second (made cheap: 71 ms -> 8 ms in 30 s; shield-e2e all passed).
+  YouTube's service worker runs while the site is open (SKANPro sees
+  its requests) and stops after it is left, as in the bare engine.
+  measure-youtube.ps1 gained `-Browsers` (workflow input `browsers`), a
+  page profile (`tools/dev/profile-top.py`) and a look 60 s after
+  leaving the site.
+- Still open in this thread: more of 18, if the owner asks.
 
 ### 2026-12-09 (thread "Thêm mật khẩu và nhập từ trình duyệt khác": saved passwords, passkeys, import; ask 3)
 - His ask, verbatim: "Thêm đồng bộ đăng nhập tài khoảng gg hoặc import dữ

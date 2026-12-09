@@ -2140,3 +2140,15 @@ video each at hd1080, a sample a minute.
   SKANPro and in parts (both see the workers' requests), `False` in bare;
   `runningStatus` running in SKANPro after 8 minutes. So seeing a worker's
   requests keeps it running (34 MB of worker heap in 19.1's run).
+- Run 48393524819 at 34ed3aa (aa4fee3's cheaper watch; 5 minutes each,
+  skanpro and bare). Shield's watch now 8 ms in 30 s (was 71 ms, and 62
+  ms of `querySelector`, now none); the page's main thread busy 952 ms
+  in 30 s (was 1239; bare 497 this time, 791 before: the runner varies).
+  The processor per minute is still 6 % against 2: the rest is uBlock's
+  JSON.stringify rules (editObj 86 ms) and the collection after their
+  clones (230 ms against 14), which uBlock Origin in Chrome pays alike.
+  The dislike count's lookup: 10 ms in 30 s, left as it is.
+- Leaving YouTube for a blank page: 60 s later its service worker is
+  `stopped` in SKANPro as in bare, the renderer 12.9 MB (bare 11.5). So
+  the attached worker runs only while the site is open and costs nothing
+  after; nothing to do about it.
