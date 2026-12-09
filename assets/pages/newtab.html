@@ -7,6 +7,10 @@
 <link rel="stylesheet" href="/pages.css">
 </head>
 <body data-page="newtab">
+<!-- The picture chosen in the settings, if any (D-081), under a veil that
+     keeps the words on it readable. -->
+<img id="backdrop" class="backdrop" alt="">
+<div class="veil"></div>
 <main class="newtab">
   <!-- The logo in two layers: the glasses, and the pupils, which look
        where the pointer is (pages.js). Coordinates are the logo's own at
@@ -43,6 +47,7 @@
   <nav id="sites" class="sites" data-i18n-label="newtab.sites"></nav>
   <p id="empty" class="empty" data-i18n="newtab.empty" hidden></p>
   <p id="status" class="status" aria-live="polite"></p>
+  <a id="credit" class="credit" hidden></a>
   <div id="toast" class="toast" role="status" hidden>
     <span id="toast-text"></span>
     <button id="toast-undo" class="link" type="button" data-i18n="newtab.undo"></button>

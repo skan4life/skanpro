@@ -127,6 +127,21 @@ by default; settings can force light or dark. The internal pages (new tab,
 settings) receive the same tokens from the app, so page and chrome always
 match.
 
+A theme colour the person picks (not the system's) also tints (D-081,
+`Theme::tint`): the bars' background takes 12 to 15 % of it, the dock's
+pill and the address pill a little, and the pages get the same tinted
+`bg` and `surface`. The text colours stay as they are, so contrast does
+not change.
+
+The new tab page's picture (D-081) fills the page behind everything,
+`object-fit: cover`, and fades in once decoded (0.35 s, none with reduced
+motion). A veil darkens the top 32 % (from 22 %) and the bottom 38 % (to
+38 %), where words sit on it; on it the sites' names, the blocked count
+and the credit are white with a soft shadow, the tiles and the search pill
+keep their surface. The credit sits in the bottom right corner, one line,
+clear of the dock in the middle (`max-width: 50vw - 250px`), and goes
+below 760 px.
+
 ## Type
 System UI font (Segoe UI on Windows, SF on macOS). 13 px in the address pill,
 12 px in dock chips, 11 px for the Shield count. Weights 400 and 600 only.

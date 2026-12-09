@@ -38,6 +38,21 @@
           <span class="text"><span id="l-accent" data-i18n="settings.accent"></span><span class="hint" data-i18n="settings.accent.hint"></span></span>
           <div class="swatches" id="accent" role="radiogroup" aria-labelledby="l-accent"></div>
         </div>
+        <div class="row" data-needs="wallpaper">
+          <span class="text"><span id="l-wallpaper" data-i18n="settings.wallpaper"></span><span class="hint" id="wallpaper-hint"></span></span>
+          <div class="seg" role="radiogroup" aria-labelledby="l-wallpaper" data-setting="wallpaper">
+            <label><input type="radio" name="wallpaper" value="off"><span data-i18n="settings.wallpaper.off"></span></label>
+            <label><input type="radio" name="wallpaper" value="daily"><span data-i18n="settings.wallpaper.daily"></span></label>
+            <label><input type="radio" name="wallpaper" value="own"><span data-i18n="settings.wallpaper.own"></span></label>
+          </div>
+        </div>
+        <!-- The picture itself, small, with who took it or a way to change it. -->
+        <div class="row wallpaper" id="wallpaper-row" hidden>
+          <span class="wallpaper-frame"><img id="wallpaper-preview" alt="" hidden></span>
+          <span class="text"><span class="hint" id="wallpaper-note"></span></span>
+          <button type="button" class="btn" id="wallpaper-choose" data-i18n="settings.wallpaper.change"></button>
+          <input type="file" id="wallpaper-file" accept="image/*" hidden>
+        </div>
         <label class="row">
           <span class="text"><span data-i18n="settings.reduce_motion"></span><span class="hint" data-i18n="settings.reduce_motion.hint"></span></span>
           <input class="switch" type="checkbox" role="switch" data-setting="reduce_motion">

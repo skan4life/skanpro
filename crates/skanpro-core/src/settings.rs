@@ -22,6 +22,23 @@ pub enum DockSize {
     Large,
 }
 
+/// The new tab page's picture (D-081).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Wallpaper {
+    /// Bing's picture of the day, fetched every few hours. Off unless
+    /// chosen: it asks Microsoft's server.
+    Daily,
+    /// A picture the person chose, kept in the profile.
+    Own,
+    /// None: the page has the theme's colour. Also what a value this
+    /// version does not know becomes, so that a file written by a later
+    /// version keeps the rest of its settings (serde wants it last).
+    #[default]
+    #[serde(other)]
+    Off,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct ShieldSettings {
@@ -60,8 +77,11 @@ pub struct Settings {
     /// UI language code. Vietnamese is the shipped default.
     pub language: String,
     pub theme: ThemeMode,
-    /// The accent colour as `#RRGGBB`; empty for the system's own.
+    /// The accent colour as `#RRGGBB`; empty for the system's own. A
+    /// colour of the person's also tints the bars and our pages (D-081).
     pub accent: String,
+    /// The new tab page's picture.
+    pub wallpaper: Wallpaper,
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
@@ -94,6 +114,7 @@ impl Default for Settings {
             language: "vi".into(),
             theme: ThemeMode::System,
             accent: String::new(),
+            wallpaper: Wallpaper::Off,
             dock_size: DockSize::Medium,
             dock_compact: false,
             reduce_motion: false,
@@ -263,6 +284,20 @@ mod tests {
             assert_eq!(s.accent, "", "{bad}");
         }
         assert!(s.set("accent", json!(5)).is_err());
+    }
+
+    #[test]
+    fn the_new_tab_picture_is_off_until_chosen_and_survives_a_later_version() {
+        let mut s = Settings::default();
+        assert_eq!(s.wallpaper, Wallpaper::Off, "Bing is asked only once the person chooses it");
+        s.set("wallpaper", json!("daily")).unwrap();
+        assert_eq!(s.wallpaper, Wallpaper::Daily);
+        s.set("wallpaper", json!("own")).unwrap();
+        assert_eq!(s.wallpaper, Wallpaper::Own);
+        // A choice from a later version is "off" here, and the rest stays.
+        let later: Settings = serde_json::from_str(r#"{"wallpaper":"store","dock_size":"large"}"#).unwrap();
+        assert_eq!((later.wallpaper, later.dock_size), (Wallpaper::Off, DockSize::Large));
+        assert_eq!(serde_json::to_value(Wallpaper::Daily).unwrap(), json!("daily"));
     }
 
     #[test]

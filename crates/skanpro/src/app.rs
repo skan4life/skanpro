@@ -38,6 +38,7 @@ use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, Window
 mod downloads;
 mod extensions;
 mod updates;
+mod wallpapers;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
@@ -69,6 +70,9 @@ const PEEK_LEFT: Duration = Duration::from_millis(700);
 const WHEEL_LINE: f32 = 40.0;
 /// Messages from pages larger than this are dropped unread.
 const MAX_IPC: usize = 16 * 1024;
+/// ... except from our own pages, which may hand over a picture (the
+/// settings page's, for the new tab page: D-081).
+const MAX_OUR_IPC: usize = 4 * crate::wallpaper::MOST_OWN / 3 + 1024;
 /// Tiles on the new tab page: two rows of four.
 const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
@@ -230,6 +234,8 @@ pub struct App {
     update_news: Option<crate::update::News>,
     /// Extensions, where this window runs them (D-079).
     extensions: Option<extensions::Extensions>,
+    /// The new tab page's picture (D-081).
+    wallpapers: wallpapers::Wallpapers,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -452,6 +458,7 @@ impl App {
             updater,
             update_news: None,
             extensions,
+            wallpapers: Default::default(),
         }
     }
 
@@ -536,6 +543,7 @@ impl App {
         self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
         trace::note("host-ready");
         self.add_more_fonts();
+        self.apply_wallpaper();
 
         // After an update the tabs come back whatever the setting says: the
         // person only pressed the update button.
@@ -1893,7 +1901,7 @@ impl App {
     /// first three kinds are only hints to look at what the engine itself
     /// says; the rest are honoured for the browser's own pages alone.
     fn on_message(&mut self, el: &ActiveEventLoop, id: TabId, source: &str, body: &str) {
-        if body.len() > MAX_IPC {
+        if body.len() > if omnibox::is_internal(source) { MAX_OUR_IPC } else { MAX_IPC } {
             return;
         }
         let Ok(message) = serde_json::from_str::<Value>(body) else { return };
@@ -2039,6 +2047,14 @@ impl App {
                         }
                     }
                     "downloads.pick" => self.pick_download_folder(),
+                    // The picture the person chose, made ready by the settings page.
+                    "wallpaper.own" => {
+                        if let Some(data) = text("data") {
+                            self.take_own_wallpaper(data);
+                        }
+                    }
+                    // The new tab page drew its picture, this wide (0: it could not).
+                    "wallpaper.drawn" => trace::note(&format!("wallpaper-drawn\t{}", message.get("w").and_then(Value::as_u64).unwrap_or(0))),
                     "privacy.clear" => {
                         let kinds = message.get("kinds");
                         let flag = |k: &str| kinds.and_then(|v| v.get(k)).and_then(Value::as_bool).unwrap_or(false);
@@ -2229,7 +2245,7 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs() },
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito },
             "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "downloads_folder": self.download_rule().folder().to_string_lossy(),
             "sites": if self.incognito { Vec::new() } else { self.sites(theme) },
@@ -2241,6 +2257,8 @@ impl App {
             "downloads": if page == "downloads" { self.downloads_view(theme, &self.downloads_query) } else { Value::Null },
             "update": self.update_view(),
             "extensions": if page == "extensions" { self.extensions_view() } else { Value::Null },
+            "wallpaper": if matches!(page, "newtab" | "settings") { self.wallpaper_view() } else { Value::Null },
+            "wallpaper_own": page == "settings" && self.has_own_wallpaper(),
         })
     }
 
@@ -2312,6 +2330,9 @@ impl App {
     fn apply_settings(&mut self, before: &Settings) {
         if before.language != self.settings.language {
             self.i18n = I18n::new(&self.settings.language);
+        }
+        if before.wallpaper != self.settings.wallpaper {
+            self.apply_wallpaper();
         }
         if before.shield != self.settings.shield {
             self.shield.apply(&self.settings.shield);
@@ -2491,6 +2512,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Busy(procs) => self.freeze_busy(&procs),
             UserEvent::Update(news) => self.on_update(news),
+            UserEvent::Wallpaper(news) => self.on_wallpaper(news),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
             UserEvent::Popup(number, event) => self.on_popup(number, event),

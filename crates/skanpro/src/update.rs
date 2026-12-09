@@ -220,7 +220,7 @@ impl Updater {
     }
 }
 
-fn agent(timeout: Duration) -> ureq::Agent {
+pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     let config = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
@@ -233,7 +233,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
 }
 
 /// Why a request failed, in a few words and without the address.
-fn short(error: &ureq::Error) -> String {
+pub(crate) fn short(error: &ureq::Error) -> String {
     match error {
         ureq::Error::StatusCode(code) => format!("status {code}"),
         ureq::Error::Timeout(_) => "no answer in time".into(),

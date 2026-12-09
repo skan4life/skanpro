@@ -159,6 +159,39 @@ html[data-incognito] .mascot .shades { display: inline; }
 .empty { margin: 30px 0 0; color: var(--ink3); font-size: 13px; }
 .status { position: fixed; left: 18px; bottom: 12px; margin: 0; color: var(--ink3); font-size: 12px; }
 
+/* The picture chosen in the settings (D-081). It fades in once decoded;
+   the veil darkens the top and bottom a little, where words sit on it. */
+.backdrop, .veil { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
+.backdrop { z-index: -2; object-fit: cover; transition: opacity .35s ease-out; }
+.veil { z-index: -1; background: linear-gradient(rgba(0, 0, 0, .22), rgba(0, 0, 0, 0) 32%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, .38)); }
+html[data-wallpaper] .backdrop, html[data-wallpaper] .veil { opacity: 1; }
+html[data-wallpaper] .mascot { filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .28)); }
+html[data-wallpaper] .site .name,
+html[data-wallpaper] .empty,
+html[data-wallpaper] .status { color: rgba(255, 255, 255, .9); text-shadow: 0 1px 3px rgba(0, 0, 0, .55); }
+/* The dock floats over the middle of the bottom edge: the words in the
+   corners keep out of its way, and the credit goes when there is no room. */
+.credit {
+  position: fixed;
+  right: 18px;
+  bottom: 12px;
+  max-width: min(calc(50vw - 250px), 560px);
+  overflow: hidden;
+  color: rgba(255, 255, 255, .82);
+  font-size: 12px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+  white-space: nowrap;
+  -webkit-user-drag: none;
+}
+html:not([data-wallpaper]) .credit { display: none; }
+@media (max-width: 760px) { .credit { display: none; } }
+@media (hover: hover) {
+  html[data-wallpaper] .site > a:hover { color: #FFF; }
+  a.credit[href]:hover { color: #FFF; text-decoration: underline; }
+}
+
 button.link {
   appearance: none;
   -webkit-appearance: none;
@@ -450,6 +483,22 @@ label.row { cursor: pointer; transition: background-color .15s ease; }
 [hidden] { display: none !important; }
 
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* The new tab page's picture, small: the screen's shape, with who took it
+   or the button that changes it beside. */
+.row.wallpaper { justify-content: flex-start; gap: 14px; padding-top: 12px; padding-bottom: 12px; }
+.row.wallpaper .text { flex: 1; }
+.row.wallpaper .hint { overflow-wrap: anywhere; }
+.wallpaper-frame {
+  flex: none;
+  width: 112px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.wallpaper-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .swatch {
   appearance: none;
   -webkit-appearance: none;

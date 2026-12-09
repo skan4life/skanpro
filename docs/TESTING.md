@@ -737,6 +737,29 @@ Windows only (the engines of the Mac and Linux do not run them).
   The top bar's `top` line names the parts `extensions` (the puzzle) and
   `addextension` (the offer).
 
+## The new tab page's picture (D-081)
+- `--wallpaper-feed http://127.0.0.1:PORT/wallpaper/feed` puts a feed on
+  this machine in place of Bing's (only a loopback address is taken).
+  `tools/ci/serve.py` answers it like Bing does, with the picture at
+  `/wallpaper/th?id=..._1920x1080.jpg` (`tools/ci/www/wallpaper.jpg`, a
+  landscape the pages tests drew, 57 834 bytes).
+- `tools/dev/pages-e2e.sh`: the picture on the new tab page (light and
+  dark, the credit only for Bing's, the same picture not loaded twice when
+  the page is booted again, gone when turned off), the settings rows
+  (the file dialog first for "Your picture", the page's JPEG handed to the
+  app, a picture chosen before taken again without asking, the day's
+  credit), and no such choice in an incognito window. Pictures
+  `newtab-wallpaper*.png`, `settings-wallpaper-*.png`.
+- `tools/dev/smoke-linux.sh` and the Windows smoke test (before section 7,
+  picture `26i-newtab-picture`): fetched once chosen, drawn by the new tab
+  page at 1920 px, drawn at once after a restart without asking the feed
+  again; on Windows also one's own picture left in the profile.
+- Trace lines: `wallpaper-on daily uhd|1080`, `wallpaper-daily DAY BYTES`,
+  `wallpaper-same`, `wallpaper-failed WHY`, `wallpaper-shown daily|own
+  BYTES`, `wallpaper-none own`, `wallpaper-chosen BYTES`,
+  `wallpaper-refused WHY`, and the page's `wallpaper-drawn WIDTH` (0: it
+  could not).
+
 ## Windows build by hand
 ```
 cargo build --release -p skanpro --target x86_64-pc-windows-gnu

@@ -39,9 +39,9 @@ function site(host, i, title = '') {
 const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 'tuoitre.vn', 'shopee.vn', 'zingmp3.vn', 'docs.rs'].map((h, i) => site(h, i));
 
 // Settings as serde writes them (crates/skanpro-core/src/settings.rs).
-function settings({ lang = 'vi', reduce = false, accent = '' } = {}) {
+function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off' } = {}) {
   return {
-    language: lang, theme: 'system', accent, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
+    language: lang, theme: 'system', accent, wallpaper, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
     search_engine: 'google', restore_session: true, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, youtube_dislikes: true,
     shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
@@ -55,16 +55,16 @@ const SHIELD = {
   log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
 };
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null } = {}) {
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
     version: '0.1.0',
     theme: THEMES[theme],
-    settings: settings({ lang, reduce, accent }),
+    settings: settings({ lang, reduce, accent, wallpaper: mode }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
-    features: { shield: true, sleep: true, mini: true, pick_folder: pick },
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito },
     platform: 'windows',
     downloads_folder: 'C:\\Users\\An\\Downloads',
     sites,
@@ -75,8 +75,38 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     downloads: page === 'downloads' ? downloads : null,
     extensions: page === 'extensions' ? extensions : null,
     update: { on: true, state: 'idle', version: '', pct: 0, current: '0.1.0' },
+    wallpaper,
+    wallpaper_own: own,
   };
 }
+
+// The new tab page's picture (D-081), as wallpaper.rs serves it and
+// app/wallpapers.rs tells of it: a landscape drawn here, at Bing's size.
+const PICTURE = path.join(out, 'picture.jpg');
+{
+  const context = await chromium.launch();
+  const page = await context.newPage();
+  const data = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1920; c.height = 1080;
+    const g = c.getContext('2d');
+    const sky = g.createLinearGradient(0, 0, 0, 1080);
+    sky.addColorStop(0, '#1d3b6a'); sky.addColorStop(0.55, '#e48a5a'); sky.addColorStop(1, '#f3c58b');
+    g.fillStyle = sky; g.fillRect(0, 0, 1920, 1080);
+    g.fillStyle = '#ffe7b0'; g.beginPath(); g.arc(1380, 640, 90, 0, Math.PI * 2); g.fill();
+    const ridge = (y, h, colour, seed) => {
+      g.fillStyle = colour; g.beginPath(); g.moveTo(0, 1080);
+      for (let x = 0; x <= 1920; x += 40) g.lineTo(x, y - h * Math.abs(Math.sin(x / 300 + seed)) - 30 * Math.sin(x / 70 + seed * 3));
+      g.lineTo(1920, 1080); g.closePath(); g.fill();
+    };
+    ridge(820, 160, '#5b4a6b', 1); ridge(900, 120, '#3a3149', 2.4); ridge(990, 80, '#211c2b', 4);
+    return c.toDataURL('image/jpeg', 0.9);
+  });
+  fs.writeFileSync(PICTURE, Buffer.from(data.split(',')[1], 'base64'));
+  await context.close();
+}
+const DAILY = { kind: 'daily', url: '/wallpaper/0123456789abcdef0123456789abcdef.jpg', credit: { text: 'Snow-covered forest under the Northern Lights, Levi, Lapland, Finland (© Roberto Moiola/Getty Images)', link: 'https://www.bing.com/search?q=Finnish+Lapland&form=hpcapt' } };
+const OWN = { kind: 'own', url: '/wallpaper/fedcba9876543210fedcba9876543210.jpg', credit: null };
 
 // The installer's window, as setup.rs boots it.
 const GB = 1073741824;
@@ -106,6 +136,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(JSON.parse(s)); } }) });");
   await context.route('http://skanpro.localhost/**', route => {
     const address = new URL(route.request().url()).pathname;
+    if (address.startsWith('/wallpaper/')) return route.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(PICTURE) });
     const file = FILES[address] ?? address.slice(1);
     const full = path.join(root, 'assets/pages', file);
     if (!full.startsWith(path.join(root, 'assets/pages')) || !fs.existsSync(full)) return route.fulfill({ status: 404, body: 'Not found' });
@@ -227,6 +258,35 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await close();
 }
 
+// The day's picture behind the page, and who took it.
+{
+  const { page, errors, close } = await open('newtab', boot({ mode: 'daily', wallpaper: DAILY }));
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === '1');
+  check('wallpaper: the picture is there once it is decoded', await page.evaluate(() => document.getElementById('backdrop').naturalWidth === 1920));
+  check('wallpaper: who took it is said, as a link to Bing', (await page.locator('#credit').textContent()).startsWith('Snow-covered forest') && (await page.locator('#credit').getAttribute('href')).startsWith('https://www.bing.com/'));
+  const readable = await page.evaluate(() => getComputedStyle(document.querySelector('.site .name')).color);
+  check('wallpaper: the sites\' names are light on it', readable === 'rgba(255, 255, 255, 0.9)', readable);
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'newtab-wallpaper.png') });
+  // Booted again (a tile taken off, a setting changed): the same picture stays.
+  await page.evaluate(() => { document.getElementById('backdrop').dataset.mark = 'kept'; });
+  await page.evaluate(d => window.__skanproBoot(d), boot({ mode: 'daily', wallpaper: DAILY }));
+  check('wallpaper: booting the page again does not load it again', await page.evaluate(() => document.documentElement.dataset.wallpaper === '1' && document.getElementById('backdrop').dataset.mark === 'kept'));
+  await page.evaluate(d => window.__skanproBoot(d), boot());
+  check('wallpaper: turned off, it goes, and so does the credit', await page.evaluate(() => !document.documentElement.dataset.wallpaper && !document.getElementById('backdrop').hasAttribute('src')) && !(await page.locator('#credit').isVisible()));
+  check('wallpaper: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('newtab', boot({ theme: 'dark', mode: 'own', wallpaper: OWN }), { scale: 1.5 });
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === '1');
+  check('wallpaper: one\'s own picture has no credit line', !(await page.locator('#credit').isVisible()));
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'newtab-wallpaper-dark.png') });
+  await close();
+}
+
 // ---------- settings ----------
 {
   const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
@@ -276,6 +336,49 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(out, 'settings-dark.png') });
   check('settings (dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// The new tab page's picture in the settings.
+{
+  const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
+  check('settings: no picture by default, and no row for one', (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'off' && !(await page.locator('#wallpaper-row').isVisible()));
+  check('settings: the theme colour is called that', (await page.locator('#l-accent').textContent()) === 'Màu chủ đề');
+  // "Your picture" with none chosen yet: the file dialog first.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-setting="wallpaper"] label', { hasText: STRINGS.vi['settings.wallpaper.own'] }).click()]);
+  check('settings: "Your picture" asks for a file first', chooser.isMultiple() === false);
+  check('settings: and the choice stays where it was until there is one', (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'off' && !(await said()).some(m => m.t === 'settings.set' && m.key === 'wallpaper'));
+  await chooser.setFiles(PICTURE);
+  await page.waitForFunction(() => window.__said.some(m => m.t === 'wallpaper.own'));
+  const handed = (await said()).find(m => m.t === 'wallpaper.own');
+  check('settings: the picture goes to the app as a JPEG', handed.data.startsWith('data:image/jpeg;base64,') && handed.data.length > 10000, handed.data.slice(0, 40));
+  // The app keeps it and boots the page again.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'own', wallpaper: OWN, own: true }));
+  await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
+  check('settings: then it shows, small, with a way to change it', await page.locator('#wallpaper-choose').isVisible() && (await page.locator('#wallpaper-hint').textContent()) === STRINGS.vi['settings.wallpaper.hint.own']);
+  await page.waitForTimeout(600);
+  await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-wallpaper-own.png') });
+  // The day's picture: a word about Bing, and who took today's.
+  await page.locator('[data-setting="wallpaper"] label', { hasText: STRINGS.vi['settings.wallpaper.daily'] }).click();
+  check('settings: "Picture of the day" is asked for', (await said()).some(m => m.t === 'settings.set' && m.key === 'wallpaper' && m.value === 'daily'));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'daily', wallpaper: null, own: true }));
+  check('settings: until it comes, it says it is on its way', (await page.locator('#wallpaper-note').textContent()) === STRINGS.vi['settings.wallpaper.waiting'] && !(await page.locator('#wallpaper-choose').isVisible()));
+  check('settings: and says Bing is asked', (await page.locator('#wallpaper-hint').textContent()).includes('Bing'));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'daily', wallpaper: DAILY, own: true }));
+  await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
+  check('settings: then who took it', (await page.locator('#wallpaper-note').textContent()).startsWith('Snow-covered forest'));
+  await page.waitForTimeout(600);
+  await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-wallpaper-daily.png') });
+  // A picture chosen before comes back without a file dialog.
+  await page.locator('[data-setting="wallpaper"] label', { hasText: STRINGS.vi['settings.wallpaper.own'] }).click();
+  check('settings: a picture chosen before is taken again without asking', (await said()).some(m => m.t === 'settings.set' && m.key === 'wallpaper' && m.value === 'own'));
+  check('settings (wallpaper): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('settings', boot({ page: 'settings', incognito: true, mode: 'daily', wallpaper: DAILY }));
+  check('settings: an incognito window offers no new tab picture', !(await page.locator('[data-setting="wallpaper"]').isVisible()) && !(await page.locator('#wallpaper-row').isVisible()));
   await close();
 }
 

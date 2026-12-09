@@ -10,12 +10,13 @@ there.) Names that end in .localhost lead here too, which gives the checks
 one site with several hosts (a.shield.localhost, b.shield.localhost, ...):
 browsers take such names for this machine without asking anybody, and try
 ::1 first, so that address is served as well where the machine has it.
-Four addresses are not files: /go?to=ADDRESS answers with a redirect to
+Six addresses are not files: /go?to=ADDRESS answers with a redirect to
 ADDRESS, /routed/data with a line of text (what the page
 www/routed/index.html asks for), /download with a small file that the
-site offers for keeping, not for showing, and /store/detail/NAME/ID with
+site offers for keeping, not for showing, /store/detail/NAME/ID with
 the test store's page of an extension (its packages are files, in
-www/store).
+www/store), and /wallpaper/feed and /wallpaper/th with what Bing's feed
+of its picture of the day and that picture would be (www/wallpaper.jpg).
 
 With LOG, every request that arrives is written to that file, a line each:
 the time (milliseconds since 1970, the clock that Date.now() reads on a
@@ -26,6 +27,8 @@ never reached this server.
 import functools
 import html
 import http.server
+import json
+import os
 import socket
 import sys
 import threading
@@ -74,6 +77,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "<h1>SKANPro test store</h1><p>Extension <code>%s</code></p>" % ident).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        # Bing's picture of the day, as its feed tells of it (D-081): the
+        # app is pointed here with --wallpaper-feed.
+        if parts.path == "/wallpaper/feed":
+            here = self.headers.get("Host", "127.0.0.1")
+            body = json.dumps({"images": [{
+                "startdate": "20261208", "enddate": "20261209",
+                "urlbase": "/wallpaper/th?id=OHR.SKANProTest_ROW1",
+                "copyright": "A landscape drawn for SKANPro's tests (\u00a9 SKANPro)",
+                "copyrightlink": "http://%s/wallpaper/about" % here,
+                "title": "Info"}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if parts.path == "/wallpaper/th":
+            with open(os.path.join(self.directory, "wallpaper.jpg"), "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

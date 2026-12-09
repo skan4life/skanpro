@@ -103,7 +103,39 @@
     var blocked = state.blocked || 0;
     document.getElementById('status').textContent =
       blocked > 0 ? t('newtab.blocked', { n: new Intl.NumberFormat(state.lang).format(blocked) }) : '';
+    showWallpaper(state.wallpaper);
   };
+
+  // The picture chosen in the settings (D-081). It comes in once it has
+  // been decoded, so it never draws itself in bands; the same one is not
+  // loaded twice when the page is booted again.
+  function showWallpaper(w) {
+    var img = document.getElementById('backdrop');
+    var credit = document.getElementById('credit');
+    var url = w && w.url ? w.url : '';
+    if (img.dataset.url !== url) {
+      img.dataset.url = url;
+      delete root.dataset.wallpaper;
+      if (url) {
+        // The app writes down how wide it came (0: it did not), which the
+        // smoke tests read.
+        img.onload = function () {
+          if (img.dataset.url !== url) return;
+          root.dataset.wallpaper = '1';
+          post({ t: 'wallpaper.drawn', w: img.naturalWidth });
+        };
+        img.onerror = function () { if (img.dataset.url === url) post({ t: 'wallpaper.drawn', w: 0 }); };
+        img.src = url;
+      } else {
+        img.removeAttribute('src');
+      }
+    }
+    var said = w && w.credit && w.credit.text ? w.credit.text : '';
+    credit.textContent = said;
+    credit.title = said;
+    if (w && w.credit && w.credit.link) credit.href = w.credit.link; else credit.removeAttribute('href');
+    credit.hidden = !said;
+  }
 
   // A tile taken off: it shrinks away, the app forgets it and boots the
   // page again; "Undo" puts it back for as long as the note shows.
@@ -573,6 +605,7 @@
     renderUpdate();
     document.getElementById('downloads-folder').textContent = state.downloads_folder || '';
     renderAccents();
+    renderWallpaper();
     renderShortcuts();
     document.querySelectorAll('.seg').forEach(placeThumb);
     if (state.features.shield && state.shield) renderShield();
@@ -634,6 +667,89 @@
     picker.addEventListener('change', function () { post({ t: 'settings.set', key: 'accent', value: picker.value.toUpperCase() }); });
     other.append(picker);
     box.append(other);
+  }
+
+  // The new tab page's picture: none, the day's (Bing's, with who took
+  // it), or the person's own, which can be changed.
+  var wallpaperBusy = false;
+  function renderWallpaper() {
+    var mode = state.settings.wallpaper;
+    var w = state.wallpaper;
+    document.getElementById('wallpaper-hint').textContent = t('settings.wallpaper.hint.' + mode);
+    var row = document.getElementById('wallpaper-row');
+    row.hidden = mode === 'off' || !state.features.wallpaper;
+    var preview = document.getElementById('wallpaper-preview');
+    var url = w && w.url ? w.url : '';
+    if (preview.dataset.url !== url) {
+      preview.dataset.url = url;
+      preview.hidden = true;
+      if (url) {
+        preview.onload = function () { preview.hidden = false; };
+        preview.src = url;
+      } else {
+        preview.removeAttribute('src');
+      }
+    }
+    var note = '';
+    if (mode === 'daily') note = w && w.credit && w.credit.text ? w.credit.text : t('settings.wallpaper.waiting');
+    document.getElementById('wallpaper-note').textContent = wallpaperBusy ? t('settings.wallpaper.working') : note;
+    var choose = document.getElementById('wallpaper-choose');
+    choose.hidden = mode !== 'own';
+    choose.disabled = wallpaperBusy;
+  }
+
+  // The file the person chose becomes a JPEG no bigger than the screen
+  // (the new tab page never shows more), turned the way the camera held
+  // it, and goes to the app. A phone's photo is 20 times what is shown.
+  function chooseWallpaper() {
+    document.getElementById('wallpaper-file').click();
+  }
+  function takeWallpaperFile(file) {
+    if (!file) return;
+    wallpaperBusy = true;
+    renderWallpaper();
+    var failed = function () {
+      wallpaperBusy = false;
+      renderWallpaper();
+      document.getElementById('wallpaper-note').textContent = t('settings.wallpaper.unreadable');
+    };
+    var draw = function (picture, width, height) {
+      var dpr = window.devicePixelRatio || 1;
+      var screenW = Math.max(1920, Math.min(3840, Math.round(screen.width * dpr)));
+      var screenH = Math.max(1080, Math.min(2160, Math.round(screen.height * dpr)));
+      var scale = Math.min(1, Math.max(screenW / width, screenH / height));
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      var g = canvas.getContext('2d');
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      var data = canvas.toDataURL('image/jpeg', 0.92);
+      if (data.indexOf('data:image/jpeg;base64,') !== 0) { failed(); return; }
+      wallpaperBusy = false;
+      post({ t: 'wallpaper.own', data: data });
+    };
+    var drawn = function (picture, width, height) {
+      try { draw(picture, width, height); } catch (err) { failed(); }
+    };
+    if (window.createImageBitmap) {
+      createImageBitmap(file).then(function (bitmap) {
+        drawn(bitmap, bitmap.width, bitmap.height);
+        bitmap.close();
+      }, failed);
+      return;
+    }
+    var reader = new FileReader();
+    reader.onerror = failed;
+    reader.onload = function () {
+      var img = new Image();
+      img.onerror = failed;
+      img.onload = function () { drawn(img, img.naturalWidth, img.naturalHeight); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   }
 
   // What the keys do, as in Chrome and Edge (keys.rs). Shown, not set.
@@ -851,6 +967,11 @@
       post({ t: 'privacy.clear', kinds: kinds, since: Number(document.getElementById('clear-range').value) });
     });
     document.getElementById('downloads-change').addEventListener('click', function () { post({ t: 'downloads.pick' }); });
+    document.getElementById('wallpaper-choose').addEventListener('click', chooseWallpaper);
+    document.getElementById('wallpaper-file').addEventListener('change', function (e) {
+      takeWallpaperFile(e.target.files && e.target.files[0]);
+      e.target.value = '';
+    });
     bindSide();
     document.addEventListener('change', function (e) {
       var el = e.target;
@@ -858,12 +979,21 @@
         post({ t: 'shield.group', id: el.dataset.group, on: el.checked });
         return;
       }
+      if (el.id === 'wallpaper-file') return;
       var holder = el.closest('[data-setting]');
       if (!holder) return;
       var value;
       if (el.type === 'checkbox') value = el.checked;
       else if (el.type === 'radio') value = el.value;
       else value = el.dataset.number !== undefined ? Number(el.value) : el.value;
+      // "Your picture" with none chosen yet asks for one first; the choice
+      // stays where it was until there is one.
+      if (holder.dataset.setting === 'wallpaper' && value === 'own' && !state.wallpaper_own) {
+        holder.querySelectorAll('input').forEach(function (input) { input.checked = input.value === state.settings.wallpaper; });
+        placeThumb(holder);
+        chooseWallpaper();
+        return;
+      }
       if (el.type === 'radio') {
         var seg = el.closest('.seg');
         if (seg) placeThumb(seg);

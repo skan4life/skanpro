@@ -1652,3 +1652,49 @@ tabs should be dragged to reorder and should have their sites' icons.
   taken as ours anywhere else.
 - The installer's window keeps wry's `https://skanpro.localhost/setup`: its
   throwaway profile has no extensions.
+
+## D-081 Themes: a colour of one's own, and a picture behind the new tab page (accepted, owner asked)
+
+- The owner's ask 12 (2026-12-08): "Themes: users pick their own or link to
+  some API". Two things, both in Settings, Appearance:
+- **Theme colour** (was "accent colour"). The system's own, eight of ours,
+  or any other. A colour the person chose now also tints the top bar, the
+  dock and SKANPro's own pages (`Theme::tint`: the bars take 12 to 15 % of
+  it, the pills and tiles a little), in light and in dark; the system's
+  accent tints nothing, as before. One setting, not a second one for "tint
+  or not": a person who picks a colour wants to see it.
+- **New tab background**: none (the default), Bing's picture of the day, or
+  a picture of one's own.
+  - Bing: the feed Edge's own page and many wallpaper programs read
+    (`https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=...`;
+    the picture is `https://www.bing.com{urlbase}_1920x1080.jpg`, or `_UHD`
+    on a screen bigger than that). It has no Vietnamese market: `vi-VN`
+    answers with the "rest of the world" picture, captioned in English
+    (seen 2026-12-09). Off until chosen, because it asks Microsoft's
+    server every six hours (half an hour after a failure) and the hint
+    says so. The picture and its caption are kept in `<profile>/wallpaper/`
+    and shown at once after a restart. The caption is shown in the bottom
+    right corner as the credit, as a link only to Bing's own pages.
+  - One's own: picked with the settings page's file input (the system's
+    file dialog, on every platform, where SKANPro has no dialog of its own
+    on Linux and macOS). The page shrinks it to the screen (at most 3840 ×
+    2160, never larger than the file) and turns it the way the camera held
+    it, as a JPEG: a phone's 24-megapixel photo would otherwise cost the
+    new tab page about 100 MB to show. It goes to the app over the page's
+    messages, which take up to 16 MB from our own pages only (16 KB from
+    any other page, as before), and stays on the computer.
+- The picture is served to our pages at `/wallpaper/<token>.jpg` with a new
+  128-bit token per picture, which only our pages learn (boot data). A web
+  page cannot tell whether there is one. The page draws it once decoded,
+  under a light veil at the top and bottom; the words on it turn white. In
+  an incognito window there is no picture and no such choice: its page
+  says what it is.
+- Chrome Web Store themes come next (the store's "Add to SKANPro" for a
+  theme), as their own decision.
+- Checks: unit tests (Bing's answer, addresses that leave Bing refused, a
+  credit link only to Bing, the served address, the page's JPEG, what is
+  kept), `tools/dev/pages-e2e.sh` (the picture on the new tab page, light
+  and dark; the settings rows; the file dialog first for "Your picture";
+  incognito), `tools/dev/smoke-linux.sh` (a feed on this computer with
+  `--wallpaper-feed`: fetched once chosen, drawn at 1920 px, kept over a
+  restart without asking again), and the Windows smoke test.

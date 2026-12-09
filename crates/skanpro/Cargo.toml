@@ -35,6 +35,9 @@ tar = { version = "0.4", default-features = false }
 # Extensions (D-079): checking the stores' packages (RSA signatures over
 # SHA-256). Pure Rust, small; the zip inside is read with flate2.
 num-bigint = { version = "0.4", default-features = false, features = ["std"] }
+# The new tab page's own picture comes from the settings page as a data
+# address (D-081). Shield already builds this one.
+base64 = "0.22"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"

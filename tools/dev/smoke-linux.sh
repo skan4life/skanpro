@@ -389,5 +389,20 @@ check "a quiet tab out of sight is not frozen" 1 bash -c "! grep -qP '\ttab-(fro
 xdotool key "ctrl+$((front + 1))"
 check "coming back to it is timed, from the press to its page drawn" 5 grep -qP "\ttab-back\t$front\t[0-9]+\tawake\$" "$TRACE"
 
+# The new tab page's picture (D-081): the day's, from a feed on this
+# computer that stands in for Bing's. It is asked for once chosen; after a
+# restart the kept one shows at once, and the feed is not asked again so
+# soon (every six hours).
+setting wallpaper '"daily"'
+setting restore_session false
+restart --wallpaper-feed "$SITE/wallpaper/feed"
+check "the day's picture is fetched once it is chosen" 15 grep -qP '\twallpaper-daily\t20261208\t57834$' "$TRACE"
+check "... and the new tab page draws it" 10 grep -qP '\twallpaper-drawn\t1920$' "$TRACE"
+restart --wallpaper-feed "$SITE/wallpaper/feed"
+check "after a restart the kept picture is drawn at once" 15 grep -qP '\twallpaper-drawn\t1920$' "$TRACE"
+sleep 5
+check "... and the feed is not asked again so soon" 1 bash -c "! grep -qP '\twallpaper-(daily|same|failed)\t' '$TRACE'"
+setting wallpaper '"off"'
+
 echo "$fails failed. Trace and log are in $DATA"
 exit "$fails"

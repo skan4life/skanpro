@@ -40,10 +40,14 @@ pub fn respond(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     // On Windows the engine hands over every `https://skanpro.*` request;
     // only the internal host gets an answer.
     let ours = request.uri().host() == Some("localhost");
-    let found = if ours { asset(request.uri().path()) } else { None };
+    let path = request.uri().path();
+    let found = if ours { asset(path).map(|(mime, body)| (mime, Cow::Borrowed(body))) } else { None };
+    // The new tab page's picture, at the address only our pages are told
+    // (`wallpaper.rs`, D-081).
+    let found = found.or_else(|| ours.then(|| crate::wallpaper::served(path)).flatten().map(|bytes| ("image/jpeg", Cow::Owned(bytes.to_vec()))));
     let (status, mime, body) = match found {
         Some((mime, body)) => (StatusCode::OK, mime, body),
-        None => (StatusCode::NOT_FOUND, "text/plain; charset=utf-8", &b"Not found"[..]),
+        None => (StatusCode::NOT_FOUND, "text/plain; charset=utf-8", Cow::Borrowed(&b"Not found"[..])),
     };
     Response::builder()
         .status(status)
@@ -51,7 +55,7 @@ pub fn respond(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         .header("Content-Security-Policy", CSP)
         .header("X-Content-Type-Options", "nosniff")
         .header(header::CACHE_CONTROL, "no-store")
-        .body(Cow::Borrowed(body))
+        .body(body)
         .expect("static response")
 }
 
@@ -115,6 +119,15 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// The new tab page's picture is only at the address our pages are
+    /// told (`wallpaper.rs` checks the address itself).
+    #[test]
+    fn a_picture_is_not_found_at_a_guessed_address() {
+        for path in ["/wallpaper/", "/wallpaper/0123456789abcdef0123456789abcdef.jpg", "/wallpaper/own.jpg", "/wallpaper/daily.jpg"] {
+            assert_eq!(get(path).status(), StatusCode::NOT_FOUND, "{path}");
         }
     }
 

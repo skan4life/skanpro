@@ -1502,6 +1502,34 @@ Say "note: coming back to a tab (index, ms from the key to its page drawn, froze
 StopApp
 $script:folder = $data
 
+# ----- the new tab page's picture (D-081) -----
+# Bing's picture of the day, from a feed on this computer that stands in for
+# Bing's (tools\ci\serve.py): fetched once chosen, served to the new tab
+# page through the engine's own skanpro: scheme and drawn there; after a
+# restart the kept one is drawn at once, without asking again. Then one's
+# own picture, where the settings page leaves it.
+$script:folder = Join-Path $PWD "ci-data-wallpaper"
+New-Item -ItemType Directory -Force $script:folder | Out-Null
+function PictureSaid { "the app said: $(@((Lines 'wallpaper-on') + (Lines 'wallpaper-daily') + (Lines 'wallpaper-failed') + (Lines 'wallpaper-shown') + (Lines 'wallpaper-none') + (Lines 'wallpaper-drawn')) -join '; ')" }
+Settings '{"wallpaper":"daily","restore_session":false}'
+StartApp "wallpaper" @("--window-size", "1100x700", "--wallpaper-feed", "$site/wallpaper/feed")
+Check "the day's picture is fetched once it is chosen" (WaitFor 15 { Traced "`twallpaper-daily`t20261208`t57834$" }) (PictureSaid)
+Check "... and the new tab page draws it, served through the engine's own scheme" (WaitFor 10 { Traced "`twallpaper-drawn`t1920$" }) (PictureSaid)
+Start-Sleep -Milliseconds 700
+Shot "26i-newtab-picture"
+StopApp
+StartApp "wallpaper-again" @("--window-size", "1100x700", "--wallpaper-feed", "$site/wallpaper/feed")
+Check "after a restart the kept picture is drawn at once" (WaitFor 15 { Traced "`twallpaper-drawn`t1920$" }) (PictureSaid)
+Start-Sleep -Seconds 5
+Check "... and the feed is not asked again so soon" (-not (Traced "`twallpaper-(daily|same|failed)`t")) (PictureSaid)
+StopApp
+Copy-Item "tools\ci\www\wallpaper.jpg" (Join-Path $script:folder "wallpaper\own.jpg")
+Settings '{"wallpaper":"own","restore_session":false}'
+StartApp "wallpaper-own" @("--window-size", "1100x700")
+Check "one's own picture is drawn on the new tab page" (WaitFor 15 { Traced "`twallpaper-drawn`t1920$" }) (PictureSaid)
+StopApp
+$script:folder = $data
+
 # ===== 7. As it ships, on real sites =====
 # A fresh profile and no test filters; the app may look for newer lists as
 # it does on a person's computer, half a minute after it started. What real

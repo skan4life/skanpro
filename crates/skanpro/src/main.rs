@@ -24,6 +24,7 @@ mod update;
 // (Only WebView2 makes anything wait for a script; the tests run everywhere.)
 #[cfg(any(windows, test))]
 mod waits;
+mod wallpaper;
 mod web;
 // (The fault this is for is WebView2's.)
 #[cfg(any(windows, test))]
@@ -85,6 +86,8 @@ pub enum UserEvent {
     Engine(u64, ext::EngineAnswer),
     /// Something happened in an extension's window, the one of this number.
     Popup(u64, web::PopupEvent),
+    /// The new tab page's picture was found, or not (D-081).
+    Wallpaper(wallpaper::News),
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -162,6 +165,10 @@ pub struct Args {
     /// A store of extensions on this computer (`http://127.0.0.1:PORT/store/`)
     /// beside the Chrome Web Store and Edge Add-ons (D-079). For tests.
     pub extension_store: Option<String>,
+    /// Bing's feed of the picture of the day, on this computer
+    /// (`http://127.0.0.1:PORT/...`), in place of Bing's own (D-081). For
+    /// tests.
+    pub wallpaper_feed: Option<String>,
     /// The options as given, for starting the next version the same way
     /// (`update.rs`): all but what to open and what concerns this start
     /// alone.
@@ -182,6 +189,7 @@ fn needs_value(flag: &str) -> Option<&'static str> {
         "--install-to" => "--install-to needs a folder",
         "--uninstall-finish" => "--uninstall-finish needs a folder",
         "--extension-store" => "--extension-store needs an address on this computer",
+        "--wallpaper-feed" => "--wallpaper-feed needs an address on this computer",
         _ => return None,
     })
 }
@@ -220,6 +228,7 @@ impl Args {
                 "--remove-data" => out.remove_data = true,
                 "--uninstall-finish" => out.uninstall_finish = Some(value.clone().into()),
                 "--extension-store" => out.extension_store = Some(value.clone()),
+                "--wallpaper-feed" => out.wallpaper_feed = Some(value.clone()),
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
                 _ => {
                     out.open.push(arg);

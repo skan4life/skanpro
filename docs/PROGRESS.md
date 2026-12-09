@@ -10,11 +10,16 @@ change as the work it describes. Newest log entry first.
 | M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 minutes that keeps the processor busy is frozen (D-077, as Chrome does), and the task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892; YouTube's page (its robot check, which the hosted machine got for every browser) 369 against 306 and 345. The owner keeps WebView2 (D-075). Not started: SKANPro's own share on YouTube, Mica |
-| M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068). Not started: extensions (the owner's ask 8), themes (ask 12) |
-| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.0. macOS: not started |
+| M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12, D-081): a theme colour that tints the bars and our pages, and a picture behind the new tab page (Bing's of the day, or one's own), built and checked on Linux and in Chromium, not yet on Windows; Chrome Web Store themes next |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.1 is out. macOS: not started |
 
 ## Waiting on the owner
 Nothing blocks the work right now.
+- 0.4.1 (extensions) went out on 2026-12-09 05:50 Berlin: run 30's build
+  (4df6dc9, 332 of 332 checks), `releases/0.4.1/` of the releases
+  repository (commit df99ba6), the feed checked from GitHub's file server
+  against the key in `update.rs`. His installed 0.4.0 shows the update
+  button within the hour. A copy: project files `preview/0.4.1/`.
 - Preview 4 went out on 2026-12-09 about 03:30 Berlin as SKANPro 0.4.0:
   run 28's build (f597ad1, 285 of 285 checks), published as
   `releases/0.4.0/` of `skan4life/skanpro-releases` (commit 9fd4518; the
@@ -342,12 +347,14 @@ Everywhere:
    the folder he picks, and from the next release on the update button.
    Still open from preview 3: Google sign-in, UniKey, several YouTube
    videos in a row (the notice of interruptions, ads), the mini player.
-2. Extensions (his ask 8): from the Chrome Web Store first. WebView2 takes
-   unpacked extensions only (`AddBrowserExtension`); a store download is a
-   CRX that SKANPro has to unpack and keep. Many extensions must not slow
-   pages down.
-3. Themes (his ask 12). Plan: a picture behind the new tab page, his own
-   or Bing's picture of the day, only when chosen.
+2. Themes (his ask 12, D-081): the theme colour and the new tab page's
+   picture are built (Linux smoke 85 of 85, pages-e2e all passed); the
+   Windows smoke test has new checks for the picture (served through the
+   engine's `skanpro:` scheme). Next: Chrome Web Store themes through the
+   store's "Add to SKANPro" (the manifest's `theme` key: colours, the new
+   tab page's picture), then one Windows run and release 0.4.2.
+3. Extensions (his ask 8, D-079) are out as 0.4.1. Not built: context
+   menus, side panels, an extension's own shortcuts (the card says so).
 4. RAM on YouTube: SKANPro's own share (Shield, our scripts) against Edge,
    measured, without touching the player (D-075: only where nothing gets
    worse).
@@ -364,7 +371,7 @@ that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 28 Windows runs used so far (18 to 23 minutes each now,
+CI budget: 30 Windows runs used so far (18 to 23 minutes each now,
 billed double) and 2 macOS runs (the first window spike, a minute each,
 billed tenfold), one memory measurement (`target=measure`, run
 48172337969). The next Windows run should carry a whole batch. Trying the
@@ -372,6 +379,26 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: extensions out, themes)
+- Extensions (D-079, D-080). Run 29 (7762054): 316 passed, 15 failed
+  (Google Translate's 1024-bit developer key refused, the engine's own two
+  built-in extensions taken for strays, an extension's window closing as
+  it opened, the page an extension names for its removal opening in a
+  window of the engine's, and checks that expected the wrong thing). Run
+  30 (4df6dc9): 332 of 332; the removal page came from the engine's
+  `Secure Preferences` after 4 s and opened in a tab; three extensions at
+  once loaded pages about as fast as none, at 360 MB against 246 MB at
+  rest. Released as 0.4.1.
+- Themes (D-081): the theme colour tints the top bar, the dock and our
+  pages (388b6aa, snapshots `tinted-*`); the new tab page's picture (none,
+  Bing's of the day, one's own), `wallpaper.rs` and `app/wallpapers.rs`,
+  served at a token address; `--wallpaper-feed` for tests, with a stand-in
+  feed in `tools/ci/serve.py`.
+- Tests: `cargo test --workspace` 319 passed (146 app, 103 core, 38
+  Shield, 32 UI); clippy clean on Linux, Windows and macOS;
+  `tools/dev/pages-e2e.sh` all passed (once, the reduced-motion eyes
+  check failed and passed on the next two runs: watch it);
+  `tools/dev/smoke-linux.sh` 85 of 85.
 ### 2026-12-08 to 2026-12-09 (fifteenth session: the owner's asks after preview 3, then preview 4)
 - His 14 asks after preview 3 (2026-12-08 22:05 Berlin, with six
   screenshots and his logo): YouTube's notice of interruptions judged
