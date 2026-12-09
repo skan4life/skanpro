@@ -1014,3 +1014,78 @@ fn the_extensions_button_panel_and_pill() {
         assert!(shell.extensions_button().is_none() && shell.extensions_open().is_none());
     }
 }
+
+/// SKANPro's own menus (D-089): a page's right-click menu on a picture,
+/// light and dark, at rest with a row under the pointer, and a moment
+/// after it opened, on its way out of the click.
+#[test]
+fn snapshot_menus() {
+    use crate::icons::Icon;
+    let item = |label: &str, keys: &str| MenuRow::Item { icon: None, label: label.into(), keys: keys.into(), enabled: true, more: false, checked: false };
+    let rows = || {
+        vec![
+            item("Mở liên kết trong thẻ mới", ""),
+            item("Mở liên kết trong cửa sổ ẩn danh", ""),
+            MenuRow::Item { icon: Some(Icon::Search), label: "Tìm bằng hình ảnh với Google Lens".into(), keys: String::new(), enabled: true, more: false, checked: false },
+            MenuRow::Rule,
+            item("Sao chép địa chỉ liên kết", ""),
+            MenuRow::Rule,
+            item("Lưu ảnh thành...", ""),
+            item("Sao chép ảnh", "Ctrl+C"),
+            MenuRow::Item { icon: None, label: "Lặp lại".into(), keys: String::new(), enabled: true, more: false, checked: true },
+            MenuRow::Item { icon: None, label: "Dán".into(), keys: "Ctrl+V".into(), enabled: false, more: false, checked: false },
+            MenuRow::Item { icon: None, label: "Công cụ khác".into(), keys: String::new(), enabled: true, more: true, checked: false },
+        ]
+    };
+    for (name, dark, scale) in [("menu-light", false, 1.0), ("menu-dark-hidpi", true, 1.5)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            theme: Theme::made(dark, None, false),
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(900.0, 560.0, scale);
+        shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        shell.set_page(youtube_page());
+        shell.open_menu(rows(), MenuAnchor::Point { x: 320.0, y: 150.0 }, None);
+        let picture = |shell: &mut Shell, file: &str| {
+            shell.paint();
+            let (w, h) = ((900.0 * scale) as u32, (560.0 * scale) as u32);
+            let mut out = Pixmap::new(w, h).unwrap();
+            let stripes = |y: u32| if (y / (30.0 * scale) as u32).is_multiple_of(2) { Rgba::hex(0xE4ECF4) } else { Rgba::hex(0x52606E) };
+            for y in 0..h {
+                let mut p = tiny_skia::Paint::default();
+                p.set_color(stripes(y).skia());
+                out.fill_rect(tiny_skia::Rect::from_xywh(0.0, y as f32, w as f32, 1.0).unwrap(), &p, Transform::identity(), None);
+            }
+            let paint = PixmapPaint::default();
+            out.draw_pixmap(0, 0, shell.top_pixels().as_ref(), &paint, Transform::identity(), None);
+            let dock = shell.dock_pixels();
+            out.draw_pixmap(0, (h - dock.height()) as i32, dock.as_ref(), &paint, Transform::identity(), None);
+            let r = shell.panel_rect().unwrap();
+            out.draw_pixmap((r.x * scale).round() as i32, (r.y * scale).round() as i32, shell.panel_pixels().as_ref(), &paint, Transform::identity(), None);
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+            std::fs::create_dir_all(&dir).unwrap();
+            out.save_png(dir.join(format!("{file}.png"))).unwrap();
+        };
+        // A moment after the click: still growing out of it.
+        for _ in 0..4 {
+            shell.tick(1.0 / 60.0);
+        }
+        picture(&mut shell, &format!("{name}-opening"));
+        for _ in 0..120 {
+            shell.tick(1.0 / 60.0);
+        }
+        // The pointer on the Lens row.
+        let (_, lens) = shell.panel_parts().into_iter().find(|(part, _)| part == "row2").unwrap();
+        shell.input(Input::Move { x: lens.cx(), y: lens.cy() }, &mut MemoryClipboard::default());
+        for _ in 0..60 {
+            shell.tick(1.0 / 60.0);
+        }
+        picture(&mut shell, name);
+        assert!(shell.menu_open());
+    }
+}

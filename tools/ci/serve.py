@@ -55,6 +55,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".js": "text/javascript",
         ".json": "application/json",
         ".png": "image/png",
+        ".jpg": "image/jpeg",
         ".webm": "video/webm",
         "": "application/octet-stream",
     }
