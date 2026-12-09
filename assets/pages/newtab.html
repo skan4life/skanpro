@@ -14,9 +14,12 @@
 <div id="placed" class="backdrop placed"></div>
 <div class="veil"></div>
 <main class="newtab">
-  <!-- The logo in two layers: the glasses, and the pupils, which look
-       where the pointer is (pages.js). Coordinates are the logo's own at
-       1024 px wide; the lenses' insides clip the pupils. -->
+  <!-- The logo in layers: the glasses, the pupils, which look where the
+       pointer is, and the lids, which blink, droop and smile (pages.js,
+       D-072, D-132). Coordinates are the logo's own at 1024 px wide; the
+       lenses' insides clip pupils and lids. The lids are drawn closed and
+       lifted out of the lens by the script. -->
+  <div id="mascot-home" class="mascot-home">
   <svg id="mascot" class="mascot" viewBox="0 0 1024 537" role="img" aria-label="SKANPro">
     <defs>
       <clipPath id="lens-left"><ellipse cx="270.5" cy="230.5" rx="180" ry="173"/></clipPath>
@@ -25,11 +28,33 @@
         <stop offset="0" stop-color="#3a3a46" stop-opacity=".9"/>
         <stop offset="1" stop-color="#0c0c12" stop-opacity=".94"/>
       </linearGradient>
+      <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1">
+        <stop offset=".55" stop-color="#F7D9DC"/>
+        <stop offset="1" stop-color="#EDBFC5"/>
+      </linearGradient>
+      <linearGradient id="lid-low" x1="0" y1="1" x2="0" y2="0">
+        <stop offset=".55" stop-color="#F9E1E4"/>
+        <stop offset="1" stop-color="#EFC3C9"/>
+      </linearGradient>
     </defs>
     <image href="/logo-lens.webp" width="1024" height="537"/>
-    <g clip-path="url(#lens-left)"><image class="pupil left" href="/logo-pupils.webp" width="1024" height="537"/></g>
-    <g clip-path="url(#lens-right)"><image class="pupil right" href="/logo-pupils.webp" width="1024" height="537"/></g>
-    <!-- In an incognito window the glasses are sunglasses. -->
+    <g clip-path="url(#lens-left)">
+      <image class="pupil left" href="/logo-pupils.webp" width="1024" height="537"/>
+      <g class="lid upper left"><path class="skin" d="M60 -402H480V234Q270 331 60 234Z"/><path class="lash" d="M60 234Q270 331 480 234"/></g>
+      <path class="lid lower left" d="M60 864H480V386Q270 144 60 386Z"/>
+    </g>
+    <g clip-path="url(#lens-right)">
+      <image class="pupil right" href="/logo-pupils.webp" width="1024" height="537"/>
+      <g class="lid upper right"><path class="skin" d="M528 -402H952V236Q740 334 528 236Z"/><path class="lash" d="M528 236Q740 334 952 236"/></g>
+      <path class="lid lower right" d="M528 868H952V390Q740 145 528 390Z"/>
+    </g>
+    <!-- The glass in front of a lid keeps its shine. -->
+    <g class="glare">
+      <path d="M150 150 Q190 95 260 82"/>
+      <path d="M620 152 Q660 97 730 84"/>
+    </g>
+    <!-- Sunglasses: always in an incognito window, and for anyone who
+         double-clicks the glasses. -->
     <g class="shades">
       <ellipse cx="270.5" cy="230.5" rx="184" ry="177"/>
       <ellipse cx="740.5" cy="232.5" rx="186" ry="179"/>
@@ -37,10 +62,20 @@
       <path class="glint" d="M620 152 Q660 97 730 84"/>
     </g>
   </svg>
-  <button id="search" class="search" type="button">
-    <svg class="glass" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="M13 13l4.25 4.25"/></svg>
-    <span id="search-text"></span>
-  </button>
+  </div>
+  <!-- The search box works where it is (D-130): what is typed stays here,
+       the address bar's suggestions open under it, Enter goes. -->
+  <div id="search" class="search" role="search">
+    <label class="field">
+      <svg class="glass" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="M13 13l4.25 4.25"/></svg>
+      <input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"
+             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rows">
+      <button id="q-clear" class="clear" type="button" data-i18n-label="newtab.clear" hidden>
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg>
+      </button>
+    </label>
+    <ul id="rows" class="hits" role="listbox" hidden></ul>
+  </div>
   <section id="incognito" class="incognito" hidden>
     <h1 data-i18n="newtab.incognito.title"></h1>
     <p data-i18n="newtab.incognito.body"></p>

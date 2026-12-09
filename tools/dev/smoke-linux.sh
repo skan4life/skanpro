@@ -203,7 +203,7 @@ check "Alt+P asks the page for the mini player, and this engine answers that it 
 
 over_page; xdotool key ctrl+t
 check "Ctrl+T inside a page opens a tab" 5 tabs_are "2 1"
-# The new tab has the address bar ready; the key belongs there.
+# (The new tab's search box has the keyboard, D-130; the key goes to the bar.)
 over_bar; xdotool key ctrl+w
 check "Ctrl+W closes it" 5 tabs_are "1 0"
 
@@ -414,6 +414,10 @@ restart --wallpaper-feed "$SITE/wallpaper/feed"
 check "after a restart the kept picture is drawn at once" 15 grep -qP '\twallpaper-drawn\t1920$' "$TRACE"
 sleep 5
 check "... and the feed is not asked again so soon" 1 bash -c "! grep -qP '\twallpaper-(daily|same|failed)\t' '$TRACE'"
+# A site's big icon, for its tile on the new tab page (D-131): the page
+# names a 180 px apple-touch-icon, kept at 64 px.
+go "http://localhost:$PORT/icons.html"
+check "a site's big icon is fetched and kept, 64 px square" 10 grep -qP '\tsite-icon\t64x64$' "$TRACE"
 setting wallpaper '"off"'
 
 echo "$fails failed. Trace and log are in $DATA"
