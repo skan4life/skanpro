@@ -1485,7 +1485,7 @@ function BackLike($pattern) { @(Lines "tab-back" | Where-Object { $_ -like "tab-
 function FrozenAt($index) { @(Lines "tab-frozen" | Where-Object { $_ -like "tab-frozen $index *" }).Count }
 function SaidOf($kind, $index) { (@(Lines $kind | Where-Object { $_ -like "$kind $index *" }) -join "; ") }
 # The ticks the timer page has counted, by the title, while it is in front.
-function TimerTicks { if ((Title) -match '^Timer (\d+)$') { [int]$Matches[1] } else { -1 } }
+function TimerTicks { if ((Title) -match '^Timer (\d+) ') { [int]$Matches[1] } else { -1 } }
 # The pieces of a file the upload page sent that reached the server.
 function UploadParts { @(Get-Content "out\served.txt" -ErrorAction Ignore | Select-Object -Skip $script:uploadFrom | Where-Object { $_ -like "*POST /upload?part=*`t200*" }).Count }
 # Ten tabs, the first in front: 0 a test page; 1 a busy page (a worker
@@ -1579,7 +1579,7 @@ StopApp
 
 NapTabs "all" @("--nap-quiet")
 Check "(every page napping: a quiet tab out of sight naps as well)" (@(Lines "tab-frozen" | Where-Object { $_ -eq "tab-frozen 2 yes" }).Count -ge 1) "napped: $((Lines 'tab-frozen') -join '; ')"
-Check "a chat (a page with a line open to its site) does not nap" ((@(Lines "tab-live" | Where-Object { $_ -match '^tab-live 7 (socket|engine)$' }).Count -ge 1) -and ((FrozenAt 7) -eq 0)) "live: $((Lines 'tab-live') -join '; '); frozen: $((Lines 'tab-frozen') -join '; ')"
+Check "a chat (a page with a line open to its site) does not nap" ((@(Lines "tab-live" | Where-Object { $_ -eq "tab-live 7 socket" }).Count -ge 1) -and ((FrozenAt 7) -eq 0)) "live: $((Lines 'tab-live') -join '; '); frozen: $((Lines 'tab-frozen') -join '; ')"
 Check "a timer counting in its title does not nap" ((@(Lines "tab-live" | Where-Object { $_ -eq "tab-live 8 title" }).Count -ge 1) -and ((FrozenAt 8) -eq 0)) "live: $((Lines 'tab-live') -join '; '); frozen: $((Lines 'tab-frozen') -join '; ')"
 Check "a page sending a file in pieces does not nap, and every piece arrives" ((@(Lines "tab-live" | Where-Object { $_ -eq "tab-live 9 upload" }).Count -ge 1) -and ((FrozenAt 9) -eq 0) -and (WaitFor 15 { (UploadParts) -ge 10 })) "live: $((Lines 'tab-live') -join '; '); frozen: $((Lines 'tab-frozen') -join '; '); pieces arrived: $(UploadParts) of 10"
 foreach ($i in 1..3) { Say "note: every page napping, nine tabs out of sight, sample ${i} of 3: $(UseOverTen)" }
@@ -1595,7 +1595,7 @@ Check "... and the chat out of sight heard its site all along" (((ChatWait) -ge 
 $timerOn = [math]::Round(((Get-Date) - $script:timerFrom).TotalSeconds)
 Check "... and the timer out of sight counted all along" ((TimerTicks) -ge ($timerOn - 3)) "ticks: $(TimerTicks), seconds since it started: $timerOn"
 Ctrl "9"
-Check "... and the file's pieces all went, the page says so" (WaitFor 5 { (Title) -eq "Upload 10" }) "title '$(Title)'"
+Check "... and the file's pieces all went, the page says so" (WaitFor 5 { (Title) -like "Upload 10 *" }) "title '$(Title)'"
 StopApp
 $script:folder = $data
 
@@ -2718,8 +2718,12 @@ if ($blankRows.Count -gt 0 -and $timerRows.Count -gt 0) {
 # Many servers let each connection have only so much; a big file then comes
 # faster over a few connections at once, each fetching its own part:
 # Chromium's parallel downloading, which SKANPro asks the engine for. The
-# test server's file (tools\ci\serve.py, /big): 40 MB at most 4 MB a second
-# on each connection, and 400 MB as fast as this machine serves it. Each
+# test server's file (tools\ci\serve.py, /big): 160 MB at most 8 MB a
+# second on each connection, and 400 MB as fast as this machine serves it.
+# (The engine decides once, as the file starts, whether more than 2 s are
+# left at the speed so far. Run 38's 40 MB at 4 MB/s was not split; my
+# reading: the first bytes come here in a burst, and the file seemed
+# nearly done.) Each
 # twice: as shipped, and with the engine told from outside (the machine's
 # policy) to fetch in one piece. Each time: the seconds from the engine's
 # word that the file starts to its word that it is there, how many requests
@@ -2774,12 +2778,12 @@ function BigFile($label, $mb, $kbps, $inOnePiece) {
     if ($label -like "*shipped*") { Say "note: big file ${label}: $engine" }
     [pscustomobject]@{ Seconds = $seconds; Requests = $asked.Count; Same = $same }
 }
-$slowParts = BigFile "40mb-shipped" 40 4096 $false
-$slowWhole = BigFile "40mb-one-piece" 40 4096 $true
+$slowParts = BigFile "160mb-shipped" 160 8192 $false
+$slowWhole = BigFile "160mb-one-piece" 160 8192 $true
 $fastParts = BigFile "400mb-shipped" 400 1048576 $false
 $fastWhole = BigFile "400mb-one-piece" 400 1048576 $true
 Check "a big file comes down in parts at once, from a server that allows it (D-087)" ($slowParts -and $slowParts.Requests -ge 2) "requests: $(if ($slowParts) { $slowParts.Requests } else { 'none' })"
-Check "... byte for byte the server's file" ($slowParts -and $slowParts.Same -eq "the same" -and $fastParts -and $fastParts.Same -eq "the same") "40 MB: $(if ($slowParts) { $slowParts.Same }); 400 MB: $(if ($fastParts) { $fastParts.Same })"
+Check "... byte for byte the server's file" ($slowParts -and $slowParts.Same -eq "the same" -and $fastParts -and $fastParts.Same -eq "the same") "160 MB: $(if ($slowParts) { $slowParts.Same }); 400 MB: $(if ($fastParts) { $fastParts.Same })"
 if ($slowWhole -and $fastWhole) {
     Check "... faster than in one piece where each connection is held back" ($slowParts.Seconds -gt 0 -and $slowWhole.Seconds -gt 0 -and $slowParts.Seconds -lt $slowWhole.Seconds * 0.7) "in parts $($slowParts.Seconds) s, in one piece $($slowWhole.Seconds) s"
     Say "note: 400 MB as fast as this machine serves it: in parts $($fastParts.Seconds) s, in one piece $($fastWhole.Seconds) s"

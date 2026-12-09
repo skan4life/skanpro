@@ -158,11 +158,10 @@ created the process, elsewhere at `main`.
         tab-cpu <index> <percent> | not-yet | unknown       (a page out of sight that may nap: its share of one processor since a look taken while out of sight; not-yet: no such look yet; unknown: the engine cannot say, WebKit always)
         tab-frozen      <index> yes | no        (the engine's answer to freezing a page)
         tab-woken       <index> hover | ctrl    (a napping page woken ahead: the pointer came onto its tile, Ctrl went down)
-        tab-live        <index> socket | engine | notify | upload | title | page    (a page that will not nap until it loads another: a WebSocket (page.js, or the engine's report), notifications allowed, a body of 256 KB or more sent, its title changing out of sight)
+        tab-live        <index> socket | notify | upload | title | page     (a page that will not nap until it loads another, by page.js: a WebSocket opened, notifications allowed, a body of 256 KB or more sent; or its title changing out of sight)
         tab-slept       <index>         (a tab gave its page back after the setting's time out of sight)
         download-started        <bytes in all, 0 if not said>
         download-done | failed | cancelled | paused | running   <the engine's reason>
-        socket-request  <address>       (Windows: the engine reported a WebSocket's request to the browser)
 ```
 Shield's lines:
 ```

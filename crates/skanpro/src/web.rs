@@ -68,12 +68,6 @@ pub enum WebEvent {
     /// The page's icon, as PNG bytes; empty when it has none.
     #[cfg_attr(not(windows), allow(dead_code))]
     Favicon(Vec<u8>),
-    /// The page opened a line to its site that stays open (a WebSocket the
-    /// engine let through, where the engine tells of it): a chat, a call, a
-    /// live feed. It must keep hearing what comes, so it does not nap out
-    /// of sight (D-086). Page script says so too, for every engine.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    Live,
     /// Ctrl went down on its own while the page had the keyboard, as told
     /// by the engine: Ctrl+Tab may follow (D-086).
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -483,9 +477,6 @@ impl Maker {
                     return shield.worker_request(url, site, kind);
                 }
                 let verdict = shield.request(&shared.shield, url, kind);
-                if kind == Kind::Websocket && verdict == Verdict::Allow {
-                    send(WebEvent::Live);
-                }
                 if verdict != Verdict::Allow {
                     // For whoever reads up afterwards why a page went wrong.
                     if trace::on() {

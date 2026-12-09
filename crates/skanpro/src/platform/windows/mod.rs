@@ -934,18 +934,13 @@ unsafe fn guard(webview: &WebView, state: &Rc<ViewState>, judge: Judge) -> windo
                 let mut uri = PWSTR::null();
                 request.Uri(&mut uri)?;
                 let uri = take_pwstr(uri);
-                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
-                args.ResourceContext(&mut context)?;
-                // Whether the engine tells of a page's WebSockets at all,
-                // and at which address, is not written anywhere (D-086).
-                if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET && trace::on() {
-                    trace::note(&format!("socket-request\t{uri}"));
-                }
                 // Not from the web. The browser's own pages are not
                 // either: wry serves them from this same event.
                 if !omnibox::is_web(&uri) {
                     return Ok(());
                 }
+                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+                args.ResourceContext(&mut context)?;
                 let mut source = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT;
                 if let Ok(args) = args.cast::<ICoreWebView2WebResourceRequestedEventArgs2>() {
                     let mut kinds = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS::default();

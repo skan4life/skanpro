@@ -2009,7 +2009,6 @@ impl App {
                 self.sync();
             }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
-            WebEvent::Live => self.keep_awake(id, "engine"),
             WebEvent::Ctrl => self.ctrl_down(),
             WebEvent::Mini { ask, answer } => {
                 trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
