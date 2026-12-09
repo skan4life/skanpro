@@ -969,7 +969,11 @@ fn saved_passwords_under_a_field_and_the_save_bubble() {
         let field = RectF::new(400.0, 220.0, 300.0, 40.0);
         assert!(shell.keys_rect().is_none());
         shell.show_keys(pick.clone(), field);
+        // Put up by a page's word, between two frames: it asks for more.
+        shell.paint();
+        assert!(shell.settling() && !shell.needs_paint(), "opening, it asks for frames");
         settle(&mut shell);
+        assert!(!shell.settling(), "at rest, none");
         assert!(shell.take_keys_fresh());
         let r = shell.keys_rect().unwrap();
         assert_eq!(r.x + keybox::MARGIN, field.x, "lined up with the field");

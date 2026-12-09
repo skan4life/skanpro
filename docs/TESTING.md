@@ -965,7 +965,8 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   after a wrong password, a sign-in in a frame): what it says and when, that it fills only
   the page of the site it was given, never a frame, and fires the events
   sites listen to; a site SKANPro keeps sign-ins for quiets the engine's
-  own list on its name fields, and only those. 38 checks.
+  own list on its name fields, and only those; after a fill the list stays
+  away until the field is pressed again. 40 checks.
 - `tools/dev/pages-e2e.sh`: the passwords page (list, search, show with
   the app's answer, edit, add, delete with undo, never saved sites,
   passkeys, import from browsers and from a file, no Hello, incognito, a

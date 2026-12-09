@@ -1362,6 +1362,13 @@ impl Shell {
         self.top.focused.then_some(0.265)
     }
 
+    /// Something of the shell is on its way somewhere though nothing asked
+    /// for a frame: the list of saved passwords, put up by a page's word
+    /// (not by input to the window) just after a frame went.
+    pub fn settling(&self) -> bool {
+        self.keys.moving()
+    }
+
     pub fn needs_paint(&self) -> bool {
         self.top_dirty || self.dock_dirty || self.suggest_dirty || self.panel_dirty || self.keys_dirty
     }

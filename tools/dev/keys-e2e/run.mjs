@@ -138,6 +138,21 @@ async function open(at, { scale = 1 } = {}) {
   await close();
 }
 
+// ---------- after a fill ----------
+{
+  const { page, said, close } = await open('https://login.example/login');
+  await page.click('#u');
+  await page.evaluate(() => window.__skanproKeys.fill('https://login.example', 'an@example.com', 's3cret!'));
+  // The browser gives the page the keyboard back: the field has it again.
+  const before = (await said()).length;
+  await page.evaluate(() => { document.activeElement.blur(); document.getElementById('u').focus(); });
+  await page.waitForTimeout(300);
+  check('the keyboard coming back to the filled field does not put the list up again', !(await said()).slice(before).some(m => m.t === 'pw.field'), (await said()).slice(before));
+  await page.click('#u');
+  check('... a press on it does', (await said()).slice(-1)[0]?.t === 'pw.field');
+  await close();
+}
+
 // ---------- the engine's own list of what was typed before ----------
 {
   const { page, saidOf, close } = await open('https://login.example/login');

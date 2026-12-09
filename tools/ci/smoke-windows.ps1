@@ -3008,6 +3008,8 @@ Shot "pw-2-list"
 BoxClick "row0"
 Check "a press on it fills the name and the password" ((WaitFor 5 { Traced "`tpw-filled" }) -and (WaitFor 3 { (Title) -eq $pwTyped })) "$(State); $(PwSaid)"
 Check "... and the page keeps the keyboard" (WaitFor 3 $InPage) (State)
+Start-Sleep -Milliseconds 800
+Check "... with the list gone, not put up again when the keyboard comes back" (@(Lines "pw-list").Count -eq 1) (PwSaid)
 Shot "pw-3-filled"
 
 # The passwords page.

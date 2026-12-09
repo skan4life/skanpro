@@ -971,7 +971,11 @@ and takes a few minutes; those runs are not counted here.
   stood over SKANPro's list, so a press filled the name alone. Fixed
   (D-110, `known`), with the main menu check that counted 15 lines. The
   other 7 failures of run 51 are the base's (Lens and the page menu, the
-  same in run 42).
+  same in run 42). Run 58 (48358953298, 90ca848): 408 passed, the same 7
+  of the base failed, every check of section 11 passed; its pictures and
+  trace showed two more faults (the list frozen half open and empty
+  until the pointer moved; the list put up again after a fill), fixed
+  after it (D-110) and checked by the run after it.
 - Not done, on purpose: Google sign-in or sync (not allowed), opening
   Chrome's `v20` passwords (only by what stealers do), the list and bubble
   on macOS and Linux (no window over the page there yet), Touch ID on

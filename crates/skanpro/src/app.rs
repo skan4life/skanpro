@@ -3092,7 +3092,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
         }
         if let Some(ui) = &self.ui {
-            deadline = if self.moving || ui.shell.needs_paint() {
+            deadline = if self.moving || ui.shell.needs_paint() || ui.shell.settling() {
                 Some(self.next_frame)
             } else {
                 ui.shell.idle_wake_seconds().map(|s| now + Duration::from_secs_f32(s))

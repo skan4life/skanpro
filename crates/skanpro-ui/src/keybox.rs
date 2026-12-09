@@ -182,6 +182,11 @@ impl KeyBox {
         self.pressed.take()
     }
 
+    /// Still opening, or a part still sinking or coming back up.
+    pub fn moving(&self) -> bool {
+        self.open() && !(self.pop.settled() && self.sink.settled())
+    }
+
     pub fn tick(&mut self, dt: f32, reduce_motion: bool) -> bool {
         if reduce_motion {
             self.pop.jump(self.pop.target);

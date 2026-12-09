@@ -66,7 +66,10 @@
     return null;
   }
 
-  var current = null, kind = null, last = null, said = '', away = 0, frame = 0;
+  // `quiet`: the field just filled in. The keyboard coming back to it
+  // (from the browser's list) does not put the list up again; a press on
+  // it, the down arrow or emptying it does.
+  var current = null, kind = null, last = null, quiet = null, said = '', away = 0, frame = 0;
   function rect(el) {
     var r = el.getBoundingClientRect();
     return { x: r.left, y: r.top, w: r.width, h: r.height, dpr: window.devicePixelRatio || 1 };
@@ -98,10 +101,15 @@
     tell('pw.field');
   }
 
-  document.addEventListener('focusin', function (e) { if (e.target !== current) enter(e.target); }, true);
+  document.addEventListener('focusin', function (e) {
+    if (e.target === quiet) return;
+    quiet = null;
+    if (e.target !== current) enter(e.target);
+  }, true);
   // Pressed again while it has the keyboard (the list was put away). A
   // name field is told before the engine looks at it (D-110).
   document.addEventListener('pointerdown', function (e) {
+    if (e.target === quiet) quiet = null;
     if (mine && e.target instanceof Input && kindOf(e.target) === 'user') mute(e.target);
     if (e.target === document.activeElement && e.target !== current) enter(e.target);
     else if (e.target === current) { said = ''; tell('pw.field'); }
@@ -203,6 +211,7 @@
     if (pass) put(passField, pass);
     clearTimeout(away);
     if (current) leave();
+    quiet = el;
     return true;
   }
   // The browser keeps sign-ins for this site.

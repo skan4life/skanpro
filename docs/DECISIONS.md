@@ -2115,6 +2115,12 @@ tabs should be dragged to reorder and should have their sites' icons.
   honours for that list (keys.js keeps what the field said before and
   goes by that). Other fields, and every site SKANPro keeps nothing for,
   keep the engine's list; general autofill as a whole stays on.
+- Run 58 found two more on Windows, both fixed: the list stood half open
+  and empty when nothing moved on the screen (it is put up by a page's
+  word between two frames, and the shell asked for no more frames; now
+  `Shell::settling` keeps them coming), and after a fill the keyboard
+  going back to the page put the list up again (keys.js now leaves the
+  filled field quiet until it is pressed, the down arrow, or emptied).
 - Filling asks nothing: a person who signs in ten times a day must not be
   asked ten times. Showing, copying or exporting a password, and removing
   a passkey, ask Windows Hello first (D-112).
