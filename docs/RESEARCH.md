@@ -1453,3 +1453,84 @@ working set; processor time as percent of one core over each sample's
   decoded by the processor (no graphics card), in every browser alike.
 - The JS heap (55 to 77 MB used) is far below the 256 MB cap the pasted
   plan proposed (12.1).
+
+## 13. Tabs that nap at once and wake before they are wanted; downloads in parts (2026-12-09)
+
+The owner (11:35 Berlin): tabs out of sight should sleep within 5 or 1
+seconds, yet come back with no lag and nothing loaded again; pages and
+downloads fast, the whole line used; little processor and memory, on 4K
+video too, the quality untouched. 11:58: if it cannot be done, leave it
+rather than get it wrong. What was built: D-086 (naps), D-087 (downloads
+in parts).
+
+### 13.1 What other browsers do with tabs out of sight
+
+- Chrome: timers of a hidden page run at most once a second, after five
+  minutes hidden once a minute (intensive throttling). Energy Saver
+  freezes a tab hidden and silent for more than five minutes only when it
+  is CPU-intensive, a threshold "to freeze approximately 10% of background
+  tabs" ([Chrome's blog](https://developer.chrome.com/blog/freezing-on-energy-saver)).
+  Memory Saver gives a tab's page back after a while unused; it loads
+  again when shown.
+- Edge: Sleeping Tabs freeze any tab after the time chosen (2 hours by
+  default), except a page with sound, a call, a capture, a device, a Web
+  Lock ([Edge FAQ](https://techcommunity.microsoft.com/t5/articles/sleeping-tabs-faq/td-p/1705434)).
+  WebSockets, notifications and picture-in-picture are not on the list.
+- Firefox unloads tabs only when memory runs short.
+- None of them freezes a tab within seconds of leaving it, and none wakes
+  a tab before it is shown: a frozen tab wakes as it is shown, a given-back
+  one loads then. Waking ahead on the pointer over the tab or on Ctrl
+  going down is SKANPro's own (D-086).
+
+### 13.2 WebView2: freezing, waking, flags
+
+- `ICoreWebView2_3::TrySuspend` freezes the page of a view that is not
+  visible; the engine refuses pages in the states of Edge's list.
+  `Resume` wakes it; showing the view wakes it too. Freezing lowers the
+  page's memory target and waking sets it back to normal: SKANPro sets it
+  low again for a page that is still out of sight (D-066's rule).
+- `GetProcessExtendedInfos` (runtime 114+) names the engine's processes
+  and the frames each serves (D-066): what a page out of sight costs in
+  processor time is its processes'.
+- Switches for the engine: the app's `--enable-features` and
+  `--disable-features` are merged with WebView2's own, a disable wins;
+  other switches given twice take the last value. The machine policy
+  `HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`,
+  a value named after the exe, is added to them (the smoke test uses it
+  to turn a feature off for one start). Microsoft says these switches are
+  for trying things, and that an app should not rely on them: one may
+  change or go with a new runtime.
+
+### 13.3 Chromium's downloads in parts (D-087)
+
+- `kParallelDownloading` is on in Chrome for Android and off elsewhere
+  ([download_features.cc](https://source.chromium.org/chromium/chromium/src/+/main:components/download/public/common/download_features.cc));
+  `kUseParallelRequestsForHTTP2` and `kUseParallelRequestsForQUIC` are on.
+- A download goes in parts only if
+  ([download_job_factory.cc](https://source.chromium.org/chromium/chromium/src/+/main:components/download/internal/common/download_job_factory.cc),
+  `IsParallelizableDownload`): it is kept in a file, not obfuscated, not
+  answered by a service worker; it came from a navigation with
+  credentials; the answer has a strong validator (ETag or Last-Modified),
+  Accept-Ranges or Content-Range, and a Content-Length of at least
+  1,365,333 bytes; over HTTP/1.1 (HTTP/2 and QUIC by their own features);
+  a GET over HTTP or HTTPS.
+- Then 3 requests at most, each part at least 1,365,333 bytes, and a new
+  one only while more than 2 s remain
+  ([parallel_download_utils.cc](https://source.chromium.org/chromium/chromium/src/+/main:components/download/internal/common/parallel_download_utils.cc)).
+- It helps where each connection is held to a rate: many file hosts,
+  servers under load, lines that lose packets, where one connection does
+  not fill the line. Where one already fills it, it changes nothing.
+- The risk measured: the parts are written into one file at their
+  places, and Windows fills a file with zeros up to where a write lands;
+  on a big file that may hold the download up a moment.
+
+### 13.4 Not done: loading pages ahead
+
+- Fetching or prerendering the link under the pointer, on every site,
+  sends requests the person never made: some links log out, confirm,
+  unsubscribe or use up a one-time token. SKANPro does not. Pages that
+  ask for it themselves (speculation rules) get what the engine gives
+  them.
+- 4K video: what makes it cheap is the graphics card decoding it (D-084,
+  0.4.5). Nothing more was found to take off it without taking off
+  quality.
