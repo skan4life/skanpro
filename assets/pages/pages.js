@@ -945,9 +945,25 @@
       box.append(b);
     });
   }
+  // Where the buttons are, for the Windows checks that press them as a
+  // person would (tools/ci/smoke-windows.ps1). The app writes it into its
+  // trace when it keeps one, and nowhere else.
+  function reportSetup() {
+    var parts = {};
+    ['go', 'pick', 'desktop', 'open', 'close', 'remove', 'remove-data', 'cancel'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el || !el.offsetParent) return;
+      var r = el.getBoundingClientRect();
+      parts[id] = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+    });
+    post({ t: 'setup.parts', parts: parts });
+  }
   render.setup = function () {
     var s = state.setup;
     if (!s) return;
+    // Once laid out, and once any entrance has settled.
+    requestAnimationFrame(reportSetup);
+    setTimeout(reportSetup, 900);
     var installing = s.mode === 'install';
     var title = t(installing ? 'setup.title' : 'uninstall.title');
     document.title = title;

@@ -1936,6 +1936,150 @@ Check "... and leaves when its window is closed" ($plain.WaitForExit(10000))
 if (-not $plain.HasExited) { Stop-Process -Id $plain.Id -Force }
 Start-Sleep -Seconds 2
 
+# ===== 8. Installed, updated, removed =====
+# SKANPro-Setup.exe is the program with Shield's pack behind it (the
+# workflow made it with tools\pack\make-setup.py). Started as a person
+# starts it, it shows its window; the checks press its buttons where its
+# page says they are (the trace's "setup-parts" lines).
+$setup = Join-Path $PWD "out\SKANPro-Setup.exe"
+$version = (Get-Item $exe).VersionInfo.ProductVersion
+$uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SKANPro"
+$startLink = Join-Path ([Environment]::GetFolderPath("Programs")) "SKANPro.lnk"
+$desktopLink = Join-Path ([Environment]::GetFolderPath("Desktop")) "SKANPro.lnk"
+function Registered { Get-ItemProperty -Path $uninstallKey -ErrorAction Ignore }
+function LinkTarget($link) {
+    if (-not (Test-Path $link)) { return "" }
+    (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
+}
+# A button of the installer's page, as the page last said: x, y, width, height.
+function SetupPart($name) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "setup-parts" } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    (($line -split "`t", 3)[2] | ConvertFrom-Json).$name
+}
+function PressSetup($name) { $b = SetupPart $name; if ($b) { $c = Center $b; Click $c[0] $c[1] } }
+# The SKANPro programs that run from a folder.
+function RunningFrom($dir) {
+    @(Get-Process skanpro -ErrorAction Ignore | Where-Object { $_.Path -and ((Split-Path $_.Path -Parent) -eq $dir) })
+}
+function Quoted($text) { "`"$text`"" }
+# The installer without its window; its exit code (-1: it did not end).
+function RunSetup($arguments) {
+    $q = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -RedirectStandardError (Join-Path $PWD "out\setup-stderr.txt")
+    $null = $q.Handle
+    if (-not $q.WaitForExit(120000)) { Stop-Process -Id $q.Id -Force; return -1 }
+    $q.ExitCode
+}
+# Vietnamese words, put together from numbers (this script is plain ASCII).
+$setupTitle = "C" + [char]0x00E0 + "i " + [char]0x0111 + [char]0x1EB7 + "t SKANPro"
+
+Check "the installer was made" (Test-Path $setup)
+if (Test-Path $setup) {
+    Check "... and is the program with Shield's pack behind it" ((Get-Item $setup).Length -gt ((Get-Item $exe).Length + 100000)) "$((Get-Item $setup).Length) bytes, the program $((Get-Item $exe).Length)"
+    $default = Join-Path $env:LOCALAPPDATA "Programs\SKANPro"
+    $installedThere = Join-Path $default "skanpro.exe"
+    $script:trace = Join-Path $PWD "out\setup-window.txt"
+    $script:p = Start-Process -FilePath $setup -ArgumentList @("--trace", $script:trace) -WorkingDirectory $env:TEMP -PassThru
+    Check "started as a person starts it, the installer shows its window" (WaitFor 30 { Traced "setup-window`tinstall" })
+    Check "... and its page, which says where its buttons are" (WaitFor 20 { $null -ne (SetupPart "go") })
+    Start-Sleep -Seconds 1
+    $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+    Check "... under its Vietnamese title" ((Title) -eq $setupTitle) "title '$(Title)'"
+    Shot "24-setup"
+    PressSetup "go"
+    Check "a press on Install puts SKANPro into the folder it offers, the person's own programs folder" (WaitFor 60 { Traced "setup-done`tok" }) "$(Lines 'setup-done') $(Lines 'setup-failed')"
+    Check "... the program, Shield's pack, and the marker that keeps the data beside it" ((Test-Path $installedThere) -and (Test-Path (Join-Path $default "shield\resources.json")) -and (Test-Path (Join-Path $default "portable")) -and (Test-Path (Join-Path $default "data")))
+    Check "... the program as it was built, without the pack" ((Get-Item $installedThere -ErrorAction Ignore).Length -eq (Get-Item $exe).Length)
+    Check "... a shortcut in the Start menu and one on the desktop" (((LinkTarget $startLink) -eq $installedThere) -and ((LinkTarget $desktopLink) -eq $installedThere)) "Start menu: '$(LinkTarget $startLink)', desktop: '$(LinkTarget $desktopLink)'"
+    $r = Registered
+    Check "... and an entry in Installed apps, with the command that removes it" ($r -and $r.DisplayName -eq "SKANPro" -and $r.DisplayVersion -and $version.StartsWith($r.DisplayVersion) -and $r.InstallLocation -eq $default -and $r.UninstallString -eq "$(Quoted $installedThere) --uninstall") "name '$($r.DisplayName)', version '$($r.DisplayVersion)' ($version), folder '$($r.InstallLocation)', remover '$($r.UninstallString)'"
+    Check "... which names no publisher" ($r -and -not $r.Publisher)
+    Start-Sleep -Seconds 1
+    Shot "25-setup-done"
+    PressSetup "open"
+    Check "Open SKANPro starts the browser just installed, and the installer leaves" ((WaitFor 25 { (RunningFrom $default).Count -gt 0 }) -and $script:p.WaitForExit(15000))
+    Start-Sleep -Seconds 4
+    Shot "26-installed-first-start"
+    foreach ($q in (RunningFrom $default)) { [void]$q.CloseMainWindow() }
+    Check "... which closes when asked" (WaitFor 20 { (RunningFrom $default).Count -eq 0 })
+    foreach ($q in (RunningFrom $default)) { Stop-Process -Id $q.Id -Force }
+    Start-Sleep -Seconds 2
+
+    # Removing it as Installed apps does: with the command it was given.
+    $script:trace = Join-Path $PWD "out\uninstall-window.txt"
+    $script:p = Start-Process -FilePath $installedThere -ArgumentList @("--uninstall", "--trace", $script:trace) -PassThru
+    Check "Uninstall in Installed apps shows SKANPro's remover" ((WaitFor 30 { Traced "setup-window`tuninstall" }) -and (WaitFor 20 { $null -ne (SetupPart "remove") }))
+    Start-Sleep -Seconds 1
+    $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+    PressSetup "remove-data"
+    Shot "27-uninstall"
+    PressSetup "remove"
+    Check "... which, asked to take the data too, takes everything away" (WaitFor 45 { -not (Test-Path $default) }) "left: $(@(Get-ChildItem $default -Recurse -Name -ErrorAction Ignore) -join ', ')"
+    Check "... the shortcuts and the entry in Installed apps as well" (WaitFor 5 { -not (Test-Path $startLink) -and -not (Test-Path $desktopLink) -and -not (Registered) })
+    Check "... and the copy that did it leaves nothing in the temporary folder" (WaitFor 15 { @(Get-ChildItem $env:TEMP -Directory -Filter "SKANPro-uninstall-*" -ErrorAction Ignore).Count -eq 0 })
+
+    # The same without a window, into a folder with Vietnamese letters and
+    # a space in its name; then an update, as every SKANPro will get one:
+    # a feed names a newer release, signed with a key made for this test
+    # (the program takes a test's key only with a feed on this machine).
+    $target = Join-Path $PWD "ci-install\$named\SKANPro"
+    $installed = Join-Path $target "skanpro.exe"
+    $code = RunSetup "--install-to $(Quoted $target) --no-desktop-shortcut --trace $(Quoted (Join-Path $PWD 'out\setup-quiet.txt'))"
+    Check "told where, the installer installs without a window, into a folder with Vietnamese letters in its name" ($code -eq 0 -and (Test-Path $installed) -and (Test-Path (Join-Path $target "shield\resources.json"))) "exit code $code"
+    Check "... with a Start menu shortcut and, as asked, none on the desktop" (((LinkTarget $startLink) -eq $installed) -and -not (Test-Path $desktopLink)) "Start menu: '$(LinkTarget $startLink)'"
+
+    $work = Join-Path $PWD "ci-update"
+    $served = Join-Path $work "www"
+    New-Item -ItemType Directory -Force $served | Out-Null
+    $key = "$(& python -I tools\pack\sign-feed.py --new-key (Join-Path $work 'test.key'))".Trim()
+    & python -I tools\pack\make-setup.py $exe out\shield (Join-Path $served "SKANPro-Setup.exe") --pad 64 | Out-Null
+    & python -I tools\pack\sign-feed.py --key (Join-Path $work "test.key") --version 99.0.0 --release (Join-Path $served "SKANPro-Setup.exe") --url "http://127.0.0.1:8019/SKANPro-Setup.exe" --os windows --out (Join-Path $served "latest.json") | Out-Null
+    Check "a newer release and its signed feed are made for the test" ((Test-Path (Join-Path $served "latest.json")) -and ($key -match '^[0-9a-f]{64}$')) "key '$key'"
+    $feedServer = Start-Process python -ArgumentList "-I", "tools\ci\serve.py", "8019", $served, "out\served-update.txt" -PassThru -WindowStyle Hidden
+    $sizeBefore = (Get-Item $installed -ErrorAction Ignore).Length
+    $script:trace = Join-Path $PWD "out\installed.txt"
+    $after = Join-Path $PWD "out\installed-after-update.txt"
+    $script:p = Start-Process -FilePath $installed -WorkingDirectory $env:TEMP -ArgumentList "--update-feed http://127.0.0.1:8019/latest.json --update-key $key --trace $(Quoted $script:trace) --no-updates --window-size 900x620 $site/opener.html $site2/shield.html" -PassThru
+    Check "the installed program starts and keeps its data beside itself" ((WaitFor 25 { Traced "window-shown" }) -and (WaitFor 15 { Test-Path (Join-Path $target "data\webview") }))
+    Start-Sleep -Seconds 2
+    $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+    $code = RunSetup "--install-to $(Quoted $target) --trace $(Quoted (Join-Path $PWD 'out\setup-refused.txt'))"
+    Check "installing over a SKANPro that runs is refused, and changes nothing" ($code -eq 1 -and (Get-Item $installed).Length -eq $sizeBefore) "exit code $code"
+    Check "the newer release is found, fetched, its signature and contents checked, and made ready" (WaitFor 60 { Traced "update-ready`t99.0.0" }) "$(Lines 'update-failed')"
+    Check "... from the test's feed and nowhere else" ([bool](Select-String -Path "out\served-update.txt" -Pattern "GET /SKANPro-Setup.exe`t200" -Quiet -ErrorAction Ignore))
+    Check "... and the update button comes into the top bar" (WaitFor 5 { $null -ne (Part "update") })
+    Start-Sleep -Milliseconds 600
+    Shot "28-update-button"
+    $u = Part "update"
+    if ($u) { $c = Center $u; Click $c[0] $c[1] }
+    Check "a click on it puts the new program in place" (WaitFor 15 { Traced "update-applied`t99.0.0" }) "$(Lines 'update-not-applied')"
+    Check "... the browser closes" ($script:p.WaitForExit(20000))
+    $script:trace = $after
+    Check "... and the new program starts once the old one has gone" (WaitFor 40 { Traced "waited-for-old" })
+    Check "... finishes the update" (WaitFor 15 { Traced "updated`t" })
+    Check "... and opens the same two tabs again" (WaitFor 30 { (TabCount) -eq 2 }) "tabs: $(Tabs)"
+    Check "the program in the folder is the new one" ((Get-Item $installed).Length -eq ($sizeBefore + 64)) "$((Get-Item $installed).Length) bytes, was $sizeBefore"
+    Check "... and nothing of the old one is left" (WaitFor 10 { @(Get-ChildItem (Join-Path $target "update") -ErrorAction Ignore).Count -eq 0 }) "left: $(@(Get-ChildItem (Join-Path $target 'update') -Name -ErrorAction Ignore) -join ', ')"
+    Say "note: the update, in the traces: $((@(Get-Content (Join-Path $PWD 'out\installed.txt'), $after -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -match '^(update|waited|updated)' }) -join ' | '))"
+    $newer = @(RunningFrom $target)
+    if ($newer.Count -gt 0) { $script:p = $newer[0]; $script:h = $script:p.MainWindowHandle }
+    Start-Sleep -Seconds 2
+    Shot "29-after-update"
+    foreach ($q in $newer) { [void]$q.CloseMainWindow() }
+    Check "... and the new program closes like the old one" (WaitFor 20 { (RunningFrom $target).Count -eq 0 })
+    foreach ($q in (RunningFrom $target)) { Stop-Process -Id $q.Id -Force }
+    Start-Sleep -Seconds 2
+
+    $code = -1
+    $q = Start-Process -FilePath $installed -ArgumentList "--uninstall --quiet --remove-data --trace $(Quoted (Join-Path $PWD 'out\uninstall-quiet.txt'))" -PassThru
+    $null = $q.Handle
+    if ($q.WaitForExit(30000)) { $code = $q.ExitCode }
+    Check "removed without a window, data too, the folder goes" ($code -eq 0 -and (WaitFor 45 { -not (Test-Path $target) })) "exit code $code; left: $(@(Get-ChildItem $target -Recurse -Name -ErrorAction Ignore) -join ', ')"
+    Check "... with its shortcut and its entry in Installed apps" (WaitFor 5 { -not (Test-Path $startLink) -and -not (Registered) })
+    Check "... while the folder it was in stays" (Test-Path (Join-Path $PWD "ci-install\$named"))
+    if ($feedServer -and -not $feedServer.HasExited) { Stop-Process -Id $feedServer.Id -Force }
+}
+
 Say "$($script:fails) failed"
 # What went wrong in this script itself belongs in the log too: a check
 # that could not run looks just like a check that failed. (Errors that are

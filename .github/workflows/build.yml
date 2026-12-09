@@ -92,6 +92,12 @@ jobs:
         with:
           name: shield-pack
           path: out/shield
+      # SKANPro-Setup.exe: the program with Shield's pack behind it, which
+      # installs it (D-078). The smoke test installs, updates and removes it.
+      - name: Make the installer
+        continue-on-error: true
+        shell: pwsh
+        run: python -I tools/pack/make-setup.py target/release/skanpro.exe out/shield out/SKANPro-Setup.exe
       - name: Smoke test
         shell: pwsh
         run: ./tools/ci/smoke-windows.ps1

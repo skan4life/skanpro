@@ -363,8 +363,10 @@ impl Setup {
             .build(&*window)
             .map_err(|e| e.to_string())?;
         window.set_visible(true);
+        let _ = view.focus();
         self.window = Some(window);
         self.view = Some(view);
+        trace::note(&format!("setup-window\t{}", if matches!(self.mode, Mode::Install(_)) { "install" } else { "uninstall" }));
         Ok(())
     }
 
@@ -427,7 +429,17 @@ impl Setup {
         let Ok(message) = serde_json::from_str::<Value>(body) else { return };
         let text = |key: &str| message.get(key).and_then(Value::as_str).map(str::to_string);
         match text("t").as_deref() {
-            Some("page.hello") => self.boot(),
+            Some("page.hello") => {
+                trace::note("setup-page");
+                self.boot();
+            }
+            // Where the page's buttons are (`pages.js`, `reportSetup`): for
+            // the Windows checks, which press them.
+            Some("setup.parts") => {
+                if let Some(parts) = message.get("parts") {
+                    trace::note(&format!("setup-parts\t{parts}"));
+                }
+            }
             Some("setup.pick") => {
                 let Some(window) = &self.window else { return };
                 let start = text("folder").map(PathBuf::from).and_then(|f| f.parent().map(Path::to_path_buf)).unwrap_or_default();
@@ -497,6 +509,7 @@ impl ApplicationHandler<Event> for Setup {
             }
             Event::Picked(None) => {}
             Event::Done(result) => {
+                trace::note(&format!("setup-done\t{}", result.as_ref().map_or_else(|failure| failure.kind(), |()| "ok")));
                 self.busy = false;
                 if result.is_ok() {
                     self.installed = self.pending.take();
