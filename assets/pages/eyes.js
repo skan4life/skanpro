@@ -307,6 +307,8 @@
     function feel(name, ms) {
       if (calm() || !POSES[name]) return;
       FACE_FX.forEach(function (f) { if (fx[f]) fx[f].until = 0; });
+      // A sleepy face's "z"s go with it; a sleeping logo's stay.
+      if (sleep !== 'asleep' && fx.zzz) fx.zzz.until = 0;
       cancel('glance'); cancel('hop2');
       mood = name;
       moodUntil = performance.now() + (ms || HOLD_LONG[name] || HOLD);

@@ -416,13 +416,18 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.evaluate(() => window.__skanproSuggest({ q: 'yêu', rows: [], mood: 'love' }));
   await page.waitForTimeout(700);
   check('"yêu" shows hearts for pupils', (await eyeState()).shapes.join() === 'heart,heart', await eyeState());
+  const lidsNow = () => page.evaluate(() => [...document.querySelectorAll('#mascot .lid')].map(l => l.style.transform).join());
+  const lidsSettled = async () => { for (let i = 0; i < 12; i++) { const a = await lidsNow(); await page.waitForTimeout(60); if (a === await lidsNow()) return; } };
+  await lidsSettled();
   await page.screenshot({ path: path.join(out, 'newtab-eyes-love.png'), clip: await clipOf(page) });
   await page.fill('#q', '');
   await page.waitForTimeout(300);
-  // Every face, one picture each, for a person to look at.
+  // Every face, one picture each, for a person to look at; not in the
+  // middle of one of their random blinks.
   for (const mood of ['happy', 'laugh', 'love', 'cute', 'shy', 'wink', 'excited', 'yummy', 'proud', 'surprised', 'scared', 'nervous', 'sad', 'cry', 'annoyed', 'angry', 'curious', 'confused', 'sleepy', 'dizzy']) {
     await page.evaluate(m => SkanEyes.all[0].feel(m, 5000), mood);
     await page.waitForTimeout(mood === 'wink' ? 350 : 650);
+    await lidsSettled();
     await page.screenshot({ path: path.join(out, `face-${mood}.png`), clip: await clipOf(page) });
   }
   await page.evaluate(() => SkanEyes.all[0].feel(null));
