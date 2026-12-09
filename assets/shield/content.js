@@ -258,8 +258,19 @@
   // to its end, and the app is told, so that it fetches newer lists at once.
   if (cfg.guard === 'youtube') {
     var muted = false, told = false;
+    // The player by its id, the others from a list the engine keeps: a
+    // look costs a few microseconds. Asking the whole page for the classes
+    // took 0.5 to 0.7 ms on a watch page, three times a second (RESEARCH
+    // 17.1).
+    var players = document.getElementsByClassName('html5-video-player');
+    var showing = function () {
+      var main = document.getElementById('movie_player');
+      if (main && (main.classList.contains('ad-showing') || main.classList.contains('ad-interrupting'))) return main;
+      for (var n = 0; n < players.length; n++) if (players[n].classList.contains('ad-showing')) return players[n];
+      return null;
+    };
     setInterval(function () {
-      var player = document.querySelector('#movie_player.ad-showing, #movie_player.ad-interrupting, .html5-video-player.ad-showing');
+      var player = showing();
       var video = player ? player.querySelector('video') : null;
       if (!player || !video) {
         if (muted) {
@@ -327,7 +338,7 @@
     // from the order and shown again at the first click: a notice that
     // stood longer, or a click on the video, brought it back.)
     var notice = /experiencing interruptions|sự cố gây gián đoạn/i;
-    var toasts = 'snackbar-container, tp-yt-paper-toast';
+    var toasts = [document.getElementsByTagName('snackbar-container'), document.getElementsByTagName('tp-yt-paper-toast')];
     var expect = 0, acted = 0, judged = new WeakMap(), boxes = [];
     var mark = function (el, what) { if (el.getAttribute('data-skanpro') !== what) el.setAttribute('data-skanpro', what); };
     var unmark = function (el) { if (el.hasAttribute('data-skanpro')) el.removeAttribute('data-skanpro'); };
@@ -362,15 +373,16 @@
       }
     };
     var watch = function () {
-      var found = document.querySelectorAll(toasts);
-      for (var n = 0; n < found.length; n++) {
-        var el = found[n];
-        if (boxes.indexOf(el) >= 0) continue;
-        boxes.push(el);
-        try {
-          new MutationObserver(judge.bind(null, el)).observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'opened'] });
-        } catch (e) {}
-        judge(el);
+      for (var t = 0; t < toasts.length; t++) {
+        for (var n = 0; n < toasts[t].length; n++) {
+          var el = toasts[t][n];
+          if (boxes.indexOf(el) >= 0) continue;
+          boxes.push(el);
+          try {
+            new MutationObserver(judge.bind(null, el)).observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'opened'] });
+          } catch (e) {}
+          judge(el);
+        }
       }
     };
     var acting = function (e) { if (e.isTrusted) acted = Date.now(); };
