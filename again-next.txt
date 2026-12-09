@@ -1,0 +1,17 @@
+12.0	main
+14.6	loop-ready
+15.2	shield-started
+26.5	window-created
+27.9	colours-read
+31.3	shell-ready
+31.5	surface-ready
+31.6	host-ready
+31.7	more-fonts
+33.0	ext-pill	none
+33.1	tabs	4	active	3
+33.1	dock	[[296.0,570.0,36.0,36.0],[338.0,570.0,36.0,36.0],[380.0,570.0,36.0,36.0],[422.0,570.0,140.0,36.0]]
+33.2	laid-out
+56.9	on-screen
+60.8	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"field":[288.0,5.0,324.0,28.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+61.6	window-shown
+70.4	engine-made	9	extensions on

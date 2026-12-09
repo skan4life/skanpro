@@ -1,0 +1,71 @@
+9.2	main
+11.5	loop-ready
+12.2	shield-started
+20.7	window-created
+22.1	colours-read
+25.3	shell-ready
+25.6	surface-ready
+25.7	host-ready
+25.7	more-fonts
+27.7	ext-pill	none
+27.7	tabs	6	active	5
+27.8	dock	[[229.0,570.0,36.0,36.0],[271.0,570.0,36.0,36.0],[313.0,570.0,36.0,36.0],[355.0,570.0,36.0,36.0],[397.0,570.0,36.0,36.0],[439.0,570.0,190.0,36.0]]
+27.8	laid-out
+50.5	on-screen
+55.0	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"field":[288.0,5.0,324.0,28.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+55.7	window-shown
+63.9	engine-made	8	extensions on
+412.4	view	1
+413.6	shield-script	tab	127.0.0.1	12464	true
+414.3	held	tab	127.0.0.1
+414.5	view-created	358.7
+423.9	keyboard	page
+429.4	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,5.0,324.0,28.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+429.7	address	off
+433.8	window-focus	on
+437.4	keyboard	page
+440.3	shield-ready	162.7	10	0
+440.4	window-focus	off
+444.4	beat	blank	-	2276	15625
+444.4	sound-from	https://www.youtube.com	yes
+444.5	sound-from	https://m.youtube.com	yes
+444.5	sound-from	https://music.youtube.com	yes
+444.5	shield-script-ready	31.1	127.0.0.1
+444.6	released	tab	ready	30.3
+444.7	workers-watch	on
+444.7	workers	{"versions":[]}
+451.7	ext-engine	2	again 0	unknown 0	gone 0	other 2
+452.3	nav-start	new	http://127.0.0.1:8017/scripts.html	1
+452.5	doc-request	tab	http://127.0.0.1:8017/scripts.html
+461.0	beat	blank	1	2502	15625
+479.5	beat	blank	1	2424	15625
+479.7	load-started	http://127.0.0.1:8017/scripts.html
+489.1	beat	blank	1	2226	15625
+507.8	beat	blank	1	4082	15625
+507.9	load-finished	http://127.0.0.1:8017/scripts.html
+520.3	beat	blank	1	1807	15625
+534.2	beat	blank	1	282	15625
+549.8	beat	blank	1	255	15625
+565.7	beat	blank	1	333	15625
+580.9	beat	blank	1	223	15625
+596.8	beat	blank	1	392	15625
+612.5	beat	blank	1	375	15625
+627.9	beat	blank	1	245	15625
+643.7	beat	blank	1	364	15625
+659.5	beat	blank	1	335	15625
+674.8	beat	blank	1	398	15625
+690.5	beat	blank	1	357	15625
+706.3	beat	blank	1	372	15625
+721.9	beat	blank	1	201	15625
+737.4	beat	blank	1	451	15625
+752.8	beat	blank	1	223	15625
+768.6	beat	blank	1	347	15625
+784.6	beat	blank	1	382	15625
+799.9	beat	blank	1	190	15625
+815.6	beat	blank	1	409	15625
+831.4	beat	blank	1	367	15625
+846.6	beat	blank	1	183	15625
+862.6	beat	blank	1	315	15625
+877.8	beat	blank	1	188	15625
+893.8	beat	blank	1	344	15625
+908.8	beat	blank	1	0	15625
