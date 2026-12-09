@@ -11,7 +11,7 @@ mod workers;
 pub use files::{clear_data, downloads_folder, has_file_dialogs, open_file, pick_folder, save_as, show_in_folder};
 pub use menu::popup_menu;
 pub use overlay::Overlay;
-pub use procs::main_frame_id;
+pub use procs::{main_frame_id, wait_for_exit};
 pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};

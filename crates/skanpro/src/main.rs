@@ -10,6 +10,7 @@ mod incognito;
 mod instance;
 mod keys;
 mod menus;
+mod pack;
 mod pages;
 mod platform;
 mod present;
@@ -17,6 +18,7 @@ mod shield;
 mod suggest;
 mod tasks;
 mod trace;
+mod update;
 // (Only WebView2 makes anything wait for a script; the tests run everywhere.)
 #[cfg(any(windows, test))]
 mod waits;
@@ -28,7 +30,7 @@ mod workers;
 use skanpro_core::paths::DataDirs;
 use skanpro_core::TabId;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use winit::event_loop::EventLoop;
 
 /// Everything that reaches the event loop from outside winit.
@@ -72,6 +74,8 @@ pub enum UserEvent {
     Busy(Vec<tasks::ProcessUse>),
     /// The engine froze a hidden tab's page (true), or would not (D-077).
     Frozen(TabId, bool),
+    /// The updater has news (D-078).
+    Update(update::News),
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -116,35 +120,103 @@ pub struct Args {
     /// Freeze a hidden tab after so many seconds instead of minutes
     /// (D-075). For tests, which cannot wait that long.
     pub freeze_after: Option<u64>,
+    /// Look for updates in this feed instead of SKANPro's own (D-078). For
+    /// tests: a feed named here is looked at three seconds after the start,
+    /// `--no-updates` or not.
+    pub update_feed: Option<String>,
+    /// The public key, 64 hex digits, that signs that feed. Only for a
+    /// feed on this computer.
+    pub update_key: Option<String>,
+    /// Wait for the program with this process id to end, and for its
+    /// engine to let go of the profile, before starting: it is the version
+    /// this one replaces (`update.rs`).
+    pub wait_for: Option<u32>,
+    /// This start follows an update: the tabs open again, whatever the
+    /// setting says.
+    pub after_update: bool,
+    /// Install the release this program is into this folder, without a
+    /// window (`setup.rs`).
+    pub install_to: Option<PathBuf>,
+    /// With `--install-to`: no shortcut on the desktop.
+    pub no_desktop_shortcut: bool,
+    /// Take SKANPro off this computer (Windows' list of apps asks so).
+    pub uninstall: bool,
+    /// With `--uninstall`: no window, and the data stays unless
+    /// `--remove-data` says otherwise.
+    pub quiet: bool,
+    /// With `--uninstall`: also delete the history, tabs, settings and
+    /// what sites keep.
+    pub remove_data: bool,
+    /// The last part of uninstalling this folder, done by a copy of the
+    /// program outside it once the program in it has ended.
+    pub uninstall_finish: Option<PathBuf>,
+    /// The options as given, for starting the next version the same way
+    /// (`update.rs`): all but what to open and what concerns this start
+    /// alone.
+    pub kept: Vec<String>,
 }
+
+/// What an option that takes a value says when the value is missing.
+fn needs_value(flag: &str) -> Option<&'static str> {
+    Some(match flag {
+        "--data-dir" => "--data-dir needs a folder",
+        "--window-size" => "--window-size needs WIDTHxHEIGHT",
+        "--trace" => "--trace needs a file",
+        "--sound-from" => "--sound-from needs a site, for example https://example.com",
+        "--freeze-after" => "--freeze-after needs a number of seconds",
+        "--update-feed" => "--update-feed needs an address",
+        "--update-key" => "--update-key needs 64 hex digits",
+        "--wait-for" => "--wait-for needs a process id",
+        "--install-to" => "--install-to needs a folder",
+        "--uninstall-finish" => "--uninstall-finish needs a folder",
+        _ => return None,
+    })
+}
+
+/// Options that concern one start alone: never passed on to the next
+/// version.
+const THIS_START_ONLY: [&str; 8] = ["--wait-for", "--after-update", "--install-to", "--no-desktop-shortcut", "--uninstall", "--quiet", "--remove-data", "--uninstall-finish"];
 
 impl Args {
     fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut out = Self::default();
         while let Some(arg) = args.next() {
+            let value = match needs_value(&arg) {
+                Some(missing) => args.next().ok_or(missing)?,
+                None => String::new(),
+            };
             match arg.as_str() {
-                "--data-dir" => {
-                    out.data_dir = Some(args.next().ok_or("--data-dir needs a folder")?.into());
-                }
+                "--data-dir" => out.data_dir = Some(value.clone().into()),
                 "--window-size" => {
-                    let value = args.next().ok_or("--window-size needs WIDTHxHEIGHT")?;
                     let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                     out.window_size = Some(size.ok_or("--window-size needs WIDTHxHEIGHT, for example 1280x800")?);
                 }
-                "--trace" => {
-                    out.trace = Some(args.next().ok_or("--trace needs a file")?.into());
-                }
+                "--trace" => out.trace = Some(value.clone().into()),
                 "--no-updates" => out.no_updates = true,
                 "--incognito" => out.incognito = true,
-                "--sound-from" => {
-                    out.sound_from.push(args.next().ok_or("--sound-from needs a site, for example https://example.com")?);
-                }
-                "--freeze-after" => {
-                    let seconds = args.next().and_then(|s| s.parse().ok()).ok_or("--freeze-after needs a number of seconds")?;
-                    out.freeze_after = Some(seconds);
-                }
+                "--sound-from" => out.sound_from.push(value.clone()),
+                "--freeze-after" => out.freeze_after = Some(value.parse().map_err(|_| "--freeze-after needs a number of seconds")?),
+                "--update-feed" => out.update_feed = Some(value.clone()),
+                "--update-key" => out.update_key = Some(value.clone()),
+                "--wait-for" => out.wait_for = Some(value.parse().map_err(|_| "--wait-for needs a process id")?),
+                "--after-update" => out.after_update = true,
+                "--install-to" => out.install_to = Some(value.clone().into()),
+                "--no-desktop-shortcut" => out.no_desktop_shortcut = true,
+                "--uninstall" => out.uninstall = true,
+                "--quiet" => out.quiet = true,
+                "--remove-data" => out.remove_data = true,
+                "--uninstall-finish" => out.uninstall_finish = Some(value.clone().into()),
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
-                _ => out.open.push(arg),
+                _ => {
+                    out.open.push(arg);
+                    continue;
+                }
+            }
+            if !THIS_START_ONLY.contains(&arg.as_str()) {
+                out.kept.push(arg.clone());
+                if needs_value(&arg).is_some() {
+                    out.kept.push(value);
+                }
             }
         }
         Ok(out)
@@ -191,10 +263,22 @@ fn main() {
     // what this start was asked to open, and this start is over.
     let dirs = home;
     let _ = std::fs::create_dir_all(&dirs.root);
+    // The version this one replaces is closing: its profile is free once
+    // it has gone (D-078).
+    if let Some(pid) = args.wait_for {
+        let waited = update::wait_until_gone(pid, &dirs.webview(), Duration::from_secs(30));
+        trace::note(&format!("waited-for-old\t{}", waited.as_millis()));
+    }
     let name = instance::name(&dirs.root);
     if !platform::claim_profile(&name, &args.open) {
         trace::note("handed-over");
         return;
+    }
+    // What an update left to do, before Shield reads its pack.
+    if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)) {
+        if let Some(from) = update::finish(&dir) {
+            trace::note(&format!("updated\t{from}\t{}", update::VERSION));
+        }
     }
     platform::init();
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
@@ -239,6 +323,27 @@ mod tests {
         assert_eq!(args.sound_from, ["http://127.0.0.2:8017", "https://b.example"]);
         assert_eq!(args.open, ["a.vn"]);
         assert!(parse(&["--sound-from"]).is_err());
+    }
+
+    #[test]
+    fn the_next_version_starts_with_the_same_options() {
+        let args = parse(&["--data-dir", "D:/p", "a.vn", "--trace", "t.txt", "--wait-for", "77", "--after-update", "--no-updates", "b.vn"]).unwrap();
+        assert_eq!(args.kept, ["--data-dir", "D:/p", "--trace", "t.txt", "--no-updates"]);
+        assert_eq!((args.wait_for, args.after_update), (Some(77), true));
+        assert_eq!(args.open, ["a.vn", "b.vn"]);
+        let args = parse(&["--update-feed", "http://127.0.0.1:9/latest.json", "--update-key", "ab"]).unwrap();
+        assert_eq!(args.kept, ["--update-feed", "http://127.0.0.1:9/latest.json", "--update-key", "ab"]);
+        assert!(parse(&["--wait-for", "me"]).is_err());
+    }
+
+    #[test]
+    fn installing_and_uninstalling_have_their_options() {
+        let args = parse(&["--install-to", "D:/SKANPro", "--no-desktop-shortcut"]).unwrap();
+        assert_eq!((args.install_to, args.no_desktop_shortcut), (Some(PathBuf::from("D:/SKANPro")), true));
+        let args = parse(&["--uninstall", "--quiet", "--remove-data"]).unwrap();
+        assert!(args.uninstall && args.quiet && args.remove_data);
+        assert!(args.kept.is_empty());
+        assert!(parse(&["--install-to"]).is_err());
     }
 
     #[test]

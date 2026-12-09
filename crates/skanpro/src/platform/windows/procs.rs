@@ -19,8 +19,21 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use windows::core::{Interface, BOOL};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
 use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2};
-use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentProcessId, GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+};
 use wry::{WebView, WebViewExtWindows};
+
+/// Waits, at most `most`, for the process `pid` to end (D-078). One that
+/// cannot be opened has ended already.
+pub fn wait_for_exit(pid: u32, most: std::time::Duration) {
+    // SAFETY: the handle is ours to close, and closed.
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) else { return };
+        let _ = WaitForSingleObject(process, u32::try_from(most.as_millis()).unwrap_or(u32::MAX));
+        let _ = CloseHandle(process);
+    }
+}
 
 /// The id of the view's main frame, as the engine's process list names it.
 pub fn main_frame_id(webview: &WebView) -> Option<u32> {

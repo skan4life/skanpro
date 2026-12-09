@@ -134,6 +134,9 @@ pub enum UiAction {
     Panel(PanelPart),
     /// The downloads button was pressed.
     DownloadsButton,
+    /// The update button was pressed: put the newer version in place and
+    /// start again (D-078).
+    Update,
     /// A part of the downloads panel was pressed.
     Downloads(DownloadsPart),
     Back,
@@ -464,6 +467,28 @@ impl Shell {
         }
         self.top_dirty = true;
         self.panel_dirty |= self.dl_panel.open;
+    }
+
+    /// The update button's words, while a newer version is ready (None:
+    /// no button).
+    pub fn set_update(&mut self, label: Option<&str>) {
+        let label = label.map(|l| (l.to_string(), self.engine.width(l, topbar::UPDATE_TEXT, text::SEMIBOLD, self.scale)));
+        if label.as_ref().map(|(l, _)| l) == self.top_update_label().as_ref() {
+            return;
+        }
+        if self.top.set_update(label, self.reduce_motion) {
+            self.top.layout(self.width);
+        }
+        self.top_dirty = true;
+    }
+
+    fn top_update_label(&self) -> Option<String> {
+        self.top.update_label().map(str::to_string)
+    }
+
+    /// Where the update button is, if it is there (tests).
+    pub fn update_button(&self) -> Option<canvas::RectF> {
+        self.top.update_label().map(|_| self.top.rect_of(TopButton::Update))
     }
 
     /// A download is complete: the button says so for a moment.
@@ -807,6 +832,7 @@ impl Shell {
                                 TopButton::Reload => UiAction::Reload,
                                 TopButton::Shield => UiAction::ShieldMenu,
                                 TopButton::Downloads => UiAction::DownloadsButton,
+                                TopButton::Update => UiAction::Update,
                                 TopButton::Menu => UiAction::MainMenu,
                                 TopButton::Minimize => UiAction::Minimize,
                                 TopButton::Maximize => UiAction::ToggleMaximize,

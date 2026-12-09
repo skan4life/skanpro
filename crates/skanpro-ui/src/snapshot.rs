@@ -587,3 +587,51 @@ fn the_downloads_button_and_panel() {
         shell.top_pixels().save_png(dir.join(format!("{name}-done.png"))).unwrap();
     }
 }
+
+#[test]
+fn the_update_button() {
+    for (name, dark) in [("update-light", false), ("update-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            dark,
+            accent: None,
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 560.0, 2.0);
+        shell.set_page(youtube_page());
+        let mut clip = MemoryClipboard::default();
+        assert!(shell.update_button().is_none(), "no button before an update is ready");
+        shell.set_downloads(DownloadBadge { shown: true, active: 0, fraction: None });
+        let downloads = shell.downloads_button().unwrap();
+        let field_before = shell.top.field_rect();
+        shell.set_update(Some("Cập nhật"));
+        let button = shell.update_button().unwrap();
+        assert!(button.right() < downloads.x, "left of the downloads button");
+        assert!(button.w > 60.0 && button.w < 110.0, "as wide as its words: {}", button.w);
+        assert!(shell.top.field_rect().right() < button.x, "the pill keeps clear of it");
+        assert!(shell.top.field_rect().w <= field_before.w);
+        for _ in 0..90 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        shell.top_pixels().save_png(dir.join(format!("{name}-bar.png"))).unwrap();
+        // A press on it asks for the update.
+        shell.input(Input::Move { x: button.cx(), y: button.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.tick(1.0 / 60.0);
+        shell.paint();
+        shell.top_pixels().save_png(dir.join(format!("{name}-pressed.png"))).unwrap();
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::Update]);
+        // And it goes when there is nothing to update to.
+        shell.set_update(None);
+        assert!(shell.update_button().is_none());
+        assert_eq!(shell.top.button_at(button.cx(), button.cy()), None);
+    }
+}

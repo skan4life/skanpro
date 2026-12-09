@@ -1,6 +1,7 @@
 //! The top bar: navigation, the address pill (the chrome's focal point),
-//! the downloads button (once something is downloaded), the Shield
-//! counter, the menu button and, on Windows, the caption buttons.
+//! the update button (once a newer version is ready, D-078), the downloads
+//! button (once something is downloaded), the Shield counter, the menu
+//! button and, on Windows, the caption buttons.
 
 use crate::canvas::{Canvas, RectF};
 use crate::field::TextField;
@@ -22,6 +23,20 @@ const FIELD_PAD: f32 = 14.0;
 const CAPTION_W: f32 = 46.0;
 const SHIELD_RESERVED: f32 = 62.0;
 pub const TEXT_SIZE: f32 = 13.0;
+/// The update button's words.
+pub const UPDATE_TEXT: f32 = 12.0;
+const UPDATE_PAD: f32 = 12.0;
+
+/// Words on the accent colour: dark on a light accent (Windows' dark
+/// theme), white on a deep one.
+fn on_accent(accent: Rgba) -> Rgba {
+    let light = 0.2126 * f32::from(accent.0) + 0.7152 * f32::from(accent.1) + 0.0722 * f32::from(accent.2);
+    if light > 150.0 {
+        Rgba::hex(0x101014)
+    } else {
+        Rgba::WHITE
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TopButton {
@@ -34,12 +49,14 @@ pub enum TopButton {
     Maximize,
     Close,
     Downloads,
+    Update,
 }
 
-const BUTTONS: [TopButton; 9] = [
+const BUTTONS: [TopButton; 10] = [
     TopButton::Back,
     TopButton::Forward,
     TopButton::Reload,
+    TopButton::Update,
     TopButton::Downloads,
     TopButton::Shield,
     TopButton::Menu,
@@ -72,12 +89,12 @@ pub struct TopBar {
     pub placeholder: String,
     pub maximized: bool,
     width: f32,
-    rects: [RectF; 9],
+    rects: [RectF; 10],
     /// The pill at rest and while typing; it springs between the two.
     field_rest: RectF,
     field_full: RectF,
     /// Hover glow per button, 0 to 1.
-    glow: [Spring; 9],
+    glow: [Spring; 10],
     pub hover: Option<TopButton>,
     pub pressed: Option<TopButton>,
     focus: Spring,
@@ -96,6 +113,11 @@ pub struct TopBar {
     dl_spin: f32,
     /// Seconds left of the tick shown when a download is complete.
     dl_done: f32,
+    /// The update button's words and their width, while a newer version
+    /// is ready (D-078).
+    update: Option<(String, f32)>,
+    /// The update button's size: it pops in.
+    up_pop: Spring,
 }
 
 impl TopBar {
@@ -109,10 +131,10 @@ impl TopBar {
             placeholder: String::new(),
             maximized: false,
             width: 0.0,
-            rects: [RectF::default(); 9],
+            rects: [RectF::default(); 10],
             field_rest: RectF::default(),
             field_full: RectF::default(),
-            glow: [Spring::snappy(0.0); 9],
+            glow: [Spring::snappy(0.0); 10],
             hover: None,
             pressed: None,
             focus: Spring::snappy(0.0),
@@ -125,7 +147,29 @@ impl TopBar {
             dl_ring_alpha: Spring::snappy(0.0),
             dl_spin: 0.0,
             dl_done: 0.0,
+            update: None,
+            up_pop: Spring::bouncy(0.0),
         }
+    }
+
+    /// The update button's words, while it is there.
+    pub fn update_label(&self) -> Option<&str> {
+        self.update.as_ref().map(|(label, _)| label.as_str())
+    }
+
+    /// The update button's words and their width (None: no button). True
+    /// when it came or went, which changes the layout.
+    pub fn set_update(&mut self, label: Option<(String, f32)>, reduce_motion: bool) -> bool {
+        let came = label.is_some() && self.update.is_none();
+        let went = label.is_none() && self.update.is_some();
+        self.update = label;
+        if came {
+            self.up_pop = Spring { target: 1.0, ..Spring::bouncy(0.3) };
+        }
+        if went || reduce_motion {
+            self.up_pop.jump(if went { 0.0 } else { 1.0 });
+        }
+        came || went
     }
 
     /// New numbers for the downloads button. True when it came or went,
@@ -192,13 +236,21 @@ impl TopBar {
         self.rects[TopButton::Menu as usize] = RectF::new(right - BUTTON, y, BUTTON, BUTTON);
         let shield_x = right - BUTTON - 2.0 - SHIELD_RESERVED;
         self.rects[TopButton::Shield as usize] = RectF::new(shield_x, y, SHIELD_RESERVED, BUTTON);
-        let right_group = if self.downloads.shown {
+        let mut right_group = if self.downloads.shown {
             let x = shield_x - BUTTON - 2.0;
             self.rects[TopButton::Downloads as usize] = RectF::new(x, y, BUTTON, BUTTON);
             x
         } else {
             self.rects[TopButton::Downloads as usize] = RectF::default();
             shield_x
+        };
+        self.rects[TopButton::Update as usize] = match &self.update {
+            Some((_, text_w)) => {
+                let w = (text_w + 2.0 * UPDATE_PAD).round();
+                right_group -= w + 6.0;
+                RectF::new(right_group, y + 2.0, w, BUTTON - 4.0)
+            }
+            None => RectF::default(),
         };
 
         // The address pill: centred on the window when there is room,
@@ -265,6 +317,7 @@ impl TopBar {
             TopButton::Forward => self.page.can_forward,
             TopButton::Minimize | TopButton::Maximize | TopButton::Close => self.caption_buttons,
             TopButton::Downloads => self.downloads.shown,
+            TopButton::Update => self.update.is_some(),
             _ => true,
         }
     }
@@ -307,6 +360,9 @@ impl TopBar {
             self.phase = (self.phase + dt * 0.85) % 1.0;
             moving = true;
         }
+        if self.update.is_some() {
+            moving |= self.up_pop.step(dt);
+        }
         if self.downloads.shown {
             for spring in [&mut self.dl_pop, &mut self.dl_drop, &mut self.dl_ring, &mut self.dl_ring_alpha] {
                 moving |= spring.step(dt);
@@ -346,6 +402,9 @@ impl TopBar {
         self.icon_button(canvas, theme, TopButton::Reload, reload, theme.ink);
 
         self.paint_field(canvas, engine, theme);
+        if self.update.is_some() {
+            self.paint_update(canvas, engine, theme);
+        }
         if self.downloads.shown {
             self.paint_downloads(canvas, theme);
         }
@@ -432,6 +491,29 @@ impl TopBar {
             // The arrow falls into the tray from a little above.
             let drop = -self.dl_drop.value * 4.0;
             icons::draw(canvas, Icon::Download, r.offset(0.0, drop), size, if self.downloads.active > 0 { theme.accent } else { theme.ink });
+        }
+    }
+
+    /// The update button: a pill in the accent colour with its words, as
+    /// Chrome's. It pops in when the update is ready, brightens under the
+    /// pointer and gives under a press.
+    fn paint_update(&self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
+        let b = TopButton::Update;
+        let Some((label, _)) = &self.update else { return };
+        let pop = self.up_pop.value.clamp(0.0, 1.3);
+        if pop < 0.02 {
+            return;
+        }
+        let squash = if self.pressed == Some(b) { 0.94 } else { 1.0 };
+        let r = self.rects[b as usize].scaled(pop * squash);
+        let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        let ink = on_accent(theme.accent);
+        let fill = if self.pressed == Some(b) { theme.accent.mix(ink, 0.18) } else { theme.accent.mix(ink, 0.1 * glow) };
+        canvas.rrect(r, r.h / 2.0, fill);
+        let text_size = UPDATE_TEXT * pop.min(1.0) * squash;
+        if text_size > 4.0 {
+            let w = engine.width(label, text_size, SEMIBOLD, canvas.scale);
+            engine.draw(canvas, label, r.cx() - w / 2.0, r.cy(), text_size, SEMIBOLD, ink, None);
         }
     }
 

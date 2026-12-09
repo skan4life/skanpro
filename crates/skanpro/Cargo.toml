@@ -26,6 +26,12 @@ arboard = { version = "3", default-features = false }
 # The search engine's suggestions under the address bar: the same client
 # Shield uses for its lists, so nothing new is built in.
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
+# Updates and the installer (D-078): a release is the program with Shield's
+# data pack after it as a gzipped tar, announced by a signed feed.
+ed25519-compact = { version = "2.6", default-features = false }
+sha2 = "0.11"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"

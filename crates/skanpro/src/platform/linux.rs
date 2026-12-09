@@ -98,6 +98,16 @@ pub fn process_age() -> Option<Duration> {
     None
 }
 
+/// Waits, at most `most`, for the process `pid` to end (D-078). One that
+/// has ended but whose parent has not yet heard of it counts as ended.
+pub fn wait_for_exit(pid: u32, most: Duration) {
+    let start = std::time::Instant::now();
+    let alive = || std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| !stat.rsplit_once(')').is_some_and(|(_, rest)| rest.trim_start().starts_with('Z')));
+    while alive() && start.elapsed() < most {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// One SKANPro per profile is only kept on Windows so far (`instance.rs`):
 /// here every start is the first.
 pub fn claim_profile(_name: &str, _open: &[String]) -> bool {

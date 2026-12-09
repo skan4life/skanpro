@@ -36,6 +36,7 @@ use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
 
 mod downloads;
+mod updates;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
@@ -218,6 +219,11 @@ pub struct App {
     dock_peek: bool,
     /// ... and goes down again at this time, unless the pointer is on it.
     retuck_at: Option<Instant>,
+    /// Looks for newer versions and makes them ready (D-078), if this copy
+    /// keeps itself up to date.
+    updater: Option<crate::update::Updater>,
+    /// What the updater said last.
+    update_news: Option<crate::update::News>,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -377,6 +383,7 @@ impl App {
             let _ = wake.send_event(UserEvent::Shield(news));
         });
         trace::note("shield-started");
+        let updater = updates::start(&args, incognito, proxy.clone());
         let now = Instant::now();
         Self {
             args,
@@ -434,6 +441,8 @@ impl App {
             retuck_at: None,
             typed_now: String::new(),
             suggestions: Vec::new(),
+            updater,
+            update_news: None,
         }
     }
 
@@ -518,7 +527,9 @@ impl App {
         trace::note("host-ready");
         self.add_more_fonts();
 
-        if self.settings.restore_session {
+        // After an update the tabs come back whatever the setting says: the
+        // person only pressed the update button.
+        if self.settings.restore_session || self.args.after_update {
             for t in session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url)) {
                 let id = self.tabs.open(&t.url, &t.title, Placement::End, false);
                 // Restored tabs load when they are first shown.
@@ -1380,6 +1391,7 @@ impl App {
                 }
             }
             UiAction::DownloadsButton => self.downloads_button(),
+            UiAction::Update => self.apply_update(el),
             UiAction::Downloads(part) => self.downloads_part(part),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::CloseWindow => self.quit(el),
@@ -2020,6 +2032,11 @@ impl App {
                         self.boot_pages();
                     }
                     "shield.update" => self.shield.refresh(),
+                    "update.look" => self.look_for_update(),
+                    "update.apply" => {
+                        self.apply_update(el);
+                        return;
+                    }
                     // The task manager page asks every two seconds while it is shown.
                     "tasks.ask" => {
                         let Some(ui) = &self.ui else { return };
@@ -2198,6 +2215,7 @@ impl App {
             "shield": if page == "settings" { self.shield.status(&self.settings.shield) } else { Value::Null },
             "history": if page == "history" { self.history_view(theme, "", 0) } else { Value::Null },
             "downloads": if page == "downloads" { self.downloads_view(theme, &self.downloads_query) } else { Value::Null },
+            "update": self.update_view(),
         })
     }
 
@@ -2445,6 +2463,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Cleared(ok) => self.cleared(ok),
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Busy(procs) => self.freeze_busy(&procs),
+            UserEvent::Update(news) => self.on_update(news),
             UserEvent::Frozen(id, frozen) => {
                 // (A tab shown again meanwhile is no longer in the list.)
                 if let Some(state) = self.frozen.get_mut(&id) {
