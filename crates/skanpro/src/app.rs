@@ -2526,7 +2526,7 @@ impl App {
             "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store() },
             "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "downloads_folder": self.download_rule().folder().to_string_lossy(),
-            "sites": if self.incognito { Vec::new() } else { self.sites(theme) },
+            "sites": if self.incognito || !self.settings.newtab_shortcuts { Vec::new() } else { self.sites(theme) },
             "incognito": self.incognito,
             "blocked": self.shield.total(),
             // Read from disk in part, so only for the page that shows it.

@@ -187,6 +187,9 @@ pub struct Settings {
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
+    /// The new tab page shows the most visited sites under its search box.
+    /// Off: only the eyes and the box (D-133).
+    pub newtab_shortcuts: bool,
     /// The eyes on the new tab page follow the pointer and the text, blink,
     /// doze and react (D-132). Off: they stay still, as with less motion.
     pub eyes_lively: bool,
@@ -227,6 +230,7 @@ impl Default for Settings {
             store_theme: None,
             dock_size: DockSize::Medium,
             dock_compact: false,
+            newtab_shortcuts: true,
             eyes_lively: true,
             sharp_site_icons: true,
             reduce_motion: false,
@@ -349,12 +353,14 @@ mod tests {
         assert!(s.youtube_dislikes);
         // Lively eyes and sharp tiles (2026-12-09, asks 10 and 11).
         assert!(s.eyes_lively && s.sharp_site_icons);
+        // Shortcuts shown unless he turns them off (2026-12-09 18:16).
+        assert!(s.newtab_shortcuts);
     }
 
     #[test]
     fn a_file_from_before_the_eyes_and_icons_switches_has_them_on() {
         let older: Settings = serde_json::from_str(r#"{"dock_size":"small","reduce_motion":false}"#).unwrap();
-        assert!(older.eyes_lively && older.sharp_site_icons);
+        assert!(older.eyes_lively && older.sharp_site_icons && older.newtab_shortcuts);
         let mut s = older;
         s.set("eyes_lively", json!(false)).unwrap();
         s.set("sharp_site_icons", json!(false)).unwrap();

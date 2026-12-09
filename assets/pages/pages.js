@@ -99,7 +99,11 @@
     var incognito = !!state.incognito;
     if (incognito) root.dataset.incognito = '1'; else delete root.dataset.incognito;
     document.getElementById('incognito').hidden = !incognito;
-    document.getElementById('empty').hidden = incognito || state.sites.length > 0;
+    // Shortcuts turned off in the settings (D-133): no tiles and no word
+    // about them, only the eyes and the box.
+    var shortcuts = state.settings.newtab_shortcuts !== false;
+    grid.hidden = !shortcuts;
+    document.getElementById('empty').hidden = incognito || !shortcuts || state.sites.length > 0;
     var blocked = state.blocked || 0;
     document.getElementById('status').textContent =
       blocked > 0 ? t('newtab.blocked', { n: new Intl.NumberFormat(state.lang).format(blocked) }) : '';

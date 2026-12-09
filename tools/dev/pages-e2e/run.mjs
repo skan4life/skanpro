@@ -43,10 +43,10 @@ function site(host, i, title = '') {
 const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 'tuoitre.vn', 'shopee.vn', 'zingmp3.vn', 'docs.rs'].map((h, i) => site(h, i));
 
 // Settings as serde writes them (crates/skanpro-core/src/settings.rs).
-function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null, lively = true } = {}) {
+function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null, lively = true, shortcuts = true } = {}) {
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
-    eyes_lively: lively, sharp_site_icons: true,
+    eyes_lively: lively, sharp_site_icons: true, newtab_shortcuts: shortcuts,
     search_engine: 'google', restore_session: true, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, youtube_dislikes: true,
     shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
@@ -60,13 +60,13 @@ const SHIELD = {
   log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
 };
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, lively = true, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true } = {}) {
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, lively = true, shortcuts = true, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
     version: '0.1.0',
     theme: THEMES[theme],
-    settings: settings({ lang, reduce, lively, accent, wallpaper: mode, store_theme: store }),
+    settings: settings({ lang, reduce, lively, shortcuts, accent, wallpaper: mode, store_theme: store }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
     features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito },
@@ -450,6 +450,17 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
 }
 
 {
+  // Shortcuts turned off in the settings (D-133): the eyes and the box only,
+  // even with no history to show (no line about tiles to come).
+  const { page, close } = await open('newtab', boot({ shortcuts: false, sites: [] }));
+  check('with shortcuts turned off, no tiles and no word about them', !(await page.locator('#sites').isVisible()) && !(await page.locator('#empty').isVisible()));
+  const boxAt = (await page.locator('#search').boundingBox()).y;
+  check('... and the search box stays where it is', Math.abs(boxAt - 224) < 4, boxAt);
+  await page.screenshot({ path: path.join(out, 'newtab-clean.png') });
+  await close();
+}
+
+{
   // Lively eyes turned off in the settings: the same, without less motion
   // anywhere else.
   const { page, close } = await open('newtab', boot({ lively: false }));
@@ -590,7 +601,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: the shortcut for history is Chrome\'s', await page.locator('#shortcut-list .row', { hasText: STRINGS.vi['shortcut.history'] }).locator('kbd').textContent() === 'CtrlH');
   check('settings: a paused site has a button that looks like one', (await page.locator('#shield-paused-list .btn.small').count()) === 1);
   // The new tab page's eyes and icons, each a switch that says what it does.
-  for (const key of ['eyes_lively', 'sharp_site_icons']) {
+  for (const key of ['newtab_shortcuts', 'eyes_lively', 'sharp_site_icons']) {
     const sw = page.locator(`[data-setting="${key}"]`);
     const hint = await sw.locator('xpath=..').locator('.hint').textContent();
     check(`settings: "${key}" is on, with a line on what it does`, await sw.isChecked() && hint.length > 20, hint);

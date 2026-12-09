@@ -67,6 +67,8 @@
   "settings.dock_size.large": "Lớn",
   "settings.dock_compact": "Dock thu gọn",
   "settings.dock_compact.hint": "Dải dock thấp hơn, chỉ hiện biểu tượng.",
+  "settings.newtab_shortcuts": "Lối tắt ở trang thẻ mới",
+  "settings.newtab_shortcuts.hint": "Bật: các trang bạn hay vào hiện dưới ô tìm kiếm. Tắt: trang thẻ mới chỉ còn đôi mắt và ô tìm kiếm, cho gọn.",
   "settings.eyes_lively": "Đôi mắt ở trang thẻ mới cử động",
   "settings.eyes_lively.hint": "Bật: mắt nhìn theo chuột và chữ bạn gõ, chớp mắt, buồn ngủ khi để lâu, bị kéo thì giãn ra. Tắt: mắt đứng yên.",
   "settings.sharp_site_icons": "Biểu tượng trang web sắc nét",

@@ -67,6 +67,8 @@
   "settings.dock_size.large": "Large",
   "settings.dock_compact": "Compact dock",
   "settings.dock_compact.hint": "A lower strip with icons only.",
+  "settings.newtab_shortcuts": "Shortcuts on the new tab page",
+  "settings.newtab_shortcuts.hint": "On: the sites you visit most, under the search box. Off: only the eyes and the search box, for a clean page.",
   "settings.eyes_lively": "Lively eyes on the new tab page",
   "settings.eyes_lively.hint": "On: they follow the pointer and what you type, blink, doze off when left alone and stretch when pulled. Off: they stay still.",
   "settings.sharp_site_icons": "Sharp site icons",

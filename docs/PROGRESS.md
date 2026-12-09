@@ -961,9 +961,15 @@ and takes a few minutes; those runs are not counted here.
   motion asked for, the eyes could stay frozen off-centre, and the
   sunglasses stay hidden, when a pointer event came before the page's
   settings (the flaky reduced-motion check noted above).
+- D-133 (his ask of 18:16): setting `newtab_shortcuts`, off leaves only
+  the eyes and the box (`newtab-clean.png`).
+- Windows run 48349466880 (dbbbf17): 391 passed, 8 failed: the 7 page
+  menu / Google Lens ones of 0.4.7 (the same on the integration branch's
+  own run), and one of this thread, fixed in 3384829: letters typed while
+  a new tab's view was made (82 to 94 ms) went to the page left behind.
 - Tests, after merging the integration branch at 1b346d2: `cargo test
   --workspace` 385 passed (175 app, 129 core, 38 Shield, 43 UI); clippy
-  clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh` 256 of 256
+  clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh` 260 of 260
   (250 of 250 three times before the merge); `tools/dev/smoke-linux.sh`
   91 of 91 (a new check: a site's big icon, `tools/ci/www/icons.html`).
   The Windows smoke test's keyboard checks now expect the box to take the

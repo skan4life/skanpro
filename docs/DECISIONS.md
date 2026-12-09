@@ -2168,3 +2168,11 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Less motion (the system's or SKANPro's) or setting `eyes_lively` off:
   they stay still where they rest, even if that comes while they move;
   the sunglasses still go on at a double click, at once.
+
+## D-133 The new tab page's shortcuts can be turned off (accepted, owner asked)
+
+- The owner (2026-12-09 18:16 Berlin): "mấy cái lối tắt ở trang chủ á, có
+  thể cho ẩn đi cũng dc nhé! có setting cho sạch".
+- Setting `newtab_shortcuts` (on, as before). Off: the window sends no
+  sites to the page and the page shows neither tiles nor the line saying
+  they will come; the eyes and the search box stay where they were.
