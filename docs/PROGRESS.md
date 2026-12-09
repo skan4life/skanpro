@@ -436,21 +436,30 @@ Everywhere:
    the project has a Mac.
 8. Code signing (SmartScreen warns on every new download of an unsigned
    SKANPro-Setup.exe) needs a certificate, which costs money: his call.
+9. 0.4.8 so far (on this branch since 0.4.7): Shield's watch on
+   YouTube's player made cheap (aa4fee3, the long-use thread: 71 ms ->
+   8 ms of the page's main thread in 30 s, RESEARCH 19.1) and the YouTube
+   measurement's `-Browsers`, page profile and look after leaving the
+   site. Before it ships: the version bump, then one Windows run of the
+   whole.
 Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 43 Windows runs used so far by this branch, and about one
-each by the threads of his 18 asks (18 to 38 minutes each now,
-billed double) and 2 macOS runs (the first window spike, a minute each,
-billed tenfold), one memory measurement (`target=measure`, run
-48172337969) and five of a YouTube video (`target=youtube`, about 20
-minutes each: 48248340730 failed to reach its ports, 48249759713,
-48252980627, 48263979191 failed to fetch Shield's pack, 48265135219 at
-1080p). The next Windows run should carry a whole batch. Trying the
-trial script on a hosted machine (workflow `pc-script`) builds nothing
-and takes a few minutes; those runs are not counted here.
+CI budget: 44 Windows runs used so far by this branch, about one each
+by the threads of his 18 asks (18 to 38 minutes each now), 2 macOS runs
+(the first window spike, a minute each), one memory measurement
+(`target=measure`, run 48172337969) and five of a YouTube video
+(`target=youtube`, about 20 minutes each: 48248340730 failed to reach its
+ports, 48249759713, 48252980627, 48263979191 failed to fetch Shield's
+pack, 48265135219 at 1080p), and the long-use thread's long YouTube runs
+since. While the repository was private, Windows minutes were billed
+double and macOS tenfold; since it went public (2026-12-09 20:20 Berlin)
+the standard runners cost nothing. Once it is private again, the next
+Windows run should carry a whole batch. Trying the trial script on a
+hosted machine (workflow `pc-script`) builds nothing and takes a few
+minutes; those runs are not counted here.
 
 ## Log
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
