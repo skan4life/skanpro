@@ -7,7 +7,7 @@ change as the work it describes. Newest log entry first.
 | Milestone | State |
 |-----------|-------|
 | M0 Research and project documents | done |
-| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
+| M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17. Since D-089 SKANPro draws every menu itself, a page's right-click menu too, with Google Lens on pictures and videos (not yet run on Windows); macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 seconds that keeps the processor busy naps (the engine freezes its page) and is woken before it is wanted, by the pointer on its tile or Ctrl going down (D-086, since 0.4.6; before, 5 minutes as Chrome does, D-077): with three busy pages among nine tabs out of sight the engine's processor time fell from about 8 s to under 0.2 s in 10 s, coming back 33 to 60 ms with nothing loaded again. Quiet pages stay awake: napping them only pages memory out (RESEARCH.md 13.5). Downloads in parts were measured and not turned on (D-087). The task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Since 0.4.5 YouTube is told of AV1 only where the graphics card decodes it, so that it sends VP9 or H.264, which his card decodes (D-084; on the test machine YouTube sent VP9 to every browser, so its effect is not measured there), and the shell's frames begin on the screen's refresh, up to 500 Hz (D-085: 710 of 710 frames on time against 11 late of 699 by the old timer, RESEARCH.md 12.4). Not started: Mica |
 | M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
@@ -440,6 +440,26 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: his 18 asks; the menus and Google Lens)
+- He sent 18 asks at 16:04 Berlin and asked for them to be shared out
+  over several threads and put together after. Five threads took asks 3,
+  4, 7 to 11 and 13 to 18; this one keeps 1, 2, 5, 6 and 12 and puts the
+  others' work together (plan: project files
+  `plans/2026-12-09-threads.md`). His rule for all of it: only better and
+  of higher quality, nothing harmful. Ask 9 (cookie boxes on every site):
+  he chose "accept all" on a card, with a switch to turn it off.
+- D-088: the engine's own words (its menu, dialogs, PDF viewer) in
+  SKANPro's language, not Windows'.
+- D-089: every menu drawn by SKANPro, a page's right-click menu too, with
+  Google Lens on pictures and video frames (`lens.rs`, `app/ownmenu.rs`,
+  `skanpro-ui/src/menu.rs`, `assets/pages/lens.js`). Found before any
+  Windows run: the Lens page's policy named lens.google.com alone, and
+  Chromium stopped Lens's redirect into google.com (pages-e2e).
+- The smoke test reads the mini player's window as the engine's window
+  that stays on top: its title is in the engine's language since D-088.
+- Tests: `cargo test --workspace` 367 passed (166 app, 120 core, 38
+  Shield, 43 UI); clippy clean on Linux, Windows and macOS; pages-e2e all
+  passed, the Lens page among them. Not yet run on Windows.
 ### 2026-12-09 (sixteenth session, continued: tabs that nap at once, 0.4.6)
 - He asked (11:35 Berlin) for tabs out of sight asleep within 5 or 1 s
   that come back with no lag and nothing loaded again, fast pages and
@@ -941,9 +961,10 @@ and takes a few minutes; those runs are not counted here.
   motion asked for, the eyes could stay frozen off-centre, and the
   sunglasses stay hidden, when a pointer event came before the page's
   settings (the flaky reduced-motion check noted above).
-- Tests: `cargo test --workspace` 368 passed (165 app, 128 core, 38
-  Shield, 37 UI); clippy clean on Linux, Windows and macOS;
-  `tools/dev/pages-e2e.sh` 250 of 250 (three runs); `tools/dev/smoke-linux.sh`
+- Tests, after merging the integration branch at 1b346d2: `cargo test
+  --workspace` 385 passed (175 app, 129 core, 38 Shield, 43 UI); clippy
+  clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh` 256 of 256
+  (250 of 250 three times before the merge); `tools/dev/smoke-linux.sh`
   91 of 91 (a new check: a site's big icon, `tools/ci/www/icons.html`).
   The Windows smoke test's keyboard checks now expect the box to take the
   keyboard (sections 1 and 4), the live part types into the box and the

@@ -96,6 +96,20 @@ function Part($name) {
 function Center($part) { @(($part[0] + $part[2] / 2), ($part[1] + $part[3] / 2)) }
 # The empty stretch of the top bar between the reload button and the address field.
 function Gap { $r = Part "reload"; $f = Part "field"; @((($r[0] + $r[2] + $f[0]) / 2), 22) }
+# How tall the top bar is, as last drawn: where the page starts.
+function TopHeight {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "top" } | Select-Object -Last 1
+    if (-not $line) { return 38 }
+    [double]((($line -split "`t", 3)[2] | ConvertFrom-Json).height)
+}
+# The engine's windows that stand on the screen by themselves (the mini
+# video is one; a tab's view is not): their titles, in the engine's
+# language (D-088), and where they are. The mini player's window is the
+# one that stays on top of the others.
+function EngineWindows {
+    @(Get-Process msedgewebview2 -ErrorAction Ignore | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | ForEach-Object { "'$($_.MainWindowTitle)'$(if ([Native]::OnTop($_.MainWindowHandle)) { ', on top,' }) at $([Native]::WindowRect($_.MainWindowHandle) -join ' ')" }) -join "; "
+}
+function MiniWindow { $w = EngineWindows; ($w -like "*, on top, at *") -or ($w -like "*'Picture in picture'*") }
 function Rect { [Native]::WindowRect($script:h) -join " " }
 # The lines of a trace up to the first page, without the chatter.
 function Startup($file) {
@@ -1078,12 +1092,14 @@ StopApp
 Say "note: pages whose scriptlets came after their start in this run, and by how much: $($script:lateStarts -join ', ')"
 Say "note: a worker that the engine had just started again had its first request pass unseen $($script:unseen) times (a limit of the engine)"
 
-# ===== 6b. The three menus =====
-# What stands in a menu and what each of its lines does is the same code on
-# every system (its own tests and the Linux smoke test go through it). Here
-# it is Windows that puts the menu on the screen, so each one is read from
-# two sides: what the app says it put up (its trace) and what Windows has
-# on the screen (native.cs asks Windows itself). Lines are picked as a
+# ===== 6b. The menus =====
+# SKANPro draws its menus itself (D-089), in its window over the page where
+# its panels go: a menu springs out of what opened it, and its rows dip
+# under a press. What stands in a menu and what each line does is the same
+# code as before (its own tests go through it). So each menu is read from
+# two sides: what the app says it put up and where its rows are (the
+# trace's "menu" and "menu-parts" lines), and what Windows has at those
+# places (one of SKANPro's windows over the page). Rows are picked as a
 # person picks them, with the mouse, and once with the keys.
 #
 # The words are the ones the program ships with, read from its Vietnamese
@@ -1106,16 +1122,51 @@ function TabLines($others) {
     if (-not $others) { $rest = "($rest)" }
     @((Word "tabmenu.reload"), (Word "tabmenu.duplicate"), "-", (Word "tabmenu.close"), $rest) -join " | "
 }
-# The menu the app has on the screen as Windows describes it ("" when there
-# is none), and as the app last said it put one up ("<which>: <its lines>");
-# how many menus the app has put up, and how many of them have gone.
-function MenuUp { [Native]::MenuOnScreen($script:p.Id) }
+# What the app last said it put up ("<which>: <its lines>"); how many menus
+# it has put up and how many of them have gone; the lines of the menu that
+# is up now ("" when none is).
 function MenuSaid {
     $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "menu" } | Select-Object -Last 1
     if ($line) { $f = $line -split "`t"; "$($f[2]): $($f[3])" } else { "" }
 }
 function MenusPut { @(Lines "menu").Count }
 function MenusGone { @(Lines "menu-closed").Count }
+function MenuUp {
+    if ((MenusPut) -le (MenusGone)) { return "" }
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "menu" } | Select-Object -Last 1
+    if ($line) { ($line -split "`t")[3] } else { "" }
+}
+# Where row $n of the menu up last is: x, y, width, height in the window's
+# logical pixels, the rows counted from 0 with the rules among them. Only a
+# row that can be picked has a place.
+function MenuParts {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "menu-parts" } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    ($line -split "`t", 3)[2] | ConvertFrom-Json
+}
+function MenuRow($n) { $parts = MenuParts; if ($parts) { $parts."row$n" } else { $null } }
+# Where its rows are together: from the first one's top left corner to the
+# last one's bottom right (the menu's body is 6 pixels bigger all round).
+function MenuBox {
+    $parts = MenuParts
+    if (-not $parts) { return $null }
+    $rects = @($parts.PSObject.Properties | ForEach-Object { , @($_.Value) })
+    if ($rects.Count -eq 0) { return $null }
+    $left = ($rects | ForEach-Object { $_[0] } | Measure-Object -Minimum).Minimum
+    $top = ($rects | ForEach-Object { $_[1] } | Measure-Object -Minimum).Minimum
+    $right = ($rects | ForEach-Object { $_[0] + $_[2] } | Measure-Object -Maximum).Maximum
+    $bottom = ($rects | ForEach-Object { $_[1] + $_[3] } | Measure-Object -Maximum).Maximum
+    @($left, $top, ($right - $left), ($bottom - $top))
+}
+# What Windows has at a point of the window (logical pixels).
+function OnScreenAt($x, $y) { $at = ToScreen $x $y; [Native]::At($script:h, $at[0], $at[1]) }
+# Row $n of the menu up is drawn where the app says, in a window over the page.
+function MenuShown($n) {
+    $r = MenuRow $n
+    if (-not $r) { return $false }
+    $c = Center $r
+    (OnScreenAt $c[0] $c[1]) -eq "over the page"
+}
 # Where a tab's tile is in the dock (x, y, width, height in logical pixels,
 # the tabs counted from 0) once the tabs have come to rest: the app says
 # "moving" from the moment they have somewhere else to go, and where they
@@ -1131,13 +1182,15 @@ function TabRect($n) {
     @([double]$g[1].Value, [double]$g[2].Value, [double]$g[3].Value, [double]$g[4].Value)
 }
 function RightClick($x, $y) { Hover $x $y; [Native]::RightDown(); Start-Sleep -Milliseconds 70; [Native]::RightUp(); Start-Sleep -Milliseconds 300 }
-# Open a menu and wait until Windows shows it: the main menu and the
+# Open a menu and wait until the app has it up: the main menu and the
 # shield's by a click on their button in the top bar, a tab's by a right
-# click on the tab.
+# click on the tab. It springs out of what opened it: its rows are where
+# they stay a moment later.
 function OpenMenu($part) {
     $c = Center (Part $part)
     Click $c[0] $c[1]
     [void](WaitFor 3 { (MenuUp) -ne "" })
+    Start-Sleep -Milliseconds 400
 }
 function OpenTabMenu($n) {
     $t = TabRect $n
@@ -1145,14 +1198,15 @@ function OpenTabMenu($n) {
     $c = Center $t
     RightClick $c[0] $c[1]
     [void](WaitFor 3 { (MenuUp) -ne "" })
+    Start-Sleep -Milliseconds 400
 }
-# Click line $n of the menu that is up (the lines counted from 0, the rules
+# Click row $n of the menu that is up (the rows counted from 0, the rules
 # among them). PickLine also waits until the app says the menu has gone.
 function ClickLine($n) {
-    $r = [Native]::MenuLine($script:p.Id, $n)
-    if ($r.Count -ne 4) { Say "note: there was no line $n to click (the menu on the screen: '$(MenuUp)')"; return }
-    [Native]::MoveTo($r[0] + [int]($r[2] / 2), $r[1] + [int]($r[3] / 2)); Start-Sleep -Milliseconds 250
-    [Native]::Down(); Start-Sleep -Milliseconds 70; [Native]::Up(); Start-Sleep -Milliseconds 300
+    $r = MenuRow $n
+    if (-not $r) { Say "note: there was no row $n to click (the menu up: '$(MenuUp)')"; return }
+    $c = Center $r
+    Click $c[0] $c[1]
 }
 function PickLine($n) {
     $gone = MenusGone
@@ -1171,8 +1225,8 @@ function ShieldAgain($loads) {
     Start-Sleep -Milliseconds 500
     [void](WaitFor 15 $ShieldSaid)
 }
-# A menu that is still up when it should be gone would swallow all that
-# follows: said, and put away with a click beside it.
+# A menu that is still up when it should be gone would swallow the keys
+# that follow: said, and put away with a click beside it.
 function NoMenuLeft($when) {
     if ((MenuUp) -eq "") { return }
     Say "note: a menu was still up ${when}: '$(MenuUp)'; put away with a click beside it"
@@ -1195,23 +1249,23 @@ $page = [int](((Tabs) -split " ")[1])
 $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
-Check "... and Windows has those lines on the screen, the one that cannot be picked greyed" ((MenuUp) -eq (MainLines $false)) "on the screen: '$(MenuUp)'"
-# (Extensions have no shortcut, as in Chrome.)
-Check "... each with the name of its shortcut" ([Native]::MenuKeys($script:p.Id) -eq "Ctrl+T | Ctrl+Shift+N | Ctrl+Shift+T | - | Ctrl+H | Ctrl+J |  | - | Alt+P | - |  | Shift+Esc | Ctrl+, | - | Alt+F4") "the shortcuts named: '$([Native]::MenuKeys($script:p.Id))'"
-Check "... and holds the keyboard, as menus do" ((Keyboard) -match "a menu is open") (State)
-$b = Part "menu"; $want = ToScreen ($b[0] + $b[2]) ($b[1] + $b[3]); $m = [Native]::MenuRect($script:p.Id)
-Check "... under its button, their right edges in line" (($m.Count -eq 4) -and ([math]::Abs($m[0] + $m[2] - $want[0]) -le 8) -and ($m[1] -ge $want[1]) -and (($m[1] - $want[1]) -le 12)) "the menu (left, top, width, height): $($m -join ' '); the button's lower right corner: $($want -join ' ')"
+Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown 14)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
+Check "... the line that cannot be picked has no row to press" ($null -eq (MenuRow 2)) "its rows: $(Last 'menu-parts')"
+Check "... and holds the keyboard, as menus do" (((Keyboard) -eq "the window itself") -and ((Last "keyboard") -eq "menu")) (State)
+$b = Part "menu"; $m = MenuBox
+Check "... under its button, their right edges in line" ($m -and ([math]::Abs($m[0] + $m[2] + 6 - ($b[0] + $b[2])) -le 8) -and ($m[1] - 6 -ge $b[1] + $b[3]) -and (($m[1] - 6 - ($b[1] + $b[3])) -le 12)) "its rows (x, y, width, height): $($m -join ' '); the button: $($b -join ' ')"
 Shot "28-main-menu"
-# A click beside a menu closes it, and Windows hands that click on to the
-# window: on the menu's own button it would open the menu again at once.
+# A click on the menu's own button while it is up closes it, and does not
+# open it again.
 $put = MenusPut
 $c = Center (Part "menu"); Click $c[0] $c[1]
 Start-Sleep -Milliseconds 700
-Check "a click on the button while its menu is up closes the menu, and does not open it again" (((MenuUp) -eq "") -and ((MenusPut) -eq $put) -and ((Last "menu-closed") -eq "-1")) "on the screen: '$(MenuUp)'; menus put up: $(MenusPut), before the click: $put; the last one ended with: '$(Last 'menu-closed')'"
-Check "... and the keyboard is where it was" ((Keyboard) -eq $held) "before: $held; now: $(Keyboard)"
+Check "a click on the button while its menu is up closes the menu, and does not open it again" (((MenuUp) -eq "") -and ((MenusPut) -eq $put) -and ((Last "menu-closed") -eq "-1")) "the menu up: '$(MenuUp)'; menus put up: $(MenusPut), before the click: $put; the last one ended with: '$(Last 'menu-closed')'"
+Check "... and the keyboard is where it was" (WaitFor 3 { (Keyboard) -eq $held }) "before: $held; now: $(Keyboard)"
 $put = MenusPut
 $c = Center (Part "menu"); Click $c[0] $c[1]
-Check "... and the click after that opens it" ((WaitFor 3 { (MenuUp) -ne "" }) -and ((MenusPut) -eq ($put + 1))) "on the screen: '$(MenuUp)'; menus put up: $(MenusPut), before the click: $put"
+Check "... and the click after that opens it" ((WaitFor 3 { (MenuUp) -ne "" }) -and ((MenusPut) -eq ($put + 1))) "the menu up: '$(MenuUp)'; menus put up: $(MenusPut), before the click: $put"
+Start-Sleep -Milliseconds 400
 $gone = MenusGone
 Press $ArrowDown; Press $Enter
 [void](WaitFor 4 { (MenusGone) -gt $gone })
@@ -1222,29 +1276,31 @@ NoMenuLeft "after the main menu"
 # ----- a tab's menu -----
 OpenTabMenu $page
 Check "a right click on a tab puts up that tab's menu" ((MenuSaid) -eq "tab ${page}: $(TabLines $true)") "the app says: '$(MenuSaid)'"
-Check "... and Windows has those lines on the screen" ((MenuUp) -eq (TabLines $true)) "on the screen: '$(MenuUp)'"
+Check "... drawn by SKANPro over the page" (MenuShown 0) "its rows: $(Last 'menu-parts')"
 Check "... without switching to that tab" ((Tabs) -eq "$($had + 1) $had") (State)
-$t = TabRect $page; $m = [Native]::MenuRect($script:p.Id)
-if ($t -and $m.Count -eq 4) {
-    $want = ToScreen $t[0] $t[1]
-    Check "... above the tab, their left edges in line" (([math]::Abs($m[0] - $want[0]) -le 8) -and (($m[1] + $m[3]) -le $want[1]) -and (($want[1] - $m[1] - $m[3]) -le 12)) "the menu (left, top, width, height): $($m -join ' '); the tab's upper left corner: $($want -join ' ')"
+$t = TabRect $page; $m = MenuBox
+if ($t -and $m) {
+    Check "... above the tab, their left edges in line" (([math]::Abs($m[0] - 6 - $t[0]) -le 8) -and (($m[1] + $m[3] + 6) -le $t[1]) -and (($t[1] - $m[1] - $m[3] - 6) -le 12)) "its rows (x, y, width, height): $($m -join ' '); the tab: $($t -join ' ')"
 } else {
-    Check "... above the tab, their left edges in line" $false "the tab: '$($t -join ' ')'; the menu: '$($m -join ' ')'"
+    Check "... above the tab, their left edges in line" $false "the tab: '$($t -join ' ')'; its rows: '$($m -join ' ')'"
 }
 Shot "29-tab-menu"
 PickLine 4
 Check "its last line closes the other tabs" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 Check "... leaving the tab that was clicked" (WaitFor 5 $ShieldSaid) (State)
 OpenTabMenu 0
-Check "a lone tab has no others to close" ((MenuUp) -eq (TabLines $false)) "on the screen: '$(MenuUp)'"
-ClickLine 4
+Check "a lone tab has no others to close" ((MenuUp) -eq (TabLines $false)) "the menu up: '$(MenuUp)'"
+# The greyed line has no row to press: a click where it is, just under
+# "Close tab".
+$close = MenuRow 3
+if ($close) { $c = Center $close; Click $c[0] ($c[1] + $close[3]) }
 Start-Sleep -Milliseconds 500
-Say "note: after a click on the greyed line the menu on the screen is: '$(MenuUp)'"
+Say "note: after a click on the greyed line the menu up is: '$(MenuUp)'"
 Check "... and a click on that line closes nothing" ((Tabs) -eq "1 0" -and -not $script:p.HasExited) (State)
 if ((MenuUp) -eq "") { OpenTabMenu 0 }
 $gone = MenusGone
 Press $Esc
-Check "Escape closes a menu and nothing happens" ((WaitFor 3 { (MenusGone) -gt $gone }) -and ((Last "menu-closed") -eq "-1") -and ((MenuUp) -eq "") -and ((Tabs) -eq "1 0")) "the last menu ended with: '$(Last 'menu-closed')'; on the screen: '$(MenuUp)' $(State)"
+Check "Escape closes a menu and nothing happens" ((WaitFor 3 { (MenusGone) -gt $gone }) -and ((Last "menu-closed") -eq "-1") -and ((MenuUp) -eq "") -and ((Tabs) -eq "1 0")) "the last menu ended with: '$(Last 'menu-closed')'; the menu up: '$(MenuUp)' $(State)"
 $loads = Loads
 OpenTabMenu 0
 PickLine 1
@@ -1256,7 +1312,7 @@ Check "(the second tab's menu is the second tab's)" ((MenuSaid) -like "tab 1: *"
 PickLine 3
 Check "Close tab closes the tab that was clicked" (WaitFor 5 { (Tabs) -eq "1 0" }) (State)
 OpenMenu "menu"
-Check "now the main menu can reopen a tab" ((MenuUp) -eq (MainLines $true)) "on the screen: '$(MenuUp)'"
+Check "now the main menu can reopen a tab" ((MenuUp) -eq (MainLines $true)) "the menu up: '$(MenuUp)'"
 PickLine 2
 Check "... and does, where the tab was" (WaitFor 5 { (Tabs) -eq "2 1" }) (State)
 NoMenuLeft "after the tabs' menus"
@@ -1453,6 +1509,151 @@ Hover 120 ([math]::Floor($c[3] / $s) - 2)
 Check "the pointer at the bottom edge brings the dock up for a look" (WaitFor 3 { (Last "dock-tuck") -like "peek *" }) (DockSaid)
 Hover 450 300
 Check "... and it goes down again a moment after the pointer has left" (WaitFor 5 { (Last "dock-tuck") -eq "tucked peek over" }) (DockSaid)
+StopApp
+$script:folder = $data
+
+# ----- a page's right-click menu, and Google Lens (D-089) -----
+# A right click on a page puts up SKANPro's own menu too. Its own lines for
+# what was clicked come first (a link into a tab or a private window, a
+# picture or the frame a video shows into Google Lens, the mini player for
+# a video, selected words into a search), then the engine's own lines in
+# the engine's words, in SKANPro's language (D-088); the engine waits until
+# it hears what its menu came to. The app says which lines it put up by
+# what they do and by the engine's names for them (copy, saveImageAs),
+# never with anything of the page in them. www\menu.html has a picture that
+# is a link, a word and a video where the clicks go (given here in the
+# page's pixels: the page starts under the top bar).
+function PageMenuAt($x, $y) {
+    $put = MenusPut
+    RightClick $x ($y + (TopHeight))
+    [void](WaitFor 3 { ((MenusPut) -gt $put) -and ((MenuUp) -ne "") })
+    Start-Sleep -Milliseconds 400
+}
+# Where a line is in the menu up, counted from 0 as ClickLine counts; -1
+# when it has none.
+function RowOf($word) { [array]::IndexOf(@((MenuUp) -split ' \| '), $word) }
+function LensSaid { "the app: $((Lines 'lens') -join '; ') | failed: $((Lines 'lens-failed') -join '; ') | tabs: $(Tabs)" }
+# The addresses pages began to load at since the $from'th, without what
+# follows a '?' (Google's answer carries a session in it).
+function LoadedSince($from) { @(Lines "load-started" | Select-Object -Skip $from | ForEach-Object { ($_ -split '\?')[0] }) -join ", " }
+function LensUploadsSince($from) { @(Lines "load-started" | Select-Object -Skip $from | Where-Object { $_ -like "https://lens.google.com/v3/upload?ep=ccm*" }).Count }
+function Started { @(Lines "load-started").Count }
+# Close the tab in front and come back to the first one.
+function BackToFirst($tabs) {
+    Ctrl "W"
+    [void](WaitFor 5 { (TabCount) -eq $tabs })
+    Ctrl "1"
+    [void](WaitFor 3 { (Tabs) -like "* 0" })
+    Start-Sleep -Milliseconds 300
+}
+
+$script:folder = Join-Path $PWD "ci-data-pagemenu"
+StartApp "pagemenu" @("--window-size", "900x620", "$site2/menu.html")
+[void](WaitFor 15 { (Title) -like "Menu: ready*" })
+Check "the engine tells pages that it speaks SKANPro's language (D-088)" ((Title) -like "Menu: ready vi*") (State)
+$top = TopHeight
+ClickPage
+[void](WaitFor 3 $InPage)
+
+# A picture that is a link.
+PageMenuAt 200 130
+Check "a right click on a picture that is a link puts up SKANPro's menu: the link into a tab or a private window, the picture into Google Lens, then the engine's lines" ((MenuSaid) -like "page: open-link-tab | open-link-incognito | lens | - | *saveImageAs*") "the app says: '$(MenuSaid)'"
+$m = MenuBox
+Check "... drawn by SKANPro over the page, where it was clicked" ((MenuShown 0) -and $m -and ([math]::Abs($m[0] - 6 - 200) -le 10) -and ($m[1] - 6 -le 130 + $top + 2) -and ($m[1] + $m[3] + 6 -ge 130 + $top - 2)) "its rows (x, y, width, height): $($m -join ' '); the click: 200 $(130 + $top); its rows: $(Last 'menu-parts')"
+Check "... and holds the keyboard while it is up" (((Keyboard) -eq "the window itself") -and ((Last "keyboard") -eq "menu")) (State)
+Shot "29b-page-menu"
+$gone = MenusGone
+Press $Esc
+Check "Escape puts it away, and the engine hears that nothing was picked" ((WaitFor 3 { (MenusGone) -gt $gone }) -and ((Last "menu-closed") -eq "-1") -and ((Last "page-menu-done") -eq "-")) "the last menu ended with: '$(Last 'menu-closed')'; the engine was told: '$(Last 'page-menu-done')'"
+Check "... and the page has the keyboard back" (WaitFor 3 $InPage) (State)
+
+# Another right click while the menu is up: the menu for that place, in
+# the first one's stead.
+PageMenuAt 200 130
+$put = MenusPut
+RightClick 580 (130 + $top)
+[void](WaitFor 3 { (MenusPut) -gt $put })
+Start-Sleep -Milliseconds 400
+Check "a right click elsewhere while a page's menu is up puts up the menu for that place in its stead" (((MenuSaid) -like "page: lens | *") -and (((MenusPut) - (MenusGone)) -eq 1) -and (MenuShown 0)) "the app says: '$(MenuSaid)'; menus put up: $(MenusPut), gone: $(MenusGone)"
+Check "... a video's: the frame it shows into Google Lens, and the mini player" ((MenuSaid) -match '^page: lens \| (MiniPlayer|pictureInPicture) \| - \| ') "the app says: '$(MenuSaid)'"
+$gone = MenusGone
+Press $Esc
+[void](WaitFor 3 { (MenusGone) -gt $gone })
+NoMenuLeft "after the video's menu"
+
+# The link, into a tab behind the page.
+$loads = Started
+PageMenuAt 200 130
+PickLine (RowOf "open-link-tab")
+Check "'Open link in new tab' opens the linked page in a tab behind this one" ((WaitFor 5 { (Tabs) -eq "2 0" }) -and (WaitFor 10 { (LoadedSince $loads) -like "*/long.html*" })) "$(State); loaded since: $(LoadedSince $loads)"
+
+# The picture, into Google Lens: fetched again from its address, made no
+# bigger than Lens needs (this one is 1920 x 1080), and sent by a page of
+# SKANPro's own in a tab beside the page, in front. That page's form takes
+# its place in the tab's history.
+$lens = @(Lines "lens").Count
+$loads = Started
+$finished = @(Lines "load-finished").Count
+PageMenuAt 200 130
+PickLine (RowOf "lens")
+[void](WaitFor 15 { (LensUploadsSince $loads) -ge 1 })
+$said = @(Lines "lens" | Select-Object -Skip $lens)
+Check "'Search image with Google Lens' takes the picture from its address and hands it to a page of SKANPro's own that sends it" (($said.Count -ge 3) -and ($said[0] -eq "asked image") -and ($said[1] -like "ready image/jpeg *") -and ($said[2] -eq ($said[1] -replace '^ready', 'sent'))) (LensSaid)
+Check "... in a tab of its own beside the page, in front" (((TabCount) -eq 3) -and ((Tabs) -ne "3 0")) (State)
+Check "... which sends it to Google Lens, as Chrome's right-click menu does" ((LensUploadsSince $loads) -ge 1) "loaded since: $(LoadedSince $loads)"
+$answered = WaitFor 20 { @(Lines "load-finished" | Select-Object -Skip $finished | Where-Object { $_ -like "https://*google.com/*" }).Count -ge 1 }
+Start-Sleep -Seconds 2
+Say "note: Google Lens answered: $answered; loaded since: $(LoadedSince $loads); the window says: '$(Title)'"
+Shot "29c-lens"
+$nothing = @(Lines "lens" | Where-Object { $_ -eq "nothing-held" }).Count
+[Native]::Press([byte[]]@($Alt), 0x25); Start-Sleep -Seconds 2
+Check "Back from Lens's answer never comes to the page that sent the picture" (@(Lines "lens" | Where-Object { $_ -eq "nothing-held" }).Count -eq $nothing) "loaded since: $(LoadedSince $loads)"
+BackToFirst 2
+
+# A word, selected with a double click: into a search, and the engine's
+# own lines do what they say.
+DoubleClick 70 (270 + $top)
+PageMenuAt 70 270
+Check "a right click on selected words puts up a search for them first, then the engine's lines" ((MenuSaid) -like "page: search-text | - | *copy*") "the app says: '$(MenuSaid)'"
+$clip = $true
+try { Set-Clipboard -Value "nothing yet" } catch { $clip = $false; Say "note: the clipboard could not be used here: $_" }
+PickLine (RowOf "copy")
+if ($clip) {
+    Check "the engine's Copy copies the selected word" (WaitFor 3 { "$(Get-Clipboard -Raw)".Trim() -eq "morning" }) "the clipboard holds: '$(Get-Clipboard -Raw)'; the engine was told: '$(Last 'page-menu-done')'"
+}
+Check "... and the page has the keyboard back" (WaitFor 3 $InPage) (State)
+$loads = Started
+PageMenuAt 70 270
+PickLine (RowOf "search-text")
+Check "'Search Google for ...' searches the selected word in a new tab, in front" ((WaitFor 5 { ((TabCount) -eq 3) -and ((Tabs) -ne "3 0") }) -and (WaitFor 10 { @(Lines "load-started" | Select-Object -Skip $loads | Where-Object { $_ -like "https://www.google.com/search?q=morning*" }).Count -ge 1 })) "$(State); loaded since: $(LoadedSince $loads)"
+BackToFirst 2
+
+# The frame a video shows, into Google Lens: cut out of a picture of what
+# the page shows, where the page says the video is.
+$lens = @(Lines "lens").Count
+$loads = Started
+PageMenuAt 580 130
+PickLine (RowOf "lens")
+[void](WaitFor 15 { @(Lines "lens" | Select-Object -Skip $lens | Where-Object { $_ -like "sent *" }).Count -ge 1 })
+$said = @(Lines "lens" | Select-Object -Skip $lens)
+Check "'Search this frame with Google Lens' cuts the video out of a picture of the page, and sends that" (($said.Count -ge 4) -and ($said[0] -eq "asked frame") -and ($said[1] -like "captured *") -and ($said[2] -like "ready image/jpeg *") -and ($said[3] -eq ($said[2] -replace '^ready', 'sent'))) (LensSaid)
+Check "... to Google Lens, in a tab of its own" ((WaitFor 15 { (LensUploadsSince $loads) -ge 1 }) -and ((TabCount) -eq 3)) "$(State); loaded since: $(LoadedSince $loads)"
+BackToFirst 2
+
+# The mini player, for the video that was clicked: the engine's own line
+# for it, in SKANPro's words.
+$told = @(Lines "mini-told").Count
+PageMenuAt 580 130
+$row = RowOf "pictureInPicture"
+if ($row -lt 0) { $row = RowOf "MiniPlayer" }
+PickLine $row
+Check "'Mini player' puts the video that was clicked into the mini player" ((WaitFor 6 { (@(Lines "mini-told").Count -gt $told) -and ((Last "mini-told") -eq "0 in") }) -and (WaitFor 4 { MiniWindow })) "told: $((Lines 'mini-told') -join '; '); the engine's windows: $(EngineWindows)"
+Shot "29d-page-menu-mini"
+PageMenuAt 580 130
+Check "... and then the video's menu has the engine's ticked line that brings it back" ((RowOf "pictureInPicture") -ge 0) "the app says: '$(MenuSaid)'"
+PickLine (RowOf "pictureInPicture")
+Check "... which does" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not (MiniWindow) })) "told: $((Lines 'mini-told') -join '; '); the engine's windows: $(EngineWindows)"
+NoMenuLeft "after a page's menus"
 StopApp
 $script:folder = $data
 
@@ -1891,11 +2092,6 @@ function VideoNote($what) {
     Say "note: ... answer by answer (seconds since the page began:seconds into the video; A an advertisement, w waiting for data, p halted): $series"
     if ($trouble.Count) { Say "note: ... the page could not be asked $($trouble.Count) times; the first time: $($trouble[0])" }
 }
-# The engine's windows that stand on the screen by themselves (the mini
-# video is one; a tab's view is not).
-function EngineWindows {
-    @(Get-Process msedgewebview2 -ErrorAction Ignore | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | ForEach-Object { "'$($_.MainWindowTitle)' at $([Native]::WindowRect($_.MainWindowHandle) -join ' ')" }) -join "; "
-}
 
 StartWatched "live" 9333
 Visit "https://vnexpress.net" "17-vnexpress" 8
@@ -2021,15 +2217,9 @@ if ($script:youtubeOffered -like "av1 *") {
     Say "note: YouTube's page could not be asked which codecs it is told of: '$($script:youtubeOffered)'"
 }
 function MiniSaid { "the app: $((Lines 'mini') -join '; ') | asked: $((Lines 'mini-ask') -join '; ') | told: $((Lines 'mini-told') -join '; ') | audible: $(Last 'audible') | windows: $(EngineWindows) | tabs: $(Tabs)" }
-# How tall the top bar is, as last drawn: where the page starts.
-function TopHeight {
-    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "top" } | Select-Object -Last 1
-    if (-not $line) { return 38 }
-    [double]((($line -split "`t", 3)[2] | ConvertFrom-Json).height)
-}
 Ctrl "T"
 Start-Sleep -Seconds 3
-Check "leaving a tab whose video plays with sound leaves the video in its page: the mini player waits to be asked (D-071)" ((@(Lines "mini-ask" | Where-Object { $_ -like "* auto" }).Count -eq 0) -and -not ((EngineWindows) -like "*Picture in picture*")) (MiniSaid)
+Check "leaving a tab whose video plays with sound leaves the video in its page: the mini player waits to be asked (D-071)" ((@(Lines "mini-ask" | Where-Object { $_ -like "* auto" }).Count -eq 0) -and -not (MiniWindow)) (MiniSaid)
 Ctrl "1"
 Start-Sleep -Seconds 1
 # The button on the video. The clip is four seconds long, and the button
@@ -2045,12 +2235,12 @@ if (($told -eq "told") -and ($v.Count -eq 4)) {
     Start-Sleep -Milliseconds 600
     Shot "21c-mini-button"
     Click ($v[2] - 30) $y
-    Check "the button on the video puts it into the mini player" ((WaitFor 6 { (@(Lines "mini-told").Count -gt $toldBefore) -and ((Last "mini-told") -eq "0 in") }) -and (WaitFor 4 { (EngineWindows) -like "*Picture in picture*" })) (MiniSaid)
+    Check "the button on the video puts it into the mini player" ((WaitFor 6 { (@(Lines "mini-told").Count -gt $toldBefore) -and ((Last "mini-told") -eq "0 in") }) -and (WaitFor 4 { (MiniWindow) })) (MiniSaid)
     Start-Sleep -Seconds 1
     Shot "21e-mini-by-the-button"
     Check "... and the video plays on in it" ((Title) -like "Mini: playing inside*") "title '$(Title)'"
     Click ($v[2] - 30) $y
-    Check "... and the same button brings it back to the page" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not ((EngineWindows) -like "*Picture in picture*") })) (MiniSaid)
+    Check "... and the same button brings it back to the page" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not (MiniWindow) })) (MiniSaid)
     Hover 450 ((TopHeight) / 2)
 } else {
     Check "the button on the video puts it into the mini player" $false "the page was not told the clip's length ('$told'), or its video is not where it says ('$box')"
@@ -2062,10 +2252,10 @@ PickLine $miniAt
 Check "... and its line puts the video into the mini player" (WaitFor 6 { (Last "mini") -eq "0 open opened" }) (MiniSaid)
 Ctrl "2"
 Start-Sleep -Seconds 2
-Check "... where it stays while another tab is in front, as asked" (((Last "mini") -eq "0 open opened") -and ((EngineWindows) -like "*Picture in picture*")) (MiniSaid)
+Check "... where it stays while another tab is in front, as asked" (((Last "mini") -eq "0 open opened") -and (MiniWindow)) (MiniSaid)
 Ctrl "1"
 Start-Sleep -Seconds 1
-Check "... and when its tab comes back" (((Last "mini") -eq "0 open opened") -and ((EngineWindows) -like "*Picture in picture*")) (MiniSaid)
+Check "... and when its tab comes back" (((Last "mini") -eq "0 open opened") -and (MiniWindow)) (MiniSaid)
 OpenMenu "menu"
 Check "then the menu's line says it puts the video back" ((MenuUp) -like "*| $(Word 'menu.mini_player_back') |*") "on the screen: '$(MenuUp)'"
 PickLine $miniAt
