@@ -727,15 +727,11 @@ Check "nine characters in one go arrive whole there" (WaitFor 3 { (Last "newtab-
 # typed before that is the page's, as the engine has already handed it
 # over. Letters 16 to 31 ms behind Ctrl+T (Start-Sleep 30 is that coarse:
 # Windows sleeps in 15.6 ms ticks) raced it, and one of three was lost in
-# the switch. So the letters go 60 ms behind, timed to the millisecond:
-# after the app has the keyboard, and well inside the 90 ms the new tab's
-# view takes to make, which is what this checks.
+# the switch. So the letters go 60 ms behind, timed by native.cs to the
+# millisecond: after the app has the keyboard, and inside the 90 to 135 ms
+# the new tab's view takes to make, which is what this checks.
 $tabs = Tabs; $handed = @(Lines "newtab-keys").Count
-$typing = [System.Diagnostics.Stopwatch]::StartNew()
-[void][Native]::Burst([byte[]]@(0x11), "t")
-while ($typing.ElapsedMilliseconds -lt 60) { }
-[void][Native]::Burst([byte[]]@(), "xyz")
-$behind = $typing.ElapsedMilliseconds
+$behind = [Native]::BurstThen([byte[]]@(0x11), "t", 60, "xyz")
 Check "letters typed while the new tab is made, after Ctrl+T inside a page, all reach its search box" (WaitFor 3 { ((Tabs) -ne $tabs) -and @(Lines "newtab-keys").Count -gt $handed -and (Last "newtab-typed") -eq "3" -and (Last "newtab-keys") -eq "3" -and (Last "address") -eq "off" -and (& $InPage) }) "$(State) the box: $(Last 'newtab-typed'); handed over from the address bar: $(Last 'newtab-keys'); typed $behind ms after Ctrl+T; view made in $(Last 'view-created') ms"
 Ctrl "L"
 [void](WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" })

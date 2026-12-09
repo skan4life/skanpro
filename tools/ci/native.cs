@@ -273,4 +273,30 @@ public static class Native {
             if (entropy != null) b.Free();
         }
     }
+
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
+    // Two bursts of keys, the second `ms` after the first, on time however
+    // busy the machine is; returns how far apart they went, in ms. A wait
+    // in PowerShell is either coarse (Start-Sleep sleeps in 15.6 ms ticks)
+    // or, spinning, left behind the busy processes for whole time slices
+    // (514 ms for a 60 ms spin in run 48368381984): this sleeps in 1 ms
+    // ticks, and wakes at the highest priority.
+    public static long BurstThen(byte[] modifiers, string text, int ms, string then) {
+        System.Threading.Thread thread = System.Threading.Thread.CurrentThread;
+        System.Threading.ThreadPriority was = thread.Priority;
+        timeBeginPeriod(1);
+        thread.Priority = System.Threading.ThreadPriority.Highest;
+        try {
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            Burst(modifiers, text);
+            while (clock.ElapsedMilliseconds < ms - 2) System.Threading.Thread.Sleep(1);
+            while (clock.ElapsedMilliseconds < ms) { }
+            Burst(new byte[0], then);
+            return clock.ElapsedMilliseconds;
+        } finally {
+            thread.Priority = was;
+            timeEndPeriod(1);
+        }
+    }
 }
