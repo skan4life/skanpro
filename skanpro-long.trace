@@ -1,0 +1,1111 @@
+14.9	main
+17.9	loop-ready
+19.0	shield-started
+30.5	window-created
+32.3	colours-read
+70.9	shell-ready
+71.2	surface-ready
+71.3	host-ready
+72.2	ext-pill	none
+72.3	tabs	1	active	0
+72.3	dock	[[411.0,610.0,136.0,36.0]]
+72.4	laid-out
+113.3	on-screen
+134.4	top	{"height":38.0,"parts":{"close":[954.0,0.0,46.0,38.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,30.0,30.0]},"scale":1.0}
+135.5	window-shown
+980.1	engine-made	844	extensions on
+2209.1	engine-process	2996	5976
+2209.1	view	1
+2280.9	shield-script	tab	www.youtube.com	111058	true
+2281.0	held	tab	www.youtube.com
+2281.1	view-created	2145.5
+2293.9	keyboard	page
+2298.0	top	{"height":38.0,"parts":{"close":[954.0,0.0,46.0,38.0],"extensions":[730.0,4.0,30.0,30.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,30.0,30.0]},"scale":1.0}
+2298.4	address	off
+2304.0	window-focus	on
+2311.3	keyboard	page
+2315.4	shield-ready	180.0	10	0
+2316.1	more-fonts
+2316.1	window-focus	off
+2319.7	beat	blank	-	2729	15625
+2319.8	save-handed	0.03
+2319.9	sound-from	https://www.youtube.com	yes
+2320.0	workers-watch	on
+2320.0	workers	{"versions":[]}
+2320.5	file-written	session.json	154	0.7	ok
+2336.1	sound-from	https://m.youtube.com	yes
+2336.2	sound-from	https://music.youtube.com	yes
+2336.2	shield-script-ready	56.2	www.youtube.com
+2336.2	released	tab	ready	55.3
+2342.6	ext-engine	2	again 0	unknown 0	gone 0	other 2
+2343.7	nav-start	new	https://www.youtube.com/watch?v=dQw4w9WgXcQ	1
+2362.2	doc-request	tab	https://www.youtube.com/watch?v=dQw4w9WgXcQ
+2369.5	beat	blank	3	2042	15625
+2375.3	beat	blank	1	2118	15625
+2391.4	beat	blank	1	2219	15625
+2395.2	doc-request	tab	https://www.youtube.com/watch?v=dQw4w9WgXcQ
+2406.5	beat	blank	1	1906	15625
+2422.4	beat	blank	1	2329	15625
+2437.7	beat	blank	1	2073	15625
+2454.3	beat	blank	1	2561	15625
+2470.1	beat	blank	1	2971	15625
+2486.3	beat	blank	1	3377	15625
+2500.1	beat	blank	1	1826	15625
+2516.8	beat	blank	1	2949	15625
+2523.5	load-started	https://www.youtube.com/watch?v=dQw4w9WgXcQ
+2534.4	beat	blank	1	4654	15625
+2539.6	video-seen	0	youtube
+2550.3	beat	blank	1	2689	15625
+2563.5	beat	blank	1	2542	15625
+2579.6	beat	blank	1	3168	15625
+2596.7	beat	blank	1	4734	15625
+2611.1	beat	blank	1	3246	15625
+2628.8	beat	blank	1	5107	15625
+2642.6	beat	blank	1	3306	15625
+2657.1	beat	blank	1	2698	15625
+2672.5	beat	blank	1	2517	15625
+2689.1	beat	blank	1	2837	15625
+2704.2	beat	blank	1	2720	15625
+2719.6	beat	blank	1	2191	15625
+2734.6	beat	blank	1	1840	15625
+2750.6	beat	blank	1	2343	15625
+2765.6	beat	blank	1	1835	15625
+2782.1	beat	blank	1	2232	15625
+2797.1	beat	blank	1	1794	15625
+2813.2	beat	blank	1	2148	15625
+2828.4	beat	blank	1	1893	15625
+2844.2	beat	blank	1	2286	15625
+2860.1	beat	blank	1	2101	15625
+2875.2	beat	blank	1	2071	15625
+2891.1	beat	blank	1	2094	15625
+2906.5	beat	blank	1	2152	15625
+2922.5	beat	blank	1	2277	15625
+2937.9	beat	blank	1	2144	15625
+2953.8	beat	blank	1	2169	15625
+2969.2	beat	blank	1	2137	15625
+2985.3	beat	blank	1	2461	15625
+3001.3	beat	blank	1	2747	15625
+3016.3	beat	blank	1	2154	15625
+3031.5	beat	blank	1	1833	15625
+3047.7	beat	blank	1	2244	15625
+3051.3	dock	moving
+3063.9	beat	blank	1	3236	15625
+3078.6	beat	blank	1	2006	15625
+3094.5	beat	blank	1	2391	15625
+3112.2	beat	blank	1	4369	15625
+3125.9	beat	blank	1	2539	15625
+3142.8	beat	blank	1	3814	15625
+3157.1	beat	blank	1	2617	15625
+3173.7	beat	blank	1	3395	15625
+3188.5	beat	blank	1	2542	15625
+3204.5	beat	blank	1	3144	15625
+3220.6	beat	blank	1	3181	15625
+3235.5	beat	blank	1	2894	15625
+3251.5	beat	blank	1	3085	15625
+3268.1	beat	blank	1	3877	15625
+3283.0	beat	blank	1	3520	15625
+3298.9	beat	blank	1	3658	15625
+3316.9	beat	blank	1	6223	15625
+3330.8	beat	blank	1	4492	15625
+3332.9	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=244&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=1&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=0.000:N,0.047:B,0.145:B,0.145:B&cat=streaming,sabr&cmt=0.047:0.000,0.145:0.000&afs=0.138:251::i:fl.-13.02;tl.-14;vg.-0.9900000000000002;nm.1;sms.2:CAEoAQ&vfs=0.145:244:243::a:sms.2:CAEoAQ&view=0.145:640:360&bwm=0.145:445390:0.097&bwe=0.145:655360&bat=0.145:1:1&vis=0.145:0&bh=0.145:0.000&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAE
+3333.6	blocked	0	1
+3344.6	top	{"height":38.0,"parts":{"close":[954.0,0.0,46.0,38.0],"extensions":[730.0,4.0,30.0,30.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,40.599998474121094,30.0]},"scale":1.0}
+3344.8	beat	blank	1	2924	15625
+3352.3	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=244&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=1&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=0.000:N,0.047:B,0.145:B,0.145:B&cat=streaming,sabr&cmt=0.047:0.000,0.145:0.000&afs=0.138:251::i:fl.-13.02;tl.-14;vg.-0.9900000000000002;nm.1;sms.2:CAEoAQ&vfs=0.145:244:243::a:sms.2:CAEoAQ&view=0.145:640:360&bwm=0.145:445390:0.097&bwe=0.145:655360&bat=0.145:1:1&vis=0.145:0&bh=0.145:0.000&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAE	
+3361.1	beat	blank	1	3393	15625
+3376.8	beat	blank	1	3239	15625
+3393.1	beat	blank	1	4167	15625
+3410.3	beat	blank	1	4142	15625
+3412.2	video-seen	0	page
+3427.6	beat	blank	1	5157	15625
+3427.7	frame-start	https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Dvi%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=vi
+3428.7	shield-script	frame	accounts.google.com	13119	true
+3428.9	doc-request	frame	https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Dvi%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=vi
+3429.0	held	frame	accounts.google.com
+3440.5	beat	blank	1	4589	15625
+3461.1	beat	blank	1	6543	15625
+3473.8	beat	blank	1	5013	15625
+3490.6	beat	blank	1	7593	15625
+3491.1	site-icon-look	5	3	manifest
+3491.4	dislikes-asked	0
+3503.3	beat	blank	1	4681	15625
+3503.4	band	0	#ffffff
+3503.7	shield-script-ready	75.2	accounts.google.com
+3503.7	released	frame	ready	74.7
+3507.9	audible	0	on
+3521.6	beat	blank	1	7409	15625
+3537.0	beat	blank	1	7501	15625
+3550.0	beat	blank	1	4105	15625
+3553.9	kept-out	blocked	https://www.youtube.com/ptracking?html5=1&video_id=dQw4w9WgXcQ&cpn=q1CvjA4m2NajpnxZ&ei=urUZa_myBsaplu8PxNKsoAw&ptk=youtube_single&oid=QuEoptyF_C_7jHTEUMsRjA&ptchn=uAXFkgsw1L7xaCfnd5JJOw&pltype=content&m=AvzvZ8xB0Ley2CMEtM5ReYQVKp3uQk6IKBkZ82X-j1mcBO1UKkbl--vyaADk740SJUOKl6DfP4gvajRAlzFZpFGW
+3555.8	blocked	0	2
+3568.9	beat	blank	1	7928	15625
+3571.4	doc-request	frame	https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Dvi%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=vi
+3571.9	kept-out	blocked	https://www.google.com/pagead/1p-user-list/962985656/?backend=innertube&cname=1&cver=2_20261206&data=backend%3Dinnertube%3Bcname%3D1%3Bcver%3D2_20261206%3Bm%3D1%3Bptype%3Df_view%3Btype%3Dview%3Butuid%3DuAXFkgsw1L7xaCfnd5JJOw%3Butvid%3DdQw4w9WgXcQ%3Bw%3D1&is_vtc=0&ptype=f_view&random=517252414&utuid=uAXFkgsw1L7xaCfnd5JJOw
+3572.0	blocked	0	3
+3574.2	kept-out	replaced	https://static.doubleclick.net/instream/ad_status.js
+3574.4	blocked	0	4
+3589.5	beat	blank	1	5471	15625
+3599.8	beat	blank	1	3911	15625
+3613.8	beat	blank	1	4509	15625
+3625.9	kept-out	replaced	https://googleads.g.doubleclick.net/measurement/follow_on/962985656/?backend=innertube&cname=1&cver=2_20261206&data=backend%3Dinnertube%3Bcname%3D1%3Bcver%3D2_20261206%3Bm%3D1%3Bptype%3Df_view%3Btype%3Dview%3Butuid%3DuAXFkgsw1L7xaCfnd5JJOw%3Butvid%3DdQw4w9WgXcQ%3Bw%3D1&foc_id=uAXFkgsw1L7xaCfnd5JJOw&label=followon_view&ptype=f_view&random=356573333&utuid=uAXFkgsw1L7xaCfnd5JJOw&cv_attributed=0
+3626.0	blocked	0	5
+3630.8	beat	blank	1	4693	15625
+3631.0	doc-response	GET	401	iframe	https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Dvi%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=vi	
+3642.0	site-icon	64x64
+3651.2	beat	blank	1	8988	15625
+3654.7	dock	[[384.0,610.0,190.0,36.0]]
+3660.1	beat	blank	1	3187	15625
+3675.4	beat	blank	1	5062	15625
+3690.0	beat	blank	1	3166	15625
+3705.0	beat	blank	1	3439	15625
+3721.3	beat	blank	1	4068	15625
+3736.8	beat	blank	1	2500	15625
+3751.3	beat	blank	1	2880	15625
+3766.8	beat	blank	1	2482	15625
+3774.6	dislikes-answer	522706
+3783.8	beat	blank	1	4255	15625
+3798.6	beat	blank	1	3550	15625
+3815.0	beat	blank	1	3193	15625
+3829.9	beat	blank	1	3217	15625
+3844.5	beat	blank	1	2222	15625
+3862.2	beat	blank	1	3549	15625
+3876.9	beat	blank	1	3779	15625
+3892.1	beat	blank	1	3192	15625
+3907.5	beat	blank	1	3111	15625
+3922.1	beat	blank	1	1993	15625
+3938.9	beat	blank	1	3155	15625
+3953.3	beat	blank	1	1978	15625
+3971.4	beat	blank	1	4409	15625
+3986.0	beat	blank	1	3450	15625
+4001.2	beat	blank	1	2927	15625
+4016.3	beat	blank	1	2193	15625
+4032.3	beat	blank	1	2595	15625
+4048.2	beat	blank	1	2766	15625
+4063.5	beat	blank	1	2470	15625
+4079.0	beat	blank	1	2514	15625
+4094.8	beat	blank	1	2606	15625
+4122.1	beat	blank	1	9900	15625
+4126.2	beat	blank	1	2996	15625
+4141.5	beat	blank	1	2719	15625
+4157.3	beat	blank	1	2498	15625
+4172.6	beat	blank	1	2505	15625
+4188.4	beat	blank	1	2798	15625
+4189.9	kept-out	replaced	https://googleads.g.doubleclick.net/pagead/id
+4190.1	blocked	0	6
+4205.6	beat	blank	1	3958	15625
+4221.0	beat	blank	1	3460	15625
+4224.6	frame-start	about:blank
+4237.1	beat	blank	1	3774	15625
+4252.2	beat	blank	1	3947	15625
+4266.8	beat	blank	1	2961	15625
+4283.7	beat	blank	1	3688	15625
+4301.2	beat	blank	1	6189	15625
+4314.3	beat	blank	1	3374	15625
+4325.5	frame-start	about:blank
+4329.1	beat	blank	1	2422	15625
+4336.7	load-finished	https://www.youtube.com/watch?v=dQw4w9WgXcQ
+4346.7	beat	blank	1	4233	15625
+4359.2	beat	blank	1	1737	15625
+4359.4	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":0,"scriptURL":"https://www.youtube.com/sw.js","status":"new","versionId":"0"}]}
+4361.0	worker-request	4	16	let through	https://www.youtube.com/sw.js	https://www.youtube.com/watch?v=dQw4w9WgXcQ	1
+4376.2	beat	blank	1	2695	15625
+4390.6	beat	blank	1	1631	15625
+4406.8	beat	blank	1	2004	15625
+4421.9	beat	blank	1	1445	15625
+4438.9	beat	blank	1	1687	15625
+4441.0	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"new","versionId":"0"}]}
+4441.1	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"new","versionId":"0"}]}
+4441.4	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"new","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+4447.0	dock	moving
+4450.9	worker-request	4	6	let through	https://www.youtube.com/s/desktop/f20cf4c8/jsbin/serviceworker-kevlar-appshell.vflset/serviceworker-kevlar-appshell.js	https://www.youtube.com/sw.js	1
+4454.5	beat	blank	1	3365	15625
+4469.6	beat	blank	1	2385	15625
+4486.7	beat	blank	1	3907	15625
+4496.2	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"starting","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"installing","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+4496.5	workers	{"versions":[{"controlledClients":[],"registrationId":"0","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"installing","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+4497.3	worker-request	4	7	let through	https://www.youtube.com/sw.js_data	https://www.youtube.com/sw.js	1
+4503.6	beat	blank	1	4344	15625
+4516.7	beat	blank	1	2772	15625
+4523.9	save-handed	0.06
+4524.7	file-written	history.json	196	0.8	ok
+4525.3	file-written	session.json	232	0.6	ok
+4525.8	file-written	site-icons.json	2725	0.4	ok
+4532.9	beat	blank	1	3445	15625
+4547.6	beat	blank	1	2626	15625
+4563.5	beat	blank	1	2299	15625
+4579.1	beat	blank	1	2903	15625
+4596.1	beat	blank	1	3770	15625
+4611.2	beat	blank	1	3362	15625
+4626.7	beat	blank	1	3352	15625
+4641.1	beat	blank	1	2406	15625
+4657.7	beat	blank	1	2794	15625
+4672.7	beat	blank	1	2239	15625
+4688.2	beat	blank	1	2361	15625
+4703.9	beat	blank	1	2427	15625
+4719.1	beat	blank	1	2271	15625
+4734.6	beat	blank	1	1524	15625
+4749.3	beat	blank	1	1059	15625
+4765.7	beat	blank	1	1715	15625
+4780.9	beat	blank	1	1065	15625
+4796.2	beat	blank	1	1144	15625
+4811.9	beat	blank	1	1056	15625
+4827.4	beat	blank	1	1037	15625
+4843.1	beat	blank	1	1164	15625
+4859.0	beat	blank	1	1094	15625
+4874.7	beat	blank	1	1088	15625
+4890.3	beat	blank	1	1211	15625
+4906.0	beat	blank	1	1362	15625
+4922.0	beat	blank	1	1774	15625
+4938.2	beat	blank	1	2099	15625
+4952.5	beat	blank	1	1219	15625
+4968.4	beat	blank	1	1255	15625
+4984.0	beat	blank	1	1167	15625
+5000.5	beat	blank	1	2184	15625
+5015.4	beat	blank	1	1277	15625
+5030.8	beat	blank	1	1151	15625
+5046.8	beat	blank	1	1306	15625
+5062.4	beat	blank	1	1318	15625
+5077.9	beat	blank	1	1266	15625
+5092.2	dock	[[384.0,610.0,190.0,36.0]]
+5092.3	beat	blank	1	2	15625
+5148.3	beat	blank	-	4	15625
+5152.0	favicon	0	16x16
+5160.4	beat	blank	-	5927	15625
+5179.4	beat	blank	-	2	15625
+5186.7	beat	blank	-	1	15625
+5204.8	beat	blank	-	1	15625
+5225.2	beat	blank	-	2	15625
+5234.4	beat	blank	-	1	15625
+5288.0	beat	blank	-	2	15625
+5296.7	beat	blank	-	2	15625
+5327.9	beat	blank	-	3	15625
+5341.9	beat	blank	-	2	15625
+5351.8	kept-out	blocked	https://www.google.com/pagead/lvz?evtid=ACd6KtyblgVzJMeF34vgxmjTNiD6bAvpeuT3z1jtMBCTA0cLl2LLMzyCywUzU9_ac39w_rAqzdq4Qi5Hp6Oi8zsLFBUkSidQeg&req_ts=1796847034&pg=MainAppBootstrap%3AWatch&az=1&sigh=AB9vU406_p7pRPtc8fRXzi6O4w1l2P_TpQ
+5352.0	blocked	0	7
+5366.2	beat	blank	-	8316	15625
+5376.4	beat	blank	-	1	15625
+5408.1	beat	blank	-	2	15625
+5427.8	beat	blank	-	2	15625
+5439.1	beat	blank	-	2	15625
+5453.3	beat	blank	-	2	15625
+5466.0	kept-out	blocked	https://www.youtube.com/generate_204?4i_Jqg
+5466.1	blocked	0	8
+5470.8	beat	blank	-	3602	15625
+5493.1	worker-request	4	7	let through	https://www.youtube.com/app_shell	https://www.youtube.com/sw.js	1
+5493.2	beat	blank	-	2	15625
+5570.9	dislikes-shown	0
+5571.0	beat	blank	-	2	15625
+5577.3	beat	blank	-	2	15625
+5618.8	beat	blank	-	2	15625
+5626.0	beat	blank	-	2	15625
+5657.8	beat	blank	-	2	15625
+5679.2	beat	blank	-	2	15625
+5692.9	kept-out	replaced	https://googleads.g.doubleclick.net/pagead/id
+5693.1	blocked	0	9
+5698.9	beat	blank	-	5483	15625
+5706.6	beat	blank	-	1	15625
+5726.8	beat	blank	-	2	15625
+5739.4	beat	blank	-	1	15625
+5749.6	beat	blank	-	1	15625
+5767.4	beat	blank	-	2	15625
+5780.5	beat	blank	-	1	15625
+5794.9	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/jsbin/webcomponents-sd.vflset/webcomponents-sd.js	https://www.youtube.com/sw.js	1
+5795.1	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/jsbin/scheduler.vflset/scheduler.js	https://www.youtube.com/sw.js	1
+5795.2	beat	blank	-	1	15625
+5817.2	beat	blank	-	2	15625
+5827.8	beat	blank	-	2	15625
+5832.2	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/jsbin/www-i18n-constants-vi_VN.vflset/www-i18n-constants.js	https://www.youtube.com/sw.js	1
+5832.6	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-main-desktop-home-page-skeleton.css	https://www.youtube.com/sw.js	1
+5842.6	beat	blank	-	1	15625
+5848.1	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt=json
+5848.2	blocked	0	10
+5848.4	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-onepick.css	https://www.youtube.com/sw.js	1
+5850.9	worker-request	4	7	let through	https://www.youtube.com/s/_/ytmainappweb/_/ss/k=ytmainappweb.kevlar_base.ung7assI5SI.L.B1.O/am=AAAAAAAIwACAAOwP/d=0/br=1/rs=AGKMywGsWDWsmFMQ6cZfOfYdUEwY2EnSrQ	https://www.youtube.com/sw.js	1
+5862.5	top	{"height":38.0,"parts":{"close":[954.0,0.0,46.0,38.0],"extensions":[730.0,4.0,30.0,30.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,47.20000076293945,30.0]},"scale":1.0}
+5862.9	beat	blank	-	4585	15625
+5863.5	worker-request	4	7	let through	https://www.youtube.com/s/player/98ec7f09/player_es6_tcl.vflset/vi_VN/base.js	https://www.youtube.com/sw.js	1
+5871.9	doc-response	POST	403		https://www.youtube.com/youtubei/v1/log_event?alt=json	
+5901.5	worker-request	4	7	let through	https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.kevlar_base.en_US.LMoh1RSSXfY.2021.O/am=AAAAAAAIAACAAEgN/d=1/br=1/rs=AGKMywF91G0QBpm1lH9mvTOnTRs45sS1lQ/m=kevlar_base_module,kevlar_main_module,kevlar_base_sync_mod_chunk	https://www.youtube.com/sw.js	1
+5901.6	beat	blank	-	3	15625
+5915.4	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/cssbin/www-main-desktop-watch-page-skeleton.css	https://www.youtube.com/sw.js	1
+5915.5	beat	blank	-	2	15625
+5958.7	beat	blank	-	3	15625
+5978.3	beat	blank	-	2	15625
+5995.8	beat	blank	-	2	15625
+6009.5	beat	blank	-	2	15625
+6014.0	beat	blank	-	1	15625
+6029.4	beat	blank	-	1	15625
+6047.1	beat	blank	-	2	15625
+6061.1	beat	blank	-	2	15625
+6080.9	beat	blank	-	2	15625
+6091.8	beat	blank	-	1	15625
+6112.7	beat	blank	-	2	15625
+6131.0	beat	blank	-	2	15625
+6142.2	beat	blank	-	1	15625
+6155.6	beat	blank	-	2	15625
+6243.0	beat	blank	-	4	15625
+6263.7	beat	blank	-	2	15625
+6290.6	beat	blank	-	3	15625
+6305.0	worker-request	4	7	let through	https://www.youtube.com/s/player/98ec7f09/player_es6_tcl.vflset/vi_VN/captions.js	https://www.youtube.com/sw.js	1
+6305.1	beat	blank	-	2	15625
+6314.2	worker-request	4	7	let through	https://www.youtube.com/s/player/98ec7f09/player_es6_tcl.vflset/vi_VN/endscreen.js	https://www.youtube.com/sw.js	1
+6314.3	beat	blank	-	2	15625
+6322.9	worker-request	4	7	let through	https://www.youtube.com/s/player/98ec7f09/player_es6_tcl.vflset/vi_VN/offline.js	https://www.youtube.com/sw.js	1
+6333.7	worker-request	4	7	let through	https://www.youtube.com/s/player/98ec7f09/player_es6_tcl.vflset/vi_VN/miniplayer.js	https://www.youtube.com/sw.js	1
+6333.8	beat	blank	-	2	15625
+6341.2	worker-request	4	7	let through	https://www.youtube.com/s/player/98ec7f09/player_es6_tcl.vflset/vi_VN/remote.js	https://www.youtube.com/sw.js	1
+6348.1	worker-request	4	7	let through	https://www.youtube.com/s/player/98ec7f09/www-player.css	https://www.youtube.com/sw.js	1
+6348.2	beat	blank	-	2	15625
+6348.5	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/img/favicon.ico	https://www.youtube.com/sw.js	1
+6360.4	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/jsbin/spf.vflset/spf.js	https://www.youtube.com/sw.js	1
+6360.5	beat	blank	-	1	15625
+6364.1	worker-request	4	7	let through	https://www.youtube.com/s/desktop/f20cf4c8/jsbin/network.vflset/network.js	https://www.youtube.com/sw.js	1
+7152.3	beat	blank	-	4	15625
+7152.4	save-handed	0.07
+7153.2	file-written	site-icons.json	3369	0.8	ok
+7154.0	file-written	session.json	232	0.8	ok
+7180.5	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"installing","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+7180.7	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"installed","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+7180.7	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"activating","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+7180.8	workers	{"versions":[{"controlledClients":["A29793F5C848328F60DB3ADB4D12374D"],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"activating","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+7180.8	workers	{"versions":[{"controlledClients":["A29793F5C848328F60DB3ADB4D12374D"],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+7180.9	beat	blank	-	2	15625
+7190.3	worker-request	4	7	let through	https://www.youtube.com/sw.js_data	https://www.youtube.com/sw.js	1
+7190.4	beat	blank	-	2	15625
+7242.7	worker-request	4	7	let through	https://www.youtube.com/youtubei/v1/notification_registration/set_registration?prettyPrint=false	https://www.youtube.com/sw.js	1
+7242.8	beat	blank	-	2	15625
+8478.9	audible	0	off
+8481.4	beat	blank	-	2261	15625
+8483.5	beat	blank	-	1	15625
+8498.3	beat	blank	-	2	15625
+8508.0	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=2&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&bh=0.298:5.240,5.290:19.857,5.290:19.857,5.322:0.000&cmt=0.298:0.018,1.101:0.807,5.290:4.998,5.290:4.998,5.322:0.000&vps=0.298:PL,5.290:B,5.322:B,5.322:B&user_intent=0.017&cfs=2.568:.en:::s&vfi=5.289:1080:M&error=5.290:qoe.restart::4.998:reattachOnConstraint.u;lo.1080;up.1080&bwm=5.290:1185925:0.229,5.322:81534:0.024&bwe=5.290:2448391,5.290:2448391,5.322:3666775&bat=5.290:1:1,5.290:1:1,5.322:1:1&vfs=5.322:248:248:244:m:CAUoAQ&view=5.322:985:453&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAI
+8508.2	blocked	0	11
+8563.0	beat	blank	-	49055	15625
+8563.3	beat	blank	-	2	15625
+8584.1	beat	blank	-	2	15625
+8590.9	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=2&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&bh=0.298:5.240,5.290:19.857,5.290:19.857,5.322:0.000&cmt=0.298:0.018,1.101:0.807,5.290:4.998,5.290:4.998,5.322:0.000&vps=0.298:PL,5.290:B,5.322:B,5.322:B&user_intent=0.017&cfs=2.568:.en:::s&vfi=5.289:1080:M&error=5.290:qoe.restart::4.998:reattachOnConstraint.u;lo.1080;up.1080&bwm=5.290:1185925:0.229,5.322:81534:0.024&bwe=5.290:2448391,5.290:2448391,5.322:3666775&bat=5.290:1:1,5.290:1:1,5.322:1:1&vfs=5.322:248:248:244:m:CAUoAQ&view=5.322:985:453&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAI	
+8616.8	beat	blank	-	3	15625
+8625.1	beat	blank	-	1	15625
+8666.0	audible	0	on
+8667.3	beat	blank	-	1138	15625
+9193.0	beat	blank	-	4	15625
+9227.4	beat	blank	-	3	15625
+11128.6	beat	blank	-	4	15625
+11129.7	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt=json
+11129.9	blocked	0	12
+11131.3	doc-response	POST	403		https://www.youtube.com/youtubei/v1/log_event?alt=json	
+11144.5	beat	blank	-	5592	15625
+11918.3	beat	blank	-	3	15625
+11920.3	beat	blank	-	2	15625
+11939.4	beat	blank	-	2	15625
+11953.4	beat	blank	-	2	15625
+11968.1	beat	blank	-	1	15625
+11982.6	beat	blank	-	1	15625
+11998.2	beat	blank	-	1	15625
+12013.7	beat	blank	-	1	15625
+12031.5	beat	blank	-	1	15625
+12046.5	beat	blank	-	1	15625
+12065.2	beat	blank	-	1	15625
+12076.5	beat	blank	-	0	15625
+12094.9	beat	blank	-	1	15625
+12107.8	beat	blank	-	1	15625
+12124.8	beat	blank	-	1	15625
+12141.4	beat	blank	-	1	15625
+12154.4	beat	blank	-	1	15625
+12171.9	beat	blank	-	1	15625
+12186.7	beat	blank	-	1	15625
+12204.0	beat	blank	-	1	15625
+12220.1	beat	blank	-	1	15625
+12232.9	beat	blank	-	1	15625
+13202.0	beat	blank	-	4	15625
+13203.2	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=3&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&ctmp=mdstm:t.5323;rst4disc.d;cd.0.000;sq.-1&cmt=5.595:0.138,6.360:0.901,10.019:4.562&vps=5.595:PL,10.019:PL&bwm=10.019:4212428:0.447&bwe=10.019:3666775&bat=10.019:1:1&bh=10.019:20.213&df=10.019:0&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAM
+13203.3	blocked	0	13
+13204.6	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=3&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&ctmp=mdstm:t.5323;rst4disc.d;cd.0.000;sq.-1&cmt=5.595:0.138,6.360:0.901,10.019:4.562&vps=5.595:PL,10.019:PL&bwm=10.019:4212428:0.447&bwe=10.019:3666775&bat=10.019:1:1&bh=10.019:20.213&df=10.019:0&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAM	
+13222.6	beat	blank	-	4197	15625
+15101.6	beat	blank	-	3	15625
+15116.9	beat	blank	-	3	15625
+15123.4	beat	blank	-	2	15625
+15142.8	beat	blank	-	2	15625
+15155.9	beat	blank	-	1	15625
+15170.3	beat	blank	-	1	15625
+15186.6	beat	blank	-	1	15625
+15202.9	beat	blank	-	1	15625
+15218.6	beat	blank	-	2	15625
+15235.9	beat	blank	-	1	15625
+15248.7	beat	blank	-	1	15625
+15267.8	beat	blank	-	1	15625
+15280.7	beat	blank	-	1	15625
+15295.6	beat	blank	-	1	15625
+15311.4	beat	blank	-	2	15625
+15327.0	beat	blank	-	1	15625
+15345.6	beat	blank	-	1	15625
+15358.3	beat	blank	-	1	15625
+15374.0	beat	blank	-	1	15625
+15390.3	beat	blank	-	1	15625
+15406.1	beat	blank	-	1	15625
+19192.8	beat	blank	-	5	15625
+19223.7	beat	blank	-	3	15625
+19353.5	beat	blank	-	3	15625
+19368.2	beat	blank	-	2	15625
+19374.7	beat	blank	-	2	15625
+19390.7	beat	blank	-	1	15625
+19406.0	beat	blank	-	1	15625
+19422.6	beat	blank	-	2	15625
+19437.6	beat	blank	-	1	15625
+19453.5	beat	blank	-	1	15625
+19469.5	beat	blank	-	2	15625
+19484.4	beat	blank	-	1	15625
+19500.8	beat	blank	-	2	15625
+19514.2	beat	blank	-	2	15625
+19531.1	beat	blank	-	1	15625
+19546.4	beat	blank	-	1	15625
+19560.6	beat	blank	-	1	15625
+19579.6	beat	blank	-	2	15625
+19592.6	beat	blank	-	2	15625
+19610.3	beat	blank	-	1	15625
+19623.5	beat	blank	-	1	15625
+19639.2	beat	blank	-	1	15625
+19657.3	beat	blank	-	2	15625
+19670.8	beat	blank	-	1	15625
+19687.6	beat	blank	-	1	15625
+19701.6	beat	blank	-	1	15625
+19719.1	beat	blank	-	1	15625
+19735.5	beat	blank	-	1	15625
+19750.4	beat	blank	-	1	15625
+19765.2	beat	blank	-	1	15625
+19783.0	beat	blank	-	1	15625
+23334.0	beat	blank	-	4	15625
+23334.9	file-written	stats.json	42	0.8	ok
+25618.6	beat	blank	-	3	15625
+25633.8	beat	blank	-	3	15625
+25644.5	beat	blank	-	2	15625
+25657.6	beat	blank	-	1	15625
+25670.7	beat	blank	-	1	15625
+25686.1	beat	blank	-	1	15625
+25704.1	beat	blank	-	1	15625
+25720.5	beat	blank	-	1	15625
+25734.2	beat	blank	-	1	15625
+25749.1	beat	blank	-	1	15625
+25764.8	beat	blank	-	1	15625
+25783.6	beat	blank	-	1	15625
+25796.3	beat	blank	-	1	15625
+25812.8	beat	blank	-	1	15625
+25827.1	beat	blank	-	1	15625
+25843.2	beat	blank	-	1	15625
+25860.6	beat	blank	-	1	15625
+25873.2	beat	blank	-	1	15625
+25891.0	beat	blank	-	1	15625
+25904.9	beat	blank	-	1	15625
+25968.3	beat	blank	-	4	15625
+25988.0	beat	blank	-	2	15625
+25999.9	beat	blank	-	2	15625
+26014.5	beat	blank	-	2	15625
+26030.2	beat	blank	-	1	15625
+26045.3	beat	blank	-	1	15625
+26063.4	beat	blank	-	1	15625
+26077.6	beat	blank	-	1	15625
+26094.2	beat	blank	-	1	15625
+26107.6	beat	blank	-	1	15625
+26123.7	beat	blank	-	1	15625
+29193.6	beat	blank	-	3	15625
+29225.4	beat	blank	-	3	15625
+32118.3	beat	blank	-	3	15625
+32133.6	beat	blank	-	2	15625
+32142.1	beat	blank	-	2	15625
+32155.6	beat	blank	-	1	15625
+32173.0	beat	blank	-	1	15625
+32186.2	beat	blank	-	2	15625
+32203.2	beat	blank	-	1	15625
+32221.2	beat	blank	-	1	15625
+32233.4	beat	blank	-	1	15625
+32249.7	beat	blank	-	1	15625
+32266.1	beat	blank	-	2	15625
+32281.5	beat	blank	-	1	15625
+32300.4	beat	blank	-	1	15625
+32311.2	beat	blank	-	1	15625
+32326.5	beat	blank	-	1	15625
+32346.8	beat	blank	-	1	15625
+32358.7	beat	blank	-	1	15625
+32375.8	beat	blank	-	1	15625
+32388.7	beat	blank	-	1	15625
+32406.0	beat	blank	-	1	15625
+32425.1	beat	blank	-	1	15625
+32436.7	beat	blank	-	1	15625
+32452.7	beat	blank	-	1	15625
+33201.7	beat	blank	-	3	15625
+33202.7	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=4&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vfi=20.325:1080:M&vps=30.019:PL&bwm=30.019:7382769:1.598&bwe=30.019:5074629&bat=30.019:1:1&cmt=30.019:24.562&bh=30.019:42.472&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAQ
+33202.9	blocked	0	14
+33204.2	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=4&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vfi=20.325:1080:M&vps=30.019:PL&bwm=30.019:7382769:1.598&bwe=30.019:5074629&bat=30.019:1:1&cmt=30.019:24.562&bh=30.019:42.472&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAQ	
+33223.3	beat	blank	-	6000	15625
+37442.9	beat	blank	-	3	15625
+37457.6	beat	blank	-	2	15625
+37467.6	beat	blank	-	2	15625
+37484.0	beat	blank	-	2	15625
+37498.4	beat	blank	-	2	15625
+37515.6	beat	blank	-	1	15625
+37529.4	beat	blank	-	1	15625
+37546.2	beat	blank	-	1	15625
+37561.5	beat	blank	-	1	15625
+37580.6	beat	blank	-	1	15625
+37593.3	beat	blank	-	1	15625
+37608.6	beat	blank	-	1	15625
+37626.8	beat	blank	-	54	15625
+37640.4	beat	blank	-	1	15625
+37655.4	beat	blank	-	1	15625
+37670.3	beat	blank	-	1	15625
+37685.7	beat	blank	-	1	15625
+37704.1	beat	blank	-	17	15625
+37717.4	beat	blank	-	1	15625
+37735.3	beat	blank	-	1	15625
+37749.5	beat	blank	-	2	15625
+37766.5	beat	blank	-	1	15625
+37779.7	beat	blank	-	2	15625
+41692.9	beat	blank	-	3	15625
+41707.7	beat	blank	-	2	15625
+41719.5	beat	blank	-	2	15625
+41735.8	beat	blank	-	1	15625
+41748.3	beat	blank	-	2	15625
+41765.6	beat	blank	-	2	15625
+41782.1	beat	blank	-	2	15625
+41796.9	beat	blank	-	1	15625
+41811.2	beat	blank	-	1	15625
+41826.3	beat	blank	-	1	15625
+41842.5	beat	blank	-	1	15625
+41861.0	beat	blank	-	2	15625
+41874.6	beat	blank	-	1	15625
+41891.7	beat	blank	-	1	15625
+41907.5	beat	blank	-	2	15625
+41921.0	beat	blank	-	1	15625
+41936.0	beat	blank	-	1	15625
+41951.7	beat	blank	-	1	15625
+41968.8	beat	blank	-	1	15625
+41984.6	beat	blank	-	1	15625
+41998.7	beat	blank	-	1	15625
+42016.9	beat	blank	-	1	15625
+42029.4	beat	blank	-	1	15625
+42048.3	beat	blank	-	1	15625
+42062.0	beat	blank	-	1	15625
+42076.9	beat	blank	-	1	15625
+47893.2	beat	blank	-	4	15625
+47944.5	beat	blank	-	3	15625
+47952.5	beat	blank	-	2	15625
+47968.4	beat	blank	-	1	15625
+47986.5	beat	blank	-	1	15625
+48002.0	beat	blank	-	1	15625
+48013.9	beat	blank	-	1	15625
+48035.0	beat	blank	-	1	15625
+48047.1	beat	blank	-	1	15625
+48063.9	beat	blank	-	1	15625
+48076.8	beat	blank	-	1	15625
+48101.3	beat	blank	-	1	15625
+48108.8	beat	blank	-	1	15625
+48125.4	beat	blank	-	1	15625
+48147.1	beat	blank	-	1	15625
+48158.8	beat	blank	-	1	15625
+48172.5	beat	blank	-	1	15625
+48186.3	beat	blank	-	1	15625
+48207.3	beat	blank	-	1	15625
+48219.5	beat	blank	-	1	15625
+48232.5	beat	blank	-	1	15625
+48248.2	beat	blank	-	1	15625
+48266.5	beat	blank	-	1	15625
+48279.5	beat	blank	-	1	15625
+48298.5	beat	blank	-	1	15625
+48311.1	beat	blank	-	1	15625
+48329.2	beat	blank	-	1	15625
+48346.1	beat	blank	-	1	15625
+48358.2	beat	blank	-	1	15625
+48376.3	beat	blank	-	1	15625
+48389.4	beat	blank	-	1	15625
+48405.4	beat	blank	-	1	15625
+48423.0	beat	blank	-	1	15625
+48438.5	beat	blank	-	1	15625
+48452.0	beat	blank	-	1	15625
+48467.8	beat	blank	-	1	15625
+48485.6	beat	blank	-	1	15625
+48514.6	beat	blank	-	1	15625
+51269.2	beat	blank	-	5	15625
+51297.6	beat	blank	-	2	15625
+51310.6	beat	blank	-	1	15625
+51327.5	beat	blank	-	2	15625
+51344.8	beat	blank	-	2	15625
+51360.1	beat	blank	-	2	15625
+51375.8	beat	blank	-	1	15625
+51389.2	beat	blank	-	1	15625
+51406.7	beat	blank	-	1	15625
+51423.1	beat	blank	-	2	15625
+51437.6	beat	blank	-	1	15625
+51452.6	beat	blank	-	2	15625
+51471.3	beat	blank	-	1	15625
+51484.7	beat	blank	-	1	15625
+51502.0	beat	blank	-	1	15625
+51517.2	beat	blank	-	1	15625
+51529.8	beat	blank	-	1	15625
+51547.2	beat	blank	-	1	15625
+51561.2	beat	blank	-	1	15625
+51580.3	beat	blank	-	1	15625
+51593.7	beat	blank	-	1	15625
+51609.4	beat	blank	-	1	15625
+51625.7	beat	blank	-	1	15625
+51640.2	beat	blank	-	1	15625
+51655.4	beat	blank	-	1	15625
+51672.3	beat	blank	-	1	15625
+51687.0	beat	blank	-	1	15625
+51704.5	beat	blank	-	1	15625
+51717.1	beat	blank	-	1	15625
+53203.2	beat	blank	-	4	15625
+53204.1	file-written	stats.json	42	0.8	ok
+59792.6	beat	blank	-	3	15625
+59807.6	beat	blank	-	2	15625
+59811.1	beat	blank	-	1	15625
+59826.7	beat	blank	-	1	15625
+59842.9	beat	blank	-	1	15625
+59857.7	beat	blank	-	1	15625
+59874.3	beat	blank	-	1	15625
+59891.4	beat	blank	-	1	15625
+59906.3	beat	blank	-	1	15625
+59921.9	beat	blank	-	1	15625
+59936.3	beat	blank	-	1	15625
+59952.8	beat	blank	-	1	15625
+60003.0	beat	blank	-	3	15625
+60016.6	beat	blank	-	2	15625
+60029.4	beat	blank	-	1	15625
+60045.0	beat	blank	-	1	15625
+60060.6	beat	blank	-	1	15625
+60078.3	beat	blank	-	1	15625
+60094.4	beat	blank	-	1	15625
+60109.1	beat	blank	-	1	15625
+60124.1	beat	blank	-	1	15625
+60141.6	beat	blank	-	1	15625
+60156.3	beat	blank	-	1	15625
+60170.0	beat	blank	-	1	15625
+60187.7	beat	blank	-	1	15625
+60203.3	beat	blank	-	1	15625
+60220.2	beat	blank	-	1	15625
+60233.7	beat	blank	-	1	15625
+60250.4	beat	blank	-	1	15625
+60265.0	beat	blank	-	1	15625
+60282.7	beat	blank	-	1	15625
+60298.5	beat	blank	-	1	15625
+60311.0	beat	blank	-	1	15625
+60327.9	beat	blank	-	0	15625
+60342.4	beat	blank	-	0	15625
+63200.9	beat	blank	-	3	15625
+63202.5	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=5&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=60.019:PL&bwm=60.019:9184724:2.369&bwe=60.019:4664941&bat=60.019:1:1&cmt=60.019:54.561&bh=60.019:67.318&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAU
+63202.7	blocked	0	15
+63204.0	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=5&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=60.019:PL&bwm=60.019:9184724:2.369&bwe=60.019:4664941&bat=60.019:1:1&cmt=60.019:54.561&bh=60.019:67.318&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAU	
+63223.4	beat	blank	-	6276	15625
+65101.0	beat	blank	-	3	15625
+65116.3	beat	blank	-	2	15625
+65123.7	beat	blank	-	2	15625
+65141.4	beat	blank	-	2	15625
+65156.3	beat	blank	-	1	15625
+65170.6	beat	blank	-	1	15625
+65185.6	beat	blank	-	1	15625
+65201.3	beat	blank	-	1	15625
+65217.6	beat	blank	-	1	15625
+65234.0	beat	blank	-	1	15625
+65249.8	beat	blank	-	1	15625
+65265.8	beat	blank	-	0	15625
+65279.4	beat	blank	-	1	15625
+65299.7	beat	blank	-	1	15625
+65311.0	beat	blank	-	0	15625
+65326.4	beat	blank	-	1	15625
+65344.2	beat	blank	-	1	15625
+65357.9	beat	blank	-	0	15625
+65376.2	beat	blank	-	1	15625
+65388.9	beat	blank	-	0	15625
+65405.1	beat	blank	-	0	15625
+65421.4	beat	blank	-	1	15625
+65436.7	beat	blank	-	1	15625
+65451.9	beat	blank	-	1	15625
+65467.0	beat	blank	-	1	15625
+65483.4	beat	blank	-	0	15625
+65500.8	beat	blank	-	1	15625
+66058.0	beat	blank	-	3	15625
+66099.1	beat	blank	-	2	15625
+70168.9	beat	blank	-	2	15625
+70170.2	beat	blank	-	1	15625
+70189.3	beat	blank	-	2	15625
+70203.2	beat	blank	-	1	15625
+70216.9	beat	blank	-	1	15625
+70232.9	beat	blank	-	1	15625
+70249.9	beat	blank	-	1	15625
+70264.5	beat	blank	-	1	15625
+70282.2	beat	blank	-	1	15625
+70298.9	beat	blank	-	1	15625
+70311.3	beat	blank	-	1	15625
+70327.5	beat	blank	-	1	15625
+70344.4	beat	blank	-	1	15625
+70359.2	beat	blank	-	1	15625
+70375.5	beat	blank	-	1	15625
+70390.6	beat	blank	-	1	15625
+70405.1	beat	blank	-	1	15625
+70420.4	beat	blank	-	1	15625
+70435.8	beat	blank	-	1	15625
+70454.3	beat	blank	-	1	15625
+70469.7	beat	blank	-	1	15625
+70484.4	beat	blank	-	1	15625
+70502.8	beat	blank	-	1	15625
+70514.9	beat	blank	-	1	15625
+70531.7	beat	blank	-	1	15625
+70546.4	beat	blank	-	1	15625
+70562.0	beat	blank	-	1	15625
+70579.1	beat	blank	-	1	15625
+71903.6	beat	blank	-	4	15625
+71905.7	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt=json
+71905.9	blocked	0	16
+71909.9	beat	blank	-	3802	15625
+71911.5	doc-response	POST	403		https://www.youtube.com/youtubei/v1/log_event?alt=json	
+71988.3	beat	blank	-	2	15625
+72193.2	beat	blank	-	3	15625
+72253.3	beat	blank	-	3	15625
+74381.2	beat	blank	-	3	15625
+74400.7	beat	blank	-	2	15625
+76244.1	beat	blank	-	5	15625
+76258.8	beat	blank	-	2	15625
+76265.0	beat	blank	-	2	15625
+76280.5	beat	blank	-	1	15625
+76296.7	beat	blank	-	1	15625
+76310.7	beat	blank	-	1	15625
+76326.7	beat	blank	-	1	15625
+76344.7	beat	blank	-	1	15625
+76359.9	beat	blank	-	1	15625
+76375.4	beat	blank	-	1	15625
+76390.1	beat	blank	-	1	15625
+76405.5	beat	blank	-	1	15625
+76422.7	beat	blank	-	1	15625
+76435.6	beat	blank	-	1	15625
+76453.2	beat	blank	-	1	15625
+76468.3	beat	blank	-	1	15625
+76483.1	beat	blank	-	1	15625
+76498.6	beat	blank	-	1	15625
+76514.4	beat	blank	-	0	15625
+76531.8	beat	blank	-	1	15625
+77125.1	beat	blank	-	3	15625
+77126.3	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt=json
+77126.4	blocked	0	17
+77127.7	doc-response	POST	403		https://www.youtube.com/youtubei/v1/log_event?alt=json	
+77144.1	beat	blank	-	3716	15625
+77164.5	beat	blank	-	1	15625
+80002.3	beat	blank	-	3	15625
+80017.1	beat	blank	-	2	15625
+80030.2	beat	blank	-	2	15625
+80046.0	beat	blank	-	2	15625
+80062.5	beat	blank	-	2	15625
+80077.3	beat	blank	-	1	15625
+80093.5	beat	blank	-	1	15625
+80109.5	beat	blank	-	1	15625
+80123.7	beat	blank	-	1	15625
+80141.0	beat	blank	-	11	15625
+80155.7	beat	blank	-	1	15625
+80173.7	beat	blank	-	1	15625
+80187.3	beat	blank	-	1	15625
+80201.9	beat	blank	-	1	15625
+80218.0	beat	blank	-	1	15625
+80233.1	beat	blank	-	1	15625
+80250.1	beat	blank	-	1	15625
+80263.8	beat	blank	-	1	15625
+80282.4	beat	blank	-	1	15625
+80297.3	beat	blank	-	1	15625
+80310.6	beat	blank	-	1	15625
+80327.7	beat	blank	-	1	15625
+80343.4	beat	blank	-	1	15625
+80358.1	beat	blank	-	1	15625
+80375.9	beat	blank	-	1	15625
+80390.9	beat	blank	-	1	15625
+80406.6	beat	blank	-	1	15625
+83203.3	beat	blank	-	3	15625
+83204.4	file-written	stats.json	42	1.1	ok
+86787.0	beat	blank	-	3	15625
+86810.3	beat	blank	-	2	15625
+88394.1	beat	blank	-	3	15625
+88408.7	beat	blank	-	2	15625
+88422.6	beat	blank	-	1	15625
+88435.7	beat	blank	-	1	15625
+88453.7	beat	blank	-	1	15625
+88468.7	beat	blank	-	1	15625
+88484.8	beat	blank	-	1	15625
+88498.9	beat	blank	-	1	15625
+88515.0	beat	blank	-	1	15625
+88531.6	beat	blank	-	1	15625
+88545.4	beat	blank	-	1	15625
+88561.9	beat	blank	-	1	15625
+88576.4	beat	blank	-	1	15625
+88592.2	beat	blank	-	1	15625
+88607.9	beat	blank	-	1	15625
+88626.9	beat	blank	-	1	15625
+88639.6	beat	blank	-	1	15625
+88654.9	beat	blank	-	0	15625
+88674.6	beat	blank	-	1	15625
+88687.7	beat	blank	-	1	15625
+88701.4	beat	blank	-	1	15625
+88717.7	beat	blank	-	1	15625
+88733.2	beat	blank	-	1	15625
+88748.6	beat	blank	-	1	15625
+88766.6	beat	blank	-	1	15625
+88780.0	beat	blank	-	1	15625
+88796.6	beat	blank	-	1	15625
+88813.4	beat	blank	-	1	15625
+88827.7	beat	blank	-	1	15625
+88842.9	beat	blank	-	1	15625
+88859.6	beat	blank	-	1	15625
+88873.2	beat	blank	-	1	15625
+88888.9	beat	blank	-	1	15625
+88904.8	beat	blank	-	3	15625
+93201.2	beat	blank	-	4	15625
+93202.5	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=6&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=90.019:PL&bwm=90.019:9472354:2.048&bwe=90.019:4844783&bat=90.019:1:1&cmt=90.019:84.561&bh=90.019:94.443&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAY
+93202.6	blocked	0	18
+93203.9	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=6&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=90.019:PL&bwm=90.019:9472354:2.048&bwe=90.019:4844783&bat=90.019:1:1&cmt=90.019:84.561&bh=90.019:94.443&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAY	
+93224.9	beat	blank	-	7931	15625
+93454.2	beat	blank	-	4	15625
+93469.3	beat	blank	-	2	15625
+93483.6	beat	blank	-	1	15625
+93498.9	beat	blank	-	1	15625
+93515.1	beat	blank	-	1	15625
+93530.1	beat	blank	-	1	15625
+93546.6	beat	blank	-	1	15625
+93561.0	beat	blank	-	1	15625
+93579.6	beat	blank	-	1	15625
+93595.2	beat	blank	-	1	15625
+93608.1	beat	blank	-	1	15625
+93623.3	beat	blank	-	1	15625
+93638.7	beat	blank	-	1	15625
+93655.7	beat	blank	-	1	15625
+93670.0	beat	blank	-	1	15625
+93687.0	beat	blank	-	1	15625
+93705.3	beat	blank	-	1	15625
+93717.7	beat	blank	-	1	15625
+93735.9	beat	blank	-	1	15625
+93751.1	beat	blank	-	1	15625
+93764.0	beat	blank	-	1	15625
+93785.1	beat	blank	-	1	15625
+93796.1	beat	blank	-	1	15625
+93811.0	beat	blank	-	1	15625
+99527.2	beat	blank	-	3	15625
+99531.4	beat	blank	-	2	15625
+99545.9	beat	blank	-	2	15625
+99562.1	beat	blank	-	2	15625
+99579.7	beat	blank	-	2	15625
+99593.4	beat	blank	-	2	15625
+99610.1	beat	blank	-	1	15625
+99624.0	beat	blank	-	1	15625
+99640.5	beat	blank	-	1	15625
+99656.7	beat	blank	-	1	15625
+99670.1	beat	blank	-	1	15625
+99686.2	beat	blank	-	1	15625
+99701.2	beat	blank	-	1	15625
+99718.2	beat	blank	-	1	15625
+99735.4	beat	blank	-	1	15625
+99750.3	beat	blank	-	1	15625
+99766.2	beat	blank	-	1	15625
+99783.5	beat	blank	-	1	15625
+99796.2	beat	blank	-	1	15625
+99811.0	beat	blank	-	1	15625
+99827.0	beat	blank	-	1	15625
+99842.3	beat	blank	-	1	15625
+99859.8	beat	blank	-	1	15625
+99874.5	beat	blank	-	1	15625
+103094.9	beat	blank	-	4	15625
+103133.4	beat	blank	-	3	15625
+106579.8	beat	blank	-	3	15625
+106602.3	beat	blank	-	2	15625
+106611.5	beat	blank	-	2	15625
+106627.0	beat	blank	-	2	15625
+106640.0	beat	blank	-	2	15625
+106657.8	beat	blank	-	1	15625
+106670.6	beat	blank	-	2	15625
+106688.0	beat	blank	-	1	15625
+106701.3	beat	blank	-	1	15625
+106717.0	beat	blank	-	2	15625
+106734.8	beat	blank	-	16	15625
+106748.1	beat	blank	-	1	15625
+106765.5	beat	blank	-	1	15625
+112192.3	beat	blank	-	3	15625
+112223.2	beat	blank	-	2	15625
+112251.7	beat	blank	-	2	15625
+113203.1	beat	blank	-	4	15625
+113204.1	file-written	stats.json	42	0.9	ok
+121765.0	beat	blank	-	4	15625
+121986.6	beat	blank	-	4	15625
+123201.9	beat	blank	-	3	15625
+123203.1	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=7&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=120.019:PL&bwm=120.019:3954542:0.905&bwe=120.019:4823918&bat=120.019:1:1&cmt=120.019:114.561&bh=120.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAc
+123203.3	blocked	0	19
+123204.6	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=7&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=120.019:PL&bwm=120.019:3954542:0.905&bwe=120.019:4823918&bat=120.019:1:1&cmt=120.019:114.561&bh=120.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAc	
+123223.1	beat	blank	-	5915	15625
+123484.9	beat	blank	-	3	15625
+123512.0	beat	blank	-	3	15625
+124251.0	beat	blank	-	3	15625
+124252.1	kept-out	replaced	https://googleads.g.doubleclick.net/pagead/id
+124252.3	blocked	0	20
+124269.5	beat	blank	-	5735	15625
+143203.4	beat	blank	-	4	15625
+143204.4	file-written	stats.json	42	0.9	ok
+148116.1	beat	blank	-	3	15625
+148166.1	beat	blank	-	4	15625
+152192.7	beat	blank	-	3	15625
+152220.2	beat	blank	-	3	15625
+152244.5	beat	blank	-	3	15625
+153201.1	beat	blank	-	4	15625
+153202.4	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=8&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=150.019:PL&bwe=150.019:4823918&bat=150.019:1:1&cmt=150.019:144.562&bh=150.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAg
+153202.6	blocked	0	21
+153204.1	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=8&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=150.019:PL&bwe=150.019:4823918&bat=150.019:1:1&cmt=150.019:144.562&bh=150.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAg	
+153226.5	beat	blank	-	9236	15625
+173203.2	beat	blank	-	5	15625
+173203.9	file-written	stats.json	42	0.7	ok
+176809.4	beat	blank	-	3	15625
+177384.9	beat	blank	-	4	15625
+192194.1	beat	blank	-	4	15625
+192222.4	beat	blank	-	3	15625
+192245.3	beat	blank	-	2	15625
+193202.5	beat	blank	-	3	15625
+193203.5	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=9&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=190.020:PL&bwe=190.020:4823918&bat=190.020:1:1&cmt=190.020:184.562&bh=190.020:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAk
+193203.6	blocked	0	22
+193205.0	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=9&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=190.020:PL&bwe=190.020:4823918&bat=190.020:1:1&cmt=190.020:184.562&bh=190.020:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAk	
+193223.7	beat	blank	-	3557	15625
+210723.2	beat	blank	-	4	15625
+210813.6	beat	blank	-	4	15625
+213204.0	beat	blank	-	4	15625
+213204.9	file-written	stats.json	42	0.8	ok
+220817.2	audible	0	off
+220818.6	beat	blank	-	1144	15625
+221727.2	beat	blank	-	4	15625
+221733.5	beat	blank	-	18	15625
+221761.9	audible	0	on
+221763.1	beat	blank	-	1089	15625
+223203.2	beat	blank	-	4	15625
+223204.5	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=10&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&bwe=218.524:4823918,220.019:4823918&bat=218.524:1:1,220.019:1:1&cmt=218.524:0.000,218.543:0.000,219.309:0.712,220.019:1.422&bh=218.524:213.040,220.019:213.040&vps=218.524:S:ss.104,218.543:PL,220.019:PL&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAo
+223204.7	blocked	0	23
+223206.5	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=10&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&bwe=218.524:4823918,220.019:4823918&bat=218.524:1:1,220.019:1:1&cmt=218.524:0.000,218.543:0.000,219.309:0.712,220.019:1.422&bh=218.524:213.040,220.019:213.040&vps=218.524:S:ss.104,218.543:PL,220.019:PL&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAo	
+223219.5	beat	blank	-	2500	15625
+232193.9	beat	blank	-	6	15625
+232219.5	beat	blank	-	3	15625
+232256.5	beat	blank	-	2	15625
+243205.3	beat	blank	-	4	15625
+243206.6	file-written	stats.json	42	1.2	ok
+244266.7	beat	blank	-	3	15625
+244267.6	kept-out	replaced	https://googleads.g.doubleclick.net/pagead/id
+244267.8	blocked	0	24
+244285.4	beat	blank	-	5646	15625
+253201.0	beat	blank	-	3	15625
+253205.7	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=11&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=250.019:PL&bwe=250.019:4823918&bat=250.019:1:1&cmt=250.019:31.421&bh=250.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAs
+253205.8	blocked	0	25
+253207.6	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=11&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=250.019:PL&bwe=250.019:4823918&bat=250.019:1:1&cmt=250.019:31.421&bh=250.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAs	
+253219.8	beat	blank	-	2576	15625
+264268.4	beat	blank	-	3	15625
+264269.5	file-written	stats.json	42	1.0	ok
+272193.7	beat	blank	-	3	15625
+272231.3	beat	blank	-	2	15625
+272276.5	beat	blank	-	3	15625
+288337.1	beat	blank	-	5	15625
+288338.3	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt=json
+288338.4	blocked	0	26
+288339.9	doc-response	POST	403		https://www.youtube.com/youtubei/v1/log_event?alt=json	
+288345.4	beat	blank	-	3068	15625
+288371.0	beat	blank	-	1	15625
+293201.5	beat	blank	-	3	15625
+293204.6	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=12&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=290.019:PL&bwe=290.019:4823918&bat=290.019:1:1&cmt=290.019:71.421&bh=290.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAw
+293204.8	blocked	0	27
+293206.6	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=12&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=290.019:PL&bwe=290.019:4823918&bat=290.019:1:1&cmt=290.019:71.421&bh=290.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEAw	
+293219.3	beat	blank	-	2440	15625
+293496.4	beat	blank	-	3	15625
+293497.5	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt=json
+293497.6	blocked	0	28
+293501.4	beat	blank	-	3143	15625
+293501.5	doc-response	POST	403		https://www.youtube.com/youtubei/v1/log_event?alt=json	
+293531.6	beat	blank	-	2	15625
+304642.1	beat	blank	-	3	15625
+304719.8	beat	blank	-	3	15625
+308338.7	beat	blank	-	4	15625
+308339.7	file-written	stats.json	42	1.0	ok
+312192.5	beat	blank	-	3	15625
+312241.2	beat	blank	-	4	15625
+323200.9	beat	blank	-	6	15625
+323204.6	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=13&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=320.019:PL&bwe=320.019:4823918&bat=320.019:1:1&cmt=320.019:101.421&bh=320.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEA0
+323204.8	blocked	0	29
+323206.9	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=13&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=320.019:PL&bwe=320.019:4823918&bat=320.019:1:1&cmt=320.019:101.421&bh=320.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEA0	
+323219.5	beat	blank	-	2574	15625
+333807.8	beat	blank	-	3	15625
+343204.7	beat	blank	-	3	15625
+343206.5	file-written	stats.json	42	1.4	ok
+352192.6	beat	blank	-	3	15625
+352231.9	beat	blank	-	4	15625
+352267.5	beat	blank	-	2	15625
+353201.1	beat	blank	-	3	15625
+353202.4	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=14&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=350.019:PL&bwe=350.019:4823918&bat=350.019:1:1&cmt=350.019:131.421&bh=350.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEA4
+353204.8	blocked	0	30
+353207.8	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=14&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=350.019:PL&bwe=350.019:4823918&bat=350.019:1:1&cmt=350.019:131.421&bh=350.019:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEA4	
+353220.0	beat	blank	-	2818	15625
+361027.3	beat	blank	-	3	15625
+370356.6	beat	blank	-	3	15625
+370357.8	beat	blank	-	1	15625
+370364.8	kept-out	blocked	https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=15&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=367.180:N&bwe=367.180:4823918&bat=367.180:1:1&cmt=367.180:148.583&bh=367.180:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEA8
+370365.0	blocked	0	31
+370377.9	beat	blank	-	4023	15625
+370380.3	nav-start	new	about:blank	1
+370380.9	kept-out	blocked	https://www.youtube.com/youtubei/v1/log_event?alt=json
+370381.0	blocked	0	32
+370381.1	doc-response	POST	403		https://www.youtube.com/api/stats/qoe?fmt=248&afmt=251&cpn=q1CvjA4m2NajpnxZ&el=detailpage&ns=yt&fexp=v1%2C100673025%2C2248%2C-76670629%2C15321210%2C11737789%2C31835%2C2821%2C124674%2C77203%2C65%2C13917%2C35756%2C16509%2C23206%2C69841%2C8206%2C2625%2C1904%2C18126%2C15105%2C25059%2C4174%2C12720%2C17726%2C39199%2C5515%2C28442%2C661%2C42730%2C26399%2C5114%2C85753%2C2364%2C38440%2C2690%2C7242%2C52941%2C8130%2C1539%2C28667%2C4115%2C50023%2C7370%2C357%2C9717%2C3613%2C26539%2C3844%2C18498%2C6470%2C8472%2C14034%2C2402%2C111%2C9543%2C43064%2C3%2C14786%2C22899%2C9746%2C1136%2C1804%2C760%2C455%2C7749%2C7049%2C15702%2C7810%2C21470%2C6719%2C4262%2C750%2C1627%2C6237%2C851%2C460%2C4340%2C7249%2C7150%2C5385%2C93%2C4565%2C11308%2C1921%2C3925%2C269%2C221%2C2446%2C11204%2C2258%2C119%2C500%2C5424%2C218%2C12%2C42%2C25%2C1%2C203%2C12996%2C4766%2C208%2C1803%2C303%2C159%2C8968%2C1572%2C1221%2C3637%2C1056%2C997%2C2545%2C524%2C7%2C3561%2C94%2C5480%2C6112%2C364%2C5755%2C183%2C4056%2C291%2C1798%2C6226%2C3621%2C8087%2C1310%2C3765%2C4503&cl=1038149411&dai=unspecified&seq=15&docid=dQw4w9WgXcQ&ei=urUZa_myBsaplu8PxNKsoAw&event=streamingstats&plid=AAZiOQ0vGMgR_-tE&cbr=Edge%20Chromium&cbrver=158.0.0.0&c=WEB&cver=2.20261206.00.00&cplayer=UNIPLAYER&cos=Windows&cosver=10.0&cplatform=DESKTOP&vps=367.180:N&bwe=367.180:4823918&bat=367.180:1:1&cmt=367.180:148.583&bh=367.180:213.040&qclc=ChBxMUN2akE0bTJOYWpwbnhaEA8	
+370393.7	beat	blank	-	4680	15625
+370408.8	beat	blank	1	3914	15625
+370424.0	beat	blank	1	3466	15625
+370443.5	beat	blank	1	6362	15625
+370458.5	beat	blank	1	7081	15625
+370464.5	load-started	about:blank
+370464.9	dock	moving
+370471.2	top	{"height":38.0,"parts":{"back":[8.0,4.0,30.0,30.0],"close":[954.0,0.0,46.0,38.0],"extensions":[730.0,4.0,30.0,30.0],"field":[320.0,4.0,360.0,30.0],"maximize":[908.0,0.0,46.0,38.0],"menu":[826.0,4.0,30.0,30.0],"minimize":[862.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[762.0,4.0,30.0,30.0]},"scale":1.0}
+370471.5	beat	blank	1	4388	15625
+370472.0	video-seen	0	youtube
+370475.0	favicon	0	16x16
+370485.9	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"running","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+370486.1	load-finished	about:blank
+370486.6	audible	0	off
+370486.7	band	0	#ffffff
+370492.3	beat	blank	1	5513	15625
+370501.5	beat	blank	1	3061	15625
+370516.8	beat	blank	1	2791	15625
+370531.6	beat	blank	1	2191	15625
+370548.1	beat	blank	1	2783	15625
+370562.8	beat	blank	1	1988	15625
+370579.0	beat	blank	1	2501	15625
+370594.2	beat	blank	1	1965	15625
+370609.9	beat	blank	1	2361	15625
+370625.2	beat	blank	1	2032	15625
+370641.3	beat	blank	1	2170	15625
+370656.8	beat	blank	1	2215	15625
+370672.6	beat	blank	1	2434	15625
+370688.5	beat	blank	1	2733	15625
+370703.7	beat	blank	1	2338	15625
+370719.4	beat	blank	1	2554	15625
+370735.2	beat	blank	1	2566	15625
+370751.0	beat	blank	1	2504	15625
+370766.6	beat	blank	1	2354	15625
+370781.8	beat	blank	1	2038	15625
+370797.7	beat	blank	1	2106	15625
+370813.0	beat	blank	1	2087	15625
+370828.9	beat	blank	1	2182	15625
+370844.0	beat	blank	1	2105	15625
+370859.9	beat	blank	1	2106	15625
+370874.0	beat	blank	1	931	15625
+370890.0	beat	blank	1	956	15625
+370905.5	beat	blank	1	987	15625
+370921.0	beat	blank	1	1113	15625
+370936.5	beat	blank	1	917	15625
+370952.4	beat	blank	1	1139	15625
+370968.0	beat	blank	1	1228	15625
+370984.1	beat	blank	1	1023	15625
+370999.5	beat	blank	1	1222	15625
+371015.0	beat	blank	1	1240	15625
+371030.8	beat	blank	1	1062	15625
+371045.9	beat	blank	1	821	15625
+371060.9	dock	[[414.0,610.0,129.0,36.0]]
+371060.9	beat	blank	1	1	15625
+372465.4	beat	blank	-	4	15625
+372465.5	save-handed	0.03
+372466.4	file-written	session.json	133	0.9	ok
+372487.8	beat	blank	-	1	15625
+373205.0	beat	blank	-	3	15625
+373205.9	file-written	stats.json	42	0.8	ok
+400460.9	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"stopping","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","targetId":"6BDD96E662E1B3BEEB743677EFB560B9","versionId":"0"}]}
+400461.0	beat	blank	-	4	15625
+400463.4	workers	{"versions":[{"controlledClients":[],"registrationId":"0","routerRules":"[{\"condition\":{\"urlPattern\":{\"hash\":\"*\",\"hostname\":\"*\",\"password\":\"*\",\"pathname\":\"/embed*\",\"port\":\"*\",\"protocol\":\"*\",\"search\":\"*\",\"username\":\"*\"}},\"id\":1,\"source\":[\"network\"]}]","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":1796847036.081828,"scriptURL":"https://www.youtube.com/sw.js","status":"activated","versionId":"0"}]}

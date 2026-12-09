@@ -1,0 +1,196 @@
+
+machine: Microsoft Windows Server 2025 Datacenter 10.0.26100, 16 GB, Intel(R) Xeon(R) 6973P-C
+screen: 1024 x 768; video card: Microsoft Hyper-V Video
+skanpro: D:\a\skanpro\skanpro\target\release\skanpro.exe; bare: D:\a\skanpro\skanpro\target\release\examples\bare.exe; run as an administrator: True
+edge: 158.0.4370.45
+webview2 runtime: 158.0.4370.45
+video: https://www.youtube.com/watch?v=dQw4w9WgXcQ, at the quality hd1080; processor: 4 logical cores
+Long: 5 minutes each, the same video kept playing
+
+skanpro, round 1 (port 9401)
+  window after 2.3 s; the port answers: True
+  the video's page loaded: True; its page measures 1000x622
+  asked to play, as a click would: it was playing
+  no advertisement in the way: True
+  quality: asked for hd1080 (offered: hd2160 hd1440 hd1080 hd720 large medium small tiny auto)
+  minute 1 (video 1)
+  sample 1: 446.0 MB in 9 processes; the video's renderer 353.1 MB (renderers: 353.1, 12.3); engine main 32.3 MB; gpu 10.4 MB; the program itself 20 MB
+    processor, percent of one core over the last 71.8 s: all 11; renderers 8; gpu 0; engine main 1; the program itself 0; the rest 1
+    video: {"time":86.7,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"vp09.00.51.08.01.01.01.01.00 (248) / opus (251)","ahead":103.7,"frames":2173,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=4050 LayoutObjects=1902 Nodes=15477 ArrayBufferContents=0MB JSHeapUsedSize=59.5MB JSHeapTotalSize=65.7MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 87 of 213
+  minute 2 (video 1)
+  sample 2: 398.9 MB in 9 processes; the video's renderer 337.5 MB (renderers: 337.5, 9.2); engine main 21.5 MB; gpu 7.4 MB; the program itself 9.8 MB
+    processor, percent of one core over the last 58.2 s: all 6; renderers 5; gpu 0; engine main 1; the program itself 0; the rest 1
+    video: {"time":145,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"vp09.00.51.08.01.01.01.01.00 (248) / opus (251)","ahead":68.1,"frames":3629,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=4070 LayoutObjects=1923 Nodes=15499 ArrayBufferContents=0MB JSHeapUsedSize=61.4MB JSHeapTotalSize=75.9MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 145 of 213
+  minute 3 (video 1)
+  sample 3: 316.6 MB in 9 processes; the video's renderer 256.2 MB (renderers: 256.2, 9.2); engine main 23.5 MB; gpu 6.6 MB; the program itself 7.8 MB
+    processor, percent of one core over the last 60.0 s: all 6; renderers 4; gpu 0; engine main 1; the program itself 0; the rest 0
+    video: {"time":205,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"vp09.00.51.08.01.01.01.01.00 (248) / opus (251)","ahead":8,"frames":5130,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=4077 LayoutObjects=1912 Nodes=15782 ArrayBufferContents=0MB JSHeapUsedSize=50.6MB JSHeapTotalSize=60.1MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 205 of 213
+  minute 4 (video 1)
+  sample 4: 265.5 MB in 9 processes; the video's renderer 213 MB (renderers: 213, 8.3); engine main 19.2 MB; gpu 5 MB; the program itself 7.6 MB
+    processor, percent of one core over the last 60.0 s: all 6; renderers 5; gpu 0; engine main 0; the program itself 0; the rest 0
+    video: {"time":51.9,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"vp09.00.51.08.01.01.01.01.00 (248) / opus (251)","ahead":161.2,"frames":6626,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=4073 LayoutObjects=1910 Nodes=15776 ArrayBufferContents=0MB JSHeapUsedSize=49.6MB JSHeapTotalSize=59.9MB
+    the page answers within (ms, mean and worst of 50): 0 0.2; its long tasks this minute (count, ms): 0 0
+    the video: playing at 52 of 213
+  minute 5 (video 1)
+  sample 5: 260.6 MB in 9 processes; the video's renderer 210.9 MB (renderers: 210.9, 8.3); engine main 16.1 MB; gpu 5.2 MB; the program itself 7.7 MB
+    processor, percent of one core over the last 60.0 s: all 6; renderers 5; gpu 0; engine main 0; the program itself 0; the rest 0
+    video: {"time":111.9,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"vp09.00.51.08.01.01.01.01.00 (248) / opus (251)","ahead":101.2,"frames":8126,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=4067 LayoutObjects=2547 Nodes=16557 ArrayBufferContents=0MB JSHeapUsedSize=57.7MB JSHeapTotalSize=70.6MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 112 of 213
+  the program, by kind: private: 18.9 MB committed, 7.0 MB in the working set, 7.0 MB of it private; mapped: 25.1 MB committed, 0.8 MB in the working set, 0.0 MB of it private; image: 88.0 MB committed, 8.4 MB in the working set, 0.7 MB of it private; 
+      private at 1b064000000: 8.5 MB committed, 1.8 MB in the working set, 1.8 MB of it private (protection 4)
+      mapped at 1b05ed20000: 1.5 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 2)
+      mapped at 1b05eed0000: 1.1 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 2)
+      mapped at 1b061500000: 2.6 MB committed, 0.1 MB in the working set, 0.0 MB of it private (protection 4)
+      mapped at 1b0617a0000: 3.2 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 2)
+      private at 1b061e10000: 1.0 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 4)
+      mapped at 1b063170000: 11.7 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 2)
+  the video's renderer, by kind: private: 362.4 MB committed, 209.8 MB in the working set, 209.8 MB of it private; mapped: 141.5 MB committed, 33.8 MB in the working set, 0.0 MB of it private; image: 403.8 MB committed, 45.0 MB in the working set, 1.1 MB of it private; 
+      private at 1ce01000000: 26.5 MB committed, 25.4 MB in the working set, 25.4 MB of it private (protection 4)
+      private at 1ce07cc0000: 26.5 MB committed, 10.4 MB in the working set, 10.4 MB of it private (protection 4)
+      private at 1ce04d00000: 10.5 MB committed, 8.8 MB in the working set, 8.8 MB of it private (protection 4)
+      private at 7ffad2f40000: 9.5 MB committed, 8.7 MB in the working set, 8.7 MB of it private (protection 40)
+      private at 1ce03040000: 4.6 MB committed, 4.6 MB in the working set, 4.6 MB of it private (protection 4)
+      private at 3d6402000000: 4.6 MB committed, 4.5 MB in the working set, 4.5 MB of it private (protection 4)
+      private at 1ce06780000: 4.0 MB committed, 4.0 MB in the working set, 4.0 MB of it private (protection 4)
+      private at 3d64024e0000: 4.6 MB committed, 3.9 MB in the working set, 3.9 MB of it private (protection 4)
+      private at 3d6402d00000: 4.4 MB committed, 3.4 MB in the working set, 3.4 MB of it private (protection 4)
+      private at 7b97f9804000: 3.3 MB committed, 3.1 MB in the working set, 3.1 MB of it private (protection 4)
+      private at 7b97fb804000: 3.3 MB committed, 3.1 MB in the working set, 3.1 MB of it private (protection 4)
+      private at 7b97fa804000: 3.3 MB committed, 3.1 MB in the working set, 3.1 MB of it private (protection 4)
+  the engine's own account: dump 1: made; dump 2: made; 16148 KB, kept as skanpro-1-dump.jsonl.gz
+  where the page's processor time went: 30 s, 212 KB, kept as skanpro-1-profile.json.gz
+  the engine's workers: service_worker attached=True https://www.youtube.com/sw.js; iframe attached=True https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Dvi%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=vi; service worker https://www.youtube.com/sw.js: running, activated
+  60 s after leaving YouTube for a blank page: 9 processes (program 7.3, main 23.2, crashpad-handler 1.8, utility NetworkService 5.7, gpu-process 6.4, utility StorageService 2.8, utility AudioService 2.7, utility TracingService 4, renderer 12.9 MB); the engine's workers: service worker https://www.youtube.com/sw.js: stopped, activated
+  after it: no video page (the engine lists: about:blank)
+  the engine's pages: page about:blank
+
+bare, round 1 (port 9402)
+  window after 0.6 s; the port answers: True
+  the video's page loaded: True; its page measures 1000x622
+  asked to play, as a click would: it waited, and plays now
+  no advertisement in the way: True
+  quality: asked for hd1080 (offered: hd2160 hd1440 hd1080 hd720 large medium small tiny auto)
+  minute 1 (video 1)
+  sample 1: 391.7 MB in 10 processes; the video's renderer 323.1 MB (renderers: 323.1, 8.4); engine main 28.9 MB; gpu 10 MB; the program itself 3.6 MB
+    processor, percent of one core over the last 70.4 s: all 7; renderers 5; gpu 0; engine main 0; the program itself 0; the rest 1
+    video: {"time":85.3,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"av01.0.08M.08 (399) / opus (251)","ahead":98.6,"frames":2136,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=3900 LayoutObjects=1873 Nodes=15255 ArrayBufferContents=0MB JSHeapUsedSize=58MB JSHeapTotalSize=63.7MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 85 of 213
+  minute 2 (video 1)
+  sample 2: 363.0 MB in 10 processes; the video's renderer 318.3 MB (renderers: 318.3, 2.7); engine main 18.9 MB; gpu 7 MB; the program itself 2.9000000000000004 MB
+    processor, percent of one core over the last 59.7 s: all 4; renderers 3; gpu 0; engine main 0; the program itself 0; the rest 0
+    video: {"time":145,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"av01.0.08M.08 (399) / opus (251)","ahead":68,"frames":3630,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=3903 LayoutObjects=1873 Nodes=15256 ArrayBufferContents=0MB JSHeapUsedSize=59.2MB JSHeapTotalSize=65.7MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 145 of 213
+  minute 3 (video 1)
+  sample 3: 291.4 MB in 10 processes; the video's renderer 243.8 MB (renderers: 243.8, 5.9); engine main 20.2 MB; gpu 6 MB; the program itself 2.9000000000000004 MB
+    processor, percent of one core over the last 60.0 s: all 2; renderers 1; gpu 0; engine main 0; the program itself 0; the rest 0
+    video: {"time":205,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"av01.0.08M.08 (399) / opus (251)","ahead":8,"frames":5130,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=3930 LayoutObjects=1889 Nodes=15565 ArrayBufferContents=0MB JSHeapUsedSize=59.2MB JSHeapTotalSize=72.5MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 205 of 213
+  minute 4 (video 1)
+  sample 4: 283.3 MB in 10 processes; the video's renderer 241.7 MB (renderers: 241.7, 5.3); engine main 17.2 MB; gpu 4.8 MB; the program itself 2.9000000000000004 MB
+    processor, percent of one core over the last 60.0 s: all 2; renderers 2; gpu 0; engine main 0; the program itself 0; the rest 0
+    video: {"time":51.9,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"av01.0.08M.08 (399) / opus (251)","ahead":161.2,"frames":6627,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=3935 LayoutObjects=1898 Nodes=15564 ArrayBufferContents=0MB JSHeapUsedSize=53.2MB JSHeapTotalSize=64.6MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 52 of 213
+  minute 5 (video 1)
+  sample 5: 275.5 MB in 10 processes; the video's renderer 234.4 MB (renderers: 234.4, 5.3); engine main 16.1 MB; gpu 5 MB; the program itself 3 MB
+    processor, percent of one core over the last 60.0 s: all 2; renderers 2; gpu 0; engine main 0; the program itself 0; the rest 0
+    video: {"time":111.9,"paused":false,"muted":false,"size":"1920x1080","quality":"hd1080","codec":"av01.0.08M.08 (399) / opus (251)","ahead":101.2,"frames":8126,"dropped":0,"ad":false,"error":"","view":"1000x622"}
+    page: Documents=8 Frames=6 JSEventListeners=3961 LayoutObjects=2548 Nodes=16362 ArrayBufferContents=0MB JSHeapUsedSize=50MB JSHeapTotalSize=67MB
+    the page answers within (ms, mean and worst of 50): 0 0.1; its long tasks this minute (count, ms): 0 0
+    the video: playing at 112 of 213
+  the program, by kind: private: 1.4 MB committed, 0.7 MB in the working set, 0.7 MB of it private; mapped: 22.7 MB committed, 0.1 MB in the working set, 0.0 MB of it private; image: 66.1 MB committed, 15.6 MB in the working set, 1.2 MB of it private; 
+      mapped at 21f9b200000: 1.5 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 2)
+      mapped at 21f9c7a0000: 1.1 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 2)
+      mapped at 21f9cb70000: 3.2 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 2)
+      mapped at 21f9cec0000: 2.6 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 4)
+      mapped at 21f9d170000: 11.7 MB committed, 0.0 MB in the working set, 0.0 MB of it private (protection 2)
+  the video's renderer, by kind: private: 299.8 MB committed, 230.5 MB in the working set, 230.5 MB of it private; mapped: 143.8 MB committed, 32.5 MB in the working set, 0.0 MB of it private; image: 403.8 MB committed, 48.5 MB in the working set, 1.2 MB of it private; 
+      private at 2b701000000: 18.3 MB committed, 17.4 MB in the working set, 17.4 MB of it private (protection 4)
+      private at 7ffad2f40000: 9.0 MB committed, 8.2 MB in the working set, 8.2 MB of it private (protection 40)
+      private at 2b7022c0000: 6.8 MB committed, 6.6 MB in the working set, 6.6 MB of it private (protection 4)
+      private at 58ffcc04000: 8.0 MB committed, 6.3 MB in the working set, 6.3 MB of it private (protection 4)
+      private at 58ffa604000: 8.0 MB committed, 6.3 MB in the working set, 6.3 MB of it private (protection 4)
+      private at 2b707740000: 6.0 MB committed, 6.0 MB in the working set, 6.0 MB of it private (protection 4)
+      private at 707c03340000: 7.5 MB committed, 5.5 MB in the working set, 5.5 MB of it private (protection 4)
+      private at 707c02520000: 6.0 MB committed, 5.2 MB in the working set, 5.2 MB of it private (protection 4)
+      private at 707c02000000: 5.0 MB committed, 4.9 MB in the working set, 4.9 MB of it private (protection 4)
+      private at 707c02d80000: 5.5 MB committed, 4.4 MB in the working set, 4.4 MB of it private (protection 4)
+      private at 2b706880000: 4.0 MB committed, 4.0 MB in the working set, 4.0 MB of it private (protection 4)
+      private at 58ff9c04000: 4.2 MB committed, 3.9 MB in the working set, 3.9 MB of it private (protection 4)
+  the engine's own account: dump 1: made; dump 2: made; 14653 KB, kept as bare-1-dump.jsonl.gz
+  where the page's processor time went: 30 s, 163 KB, kept as bare-1-profile.json.gz
+  the engine's workers: service_worker attached=False https://www.youtube.com/sw.js; iframe attached=True https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=en; service worker https://www.youtube.com/sw.js: running, activated
+  60 s after leaving YouTube for a blank page: 10 processes (program 1.9, program 1.1, main 22, crashpad-handler 1.7, gpu-process 6.5, utility NetworkService 5.7, utility StorageService 2.7, utility AudioService 2.7, utility TracingService 3.7, renderer 11.5 MB); the engine's workers: service worker https://www.youtube.com/sw.js: stopped, activated
+  after it: no video page (the engine lists: about:blank)
+  the engine's pages: page about:blank
+
+Advertisements met on the way (the engine alone and Edge have no Shield): 0 answers
+Every sample (MB, private working set):
+
+Browser Round Sample  Total Renderer  Main   Gpu Program   Cpu CpuRenderer
+------- ----- ------  ----- --------  ----   --- -------   --- -----------
+skanpro     1      1 446.00   353.10 32.30 10.40   20.00 11.00        8.00
+skanpro     1      2 398.90   337.50 21.50  7.40    9.80  6.00        5.00
+skanpro     1      3 316.60   256.20 23.50  6.60    7.80  6.00        4.00
+skanpro     1      4 265.50   213.00 19.20  5.00    7.60  6.00        5.00
+skanpro     1      5 260.60   210.90 16.10  5.20    7.70  6.00        5.00
+bare        1      1 391.70   323.10 28.90 10.00    3.60  7.00        5.00
+bare        1      2 363.00   318.30 18.90  7.00    2.90  4.00        3.00
+bare        1      3 291.40   243.80 20.20  6.00    2.90  2.00        1.00
+bare        1      4 283.30   241.70 17.20  4.80    2.90  2.00        2.00
+bare        1      5 275.50   234.40 16.10  5.00    3.00  2.00        2.00
+
+Medians over every sample (MB):
+
+Browser Samples  Total Renderer  Main  Gpu Program  Heap  Cpu CpuRenderer
+------- -------  ----- --------  ----  --- -------  ----  --- -----------
+bare          5 291.40   243.80 18.90 6.00    2.90 65.70 2.00        2.00
+skanpro       5 316.60   256.20 21.50 6.60    7.80 65.70 6.00        5.00
+
+Long: the first minute beside the last, for each (MB; page answers in ms; long tasks ms in that minute):
+  bare     Total      minute 1: 391.7    minute 5: 275.5
+  bare     Renderer   minute 1: 323.1    minute 5: 234.4
+  bare     Main       minute 1: 28.9     minute 5: 16.1
+  bare     Gpu        minute 1: 10       minute 5: 5
+  bare     Program    minute 1: 3.6      minute 5: 3
+  bare     Heap       minute 1: 63.7     minute 5: 67
+  bare     Nodes      minute 1: 15255    minute 5: 16362
+  bare     Listeners  minute 1: 3900     minute 5: 3961
+  bare     Cpu        minute 1: 7        minute 5: 2
+  bare     Lag        minute 1: 0        minute 5: 0
+  bare     LagWorst   minute 1: 0.1      minute 5: 0.1
+  bare     LongMs     minute 1: 0        minute 5: 0
+  bare     dropped frames, last video: 0 of 8126
+  skanpro  Total      minute 1: 446      minute 5: 260.6
+  skanpro  Renderer   minute 1: 353.1    minute 5: 210.9
+  skanpro  Main       minute 1: 32.3     minute 5: 16.1
+  skanpro  Gpu        minute 1: 10.4     minute 5: 5.2
+  skanpro  Program    minute 1: 20       minute 5: 7.7
+  skanpro  Heap       minute 1: 65.7     minute 5: 70.6
+  skanpro  Nodes      minute 1: 15477    minute 5: 16557
+  skanpro  Listeners  minute 1: 4050     minute 5: 4067
+  skanpro  Cpu        minute 1: 11       minute 5: 6
+  skanpro  Lag        minute 1: 0        minute 5: 0
+  skanpro  LagWorst   minute 1: 0.1      minute 5: 0.1
+  skanpro  LongMs     minute 1: 0        minute 5: 0
+  skanpro  dropped frames, last video: 0 of 8126
+  SKANPro's trace: dislike counts shown 1 times; saves 4, the window's part (ms) median 0.06 most 0.07
