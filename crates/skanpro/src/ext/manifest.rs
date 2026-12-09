@@ -2,7 +2,7 @@
 //! it asks to be allowed, and the developer's key written into it (D-079).
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
@@ -385,7 +385,7 @@ pub fn write_key(dir: &Path, key: &[u8]) -> Result<(), String> {
 
 /// The manifest as JSON, for a test to look at.
 #[cfg(test)]
-pub fn raw(dir: &Path) -> Map<String, Value> {
+pub fn raw(dir: &Path) -> serde_json::Map<String, Value> {
     match lenient_json(&std::fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap() {
         Value::Object(m) => m,
         _ => panic!("not an object"),

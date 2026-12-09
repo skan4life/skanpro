@@ -906,7 +906,6 @@ mod tests {
         // The browser's own pages have nothing to block: there the shield
         // says whether Shield is on at all.
         assert!(runtime.active_on("skanpro://localhost/newtab"));
-        assert!(runtime.active_on("https://skanpro.localhost/settings"));
         assert_eq!(runtime.request(&view, "https://ads.example/a.js", Kind::Script), Verdict::Allow);
         // The tab is loaded again: nothing for the page, nothing for its frames.
         go(&runtime, &view, &scripts, "https://www.news.example/", Some(true));

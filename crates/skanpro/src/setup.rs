@@ -332,6 +332,13 @@ pub fn run(mode: Mode) {
     incognito::remove(&setup.profile.root);
 }
 
+/// The installer's page where its window shows it: `skanpro://localhost/setup`,
+/// or on Windows, where wry serves it, `https://skanpro.localhost/setup`.
+fn is_setup_page(url: &str) -> bool {
+    let rest = url.strip_prefix(omnibox::INTERNAL_PREFIX).or_else(|| if cfg!(windows) { url.strip_prefix("https://skanpro.localhost/") } else { None });
+    rest.and_then(|rest| rest.split(['?', '#']).next()) == Some("setup")
+}
+
 impl Setup {
     fn open(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
         let title = self.i18n.t(if matches!(self.mode, Mode::Install(_)) { "setup.title" } else { "uninstall.title" });
@@ -347,9 +354,9 @@ impl Setup {
         let background = if dark { Theme::dark() } else { Theme::light() }.bg_top;
         let proxy = self.proxy.clone();
         let context = self.context.as_mut().ok_or("no engine profile")?;
-        // As in the browser's own views: on Windows the engine shows our
-        // pages at https://skanpro.localhost/, the only form of the address
-        // taken as ours there (`omnibox::is_internal`).
+        // On Windows wry serves the page at https://skanpro.localhost/ here
+        // (`is_setup_page`): this window's throwaway profile has no
+        // extensions, so it needs no scheme of its own (D-080).
         let view = platform::configure_setup_view(WebViewBuilder::new_with_web_context(context))
             .with_url(omnibox::internal_url("setup"))
             .with_custom_protocol("skanpro".into(), |_id, request| pages::respond(&request))
@@ -358,11 +365,11 @@ impl Setup {
             .with_hotkeys_zoom(false)
             .with_ipc_handler(move |request| {
                 // Only the page of ours this window shows may speak.
-                if omnibox::is_internal(&request.uri().to_string()) {
+                if is_setup_page(&request.uri().to_string()) {
                     let _ = proxy.send_event(Event::Ipc(request.into_body()));
                 }
             })
-            .with_navigation_handler(|url| omnibox::is_internal(&url))
+            .with_navigation_handler(|url| is_setup_page(&url))
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .build(&*window)
             .map_err(|e| e.to_string())?;
@@ -559,6 +566,17 @@ mod tests {
         std::fs::write(&path, pack::build(program, &[("resources.json", b"{}"), ("lists/easylist.txt", b"||ads^")])).unwrap();
         let parts = pack::read_parts(&path).unwrap().unwrap();
         Release { path, parts }
+    }
+
+    #[test]
+    fn only_the_installers_own_page_may_speak_in_its_window() {
+        assert!(is_setup_page("skanpro://localhost/setup"));
+        assert!(is_setup_page("skanpro://localhost/setup?x#y"));
+        assert_eq!(is_setup_page("https://skanpro.localhost/setup"), cfg!(windows));
+        assert!(!is_setup_page("skanpro://localhost/settings"));
+        assert!(!is_setup_page("skanpro://localhost/setupx"));
+        assert!(!is_setup_page("https://skanpro.localhost.evil.example/setup"));
+        assert!(!is_setup_page("https://evil.example/setup"));
     }
 
     #[test]

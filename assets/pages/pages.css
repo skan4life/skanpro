@@ -725,6 +725,129 @@ html[data-theme="dark"] .dl .kind { background: color-mix(in srgb, var(--tint) 3
 .tasks-asleep:empty { display: none; }
 .page > .hint { margin: 22px 0 0 4px; color: var(--ink3); font-size: 12px; }
 
+/* The extensions page (D-079): a card per extension, one under the other.
+   The switch is the one thing used often, so it sits where the eye lands,
+   beside the name; everything else waits on the card's last line. A card
+   that is switched off goes grey but keeps its place, so nothing jumps
+   under the pointer. */
+.ext-lede { margin: -8px 0 16px 4px; color: var(--ink2); }
+.ext-list { display: grid; gap: 10px; }
+.ext {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 14px 10px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, .04);
+  transition: opacity .2s ease-out, transform .2s ease-out;
+}
+.ext-head { display: flex; align-items: flex-start; gap: 12px; }
+.ext-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--accent);
+  font-size: 17px;
+  font-weight: 600;
+  transition: filter .2s ease, opacity .2s ease;
+}
+.ext-icon img { width: 32px; height: 32px; -webkit-user-drag: none; }
+.ext-icon:has(img) { background: transparent; }
+.ext-text { flex: 1; min-width: 0; display: grid; gap: 3px; padding-top: 1px; }
+.ext-name { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; transition: color .2s ease; }
+.ext-version { color: var(--ink3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.ext-about {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ext-about:empty { display: none; }
+.ext-head .switch { margin-top: 2px; }
+.ext.off .ext-icon { filter: grayscale(1); opacity: .5; }
+.ext.off .ext-name { color: var(--ink2); }
+
+/* A newer version that may do more waits here for a yes. */
+.ext-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: 12.5px;
+}
+.ext-wait span { flex: 1; min-width: 0; }
+
+.ext-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; }
+.ext-perms { flex: 1; min-width: 200px; color: var(--ink2); font-size: 12.5px; }
+.ext-perms summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 6px 0 0;
+  border-radius: 6px;
+  list-style: none;
+  cursor: pointer;
+  transition: color .15s ease, transform .35s var(--spring);
+}
+.ext-perms summary::-webkit-details-marker { display: none; }
+.ext-perms summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-left: 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform .35s var(--spring);
+}
+.ext-perms[open] summary::after { transform: translateY(-2px) rotate(45deg); }
+.ext-perms summary:active { transform: scale(.96); transition-duration: .08s; }
+.ext-perms.none summary { cursor: default; pointer-events: none; }
+.ext-perms.none summary::after { display: none; }
+.ext-perms ul { margin: 2px 0 4px; padding: 0 0 0 18px; line-height: 1.5; }
+.ext-perms li + li { margin-top: 2px; }
+.ext-perms li::marker { color: var(--ink3); }
+@media (hover: hover) { .ext-perms:not(.none) summary:hover { color: var(--ink); } }
+.ext-partly { margin: -8px 0 2px; color: var(--ink3); font-size: 12px; }
+
+.ext-actions { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.ext-actions .quiet-link { margin: 0 8px; font-size: 12.5px; }
+.btn.quiet.danger { color: var(--danger); }
+/* The first press of Remove says what the second will do, with a nudge. */
+.btn.quiet.danger.armed { background: color-mix(in srgb, var(--danger) 12%, transparent); animation: ext-arm .32s ease-out; }
+@keyframes ext-arm { 25% { transform: translateX(-2px); } 50% { transform: translateX(2px); } 75% { transform: translateX(-1px); } }
+@media (hover: hover) { .btn.quiet.danger:not(:disabled):hover { background-color: color-mix(in srgb, var(--danger) 10%, transparent); } }
+.ext.leaving { opacity: 0; transform: scale(.96); }
+.ext.arriving { animation: ext-arrive .42s var(--spring); }
+@keyframes ext-arrive { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+
+/* No extension yet: one picture, two lines, one way to the store. */
+.ext-empty { display: flex; flex-direction: column; align-items: center; margin: 54px auto 0; max-width: 440px; text-align: center; }
+.ext-empty-art {
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 16px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.ext-empty-art svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.ext-empty-title { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.ext-empty-how { margin: 0 0 20px; color: var(--ink2); line-height: 1.55; }
+
 html[data-reduce-motion] * { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

@@ -20,7 +20,6 @@ const SIGNED_PREFIX: &[u8] = b"CRX3 SignedData\x00";
 /// A package whose signature is good.
 #[derive(Debug)]
 pub struct Package<'a> {
-    pub id: String,
     /// The developer's public key (SubjectPublicKeyInfo, DER). Written into
     /// the unpacked manifest as `key`, it gives the folder the store's id.
     pub key: Vec<u8>,
@@ -98,7 +97,7 @@ pub fn open<'a>(bytes: &'a [u8], want: &str) -> Result<Package<'a>, String> {
             continue;
         }
         return if verify_rsa_sha256(key, signature, &digest)? {
-            Ok(Package { id: declared, key: key.to_vec(), zip })
+            Ok(Package { key: key.to_vec(), zip })
         } else {
             Err("the package's signature is not good".into())
         };
@@ -266,7 +265,6 @@ mod tests {
     #[test]
     fn a_package_signed_by_its_developer_opens() {
         let package = open(TINY, &tiny_id()).unwrap();
-        assert_eq!(package.id, tiny_id());
         assert_eq!(id_of(&package.key), tiny_id());
         assert_eq!(&package.zip[..4], b"PK\x03\x04");
     }
@@ -274,7 +272,7 @@ mod tests {
     #[test]
     fn the_stores_own_signature_ahead_of_the_developers_is_passed_over() {
         let package = open(TWO, &tiny_id()).unwrap();
-        assert_eq!(package.id, tiny_id());
+        assert_eq!(id_of(&package.key), tiny_id());
     }
 
     #[test]

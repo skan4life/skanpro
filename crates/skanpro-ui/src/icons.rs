@@ -28,6 +28,8 @@ pub enum Icon {
     Pause,
     Play,
     List,
+    /// Extensions (D-079): a piece of a jigsaw puzzle, as in Chrome.
+    Puzzle,
     WinMinimize,
     WinMaximize,
     WinRestore,
@@ -239,6 +241,20 @@ pub fn draw(canvas: &mut Canvas, icon: Icon, rect: RectF, size: f32, color: Rgba
                     canvas.fill(&path, place, color);
                 }
             }
+        }
+        Icon::Puzzle => {
+            // A square with a knob on top and one on the right.
+            let mut p = PathBuilder::new();
+            p.move_to(2.8, 5.6);
+            p.line_to(5.3, 5.6);
+            arc(&mut p, 7.0, 4.5, 1.9, 144.6, 395.4, false);
+            p.line_to(11.0, 5.6);
+            p.line_to(11.0, 7.4);
+            arc(&mut p, 12.1, 9.0, 1.9, 234.6, 485.4, false);
+            p.line_to(11.0, 13.2);
+            p.line_to(2.8, 13.2);
+            p.close();
+            st(canvas, place, k, color, p, 1.4);
         }
         // Caption glyphs follow Windows 11: 10 px shapes, 1 px lines.
         Icon::WinMinimize => st(canvas, place, k, color, polyline(&[(3.0, 8.5), (13.0, 8.5)]), 1.0),

@@ -1020,6 +1020,229 @@
     };
   }
 
+  // The extensions page (D-079): a card per extension, with its switch,
+  // what it may do, a newer version that waits for a yes, and the ways to
+  // its settings, its page in the store and its removal. Built again from
+  // the app's data each time; a card that is going keeps its place until
+  // it has slid away.
+  var removing = {};
+  function extCard(item) {
+    var card = document.createElement('article');
+    card.className = 'ext';
+    card.dataset.id = item.id;
+    card.classList.toggle('off', !item.enabled);
+    var head = document.createElement('div');
+    head.className = 'ext-head';
+    var tile = document.createElement('span');
+    tile.className = 'ext-icon';
+    if (item.icon) {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.src = item.icon;
+      tile.append(img);
+    } else {
+      tile.textContent = (item.name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+    }
+    var text = document.createElement('div');
+    text.className = 'ext-text';
+    var name = document.createElement('span');
+    name.className = 'ext-name';
+    name.textContent = item.name;
+    var version = document.createElement('span');
+    version.className = 'ext-version';
+    version.textContent = item.version;
+    name.append(' ', version);
+    var about = document.createElement('span');
+    about.className = 'ext-about';
+    about.textContent = item.description;
+    text.append(name, about);
+    var toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.className = 'switch';
+    toggle.setAttribute('role', 'switch');
+    toggle.checked = item.enabled;
+    toggle.setAttribute('aria-label', t(item.enabled ? 'ext.turn_off' : 'ext.turn_on', { name: item.name }));
+    toggle.addEventListener('change', function () {
+      card.classList.toggle('off', !toggle.checked);
+      post({ t: 'ext.enable', id: item.id, on: toggle.checked });
+    });
+    head.append(tile, text, toggle);
+    card.append(head);
+
+    if (item.waiting) {
+      var wait = document.createElement('div');
+      wait.className = 'ext-wait';
+      var words = document.createElement('span');
+      words.textContent = t('ext.waiting', { version: item.waiting.version }) + (item.waiting.perms.length ? ' ' + item.waiting.perms.join('; ') + '.' : '');
+      var accept = document.createElement('button');
+      accept.type = 'button';
+      accept.className = 'btn small primary';
+      accept.textContent = t('ext.accept');
+      accept.addEventListener('click', function () {
+        accept.disabled = true;
+        post({ t: 'ext.accept', id: item.id });
+      });
+      wait.append(words, accept);
+      card.append(wait);
+    }
+
+    var perms = document.createElement('details');
+    perms.className = 'ext-perms';
+    var summary = document.createElement('summary');
+    summary.textContent = item.perms.length ? t('ext.perms', { n: item.perms.length }) : t('ext.perms.none');
+    perms.append(summary);
+    if (item.perms.length) {
+      var list = document.createElement('ul');
+      item.perms.forEach(function (perm) {
+        var li = document.createElement('li');
+        li.textContent = perm;
+        list.append(li);
+      });
+      perms.append(list);
+    } else {
+      perms.classList.add('none');
+    }
+
+    // What it may do on the left, the ways out on the right: the list opens
+    // downwards and the buttons stay where they are.
+    var foot = document.createElement('div');
+    foot.className = 'ext-foot';
+    var actions = document.createElement('div');
+    actions.className = 'ext-actions';
+    if (item.options) {
+      var options = document.createElement('button');
+      options.type = 'button';
+      options.className = 'btn small ext-options';
+      options.textContent = t('ext.options');
+      options.disabled = !item.enabled;
+      options.addEventListener('click', function () { post({ t: 'ext.options', id: item.id }); });
+      actions.append(options);
+    }
+    if (item.page) {
+      var store = document.createElement('a');
+      store.className = 'quiet-link';
+      store.href = item.page;
+      store.target = '_blank';
+      store.textContent = t('ext.in_store.' + item.store);
+      actions.append(store);
+    }
+    // Removing asks twice: the first press says what the second does.
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn small quiet danger';
+    remove.textContent = t('ext.remove');
+    var armed = 0;
+    remove.addEventListener('click', function () {
+      if (!armed) {
+        remove.textContent = t('ext.remove.sure');
+        remove.classList.add('armed');
+        armed = setTimeout(function () {
+          armed = 0;
+          remove.textContent = t('ext.remove');
+          remove.classList.remove('armed');
+        }, 3500);
+        return;
+      }
+      clearTimeout(armed);
+      removing[item.id] = Date.now();
+      card.classList.add('leaving');
+      setTimeout(function () {
+        post({ t: 'ext.remove', id: item.id });
+        card.remove();
+        if (!document.querySelector('#ext-list .ext')) showExtEmpty(true);
+        say(t('ext.removed', { name: item.name }));
+      }, reduced() ? 0 : 200);
+    });
+    actions.append(remove);
+    foot.append(perms, actions);
+    card.append(foot);
+    if (item.partly) {
+      var partly = document.createElement('p');
+      partly.className = 'ext-partly';
+      partly.textContent = t('ext.ask.partly');
+      card.append(partly);
+    }
+    return card;
+  }
+
+  function showExtEmpty(on) {
+    document.getElementById('ext-empty').hidden = !on;
+    document.getElementById('ext-lede').hidden = on;
+  }
+
+  // A card is kept while what it shows is the same, so a switch that was
+  // just pressed finishes its slide and the keyboard stays where it was;
+  // only the on/off state is set in place. A card that is new while the
+  // page is open arrives with a little hop.
+  var extCards = {};
+  var extSeen = null;
+  function extOn(card, item) {
+    card.classList.toggle('off', !item.enabled);
+    var toggle = card.querySelector('.switch');
+    toggle.checked = item.enabled;
+    toggle.setAttribute('aria-label', t(item.enabled ? 'ext.turn_off' : 'ext.turn_on', { name: item.name }));
+    var options = card.querySelector('.ext-options');
+    if (options) options.disabled = !item.enabled;
+  }
+
+  render.extensions = function () {
+    var data = state.extensions || { on: false, items: [] };
+    document.querySelectorAll('[data-needs-ext]').forEach(function (el) { el.hidden = !data.on; });
+    var off = document.getElementById('ext-off');
+    off.hidden = data.on;
+    off.textContent = data.on ? '' : t(state.incognito ? 'ext.off.incognito' : 'ext.off.system');
+    var look = document.getElementById('ext-look');
+    look.disabled = !!data.looking;
+    document.getElementById('ext-look-text').textContent = t(data.looking ? 'ext.looking' : 'ext.look');
+    var list = document.getElementById('ext-list');
+    // A card being removed stays away, unless the app still lists it a
+    // few seconds later: then removing failed and it comes back.
+    var now = Date.now();
+    var items = data.items.filter(function (item) { return !(removing[item.id] && now - removing[item.id] < 4000); });
+    var next = {};
+    items.forEach(function (item, i) {
+      var key = JSON.stringify(Object.assign({}, item, { enabled: null }));
+      var had = extCards[item.id];
+      var card;
+      if (had && had.key === key && had.card.isConnected) {
+        card = had.card;
+        extOn(card, item);
+      } else {
+        card = extCard(item);
+        if (had && had.card.isConnected) {
+          card.querySelector('.ext-perms').open = had.card.querySelector('.ext-perms').open;
+          had.card.replaceWith(card);
+        } else if (extSeen && !extSeen[item.id]) {
+          card.classList.add('arriving');
+        }
+      }
+      next[item.id] = { card: card, key: key };
+      if (list.children[i] !== card) list.insertBefore(card, list.children[i] || null);
+    });
+    Object.keys(extCards).forEach(function (id) {
+      if (!next[id]) extCards[id].card.remove();
+    });
+    extCards = next;
+    extSeen = {};
+    items.forEach(function (item) { extSeen[item.id] = true; delete removing[item.id]; });
+    showExtEmpty(data.on && !items.length);
+    // Nothing installed, nothing to look for.
+    look.hidden = !data.on || !items.length;
+    if (!data.on) document.getElementById('ext-lede').hidden = true;
+  };
+
+  function bindExtensions() {
+    var store = function () { post({ t: 'ext.store' }); };
+    document.getElementById('ext-store').addEventListener('click', store);
+    document.getElementById('ext-empty-store').addEventListener('click', store);
+    document.getElementById('ext-look').addEventListener('click', function () {
+      var look = document.getElementById('ext-look');
+      look.disabled = true;
+      document.getElementById('ext-look-text').textContent = t('ext.looking');
+      post({ t: 'ext.look' });
+    });
+  }
+
   // An address that names a part of the page (settings#shield) shows that
   // part: once, when the page has been filled in and has its real height.
   var shown = false;
@@ -1094,6 +1317,7 @@
   if (page === 'settings') bindSettings();
   if (page === 'history') bindHistory();
   if (page === 'downloads') bindDownloads();
+  if (page === 'extensions') bindExtensions();
   if (page === 'newtab') bindNewTab();
   if (page === 'setup') bindSetup();
   addEventListener('contextmenu', function (e) { e.preventDefault(); });

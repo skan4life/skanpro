@@ -40,6 +40,23 @@ const FIRST_LOOK: Duration = Duration::from_secs(3 * 60);
 /// And then (Chrome looks every five hours).
 const LOOK_EVERY: Duration = Duration::from_secs(5 * 60 * 60);
 
+/// An extension as the engine has it in its profile.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EngineExtension {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+}
+
+/// What the engine did with a call about extensions (it answers later, on
+/// the main thread).
+#[derive(Debug)]
+pub enum EngineAnswer {
+    List(Result<Vec<EngineExtension>, String>),
+    Added(Result<EngineExtension, String>),
+    Done(Result<(), String>),
+}
+
 /// One installed extension, as SKANPro keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Installed {
@@ -77,6 +94,9 @@ fn on() -> bool {
 pub struct Waiting {
     pub version: String,
     pub warnings: Vec<Warning>,
+    /// Where it is unpacked, inside `extensions/`: `<id>/<version>`.
+    #[serde(default)]
+    pub folder: String,
 }
 
 impl Installed {
@@ -97,10 +117,6 @@ impl Installed {
             enabled,
             waiting: None,
         }
-    }
-
-    pub fn icon(&self, px: u32) -> Option<&str> {
-        manifest::icon_for(&self.icons, px)
     }
 
     /// An address of one of the extension's own pages.
@@ -183,7 +199,8 @@ impl Registry {
             let Ok(versions) = std::fs::read_dir(&path) else { continue };
             for version in versions.flatten() {
                 let wanted = format!("{name}/{}", version.file_name().to_string_lossy());
-                if wanted != installed.folder {
+                let waits = installed.waiting.as_ref().is_some_and(|w| w.folder == wanted);
+                if wanted != installed.folder && !waits {
                     let _ = std::fs::remove_dir_all(version.path());
                 }
             }
@@ -267,6 +284,8 @@ pub enum News {
     /// unpacked folder is kept for that).
     Waiting(Staged),
     Failed { id: String, why: String },
+    /// A look for newer versions is over.
+    Looked,
 }
 
 pub struct Worker {
@@ -317,6 +336,7 @@ impl Worker {
                             trace_news(&news);
                             tell(news);
                         }
+                        tell(News::Looked);
                     }
                 }
             }
@@ -338,7 +358,7 @@ fn trace_news(news: &News) {
         News::Update(s) => format!("ext-update-found\t{}\t{}", s.id, s.manifest.version),
         News::Waiting(s) => format!("ext-update-waits\t{}\t{}", s.id, s.manifest.version),
         News::Failed { id, why } => format!("ext-failed\t{id}\t{why}"),
-        News::Fetching { .. } => return,
+        News::Fetching { .. } | News::Looked => return,
     });
 }
 
@@ -545,7 +565,7 @@ pub mod tests {
         assert_eq!((e.name.as_str(), e.store, e.enabled), ("Tiny Test", Store::Edge, true));
         assert_eq!(again.folder(e), staged.folder);
         assert_eq!(e.page("popup.html"), format!("chrome-extension://{}/popup.html", tiny_id()));
-        assert_eq!(e.icon(20), Some("img/48.png"));
+        assert_eq!(manifest::icon_for(&e.icons, 20), Some("img/48.png"));
         // An entry whose folder is not its own is not believed.
         let mut evil = e.clone();
         evil.id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into();

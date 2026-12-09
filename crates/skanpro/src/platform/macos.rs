@@ -22,7 +22,7 @@ impl Engine {
     /// (Only WebView2 has service workers that need stopping, and only
     /// WebView2 can let single sites start sound by themselves: this
     /// engine has one answer for every site, which is no.)
-    pub fn new(_worker_stopped: WorkerHook, _sound: Vec<String>, downloads: Box<dyn Fn(News)>) -> Self {
+    pub fn new(_profile: &std::path::Path, _incognito: bool, _worker_stopped: WorkerHook, _sound: Vec<String>, downloads: Box<dyn Fn(News)>) -> Self {
         Self { downloads: WryDownloads::new(downloads) }
     }
 
@@ -42,6 +42,11 @@ impl Engine {
     /// SKANPro's own process alone, where the system says what it costs.
     pub fn processes(&self, done: Box<dyn FnOnce(Vec<crate::tasks::ProcessUse>)>) {
         done(crate::tasks::own_process().into_iter().collect());
+    }
+
+    /// (Only asked where extensions run.)
+    pub fn version(&self) -> Option<String> {
+        None
     }
 }
 
@@ -138,6 +143,30 @@ pub fn rescaled_size(_window: &Window, _from: f64, _to: f64) -> Option<PhysicalS
 
 /// TODO(macOS pass): `NSMenu`. Until then the menu button opens the
 /// settings, and a tab and the shield have no menu.
+/// This system's engine does not run Chrome's extensions (D-079: WebView2
+/// only, for now).
+pub fn has_extensions() -> bool {
+    false
+}
+
+pub fn list_extensions(_webview: &WebView, done: Box<dyn FnOnce(Result<Vec<crate::ext::EngineExtension>, String>)>) {
+    done(Ok(Vec::new()));
+}
+
+pub fn add_extension(_webview: &WebView, _folder: &Path, done: Box<dyn FnOnce(Result<crate::ext::EngineExtension, String>)>) {
+    done(Err("this system's engine does not run extensions".into()));
+}
+
+pub fn remove_extension(_webview: &WebView, _id: &str, done: Box<dyn FnOnce(Result<(), String>)>) {
+    done(Ok(()));
+}
+
+pub fn enable_extension(_webview: &WebView, _id: &str, _on: bool, done: Box<dyn FnOnce(Result<(), String>)>) {
+    done(Err("this system's engine does not run extensions".into()));
+}
+
+pub fn watch_popup(_webview: &WebView, _blur: Box<dyn Fn()>, _close: Box<dyn Fn()>) {}
+
 pub fn has_menus() -> bool {
     false
 }

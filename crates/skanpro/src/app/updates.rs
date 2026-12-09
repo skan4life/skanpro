@@ -69,7 +69,7 @@ impl App {
         let Some(ui) = &self.ui else { return };
         let data = self.update_view();
         for tab in self.tabs.tabs().iter().filter(|t| omnibox::internal_page(&t.url) == Some("settings")) {
-            ui.host.eval(tab.id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproUpdate && window.__skanproUpdate({data});"));
+            ui.host.eval(tab.id, &format!("if (location.protocol === 'skanpro:') window.__skanproUpdate && window.__skanproUpdate({data});"));
         }
     }
 

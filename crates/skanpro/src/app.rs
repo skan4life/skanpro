@@ -36,6 +36,7 @@ use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
 
 mod downloads;
+mod extensions;
 mod updates;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
@@ -71,13 +72,16 @@ const MAX_IPC: usize = 16 * 1024;
 /// Tiles on the new tab page: two rows of four.
 const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
-pub(crate) const INTERNAL_PAGES: [&str; 5] = ["newtab", "settings", "tasks", "history", "downloads"];
+pub(crate) const INTERNAL_PAGES: [&str; 6] = ["newtab", "settings", "tasks", "history", "downloads", "extensions"];
 /// Visits the history page shows at a time.
 const HISTORY_PAGE: usize = 150;
 
 /// The window and everything attached to it. Fields drop in this order:
 /// the pages go first, the window last.
 struct Ui {
+    /// An extension's window, while open (D-079): a page of its own, so it
+    /// goes before the others.
+    popup: Option<crate::web::Popup>,
     host: TabHost,
     presenter: Presenter,
     shell: Shell,
@@ -224,6 +228,8 @@ pub struct App {
     updater: Option<crate::update::Updater>,
     /// What the updater said last.
     update_news: Option<crate::update::News>,
+    /// Extensions, where this window runs them (D-079).
+    extensions: Option<extensions::Extensions>,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -253,6 +259,7 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
         Some("tasks") => i18n.t("tasks.title").to_string(),
         Some("history") => i18n.t("history.title").to_string(),
         Some("downloads") => i18n.t("downloads.title").to_string(),
+        Some("extensions") => i18n.t("ext.title").to_string(),
         Some(page) => page.to_string(),
         None => tab.label(),
     }
@@ -384,6 +391,7 @@ impl App {
         });
         trace::note("shield-started");
         let updater = updates::start(&args, incognito, proxy.clone());
+        let extensions = extensions::start(&args, incognito, &dirs);
         let now = Instant::now();
         Self {
             args,
@@ -443,6 +451,7 @@ impl App {
             suggestions: Vec::new(),
             updater,
             update_news: None,
+            extensions,
         }
     }
 
@@ -523,7 +532,7 @@ impl App {
         host.set_insets(shell.top_height(), shell.page_bottom());
         host.set_download_rule(self.download_rule());
         self.scale = scale;
-        self.ui = Some(Ui { host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
+        self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
         trace::note("host-ready");
         self.add_more_fonts();
 
@@ -560,6 +569,8 @@ impl App {
         self.on_resize();
         trace::note("window-shown");
         self.show_active();
+        // The engine runs now (the first view started it).
+        self.begin_extensions();
         Ok(())
     }
 
@@ -824,6 +835,7 @@ impl App {
                 ui.shell.update_panel(info);
             }
         }
+        self.refresh_add_pill();
         if trace::on() {
             let tabs = format!("tabs\t{}\tactive\t{}", self.tabs.len(), self.tabs.active_index().map_or(-1, |i| i as i64));
             if tabs != self.traced.1 {
@@ -970,6 +982,9 @@ impl App {
             if ui.shell.panel_open() {
                 ui.shell.close_panel();
             }
+        }
+        if from != Some(id) {
+            self.close_ext_popup("tab");
         }
         self.sync();
         self.mini_on_switch(from, id);
@@ -1393,6 +1408,9 @@ impl App {
             UiAction::DownloadsButton => self.downloads_button(),
             UiAction::Update => self.apply_update(el),
             UiAction::Downloads(part) => self.downloads_part(part),
+            UiAction::ExtensionsButton => self.extensions_button(),
+            UiAction::AddExtension => self.add_extension_pressed(),
+            UiAction::Extensions(part) => self.extensions_part(part),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::CloseWindow => self.quit(el),
             UiAction::FocusAddress => self.take_keyboard(),
@@ -1453,7 +1471,7 @@ impl App {
             return;
         }
         let (name, entries) = match which {
-            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), self.mini_line())),
+            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), self.mini_line(), self.extensions.is_some())),
             Menu::Tab(id) => {
                 // (The trace names the tab by its place in the dock.)
                 let Some(index) = self.tabs.index_of(id) else { return };
@@ -1533,6 +1551,7 @@ impl App {
             }
             Pick::Pause(site, pause) => self.set_paused(&site, pause),
             Pick::OpenShield => self.open_shield(),
+            Pick::OpenExtensions => self.open_internal("extensions"),
         }
     }
 
@@ -2021,6 +2040,7 @@ impl App {
                         self.clear_browsing_data(what, range);
                     }
                     kind if kind.starts_with("downloads.") => self.downloads_page(id, kind, &message),
+                    kind if kind.starts_with("ext.") => self.extensions_page(kind, &message),
                     // A group of filter lists on or off.
                     "shield.group" => {
                         let on = message.get("on").and_then(Value::as_bool);
@@ -2059,7 +2079,7 @@ impl App {
                         let query: String = text("q").unwrap_or("").chars().take(200).collect();
                         let offset = message.get("offset").and_then(Value::as_u64).map_or(0, |n| (n as usize).min(skanpro_core::history::CAP));
                         let data = self.history_view(ui.shell.theme(), &query, offset);
-                        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproHistory && window.__skanproHistory({data});"));
+                        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproHistory && window.__skanproHistory({data});"));
                     }
                     "history.remove" => {
                         if let Some(url) = text("url") {
@@ -2154,7 +2174,7 @@ impl App {
             .collect();
         let data = crate::tasks::rows(procs, &lines, &mut self.sampler, Instant::now());
         trace::note(&format!("tasks\t{}\t{}", procs.len(), data["rows"].as_array().map_or(0, |r| r.iter().filter(|r| r["tabs"].as_array().is_some_and(|t| !t.is_empty())).count())));
-        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproTasks && window.__skanproTasks({data});"));
+        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproTasks && window.__skanproTasks({data});"));
     }
 
     /// The new tab page's tiles: the most visited sites, nothing pinned.
@@ -2213,6 +2233,7 @@ impl App {
             "history": if page == "history" { self.history_view(theme, "", 0) } else { Value::Null },
             "downloads": if page == "downloads" { self.downloads_view(theme, &self.downloads_query) } else { Value::Null },
             "update": self.update_view(),
+            "extensions": if page == "extensions" { self.extensions_view() } else { Value::Null },
         })
     }
 
@@ -2247,7 +2268,7 @@ impl App {
         // The check inside the script keeps the data away from any other
         // document, should the tab move on before the script runs.
         let data = self.page_data(ui.shell.theme(), omnibox::internal_page(&url).unwrap_or(""));
-        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproBoot({data});"));
+        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproBoot({data});"));
     }
 
     fn boot_pages(&self) {
@@ -2351,6 +2372,7 @@ impl App {
         ui.host.set_insets(ui.shell.top_height(), ui.shell.page_bottom());
         self.remember_geometry();
         self.place_overlay();
+        self.place_ext_popup();
         // Painted here, not on the next turn of the loop: while the user
         // drags a window edge the loop does not turn.
         self.paint(true);
@@ -2461,6 +2483,9 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Busy(procs) => self.freeze_busy(&procs),
             UserEvent::Update(news) => self.on_update(news),
+            UserEvent::Extensions(news) => self.on_extensions(*news),
+            UserEvent::Engine(number, answer) => self.on_engine(number, answer),
+            UserEvent::Popup(number, event) => self.on_popup(number, event),
             UserEvent::Frozen(id, frozen) => {
                 // (A tab shown again meanwhile is no longer in the list.)
                 if let Some(state) = self.frozen.get_mut(&id) {
@@ -2680,6 +2705,13 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                     deadline = Some(self.next_frame);
                 }
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
+        if let Some(at) = self.ext_popup_deadline() {
+            if now >= at {
+                self.ext_popup_overdue();
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }

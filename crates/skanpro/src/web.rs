@@ -70,6 +70,90 @@ pub enum WebEvent {
     Favicon(Vec<u8>),
 }
 
+/// What happens in an extension's window (D-079).
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum PopupEvent {
+    /// How big its page wants to be, in logical pixels.
+    Size(f64, f64),
+    /// Its page has loaded.
+    Loaded,
+    /// It lost the keyboard, its page closed itself, or Escape was pressed.
+    Close,
+    /// It wants this address in a tab of its own.
+    Open(String),
+}
+
+/// An extension's window: its page, from the extension's own files, over
+/// the page in front, under the extensions button. The app keeps it while
+/// it is open; dropping it closes it.
+pub struct Popup {
+    webview: WebView,
+}
+
+impl Popup {
+    pub fn set_bounds(&self, at: Rect) {
+        let _ = self.webview.set_bounds(at);
+    }
+
+    /// Ask its page how big it wants to be, in case it cannot say so
+    /// itself; the answer comes as `PopupEvent::Size`.
+    pub fn measure(&self, proxy: &EventLoopProxy<UserEvent>, number: u64) {
+        let proxy = proxy.clone();
+        let _ = self.webview.evaluate_script_with_callback(MEASURE, move |said| {
+            if let Some((w, h)) = popup_size(&said) {
+                let _ = proxy.send_event(UserEvent::Popup(number, PopupEvent::Size(w, h)));
+            }
+        });
+    }
+
+    /// It is made hidden, and shown once it knows its size: then it gets
+    /// the keyboard (its page is what the person works with now).
+    pub fn show(&self) {
+        let _ = self.webview.set_visible(true);
+        let _ = self.webview.focus();
+    }
+}
+
+/// Runs in an extension's window before its own scripts (`popup.js`).
+const POPUP_SCRIPT: &str = include_str!("../../../assets/scripts/popup.js");
+
+/// The size an extension's page wants, measured from outside as the
+/// window's own script does (for a page where that script cannot run).
+const MEASURE: &str = "(function(){var h=document.documentElement,b=document.body;if(!h||!b)return null;var s=h.style,w0=s.getPropertyValue('width'),p=s.getPropertyPriority('width');s.setProperty('width','max-content','important');var r=h.getBoundingClientRect(),w=Math.ceil(r.width),hh=Math.ceil(Math.max(r.height,b.scrollHeight));if(w0)s.setProperty('width',w0,p);else s.removeProperty('width');return [w,hh];})()";
+
+/// An extension's window is at most this big, and at least `POPUP_MIN`
+/// each way, as in Chrome.
+pub const POPUP_MAX: (f64, f64) = (800.0, 600.0);
+pub const POPUP_MIN: f64 = 25.0;
+
+/// The size an extension's page asked for, from its script's answer
+/// (`[w, h]`), held within the bounds.
+fn popup_size(said: &str) -> Option<(f64, f64)> {
+    let size: Vec<f64> = serde_json::from_str(said).ok()?;
+    match size[..] {
+        [w, h] if w.is_finite() && h.is_finite() => Some((w.clamp(POPUP_MIN, POPUP_MAX.0), h.clamp(POPUP_MIN, POPUP_MAX.1))),
+        _ => None,
+    }
+}
+
+/// What an extension's window said through its script: only the two
+/// things it may say, read as untrusted.
+fn popup_message(body: &str) -> Option<PopupEvent> {
+    if body.len() > 512 {
+        return None;
+    }
+    let message: serde_json::Value = serde_json::from_str(body).ok()?;
+    match message.get("kind")?.as_str()? {
+        "popup.size" => {
+            let size = serde_json::json!([message.get("w")?.as_f64()?, message.get("h")?.as_f64()?]);
+            popup_size(&size.to_string()).map(|(w, h)| PopupEvent::Size(w, h))
+        }
+        "popup.close" => Some(PopupEvent::Close),
+        _ => None,
+    }
+}
+
 /// Sends an event to the tab a view belongs to.
 pub type Send = Rc<dyn Fn(WebEvent)>;
 
@@ -343,7 +427,9 @@ impl Maker {
                     }
                 }
             });
-        let builder = if scheme_known {
+        // On Windows the engine itself knows the scheme and the platform
+        // answers it (D-080); wry would serve it at an https address.
+        let builder = if scheme_known || cfg!(windows) {
             builder
         } else {
             builder.with_custom_protocol("skanpro".into(), |_id, request| pages::respond(&request))
@@ -482,8 +568,8 @@ impl TabHost {
             maker: Rc::new(Maker {
                 window,
                 proxy,
+                engine: platform::Engine::new(&profile, incognito, Box::new(move |script, waited| log.worker_stopped(script, waited)), sound, downloads),
                 context: RefCell::new(WebContext::new(Some(profile))),
-                engine: platform::Engine::new(Box::new(move |script, waited| log.worker_stopped(script, waited)), sound, downloads),
                 shield,
                 parked: RefCell::new(Vec::new()),
                 next_key: Cell::new(0),
@@ -512,6 +598,11 @@ impl TabHost {
         if let Some(view) = self.visible.and_then(|id| self.views.get(&id)) {
             let _ = view.webview.set_bounds(self.bounds());
         }
+    }
+
+    /// The engine's version, once it runs.
+    pub fn engine_version(&self) -> Option<String> {
+        self.maker.engine.version()
     }
 
     /// The engine's processes, measured, for the task manager page.
@@ -755,6 +846,88 @@ impl TabHost {
         self.views.get(&id).map(|view| &view.shared.shield)
     }
 
+    /// Open an extension's window (`url`, one of its own pages) at `at`.
+    /// `front` names the tab in front for the extension (`popup.js`). What
+    /// happens in it comes as `UserEvent::Popup(number, ..)`.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn open_popup(&self, number: u64, extension: &str, url: &str, front: &serde_json::Value, at: Rect) -> Result<Popup, String> {
+        let maker = &self.maker;
+        let own = format!("chrome-extension://{extension}/");
+        if !url.starts_with(&own) {
+            return Err("not a page of the extension's own".into());
+        }
+        let tell: Rc<dyn Fn(PopupEvent)> = {
+            let proxy = maker.proxy.clone();
+            Rc::new(move |event| {
+                let _ = proxy.send_event(UserEvent::Popup(number, event));
+            })
+        };
+        let script = POPUP_SCRIPT.replace("/*FRONT*/null", &front.to_string());
+        let mut context = maker.context.try_borrow_mut().map_err(|_| "another view is being made".to_string())?;
+        let builder = WebViewBuilder::new_with_web_context(&mut context)
+            .with_bounds(at)
+            .with_visible(false)
+            .with_focused(false)
+            .with_autoplay(false)
+            .with_devtools(true)
+            .with_initialization_script(&script)
+            .with_ipc_handler({
+                let (own, tell) = (own.clone(), tell.clone());
+                move |request| {
+                    if request.uri().to_string().starts_with(&own) {
+                        if let Some(event) = popup_message(request.body()) {
+                            tell(event);
+                        }
+                    }
+                }
+            })
+            .with_navigation_handler({
+                let (own, tell) = (own.clone(), tell.clone());
+                move |url| {
+                    if url.starts_with(&own) {
+                        return true;
+                    }
+                    // A link in the window: Chrome would take the window
+                    // there; a tab of its own is where a page belongs.
+                    if omnibox::is_web(&url) {
+                        tell(PopupEvent::Open(url));
+                    }
+                    false
+                }
+            })
+            .with_new_window_req_handler({
+                let tell = tell.clone();
+                move |url, _features| {
+                    if omnibox::is_web(&url) || url.starts_with("chrome-extension://") {
+                        tell(PopupEvent::Open(url));
+                    }
+                    NewWindowResponse::Deny
+                }
+            })
+            .with_on_page_load_handler({
+                let tell = tell.clone();
+                move |event, _url| {
+                    if let PageLoadEvent::Finished = event {
+                        tell(PopupEvent::Loaded);
+                    }
+                }
+            })
+            .with_url(url);
+        let builder = platform::configure_webview(builder, &maker.engine, None);
+        let webview = builder.build_as_child(&*maker.window).map_err(|e| e.to_string())?;
+        drop(context);
+        let (blur, close) = (tell.clone(), tell);
+        platform::watch_popup(&webview, Box::new(move || blur(PopupEvent::Close)), Box::new(move || close(PopupEvent::Close)));
+        Ok(Popup { webview })
+    }
+
+    /// A view to ask the engine about extensions through (all views share
+    /// one profile): the one in front, or any.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn any_view(&self) -> Option<&WebView> {
+        self.visible.and_then(|id| self.views.get(&id)).or_else(|| self.views.values().next()).map(|view| &*view.webview)
+    }
+
     /// Shield's settings or lists changed: what the views have registered
     /// is out of date. Pages already loaded keep what they got.
     pub fn sweep_shield(&self) {
@@ -796,6 +969,29 @@ pub fn devtools_answer(json: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_extension_s_window_says_only_its_size_and_that_it_closes() {
+        assert_eq!(popup_message(r#"{"kind":"popup.size","w":340,"h":180.5}"#), Some(PopupEvent::Size(340.0, 180.5)));
+        // Held within Chrome's bounds.
+        assert_eq!(popup_message(r#"{"kind":"popup.size","w":5000,"h":3}"#), Some(PopupEvent::Size(800.0, 25.0)));
+        assert_eq!(popup_message(r#"{"kind":"popup.close"}"#), Some(PopupEvent::Close));
+        for nothing in [r#"{"kind":"popup.size","w":"wide","h":1}"#, r#"{"kind":"open","url":"https://example.com"}"#, "[]", "not json", r#"{"kind":"popup.size"}"#] {
+            assert_eq!(popup_message(nothing), None, "{nothing}");
+        }
+        assert_eq!(popup_message(&format!(r#"{{"kind":"popup.close","pad":"{}"}}"#, "x".repeat(600))), None, "too long");
+        assert_eq!(popup_size("[320,240]"), Some((320.0, 240.0)));
+        assert_eq!(popup_size("null"), None);
+        assert_eq!(popup_size("[1]"), None);
+    }
+
+    #[test]
+    fn the_extension_window_script_is_handed_the_tab_in_front() {
+        assert_eq!(POPUP_SCRIPT.matches("/*FRONT*/null").count(), 1, "one place for it");
+        let front = serde_json::json!({ "url": "https://example.com/a?b=\"c\"" });
+        let script = POPUP_SCRIPT.replace("/*FRONT*/null", &front.to_string());
+        assert!(script.contains(r#"var FRONT = {"url":"https://example.com/a?b=\"c\""};"#));
+    }
 
     #[test]
     fn the_mini_player_script_is_handed_the_ask() {

@@ -22,6 +22,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/tasks" => (HTML, include_bytes!("../../../assets/pages/tasks.html")),
         "/history" => (HTML, include_bytes!("../../../assets/pages/history.html")),
         "/downloads" => (HTML, include_bytes!("../../../assets/pages/downloads.html")),
+        "/extensions" => (HTML, include_bytes!("../../../assets/pages/extensions.html")),
         // The installer's window (`setup.rs`); never a tab's.
         "/setup" => (HTML, include_bytes!("../../../assets/pages/setup.html")),
         "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),

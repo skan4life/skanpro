@@ -1,7 +1,8 @@
 //! The top bar: navigation, the address pill (the chrome's focal point),
-//! the update button (once a newer version is ready, D-078), the downloads
-//! button (once something is downloaded), the Shield counter, the menu
-//! button and, on Windows, the caption buttons.
+//! the offer to add an extension (on its page in a store, D-079), the
+//! update button (once a newer version is ready, D-078), the downloads
+//! button (once something is downloaded), the extensions button, the
+//! Shield counter, the menu button and, on Windows, the caption buttons.
 
 use crate::canvas::{Canvas, RectF};
 use crate::field::TextField;
@@ -26,6 +27,8 @@ pub const TEXT_SIZE: f32 = 13.0;
 /// The update button's words.
 pub const UPDATE_TEXT: f32 = 12.0;
 const UPDATE_PAD: f32 = 12.0;
+/// Room for the tick before the words of an extension that was added.
+const CHECK_ROOM: f32 = 18.0;
 
 /// Words on the accent colour: dark on a light accent (Windows' dark
 /// theme), white on a deep one.
@@ -50,20 +53,48 @@ pub enum TopButton {
     Close,
     Downloads,
     Update,
+    /// The puzzle piece: what extensions there are (D-079).
+    Extensions,
+    /// "Add to SKANPro", on an extension's page in a store.
+    AddExtension,
 }
 
-const BUTTONS: [TopButton; 10] = [
+const COUNT: usize = 12;
+
+const BUTTONS: [TopButton; COUNT] = [
     TopButton::Back,
     TopButton::Forward,
     TopButton::Reload,
+    TopButton::AddExtension,
     TopButton::Update,
     TopButton::Downloads,
+    TopButton::Extensions,
     TopButton::Shield,
     TopButton::Menu,
     TopButton::Minimize,
     TopButton::Maximize,
     TopButton::Close,
 ];
+
+/// What the offer to add an extension says (D-079).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PillState {
+    /// Add it.
+    Offer,
+    /// It is being fetched, this far along when known.
+    Busy(Option<f32>),
+    /// It is there already.
+    Done,
+    /// The last try failed: try again.
+    Retry,
+}
+
+/// The offer to add an extension: its words and what it is about.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AddPill {
+    pub label: String,
+    pub state: PillState,
+}
 
 /// What the downloads button shows (D-073).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -89,12 +120,12 @@ pub struct TopBar {
     pub placeholder: String,
     pub maximized: bool,
     width: f32,
-    rects: [RectF; 10],
+    rects: [RectF; COUNT],
     /// The pill at rest and while typing; it springs between the two.
     field_rest: RectF,
     field_full: RectF,
     /// Hover glow per button, 0 to 1.
-    glow: [Spring; 10],
+    glow: [Spring; COUNT],
     pub hover: Option<TopButton>,
     pub pressed: Option<TopButton>,
     focus: Spring,
@@ -118,6 +149,14 @@ pub struct TopBar {
     update: Option<(String, f32)>,
     /// The update button's size: it pops in.
     up_pop: Spring,
+    /// The extensions button is there (where the engine runs extensions,
+    /// never in an incognito window).
+    pub extensions: bool,
+    /// The offer to add an extension, with the width of its words.
+    add: Option<(AddPill, f32)>,
+    add_pop: Spring,
+    /// How far along the fetching shows, following it smoothly.
+    add_fill: Spring,
 }
 
 impl TopBar {
@@ -131,10 +170,10 @@ impl TopBar {
             placeholder: String::new(),
             maximized: false,
             width: 0.0,
-            rects: [RectF::default(); 10],
+            rects: [RectF::default(); COUNT],
             field_rest: RectF::default(),
             field_full: RectF::default(),
-            glow: [Spring::snappy(0.0); 10],
+            glow: [Spring::snappy(0.0); COUNT],
             hover: None,
             pressed: None,
             focus: Spring::snappy(0.0),
@@ -149,7 +188,58 @@ impl TopBar {
             dl_done: 0.0,
             update: None,
             up_pop: Spring::bouncy(0.0),
+            extensions: false,
+            add: None,
+            add_pop: Spring::bouncy(0.0),
+            add_fill: Spring::snappy(0.0),
         }
+    }
+
+    /// The offer to add an extension, with the width of its words (None:
+    /// no offer). True when it came, went or changed its width, which
+    /// changes the layout. While it stays it keeps the widest it has been,
+    /// so that the address pill beside it does not move as its words
+    /// change (the offer, then "fetching", then "added").
+    pub fn set_add(&mut self, add: Option<(AddPill, f32)>, reduce_motion: bool) -> bool {
+        let add = add.map(|(pill, text_w)| {
+            let w = text_w + if matches!(pill.state, PillState::Done) { CHECK_ROOM } else { 0.0 };
+            let w = self.add.as_ref().map_or(w, |(_, before)| w.max(*before));
+            (pill, w)
+        });
+        let came = add.is_some() && self.add.is_none();
+        let went = add.is_none() && self.add.is_some();
+        let resized = match (&add, &self.add) {
+            (Some((_, a)), Some((_, b))) => (a - b).abs() > 0.5,
+            _ => false,
+        };
+        if let Some((pill, _)) = &add {
+            match pill.state {
+                PillState::Busy(Some(f)) => self.add_fill.set(f),
+                PillState::Busy(None) | PillState::Offer | PillState::Retry => self.add_fill.jump(0.0),
+                PillState::Done => self.add_fill.set(1.0),
+            }
+            // A change of state gives a little bounce.
+            let changed = self.add.as_ref().is_some_and(|(before, _)| std::mem::discriminant(&before.state) != std::mem::discriminant(&pill.state));
+            if changed && !reduce_motion {
+                self.add_pop = Spring { target: 1.0, velocity: 5.0, ..Spring::bouncy(self.add_pop.value.max(0.9)) };
+            }
+        }
+        if came {
+            self.add_pop = Spring { target: 1.0, ..Spring::bouncy(0.3) };
+        }
+        if went || reduce_motion {
+            self.add_pop.jump(if went { 0.0 } else { 1.0 });
+            if reduce_motion {
+                self.add_fill.jump(self.add_fill.target);
+            }
+        }
+        self.add = add;
+        came || went || resized
+    }
+
+    /// What the offer to add an extension says now.
+    pub fn add_pill(&self) -> Option<&AddPill> {
+        self.add.as_ref().map(|(pill, _)| pill)
     }
 
     /// The update button's words, while it is there.
@@ -236,17 +326,30 @@ impl TopBar {
         self.rects[TopButton::Menu as usize] = RectF::new(right - BUTTON, y, BUTTON, BUTTON);
         let shield_x = right - BUTTON - 2.0 - SHIELD_RESERVED;
         self.rects[TopButton::Shield as usize] = RectF::new(shield_x, y, SHIELD_RESERVED, BUTTON);
-        let mut right_group = if self.downloads.shown {
-            let x = shield_x - BUTTON - 2.0;
-            self.rects[TopButton::Downloads as usize] = RectF::new(x, y, BUTTON, BUTTON);
-            x
+        let mut right_group = shield_x;
+        self.rects[TopButton::Extensions as usize] = if self.extensions {
+            right_group -= BUTTON + 2.0;
+            RectF::new(right_group, y, BUTTON, BUTTON)
         } else {
-            self.rects[TopButton::Downloads as usize] = RectF::default();
-            shield_x
+            RectF::default()
+        };
+        self.rects[TopButton::Downloads as usize] = if self.downloads.shown {
+            right_group -= BUTTON + 2.0;
+            RectF::new(right_group, y, BUTTON, BUTTON)
+        } else {
+            RectF::default()
         };
         self.rects[TopButton::Update as usize] = match &self.update {
             Some((_, text_w)) => {
                 let w = (text_w + 2.0 * UPDATE_PAD).round();
+                right_group -= w + 6.0;
+                RectF::new(right_group, y + 2.0, w, BUTTON - 4.0)
+            }
+            None => RectF::default(),
+        };
+        self.rects[TopButton::AddExtension as usize] = match &self.add {
+            Some((_, content_w)) => {
+                let w = (content_w + 2.0 * UPDATE_PAD).round();
                 right_group -= w + 6.0;
                 RectF::new(right_group, y + 2.0, w, BUTTON - 4.0)
             }
@@ -318,6 +421,10 @@ impl TopBar {
             TopButton::Minimize | TopButton::Maximize | TopButton::Close => self.caption_buttons,
             TopButton::Downloads => self.downloads.shown,
             TopButton::Update => self.update.is_some(),
+            TopButton::Extensions => self.extensions,
+            // Ours in every state, so that a press while it fetches does
+            // not drag the window (the app has nothing to do then).
+            TopButton::AddExtension => self.add.is_some(),
             _ => true,
         }
     }
@@ -363,6 +470,14 @@ impl TopBar {
         if self.update.is_some() {
             moving |= self.up_pop.step(dt);
         }
+        if let Some((pill, _)) = &self.add {
+            moving |= self.add_pop.step(dt);
+            moving |= self.add_fill.step(dt);
+            if matches!(pill.state, PillState::Busy(None)) {
+                self.phase = (self.phase + dt * 0.85) % 1.0;
+                moving = true;
+            }
+        }
         if self.downloads.shown {
             for spring in [&mut self.dl_pop, &mut self.dl_drop, &mut self.dl_ring, &mut self.dl_ring_alpha] {
                 moving |= spring.step(dt);
@@ -402,11 +517,17 @@ impl TopBar {
         self.icon_button(canvas, theme, TopButton::Reload, reload, theme.ink);
 
         self.paint_field(canvas, engine, theme);
+        if self.add.is_some() {
+            self.paint_add(canvas, engine, theme);
+        }
         if self.update.is_some() {
             self.paint_update(canvas, engine, theme);
         }
         if self.downloads.shown {
             self.paint_downloads(canvas, theme);
+        }
+        if self.extensions {
+            self.icon_button(canvas, theme, TopButton::Extensions, Icon::Puzzle, theme.ink);
         }
         self.paint_shield(canvas, engine, theme);
         self.icon_button(canvas, theme, TopButton::Menu, Icon::Menu, theme.ink);
@@ -514,6 +635,56 @@ impl TopBar {
         if text_size > 4.0 {
             let w = engine.width(label, text_size, SEMIBOLD, canvas.scale);
             engine.draw(canvas, label, r.cx() - w / 2.0, r.cy(), text_size, SEMIBOLD, ink, None);
+        }
+    }
+
+    /// The offer to add an extension: a pill in the accent colour, like the
+    /// update button. While the extension is fetched it fills from the left
+    /// (or a short segment glides along it, when the size is not known);
+    /// once it is there the pill is quiet, with a tick.
+    fn paint_add(&self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
+        let b = TopButton::AddExtension;
+        let Some((pill, _)) = &self.add else { return };
+        let pop = self.add_pop.value.clamp(0.0, 1.3);
+        if pop < 0.02 {
+            return;
+        }
+        let squash = if self.pressed == Some(b) { 0.94 } else { 1.0 };
+        let r = self.rects[b as usize].scaled(pop * squash);
+        let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        let accent_ink = on_accent(theme.accent);
+        let (fill, ink) = match pill.state {
+            PillState::Offer => (if self.pressed == Some(b) { theme.accent.mix(accent_ink, 0.18) } else { theme.accent.mix(accent_ink, 0.1 * glow) }, accent_ink),
+            PillState::Busy(_) => (theme.chip, theme.ink2),
+            PillState::Done => (theme.chip.mix(theme.hover, glow), theme.ink2),
+            PillState::Retry => (theme.danger.alpha(if theme.dark { 0.28 } else { 0.14 }).mix(theme.hover, 0.3 * glow), theme.danger),
+        };
+        canvas.rrect(r, r.h / 2.0, fill);
+        if let PillState::Busy(known) = pill.state {
+            let inner = r.inset(1.5);
+            let (x0, x1) = match known {
+                Some(_) => (inner.x, inner.x + inner.w * self.add_fill.value.clamp(0.0, 1.0)),
+                None => {
+                    // As the address pill's loading segment.
+                    let seg = inner.w * 0.3;
+                    let t = self.phase;
+                    let x = inner.x - seg + (inner.w + seg) * t * t * (3.0 - 2.0 * t);
+                    (x.max(inner.x), (x + seg).min(inner.right()))
+                }
+            };
+            if x1 > x0 + 1.0 {
+                canvas.rrect(RectF::new(x0, inner.y, x1 - x0, inner.h), inner.h / 2.0, theme.accent.alpha(0.35));
+            }
+        }
+        let text_size = UPDATE_TEXT * pop.min(1.0) * squash;
+        if text_size > 4.0 {
+            let w = engine.width(&pill.label, text_size, SEMIBOLD, canvas.scale);
+            let icon = if matches!(pill.state, PillState::Done) { CHECK_ROOM } else { 0.0 };
+            let x = r.cx() - (w + icon) / 2.0;
+            if icon > 0.0 {
+                icons::draw(canvas, Icon::Check, RectF::new(x, r.y, 14.0, r.h), 12.0 * pop.min(1.0), theme.ok);
+            }
+            engine.draw(canvas, &pill.label, x + icon, r.cy(), text_size, SEMIBOLD, ink, None);
         }
     }
 

@@ -1,5 +1,6 @@
 //! Windows (WebView2).
 
+mod extensions;
 mod files;
 mod frame;
 mod install;
@@ -9,6 +10,7 @@ mod procs;
 mod single;
 mod workers;
 
+pub use extensions::{add_extension, enable_extension, list_extensions, remove_extension, watch_popup};
 pub use files::{clear_data, downloads_folder, has_file_dialogs, open_file, pick_folder, save_as, show_in_folder};
 pub use install::{
     add_shortcuts, default_install_folder, delete_when_gone, drives, profile_in_use, register_app, registered_folder, remove_shortcuts, set_registered_version,
@@ -32,6 +34,7 @@ use skanpro_shield::{Kind, Verdict};
 use skanpro_ui::{FrameMap, Rgba};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -44,12 +47,13 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
     COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
 };
+use webview2_com::Microsoft::Web::WebView2::Win32::{CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2EnvironmentOptions};
 use webview2_com::{
-    take_pwstr, AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
+    take_pwstr, AcceleratorKeyPressedEventHandler, CoreWebView2CustomSchemeRegistration, CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
     ContentLoadingEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, SetPermissionStateCompletedHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
 };
-use windows::core::{Interface, BOOL, HSTRING, PWSTR};
+use windows::core::{Interface, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{FILETIME, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
@@ -70,7 +74,13 @@ use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebView
 
 /// All tabs share one WebView2 environment, hence one browser process.
 pub struct Engine {
+    /// Made by us on first use (`environment()`), not by wry: wry's cannot
+    /// register the `skanpro` scheme or turn extensions on (D-079, D-080).
     environment: OnceCell<ICoreWebView2Environment>,
+    /// The engine's profile folder.
+    profile: PathBuf,
+    /// An incognito window's engine: no extensions there.
+    incognito: bool,
     /// Stops service workers that hang while starting.
     workers: Rc<workers::Watch>,
     /// How many views have been made.
@@ -86,8 +96,48 @@ impl Engine {
         procs::processes(self.environment.get(), done);
     }
 
-    pub fn new(worker_stopped: WorkerHook, sound: Vec<String>, downloads: Box<dyn Fn(crate::download::News)>) -> Self {
-        Self { environment: OnceCell::new(), workers: workers::Watch::new(worker_stopped), views: Cell::new(0), sound, downloads: files::Downloads::new(downloads) }
+    pub fn new(profile: &Path, incognito: bool, worker_stopped: WorkerHook, sound: Vec<String>, downloads: Box<dyn Fn(crate::download::News)>) -> Self {
+        Self {
+            environment: OnceCell::new(),
+            profile: profile.to_path_buf(),
+            incognito,
+            workers: workers::Watch::new(worker_stopped),
+            views: Cell::new(0),
+            sound,
+            downloads: files::Downloads::new(downloads),
+        }
+    }
+
+    /// The environment every view of this window shares, made the first
+    /// time a view needs it. None if the engine would not make one (wry
+    /// then tries itself, and says why it cannot either).
+    fn environment(&self) -> Option<ICoreWebView2Environment> {
+        if let Some(environment) = self.environment.get() {
+            return Some(environment.clone());
+        }
+        let began = Instant::now();
+        match unsafe { create_environment(&self.profile, !self.incognito) } {
+            Ok(environment) => {
+                trace::note(&format!("engine-made	{:.0}	extensions {}", began.elapsed().as_secs_f64() * 1000.0, if self.incognito { "off" } else { "on" }));
+                let _ = self.environment.set(environment.clone());
+                Some(environment)
+            }
+            Err(e) => {
+                eprintln!("skanpro: the engine could not be started: {e}");
+                trace::note(&format!("engine-made	failed	{e}"));
+                None
+            }
+        }
+    }
+
+    /// The engine's version (`143.0.3650.75`), once it runs.
+    pub fn version(&self) -> Option<String> {
+        let environment = self.environment.get()?;
+        let mut version = PWSTR::null();
+        unsafe { environment.BrowserVersionString(&mut version).ok()? };
+        let version = take_pwstr(version);
+        // ("143.0.3650.75 beta" on a test channel.)
+        version.split_whitespace().next().map(str::to_string)
     }
 
     pub fn set_download_rule(&self, rule: crate::download::Rule) {
@@ -457,6 +507,11 @@ pub fn has_menus() -> bool {
     true
 }
 
+/// The engine runs Chrome's extensions here (D-079).
+pub fn has_extensions() -> bool {
+    true
+}
+
 pub fn caption_buttons() -> bool {
     true
 }
@@ -473,19 +528,103 @@ pub fn accent(dark: bool) -> Option<Rgba> {
     Some(Rgba(color.R, color.G, color.B, 255))
 }
 
-/// A view of the installer's own (`setup.rs`): our pages at the address the
-/// browser's views give them, https://skanpro.localhost/.
+/// A view of the installer's own (`setup.rs`): wry serves its page at
+/// https://skanpro.localhost/ (the browser's views have the `skanpro` scheme
+/// registered with the engine instead, D-080).
 pub fn configure_setup_view(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
     builder.with_https_scheme(true)
 }
 
 pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup: Option<&NewWindowFeatures>) -> WebViewBuilder<'a> {
-    let builder = builder.with_https_scheme(true).with_additional_browser_args(BROWSER_ARGS);
+    let builder = builder.with_additional_browser_args(BROWSER_ARGS);
     // A window opened by a page must live where its opener lives, which is
     // the one environment all our views share anyway.
-    match popup.map(|features| &features.opener.environment).or(engine.environment.get()) {
-        Some(environment) => builder.with_environment(environment.clone()),
+    let environment = match popup {
+        Some(features) => Some(features.opener.environment.clone()),
+        None => engine.environment(),
+    };
+    match environment {
+        Some(environment) => builder.with_environment(environment),
         None => builder,
+    }
+}
+
+/// The engine's environment: the profile in `profile`, our pages' scheme
+/// registered, extensions on or off. What wry would set is set the same
+/// way (the arguments, the system's language for the engine's own words).
+unsafe fn create_environment(profile: &Path, extensions: bool) -> Result<ICoreWebView2Environment, String> {
+    unsafe {
+        let options = CoreWebView2EnvironmentOptions::default();
+        options.set_additional_browser_arguments(BROWSER_ARGS.to_string());
+        options.set_are_browser_extensions_enabled(extensions);
+        if let Some(language) = system_language() {
+            options.set_language(language);
+        }
+        // Our pages get a scheme of their own, which the engine treats as a
+        // secure origin with a host (`skanpro://localhost/`), and which no
+        // extension may ask to run scripts in (they may only ask for http,
+        // https and file pages). No other origin may load from it.
+        let scheme = CoreWebView2CustomSchemeRegistration::new("skanpro".to_string());
+        scheme.set_treat_as_secure(true);
+        scheme.set_has_authority_component(true);
+        options.set_scheme_registrations(vec![Some(scheme.into())]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let made = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |result, environment| {
+            let _ = tx.send(result.and_then(|()| environment.ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_POINTER))));
+            Ok(())
+        }));
+        CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &HSTRING::from(profile), &ICoreWebView2EnvironmentOptions::from(options), &made).map_err(|e| e.message())?;
+        match webview2_com::wait_with_pump(rx) {
+            Ok(Ok(environment)) => Ok(environment),
+            Ok(Err(e)) => Err(e.message()),
+            Err(e) => Err(format!("{e:?}")),
+        }
+    }
+}
+
+/// The language of Windows' own words (`vi-VN`), which the engine uses for
+/// its dialogs and sends to sites as the preferred one.
+fn system_language() -> Option<String> {
+    use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName, LOCALE_ALLOW_NEUTRAL_NAMES, MAX_LOCALE_NAME};
+    let mut name = [0u16; MAX_LOCALE_NAME as usize];
+    // SAFETY: plain calls with a buffer of the size Windows asks for.
+    let len = unsafe { LCIDToLocaleName(u32::from(GetUserDefaultUILanguage()), Some(&mut name), LOCALE_ALLOW_NEUTRAL_NAMES) };
+    // (The length counts the closing nul.)
+    (len > 1).then(|| String::from_utf16_lossy(&name[..len as usize - 1]))
+}
+
+/// Our pages (`skanpro://localhost/...`) are answered from the program
+/// (`pages.rs`), as wry answers its own protocols elsewhere.
+unsafe fn serve_pages(webview: &WebView) -> windows::core::Result<()> {
+    unsafe {
+        let core = webview.controller().CoreWebView2()?;
+        let ours = HSTRING::from("skanpro://*");
+        match core.cast::<ICoreWebView2_22>() {
+            Ok(core) => core.AddWebResourceRequestedFilterWithRequestSourceKinds(&ours, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL)?,
+            Err(_) => core.AddWebResourceRequestedFilter(&ours, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?,
+        }
+        let environment = webview.environment();
+        let mut token = 0i64;
+        core.add_WebResourceRequested(
+            &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut uri = PWSTR::null();
+                args.Request()?.Uri(&mut uri)?;
+                let uri = take_pwstr(uri);
+                if !uri.starts_with("skanpro:") {
+                    return Ok(());
+                }
+                let Ok(request) = wry::http::Request::builder().uri(uri.as_str()).body(Vec::new()) else { return Ok(()) };
+                let answer = crate::pages::respond(&request);
+                let headers: String = answer.headers().iter().filter_map(|(name, value)| Some(format!("{}: {}\r\n", name.as_str(), value.to_str().ok()?))).collect();
+                let body = answer.body();
+                let stream = if body.is_empty() { None } else { SHCreateMemStream(Some(body)) };
+                let reason = HSTRING::from(answer.status().canonical_reason().unwrap_or(""));
+                let response = environment.CreateWebResourceResponse(stream.as_ref(), i32::from(answer.status().as_u16()), &reason, &HSTRING::from(headers))?;
+                args.SetResponse(&response)
+            })),
+            &mut token,
+        )
     }
 }
 
@@ -503,6 +642,9 @@ pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &
             eprintln!("skanpro: the engine could not be told which sites may start sound: {e}");
             trace::note("sound-from\t-\tnot told");
         }
+    }
+    if let Err(e) = unsafe { serve_pages(webview) } {
+        eprintln!("skanpro: the browser's own pages cannot be shown: {e}");
     }
     if let Err(e) = unsafe { hook(webview, send, state) } {
         eprintln!("skanpro: could not listen to the engine: {e}");

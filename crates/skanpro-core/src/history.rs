@@ -302,10 +302,6 @@ mod tests {
     fn ignores_internal_and_non_web_urls() {
         let mut h = History::default();
         h.record("skanpro://localhost/settings", "", 1);
-        if cfg!(windows) {
-            // How WebView2 reports the browser's own pages.
-            h.record("https://skanpro.localhost/newtab", "", 1);
-        }
         h.record("about:blank", "", 1);
         h.record("file:///etc/passwd", "", 1);
         assert!(h.is_empty());

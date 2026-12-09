@@ -4,6 +4,7 @@
 
 use super::*;
 use skanpro_core::settings::DockSize;
+use std::rc::Rc;
 use tiny_skia::{PixmapPaint, Transform};
 
 struct Scene {
@@ -633,5 +634,174 @@ fn the_update_button() {
         shell.set_update(None);
         assert!(shell.update_button().is_none());
         assert_eq!(shell.top.button_at(button.cx(), button.cy()), None);
+    }
+}
+
+fn sample_icon(rgb: u32) -> Rc<Pixmap> {
+    let mut icon = Pixmap::new(48, 48).unwrap();
+    let mut paint = tiny_skia::Paint::default();
+    paint.set_color(Rgba::hex(rgb).skia());
+    paint.anti_alias = true;
+    let circle = tiny_skia::PathBuilder::from_circle(24.0, 24.0, 20.0).unwrap();
+    icon.fill_path(&circle, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
+    Rc::new(icon)
+}
+
+fn extensions_list() -> ExtInfo {
+    let row = |id: &str, name: &str, note: &str, icon: Option<Rc<Pixmap>>, on: bool| ExtRow { id: id.into(), name: name.into(), note: note.into(), icon, on };
+    ExtInfo::List {
+        title: "Tiện ích mở rộng".into(),
+        rows: vec![
+            row("eimadpbcbfnmbkopoojfekhnkhdbieeh", "Dark Reader", "", Some(sample_icon(0x2B2B2B)), true),
+            row("nngceckbapebfimnlniiiahkandclblb", "Bitwarden Password Manager", "", Some(sample_icon(0x175DDC)), true),
+            row("aapbdbdomjkkjkaonfhkkikfgjllcleb", "Google Dịch", "Đang tắt", None, false),
+        ],
+        empty: "Chưa có tiện ích nào".into(),
+        manage: "Quản lý tiện ích".into(),
+        store: "Tìm thêm".into(),
+    }
+}
+
+fn extensions_ask() -> ExtInfo {
+    ExtInfo::Ask {
+        icon: Some(sample_icon(0x2B2B2B)),
+        title: "Thêm “Dark Reader”?".into(),
+        intro: "Tiện ích này sẽ có thể:".into(),
+        lines: vec!["Đọc và thay đổi mọi thứ trên mọi trang web".into(), "Xem các thẻ của bạn đang mở trang nào".into()],
+        note: "Vài phần của nó (mục chuột phải, bảng bên, phím tắt) có thể chưa chạy trong SKANPro.".into(),
+        cancel: "Hủy".into(),
+        confirm: "Thêm".into(),
+    }
+}
+
+/// The puzzle button, the offer to add an extension on a store's page in
+/// each of its states, and the panel's three faces (D-079).
+#[test]
+fn the_extensions_button_panel_and_pill() {
+    for (name, dark) in [("extensions-light", false), ("extensions-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            dark,
+            accent: None,
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 560.0, 2.0);
+        shell.set_page(PageState { url: "https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh".into(), ..youtube_page() });
+        let mut clip = MemoryClipboard::default();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut press = |shell: &mut Shell, x: f32, y: f32| {
+            shell.input(Input::Move { x, y }, &mut clip);
+            shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+            shell.input(Input::Up { button: Button::Left }, &mut clip);
+            shell.take_actions()
+        };
+        let settle = |shell: &mut Shell| {
+            for _ in 0..90 {
+                shell.tick(1.0 / 60.0);
+            }
+            shell.paint();
+        };
+
+        assert!(shell.extensions_button().is_none(), "no button where extensions do not run");
+        assert!(!shell.open_extensions(extensions_list()), "nor a panel");
+        let field_before = shell.top.field_rect();
+        shell.set_extensions_button(true);
+        let button = shell.extensions_button().unwrap();
+        assert!(button.right() <= shell.menu_anchor(true).x, "left of the shield");
+        assert!(shell.top.field_rect().right() < button.x, "the pill keeps clear of it");
+
+        // The offer, on a store's page of an extension.
+        shell.set_add_pill(Some(AddPill { label: "Thêm vào SKANPro".into(), state: PillState::Offer }));
+        let pill = shell.add_pill_rect().unwrap();
+        assert!(pill.right() < button.x, "left of the puzzle button");
+        assert!(pill.w > 100.0 && pill.w < 180.0, "as wide as its words: {}", pill.w);
+        assert!(shell.top.field_rect().right() < pill.x, "the address keeps clear of it");
+        assert!(shell.top.field_rect().w <= field_before.w);
+        settle(&mut shell);
+        shell.top_pixels().save_png(dir.join(format!("{name}-offer.png"))).unwrap();
+        assert_eq!(press(&mut shell, pill.cx(), pill.cy()), vec![UiAction::AddExtension]);
+        let offer = Some(pill);
+
+        // Fetching: a bar fills the pill. It stays ours: a press there does
+        // not drag the window (and the app has nothing to do).
+        shell.set_add_pill(Some(AddPill { label: "Đang tải…".into(), state: PillState::Busy(Some(0.45)) }));
+        settle(&mut shell);
+        shell.top_pixels().save_png(dir.join(format!("{name}-fetching.png"))).unwrap();
+        let pill = shell.add_pill_rect().unwrap();
+        assert_eq!(Some(pill), offer, "the pill keeps its width, so nothing beside it moves");
+        assert_eq!(shell.region_at(pill.cx(), pill.cy()), Region::Client);
+        assert_eq!(press(&mut shell, pill.cx(), pill.cy()), vec![UiAction::AddExtension]);
+        shell.set_add_pill(Some(AddPill { label: "Đang tải…".into(), state: PillState::Busy(None) }));
+        settle(&mut shell);
+        shell.top_pixels().save_png(dir.join(format!("{name}-fetching-unknown.png"))).unwrap();
+
+        // The question: what it may do, and yes or no.
+        assert!(shell.open_extensions(extensions_ask()));
+        settle(&mut shell);
+        assert!(shell.take_panel_fresh());
+        shell.panel_pixels().save_png(dir.join(format!("{name}-ask.png"))).unwrap();
+        let parts = shell.panel_parts();
+        let at = |part: &str| parts.iter().find(|(n, _)| n == part).unwrap_or_else(|| panic!("{part} in {parts:?}")).1;
+        let (cancel, confirm) = (at("cancel"), at("confirm"));
+        assert!(cancel.right() <= confirm.x, "yes on the right");
+        assert_eq!(press(&mut shell, confirm.cx(), confirm.cy()), vec![UiAction::Extensions(ExtPart::Confirm)]);
+        assert_eq!(press(&mut shell, cancel.cx(), cancel.cy()), vec![UiAction::Extensions(ExtPart::Cancel)]);
+
+        // Added: a chip with a tick.
+        shell.set_add_pill(Some(AddPill { label: "Đã thêm".into(), state: PillState::Done }));
+        assert_eq!(shell.add_pill_rect(), offer);
+        settle(&mut shell);
+        shell.top_pixels().save_png(dir.join(format!("{name}-added.png"))).unwrap();
+
+        // The list, from the puzzle button.
+        shell.close_panel();
+        assert_eq!(press(&mut shell, button.cx(), button.cy()), vec![UiAction::ExtensionsButton]);
+        assert!(shell.open_extensions(extensions_list()));
+        assert!(!shell.shield_panel_open() && !shell.downloads_open());
+        let r = shell.panel_rect().unwrap();
+        assert!(r.y < topbar::HEIGHT && r.x < button.x);
+        settle(&mut shell);
+        assert!(shell.take_panel_fresh());
+        shell.panel_pixels().save_png(dir.join(format!("{name}-list.png"))).unwrap();
+        let parts = shell.panel_parts();
+        for (part, want) in [("row(0)", ExtPart::Row(0)), ("row(2)", ExtPart::Row(2)), ("manage", ExtPart::Manage), ("store", ExtPart::Store)] {
+            let rect = parts.iter().find(|(n, _)| n == part).unwrap_or_else(|| panic!("{part} in {parts:?}")).1;
+            assert_eq!(press(&mut shell, rect.cx(), rect.cy()), vec![UiAction::Extensions(want)], "{part}");
+        }
+        // The shield panel takes its place.
+        shell.open_panel(panel_info(true));
+        assert!(shell.shield_panel_open() && shell.extensions_open().is_none());
+
+        // Could not be added, and why.
+        assert!(shell.open_extensions(ExtInfo::Failed {
+            title: "Chưa thêm được tiện ích".into(),
+            why: "Cửa hàng không trả về tiện ích này. Có thể nó không có ở nước bạn, hoặc cửa hàng đang bận: thử lại sau.".into(),
+            close: "Đóng".into(),
+        }));
+        settle(&mut shell);
+        shell.panel_pixels().save_png(dir.join(format!("{name}-failed.png"))).unwrap();
+        let close = shell.panel_parts().into_iter().find(|(n, _)| n == "close").unwrap().1;
+        assert_eq!(press(&mut shell, close.cx(), close.cy()), vec![UiAction::Extensions(ExtPart::Close)]);
+        shell.set_add_pill(Some(AddPill { label: "Thử lại".into(), state: PillState::Retry }));
+        settle(&mut shell);
+        shell.top_pixels().save_png(dir.join(format!("{name}-retry.png"))).unwrap();
+
+        // No extensions yet.
+        let ExtInfo::List { title, empty, manage, store, .. } = extensions_list() else { unreachable!() };
+        assert!(shell.open_extensions(ExtInfo::List { title, rows: Vec::new(), empty, manage, store }));
+        settle(&mut shell);
+        shell.panel_pixels().save_png(dir.join(format!("{name}-empty.png"))).unwrap();
+
+        // Off the store's page the offer goes, and the button with the
+        // last extension.
+        shell.set_add_pill(None);
+        assert!(shell.add_pill_rect().is_none());
+        shell.set_extensions_button(false);
+        assert!(shell.extensions_button().is_none() && shell.extensions_open().is_none());
     }
 }

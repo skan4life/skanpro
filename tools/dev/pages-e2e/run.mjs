@@ -55,7 +55,7 @@ const SHIELD = {
   log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
 };
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null } = {}) {
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
@@ -73,6 +73,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     shield: page === 'settings' ? SHIELD : null,
     history: page === 'history' ? history : null,
     downloads: page === 'downloads' ? downloads : null,
+    extensions: page === 'extensions' ? extensions : null,
     update: { on: true, state: 'idle', version: '', pct: 0, current: '0.1.0' },
   };
 }
@@ -96,7 +97,7 @@ function setupBoot({ mode = 'install', theme = 'light', installed = null, lang =
   };
 }
 
-const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/setup': 'setup.html' };
+const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/setup': 'setup.html' };
 const browser = await chromium.launch();
 
 /** A page of ours, booted with `data`. */
@@ -445,6 +446,123 @@ const row = (page, id) => page.locator('.dl').filter({ has: page.locator('.name'
 {
   const { page, close } = await open('downloads', boot({ page: 'downloads', lang: 'en', downloads: { ...DOWNLOADS, items: DOWNLOADS.items.map(i => ({ ...i, status: i.status.replace('còn', 'about').replace(/,(\d)/g, '.$1') })) } }), { width: 520, height: 760 });
   await page.screenshot({ path: path.join(out, 'downloads-narrow-en.png') });
+  await close();
+}
+
+// ---------- the extensions page (D-079) ----------
+const EXTENSIONS = {
+  on: true, ready: true, looking: false,
+  items: [
+    {
+      id: 'eimadpbcbfnmbkopoojfekhnkhdbieeh', name: 'Dark Reader', version: '4.9.96',
+      description: 'Dark mode for every website. Take care of your eyes, use dark theme for night and daily browsing.',
+      enabled: true, popup: true, options: true, store: 'chrome', page: 'https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh',
+      icon: ICONS['github.com'] ?? null, perms: [V['ext.perm.all_sites']], partly: false, waiting: null,
+    },
+    {
+      id: 'jbkfoedolllekgbhcbcoahefnbanhhlh', name: 'Bitwarden Password Manager', version: '2024.12.0',
+      description: 'At home, at work, or on the go, Bitwarden easily secures all your passwords, passkeys, and sensitive information.',
+      enabled: true, popup: true, options: false, store: 'edge', page: 'https://microsoftedge.microsoft.com/addons/detail/jbkfoedolllekgbhcbcoahefnbanhhlh',
+      icon: null, perms: [V['ext.perm.all_sites'], V['ext.perm.tabs'], V['ext.perm.clipboard_write']], partly: true,
+      waiting: { version: '2025.1.0', perms: [V['ext.perm.downloads']] },
+    },
+    {
+      id: 'aapbdbdomjkkjkaonfhkkikfgjllcleb', name: 'Google Dịch', version: '2.0.16',
+      description: 'Xem bản dịch dễ dàng khi duyệt web.',
+      enabled: false, popup: true, options: true, store: 'chrome', page: 'https://chromewebstore.google.com/detail/aapbdbdomjkkjkaonfhkkikfgjllcleb',
+      icon: null, perms: [], partly: false, waiting: null,
+    },
+  ],
+};
+{
+  const { page, said, errors, close } = await open('extensions', boot({ page: 'extensions', extensions: EXTENSIONS }));
+  const card = i => page.locator('#ext-list .ext').nth(i);
+  check('extensions: a card each', (await page.locator('#ext-list .ext').count()) === 3);
+  check('extensions: the title is the page\'s', (await page.locator('h1').textContent()) === V['ext.title']);
+  check('extensions: one that is off is drawn so, its switch off', (await card(2).getAttribute('class')).includes('off') && !(await card(2).locator('.switch').isChecked()));
+  check('extensions: its options wait until it is on', await card(2).locator('.ext-options').isDisabled());
+  check('extensions: a letter where there is no icon', (await card(1).locator('.ext-icon').textContent()) === 'B');
+  check('extensions: what it may do, counted', (await card(1).locator('summary').textContent()) === V['ext.perms'].replace('{n}', '3'));
+  check('extensions: nothing asked, said so', (await card(2).locator('summary').textContent()) === V['ext.perms.none']);
+  check('extensions: the store it came from', (await card(1).locator('.quiet-link').textContent()) === V['ext.in_store.edge']);
+  check('extensions: a newer version that asks for more waits', (await card(1).locator('.ext-wait span').textContent()).startsWith(V['ext.waiting'].replace('{version}', '2025.1.0')));
+  await page.screenshot({ path: path.join(out, 'extensions-light.png') });
+
+  // The switch: says so at once, and the card stays the same card when
+  // the app answers (so the knob finishes its slide).
+  await page.evaluate(() => { document.querySelector('#ext-list .ext').__mark = 1; });
+  await card(0).locator('.switch').click();
+  const asked = (await said()).find(m => m.t === 'ext.enable');
+  check('extensions: the switch asks to turn it off', asked && asked.id === EXTENSIONS.items[0].id && asked.on === false, asked);
+  check('extensions: and the card goes grey at once', (await card(0).getAttribute('class')).includes('off'));
+  const answered = { ...EXTENSIONS, items: EXTENSIONS.items.map((e, i) => i === 0 ? { ...e, enabled: false } : e) };
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: answered }));
+  check('extensions: the app\'s answer keeps the card', await page.evaluate(() => document.querySelector('#ext-list .ext').__mark === 1));
+  check('extensions: ... and its state', !(await card(0).locator('.switch').isChecked()) && await card(0).locator('.ext-options').isDisabled());
+
+  // What it may do opens, and stays open when the card is built again.
+  await card(1).locator('summary').click();
+  check('extensions: what it may do opens', (await card(1).locator('.ext-perms li').count()) === 3);
+  const newer = { ...answered, items: answered.items.map((e, i) => i === 1 ? { ...e, description: e.description + ' Now faster.' } : e) };
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: newer }));
+  check('extensions: a card built again stays open where it was', await card(1).locator('.ext-perms').evaluate(d => d.open));
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'extensions-open.png') });
+
+  await card(1).locator('.ext-wait button').click();
+  check('extensions: "Update" says yes to the newer version', (await said()).some(m => m.t === 'ext.accept' && m.id === EXTENSIONS.items[1].id));
+  await card(2).locator('.quiet-link').evaluate(a => a.getAttribute('target'));
+  await page.click('#ext-look');
+  check('extensions: "Check for updates" asks, and waits', (await said()).some(m => m.t === 'ext.look') && await page.locator('#ext-look').isDisabled() && (await page.locator('#ext-look-text').textContent()) === V['ext.looking']);
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: { ...newer, looking: false } }));
+  check('extensions: the look over, the button is back', !(await page.locator('#ext-look').isDisabled()));
+
+  // Removing asks twice.
+  const remove = card(1).locator('.btn.danger');
+  await remove.click();
+  check('extensions: the first press of Remove says what the second does', (await remove.textContent()) === V['ext.remove.sure'] && (await remove.getAttribute('class')).includes('armed'));
+  check('extensions: ... and removes nothing yet', !(await said()).some(m => m.t === 'ext.remove'));
+  await remove.click();
+  await page.waitForTimeout(320);
+  check('extensions: the second removes it', (await said()).some(m => m.t === 'ext.remove' && m.id === EXTENSIONS.items[1].id));
+  check('extensions: its card has gone', (await page.locator('#ext-list .ext').count()) === 2);
+  check('extensions: and a note says so', (await page.locator('#toast-text').textContent()) === V['ext.removed'].replace('{name}', 'Bitwarden Password Manager'));
+  // The app's list still has it for a moment: it stays away.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: newer }));
+  check('extensions: a card being removed does not come back', (await page.locator('#ext-list .ext').count()) === 2);
+  await page.click('#ext-store');
+  check('extensions: "Find more" opens the store', (await said()).some(m => m.t === 'ext.store'));
+  check('extensions: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, said, errors, close } = await open('extensions', boot({ page: 'extensions', theme: 'dark', extensions: EXTENSIONS }), { scale: 1.5 });
+  await page.locator('#ext-list .ext').nth(1).locator('summary').click();
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'extensions-dark.png') });
+  check('extensions (dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, said, close } = await open('extensions', boot({ page: 'extensions', extensions: { on: true, ready: true, looking: false, items: [] } }));
+  check('extensions: none yet says how to add one', await page.locator('#ext-empty').isVisible() && (await page.locator('.ext-empty-how').textContent()) === V['ext.empty.how'] && !(await page.locator('#ext-lede').isVisible()));
+  check('extensions: none yet, nothing to look for updates of', !(await page.locator('#ext-look').isVisible()) && await page.locator('#ext-store').isVisible());
+  await page.click('#ext-empty-store');
+  check('extensions: ... with a way to the store', (await said()).some(m => m.t === 'ext.store'));
+  await page.screenshot({ path: path.join(out, 'extensions-empty.png') });
+  // One arrives while the page is open: it hops in.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: { ...EXTENSIONS, items: EXTENSIONS.items.slice(0, 1) } }));
+  check('extensions: one that arrives hops in, and the empty words go', (await page.locator('#ext-list .ext.arriving').count()) === 1 && !(await page.locator('#ext-empty').isVisible()));
+  await close();
+}
+{
+  const { page, close } = await open('extensions', boot({ page: 'extensions', incognito: true, extensions: { on: false, incognito: true, items: [] } }));
+  check('extensions: in incognito, said, and nothing to press', (await page.locator('#ext-off').textContent()) === V['ext.off.incognito'] && !(await page.locator('#ext-store').isVisible()) && !(await page.locator('#ext-empty').isVisible()));
+  await close();
+}
+{
+  const { page, close } = await open('extensions', boot({ page: 'extensions', lang: 'en', extensions: EXTENSIONS }), { width: 560, height: 900 });
+  await page.screenshot({ path: path.join(out, 'extensions-narrow-en.png'), fullPage: true });
   await close();
 }
 

@@ -144,7 +144,7 @@ impl App {
         self.downloads_told_at = Some(Instant::now());
         for id in tabs {
             let data = self.downloads_view(ui.shell.theme(), &self.downloads_query);
-            ui.host.eval(id, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproDownloads && window.__skanproDownloads({data});"));
+            ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproDownloads && window.__skanproDownloads({data});"));
         }
     }
 
@@ -388,7 +388,7 @@ impl App {
                 self.downloads_query = message.get("q").and_then(Value::as_str).unwrap_or("").chars().take(200).collect();
                 let Some(ui) = &self.ui else { return };
                 let data = self.downloads_view(ui.shell.theme(), &self.downloads_query);
-                ui.host.eval(tab, &format!("if (location.protocol === 'skanpro:' || location.origin === 'https://skanpro.localhost') window.__skanproDownloads && window.__skanproDownloads({data});"));
+                ui.host.eval(tab, &format!("if (location.protocol === 'skanpro:') window.__skanproDownloads && window.__skanproDownloads({data});"));
             }
             "downloads.open" => {
                 if !self.open_download(id) {

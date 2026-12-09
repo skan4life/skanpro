@@ -78,6 +78,13 @@ pub enum UserEvent {
     Frozen(TabId, bool),
     /// The updater has news (D-078).
     Update(update::News),
+    /// The worker that fetches extensions has news (D-079).
+    Extensions(Box<ext::News>),
+    /// An extension's answer from the engine: what it did with a call
+    /// (`app/extensions.rs` keeps the calls apart by number).
+    Engine(u64, ext::EngineAnswer),
+    /// Something happened in an extension's window, the one of this number.
+    Popup(u64, web::PopupEvent),
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -152,6 +159,9 @@ pub struct Args {
     /// The last part of uninstalling this folder, done by a copy of the
     /// program outside it once the program in it has ended.
     pub uninstall_finish: Option<PathBuf>,
+    /// A store of extensions on this computer (`http://127.0.0.1:PORT/store/`)
+    /// beside the Chrome Web Store and Edge Add-ons (D-079). For tests.
+    pub extension_store: Option<String>,
     /// The options as given, for starting the next version the same way
     /// (`update.rs`): all but what to open and what concerns this start
     /// alone.
@@ -171,6 +181,7 @@ fn needs_value(flag: &str) -> Option<&'static str> {
         "--wait-for" => "--wait-for needs a process id",
         "--install-to" => "--install-to needs a folder",
         "--uninstall-finish" => "--uninstall-finish needs a folder",
+        "--extension-store" => "--extension-store needs an address on this computer",
         _ => return None,
     })
 }
@@ -208,6 +219,7 @@ impl Args {
                 "--quiet" => out.quiet = true,
                 "--remove-data" => out.remove_data = true,
                 "--uninstall-finish" => out.uninstall_finish = Some(value.clone().into()),
+                "--extension-store" => out.extension_store = Some(value.clone()),
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
                 _ => {
                     out.open.push(arg);

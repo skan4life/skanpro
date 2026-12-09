@@ -7,6 +7,7 @@
 pub mod canvas;
 pub mod dockbar;
 pub mod downloadspanel;
+pub mod extpanel;
 pub mod field;
 pub mod icons;
 pub mod shieldpanel;
@@ -18,8 +19,9 @@ pub mod topbar;
 pub use canvas::RectF;
 pub use dockbar::TabView;
 pub use downloadspanel::{DownloadRow, DownloadsInfo, DownloadsPart, RowState};
+pub use extpanel::{ExtInfo, ExtPart, ExtRow};
 pub use shieldpanel::{PanelPart, ShieldInfo};
-pub use topbar::DownloadBadge;
+pub use topbar::{AddPill, DownloadBadge, PillState};
 pub use suggestbox::SuggestRow;
 pub use text::MoreFonts;
 pub use theme::{Rgba, Theme};
@@ -28,6 +30,7 @@ pub use tiny_skia::Pixmap;
 use canvas::Canvas;
 use dockbar::Dock;
 use downloadspanel::DownloadsPanel;
+use extpanel::ExtPanel;
 use field::FieldEvent;
 use shieldpanel::ShieldPanel;
 use suggestbox::SuggestBox;
@@ -139,6 +142,12 @@ pub enum UiAction {
     Update,
     /// A part of the downloads panel was pressed.
     Downloads(DownloadsPart),
+    /// The extensions button (the puzzle piece) was pressed (D-079).
+    ExtensionsButton,
+    /// "Add to SKANPro" was pressed, on an extension's page in a store.
+    AddExtension,
+    /// A part of the extensions panel was pressed.
+    Extensions(ExtPart),
     Back,
     Forward,
     Reload,
@@ -219,6 +228,14 @@ pub struct ShellOptions {
     pub floating_dock: bool,
 }
 
+/// The panels that share the window over the page: one at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Which {
+    Shield,
+    Downloads,
+    Extensions,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Band {
     Top,
@@ -247,6 +264,8 @@ pub struct Shell {
     /// The downloads panel: in the same window as SKANFkinAD's, never
     /// open at the same time.
     dl_panel: DownloadsPanel,
+    /// The extensions panel, the same.
+    ext_panel: ExtPanel,
     panel_px: Pixmap,
     panel_fresh: bool,
     panel_dirty: bool,
@@ -292,6 +311,7 @@ impl Shell {
             suggest_dirty: false,
             panel: ShieldPanel::default(),
             dl_panel: DownloadsPanel::default(),
+            ext_panel: ExtPanel::default(),
             panel_px: pixmap(1.0, 1.0, 1.0),
             panel_fresh: false,
             panel_dirty: false,
@@ -411,6 +431,7 @@ impl Shell {
         }
         self.blur_address();
         self.dl_panel.close();
+        self.ext_panel.close();
         self.panel.open_with(info, self.reduce_motion);
         let (w, h) = self.panel_size();
         self.panel_px = pixmap(w, h, self.scale);
@@ -425,6 +446,7 @@ impl Shell {
         }
         self.blur_address();
         self.panel.close();
+        self.ext_panel.close();
         self.dl_panel.open_with(info, self.reduce_motion);
         let (w, h) = self.panel_size();
         self.panel_px = pixmap(w, h, self.scale);
@@ -445,6 +467,77 @@ impl Shell {
 
     pub fn downloads_open(&self) -> bool {
         self.dl_panel.open
+    }
+
+    /// Open the extensions panel under its button (where the dock floats,
+    /// like the others), showing `info`. False where it cannot open.
+    pub fn open_extensions(&mut self, info: ExtInfo) -> bool {
+        if !self.dock.floating || !self.top.extensions {
+            return false;
+        }
+        self.blur_address();
+        self.panel.close();
+        self.dl_panel.close();
+        self.ext_panel.open_with(info, &mut self.engine, self.reduce_motion);
+        let (w, h) = self.panel_size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+        true
+    }
+
+    /// New words for the open extensions panel.
+    pub fn update_extensions(&mut self, info: ExtInfo) {
+        if self.ext_panel.open && info != self.ext_panel.info {
+            if self.ext_panel.update(info, &mut self.engine) {
+                let (w, h) = self.panel_size();
+                self.panel_px = pixmap(w, h, self.scale);
+            }
+            self.panel_dirty = true;
+        }
+    }
+
+    /// What the extensions panel shows, while it is open.
+    pub fn extensions_open(&self) -> Option<&ExtInfo> {
+        self.ext_panel.open.then_some(&self.ext_panel.info)
+    }
+
+    /// The extensions button is there (D-079).
+    pub fn set_extensions_button(&mut self, on: bool) {
+        if self.top.extensions != on {
+            self.top.extensions = on;
+            if !on {
+                self.ext_panel.close();
+            }
+            self.top.layout(self.width);
+            self.top_dirty = true;
+            self.panel_dirty = true;
+        }
+    }
+
+    /// The offer to add an extension (None: no offer).
+    pub fn set_add_pill(&mut self, pill: Option<AddPill>) {
+        if pill.as_ref() == self.top.add_pill() {
+            return;
+        }
+        let pill = pill.map(|p| {
+            let w = self.engine.width(&p.label, topbar::UPDATE_TEXT, text::SEMIBOLD, self.scale);
+            (p, w)
+        });
+        if self.top.set_add(pill, self.reduce_motion) {
+            self.top.layout(self.width);
+        }
+        self.top_dirty = true;
+    }
+
+    /// Where the extensions button is, while it is there: an extension's
+    /// window hangs under it.
+    pub fn extensions_button(&self) -> Option<RectF> {
+        self.top.extensions.then(|| self.top.rect_of(TopButton::Extensions))
+    }
+
+    /// Where the offer to add an extension is, while it is there (tests).
+    pub fn add_pill_rect(&self) -> Option<RectF> {
+        self.top.add_pill().map(|_| self.top.rect_of(TopButton::AddExtension))
     }
 
     pub fn shield_panel_open(&self) -> bool {
@@ -499,8 +592,24 @@ impl Shell {
         }
     }
 
+    fn which(&self) -> Option<Which> {
+        if self.dl_panel.open {
+            Some(Which::Downloads)
+        } else if self.ext_panel.open {
+            Some(Which::Extensions)
+        } else if self.panel.open {
+            Some(Which::Shield)
+        } else {
+            None
+        }
+    }
+
     fn panel_size(&self) -> (f32, f32) {
-        if self.dl_panel.open { self.dl_panel.size() } else { self.panel.size() }
+        match self.which() {
+            Some(Which::Downloads) => self.dl_panel.size(),
+            Some(Which::Extensions) => self.ext_panel.size(),
+            _ => self.panel.size(),
+        }
     }
 
     /// New numbers for the open panel (it keeps its place and its size).
@@ -518,16 +627,26 @@ impl Shell {
 
     /// Close whichever panel is open.
     pub fn close_panel(&mut self) {
-        if self.panel.open || self.dl_panel.open {
+        if self.panel_open() {
             self.panel.close();
             self.dl_panel.close();
+            self.ext_panel.close();
             self.panel_dirty = true;
         }
     }
 
-    /// Either panel is open.
+    /// One of the panels is open.
     pub fn panel_open(&self) -> bool {
-        self.panel.open || self.dl_panel.open
+        self.which().is_some()
+    }
+
+    /// The top bar button a panel hangs under.
+    fn panel_button(which: Option<Which>) -> TopButton {
+        match which {
+            Some(Which::Downloads) => TopButton::Downloads,
+            Some(Which::Extensions) => TopButton::Extensions,
+            _ => TopButton::Shield,
+        }
     }
 
     /// Where the panel's picture goes, in window coordinates (its shadow
@@ -537,7 +656,7 @@ impl Shell {
         if !self.panel_open() || self.hidden {
             return None;
         }
-        let button = self.top.rect_of(if self.dl_panel.open { TopButton::Downloads } else { TopButton::Shield });
+        let button = self.top.rect_of(Self::panel_button(self.which()));
         let (w, h) = self.panel_size();
         // Both panels leave the same room for their shadows.
         let right = (button.right() + 40.0).min(self.width - 6.0) + shieldpanel::MARGIN;
@@ -555,14 +674,20 @@ impl Shell {
     /// The panel's parts by name, in window coordinates (for the trace).
     pub fn panel_parts(&self) -> Vec<(String, RectF)> {
         let Some(r) = self.panel_rect() else { return Vec::new() };
-        if self.dl_panel.open {
-            return self.dl_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect.offset(r.x, r.y))).collect();
+        let named = |parts: Vec<(String, RectF)>| -> Vec<(String, RectF)> { parts.into_iter().map(|(name, rect)| (name, rect.offset(r.x, r.y))).collect() };
+        match self.which() {
+            Some(Which::Downloads) => named(self.dl_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
+            Some(Which::Extensions) => named(self.ext_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
+            _ => named(self.panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
         }
-        self.panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect.offset(r.x, r.y))).collect()
     }
 
     fn in_panel(&self, x: f32, y: f32) -> bool {
-        let inner = if self.dl_panel.open { self.dl_panel.panel() } else { self.panel.panel() };
+        let inner = match self.which() {
+            Some(Which::Downloads) => self.dl_panel.panel(),
+            Some(Which::Extensions) => self.ext_panel.panel(),
+            _ => self.panel.panel(),
+        };
         self.panel_rect().is_some_and(|r| inner.offset(r.x, r.y).contains(x, y))
     }
 
@@ -570,7 +695,7 @@ impl Shell {
     /// goes on to do what it does there (except on the shield button,
     /// whose press would only open the panel again).
     fn close_panel_for(&mut self, band: Band) -> bool {
-        let own = if self.dl_panel.open { TopButton::Downloads } else { TopButton::Shield };
+        let own = Self::panel_button(self.which());
         self.close_panel();
         let (x, y) = self.pointer;
         band == Band::Top && self.top.button_at(x, y) == Some(own)
@@ -584,6 +709,11 @@ impl Shell {
     fn downloads_part_at(&self, x: f32, y: f32) -> Option<DownloadsPart> {
         let r = self.panel_rect().filter(|_| self.dl_panel.open)?;
         self.dl_panel.part_at(x - r.x, y - r.y)
+    }
+
+    fn ext_part_at(&self, x: f32, y: f32) -> Option<ExtPart> {
+        let r = self.panel_rect().filter(|_| self.ext_panel.open)?;
+        self.ext_panel.part_at(x - r.x, y - r.y)
     }
 
     pub fn set_placeholder(&mut self, text: &str) {
@@ -753,6 +883,11 @@ impl Shell {
                     self.dl_panel.hover = part;
                     self.panel_dirty = true;
                 }
+                let part = self.ext_part_at(x, y);
+                if part != self.ext_panel.hover {
+                    self.ext_panel.hover = part;
+                    self.panel_dirty = true;
+                }
             }
             Input::Leave => {
                 if self.suggest.hover.take().is_some() {
@@ -767,6 +902,7 @@ impl Shell {
                     if button == Button::Left {
                         self.panel.pressed = self.panel_part_at(x, y);
                         self.dl_panel.pressed = self.downloads_part_at(x, y);
+                        self.ext_panel.pressed = self.ext_part_at(x, y);
                         self.panel_dirty = true;
                     }
                 }
@@ -822,6 +958,12 @@ impl Shell {
                     }
                     self.panel_dirty = true;
                 }
+                if let (Button::Left, Some(part)) = (button, self.ext_panel.pressed.take()) {
+                    if self.ext_part_at(x, y) == Some(part) {
+                        self.actions.push(UiAction::Extensions(part));
+                    }
+                    self.panel_dirty = true;
+                }
                 if button == Button::Left {
                     if let Some(b) = self.top.pressed.take() {
                         if self.top.button_at(x, y) == Some(b) {
@@ -833,6 +975,8 @@ impl Shell {
                                 TopButton::Shield => UiAction::ShieldMenu,
                                 TopButton::Downloads => UiAction::DownloadsButton,
                                 TopButton::Update => UiAction::Update,
+                                TopButton::Extensions => UiAction::ExtensionsButton,
+                                TopButton::AddExtension => UiAction::AddExtension,
                                 TopButton::Menu => UiAction::MainMenu,
                                 TopButton::Minimize => UiAction::Minimize,
                                 TopButton::Maximize => UiAction::ToggleMaximize,
@@ -933,7 +1077,9 @@ impl Shell {
         let motion_dt = if self.moving { dt } else { 0.0 };
         let top = self.top.tick(motion_dt);
         let dock = self.dock.tick(motion_dt);
-        let panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion)) | (self.dl_panel.open && self.dl_panel.tick(motion_dt, self.reduce_motion));
+        let panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion))
+            | (self.dl_panel.open && self.dl_panel.tick(motion_dt, self.reduce_motion))
+            | (self.ext_panel.open && self.ext_panel.tick(motion_dt, self.reduce_motion));
         self.panel_dirty |= panel;
         self.top_dirty |= top;
         self.dock_dirty |= dock;
@@ -966,11 +1112,12 @@ impl Shell {
             self.dock.paint(&mut canvas, &mut self.engine, &self.theme);
         }
         if self.panel_dirty {
+            let which = self.which();
             let mut canvas = Canvas::new(&mut self.panel_px, self.scale);
-            if self.dl_panel.open {
-                self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme);
-            } else {
-                self.panel.paint(&mut canvas, &mut self.engine, &self.theme);
+            match which {
+                Some(Which::Downloads) => self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                Some(Which::Extensions) => self.ext_panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                _ => self.panel.paint(&mut canvas, &mut self.engine, &self.theme),
             }
             self.panel_dirty = false;
             self.panel_fresh = true;
