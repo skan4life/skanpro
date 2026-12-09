@@ -2114,6 +2114,13 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Every switch on the page has its `.on` and `.off` words in both
   languages; `pages::every_switch_of_the_shield_has_a_row_in_settings`
   checks that each group of lists has its row, its dot and its words.
+- Rows that other work still writes the old way (a name and a `.hint`
+  side by side) are taken into the new look when the page boots: the name
+  gets the dot and the hint moves behind it. A hint written as one
+  sentence with "Bật: ..." and "Tắt: ..." in it (either first) gives the
+  two cases, ringed as above (`splitHint` in pages.js,
+  `i18n::split_on_off` for the panel). So a new setting needs no work
+  beyond its row and its hint to have its dot.
 
 ## D-102 SKANFkinAD's settings and its log live in its panel (accepted, my call; ask 7 of 2026-12-09: "cứ mỗi lần nhấn cài đặt là vô trang cài đặt của web rất phiền")
 
@@ -2136,7 +2143,9 @@ tabs should be dragged to reorder and should have their sites' icons.
 - A switch in the panel changes the setting exactly as the page does (the
   same `change_setting` and group code), so an open settings page shows
   the change at once. While blocking is off only its own switch shows, as
-  on the page.
+  on the page. Any other switch of Shield's settings that has words
+  (`settings.shield.<field>`) shows after the YouTube one by itself, so
+  one added by other work (answering cookie boxes) is not missed.
 - When the lists were last checked is read from Shield's state file once
   and kept until news or other settings (`Runtime::checked`): the panel
   asks for it on every refresh of the chrome.

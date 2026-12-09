@@ -958,8 +958,12 @@ and takes a few minutes; those runs are not counted here.
 - The new tab page's eyes no longer follow the pointer before the page is
   booted (`look()` waits for `state`): the engine's own pointer move at the
   first layout made the reduced-motion check flaky.
+- Rows other threads add the old way get their dot by themselves, and a
+  hint "Bật: ... Tắt: ..." splits into the two cases (D-101); any other
+  Shield switch with words shows in the panel (D-102).
 - Windows smoke test: the panel section walks the new faces (31 to 31d).
-- Tests: `cargo test --workspace` passed (156 app, 120 core, 38 Shield, 38
-  UI); clippy clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh`
-  all passed three times in a row; `tools/dev/mini-e2e.sh` 0 failed;
-  `tools/dev/smoke-linux.sh` 90 of 90.
+  Run 54 (48350941716) at 022aff9, merged with 0.4.7 (1b346d2).
+- Tests after the merge with 0.4.7: `cargo test --workspace` passed (166
+  app, 122 core, 38 Shield, 44 UI); clippy clean on Linux, Windows and
+  macOS; `tools/dev/pages-e2e.sh` all passed; `tools/dev/mini-e2e.sh` 0
+  failed; `tools/dev/smoke-linux.sh` 90 of 90.
