@@ -49,7 +49,7 @@ jobs:
   # is the same for every system: it is made once, on the cheapest machine,
   # and handed to the builds, which ship it beside the program.
   pack:
-    if: inputs.target != 'measure' && inputs.target != 'youtube'
+    if: inputs.target != 'measure'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -172,7 +172,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   youtube:
-    if: inputs.target == 'youtube'
+    needs: pack
+    if: ${{ !cancelled() && inputs.target == 'youtube' }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
@@ -182,13 +183,26 @@ jobs:
           shared-key: windows
       - name: Build
         run: cargo build --release -p skanpro --bin skanpro --example bare
-      # Shield's data pack the last Windows build left, beside the program.
+      # Shield's data pack, made for this run, beside the program; if its
+      # making failed, the one the last Windows build left (a Windows run
+      # that stopped early leaves none: run 35).
       - name: Fetch Shield's data pack
+        id: pack
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: shield-pack
+          path: target/release/shield
+      - name: Or the last Windows build's
+        if: steps.pack.outcome != 'success'
         shell: bash
         run: |
           git fetch -q --depth 1 origin dist-windows
-          mkdir -p out
           git archive FETCH_HEAD shield | tar -x -C target/release
+      - name: The pack
+        shell: bash
+        run: |
+          mkdir -p out
           ls target/release/shield | head
       # (PowerShell 7, as the smoke test: Invoke-RestMethod -NoProxy.)
       - name: Measure
