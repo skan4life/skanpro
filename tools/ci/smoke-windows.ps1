@@ -3561,8 +3561,8 @@ Check "switching it on brings in both sign-ins (their passwords opened with the 
 Check "... from the browser used last, which it then follows" (WaitFor 5 { (FollowSettings) -match '"follow"\s*:\s*true' -and (FollowSettings) -match ('"follow_from"\s*:\s*"' + $fakeBrowser + '/Default"') }) "settings.json: $(FollowSettings)"
 Start-Sleep -Milliseconds 600
 Shot "follow-1-settings"
-$pinsKept = "$(Get-Content (Join-Path $script:folder 'pins.json') -Raw -ErrorAction Ignore)"
-Check "... the bar's links pinned, not the link inside a folder on it" ($pinsKept -like "*login.html*" -and $pinsKept -like "*menu.html*" -and $pinsKept -notlike "*long.html*") "pins.json: $pinsKept"
+function PinsKept { "$(Get-Content (Join-Path $script:folder 'pins.json') -Raw -ErrorAction Ignore)" -replace '\s+', ' ' }
+Check "... the bar's links pinned and kept at once, not the link inside a folder on it" (WaitFor 3 { (PinsKept) -like "*login.html*" -and (PinsKept) -like "*menu.html*" -and (PinsKept) -notlike "*long.html*" }) "pins.json: $(PinsKept)"
 $vaultFile = Join-Path $script:folder "passwords.vault"
 $vaultText = if (Test-Path $vaultFile) { [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($vaultFile)) } else { "" }
 $stateText = "$(Get-Content (Join-Path $script:folder 'follow.json') -Raw -ErrorAction Ignore)"
@@ -3577,8 +3577,7 @@ StartWatched "follow-2" 9342 @("$site/long.html")
 Check "at the next start SKANPro looks by itself: the changed password, the new page, the bar" (WaitFor 15 { (Last "follow-look") -match "^$fakeBrowser added 0 updated 1 removed 0 waiting 1 locked 0 failed 0 whole true visits 1 pinned 1 unpinned 1$" }) (FollowSaid)
 Check "... with nothing put in front of the page" (@(Lines "pw-box").Count -eq 0) (FollowSaid)
 Check "... the sign-in taken out there goes here at a second look, seconds later" (WaitFor 25 { (Last "follow-look") -match "^$fakeBrowser added 0 updated 0 removed 1 waiting 0 " }) (FollowSaid)
-$pinsKept = "$(Get-Content (Join-Path $script:folder 'pins.json') -Raw -ErrorAction Ignore)"
-Check "... the link taken off the bar is no longer pinned, the new one is" ($pinsKept -like "*zoom.html*" -and $pinsKept -like "*menu.html*" -and $pinsKept -notlike "*login.html*") "pins.json: $pinsKept"
+Check "... the link taken off the bar is no longer pinned, the new one is" (WaitFor 3 { (PinsKept) -like "*zoom.html*" -and (PinsKept) -like "*menu.html*" -and (PinsKept) -notlike "*login.html*" }) "pins.json: $(PinsKept)"
 Go "skanpro://passwords#import"
 Check "(the passwords page, its import sheet open)" (WaitFor 10 { (Title) -eq "$(Word 'passwords.title') - SKANPro" }) (State)
 Start-Sleep -Seconds 1

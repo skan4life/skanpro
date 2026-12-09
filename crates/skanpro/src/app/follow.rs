@@ -256,6 +256,11 @@ impl App {
                 *self.follow_state() = state;
                 if done.pinned + done.unpinned > 0 {
                     self.pins_changed();
+                    // Kept now, not a second later as a pin pressed by hand:
+                    // `follow.json` (written next) says these are pinned,
+                    // and a pin it knows of that is missing counts as one
+                    // the person took away, never brought back.
+                    self.save_pins();
                 }
                 done
             }
