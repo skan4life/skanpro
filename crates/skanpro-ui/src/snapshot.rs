@@ -437,6 +437,9 @@ fn suggestions_under_the_address_bar() {
     assert_eq!(shell.take_actions(), vec![UiAction::Pick(1)]);
     assert!(!shell.address_focused());
     assert!(shell.suggest_rect().is_none());
+    // Gone, they keep no picture.
+    shell.paint();
+    assert!(shell.suggest_pixels().width() <= 2 && shell.suggest_pixels().height() <= 2);
     // A click on the third row.
     shell.focus_address();
     shell.set_suggestions(rows.clone());
@@ -529,6 +532,9 @@ fn the_shield_panel() {
         shell.input(Input::Up { button: Button::Left }, &mut clip);
         assert_eq!(shell.take_actions(), vec![]);
         assert!(!shell.panel_open());
+        // Closed, it keeps no picture.
+        shell.paint();
+        assert!(shell.panel_pixels().width() <= 2 && shell.panel_pixels().height() <= 2);
         // A press on a tab closes it and still switches.
         shell.set_tabs(&sample_tabs(), Some(TabId(2)));
         shell.open_panel(panel_info(true));

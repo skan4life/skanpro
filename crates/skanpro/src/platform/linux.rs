@@ -372,6 +372,10 @@ pub fn focus_went_to_page(_window: &Window) -> bool {
     false
 }
 
+/// Only used where the dock floats (Windows): here the shell's surface
+/// covers the whole window.
+pub fn fill_below(_window: &Window, _top: u32, _colour: u32) {}
+
 /// The dock floats over the page only on Windows so far; here it keeps its
 /// strip under the page, and there is never an overlay window.
 pub enum Overlay {}

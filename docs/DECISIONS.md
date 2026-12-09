@@ -1773,3 +1773,41 @@ tabs should be dragged to reorder and should have their sites' icons.
   placed, the plates, the settings row in its three states) and the
   Windows smoke test (the test store's theme: offered, asked, colours on
   the screen, the picture placed, kept over a restart, removed).
+
+## D-083 What SKANPro keeps of its own pictures: only what shows (accepted, owner asked)
+
+- The owner's condition for any cut on YouTube (2026-12-08): everything
+  keeps its best quality, "otherwise leave it as it is". Measured first
+  (RESEARCH 11.2, run 48249759713): on a playing video SKANPro's renderer
+  is the engine's alone and Edge's (after a collection 287.8, 291.0 and
+  284.9 MB), the video plays at the same quality with no frame dropped,
+  and SKANPro and its engine together use less than Edge (365.1 against
+  372.8 MB). What SKANPro adds is its own process, 20.2 MB against
+  3.7 to 7.5 for a bare host of the same engine, plus about 3 MB in the
+  engine's main process. Of the 20 MB: Shield's lists (about 9.5 MB
+  live; cutting them would block less, so they stay) and a 2.5 MB picture
+  of the whole window, which on the owner's maximised full-HD window is
+  about 7.9 MB.
+- That picture is softbuffer's surface: one bitmap the size of the
+  window. Where the dock floats in a window of its own (Windows, D-064),
+  the shell draws only the top bar into the main window; the rest of the
+  bitmap held one flat colour that the page covers. The surface is now
+  the top bar alone (1920 x 38 pixels: 0.3 MB), and the colour that shows
+  before a page covers the window is painted by the system
+  (`platform::fill_below`, a brush on the window's own drawing context,
+  after each full present). Where the dock keeps a strip (Linux, macOS)
+  nothing changes.
+- The pictures of what is not shown go: the panel under the top bar
+  (SKANFkinAD, downloads, extensions) keeps no picture while closed, and
+  the suggestions under the address bar none while there are none; each
+  floating window (`Overlay`) lets its copy go when hidden. A picture is
+  made again when it shows (a fraction of a millisecond). The system keeps
+  its own copy of what a layered window shows, so nothing flickers.
+  0.5 to 1 MB each at 100 % on a full-HD screen, more on denser ones.
+- Not done, and why: Shield's lists stay whole (they are what blocks);
+  the engine's own processes are the engine's (equal to Edge's, and
+  WebView2 offers no knob that does not cost quality); the dock's own
+  window keeps its picture, since it is always shown and animates.
+- Checks: snapshot tests (a closed panel and an empty list of suggestions
+  keep no picture), the Windows smoke test, and the YouTube measurement
+  again (`build.yml` target `youtube`).

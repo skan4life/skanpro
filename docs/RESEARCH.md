@@ -1147,8 +1147,8 @@ the numbers settled; one round, the same pages for all.
 - YouTube showed every browser on that machine its check for robots
   instead of a video, so the YouTube row is that page, not playback.
   Servo also drew the page wrongly. SKANPro's 63 MB more than Edge there
-  is to be looked into (our own process with Shield's engine, our
-  scripts).
+  was that page and its timing, not SKANPro: on a video that plays, the
+  same engine alone, SKANPro and Edge use the same (section 11.2).
 - The owner's numbers on his PC (Task Manager, one YouTube video playing,
   2026-12-08): the WebView2 group 603 to 685 MB (renderer 399 to 422,
   GPU 111 to 149), his Edge with its own tabs 2008 MB at the same time.
@@ -1211,7 +1211,8 @@ WebView2 158.0.4370.45):
   Shield, 349.9 MB without; all of SKANPro and the engine 480.1 MB with,
   488.5 MB without. Shield's share of YouTube's memory is lost in the
   noise; the 60 to 75 MB that SKANPro's renderer had over Edge's and
-  Chrome's (section 11, table) does not come from Shield. The video began
+  Chrome's (section 11, table) does not come from Shield (nor from
+  SKANPro: section 11.2 measures none on a playing video). The video began
   2.4 s after its page with Shield (2 frames dropped of 501), 1.0 s
   without (0 of 609): the 1 to 3 s that uBlock's rule against the wait
   costs (D-061).
@@ -1220,3 +1221,61 @@ WebView2 158.0.4370.45):
   failed without reaching the test server and without Shield blocking it
   (`kept-out` has no line for it, `served.txt` no request). Not explained
   yet; watched in the next runs.
+
+### 11.2 A YouTube video playing: SKANPro, the engine alone, Edge (run 48249759713)
+
+`build.yml` with `target=youtube` (script `tools/ci/measure-youtube.ps1`,
+results on the branch `dist-youtube`: `youtube.log`, `youtube.csv`, a
+picture and the engine's own memory account per browser and round),
+2026-12-09, hosted Windows Server 2025 (8 GB, no GPU), WebView2 and Edge
+158.0.4370.45, commit 676b9a6 (0.4.3 plus the measuring tools). The same
+video (`dQw4w9WgXcQ`), the same viewport (1000 x 622, what SKANPro's
+`--window-size 1000x660` leaves the page), started as a click would,
+advertisements skipped (none came); 25 s to settle, then three samples
+10 s apart; two rounds, the order reversed in the second. Four browsers:
+
+- `skanpro`: SKANPro as shipped (Shield, its scripts, extensions on).
+- `bare`: `crates/skanpro/examples/bare.rs`, the same engine in a window
+  with nothing of ours (wry, the same environment flags).
+- `parts`: `bare` with SKANPro's page script, extensions on and a
+  request filter that only looks (what Shield costs the engine, without
+  Shield's lists).
+- `edge`: Microsoft Edge, a fresh profile, the window sized to the same
+  viewport.
+
+Medians over six samples, private working set (MB):
+
+| | Total | Video's renderer | Engine main | GPU | Our process | Dropped frames |
+|---|---|---|---|---|---|---|
+| SKANPro | 365.1 | 269.9 | 34.9 | 10.4 | 20.2 | 0 of 1186 |
+| engine alone | 352.0 | 275.2 | 31.9 | 10.8 | 5.5 | 0 of 1136 |
+| engine + our parts | 359.8 | 282.5 | 33.6 | 10.6 | 3.8 | 0 of 1144 |
+| Edge | 372.8 | 264.6 | 58.0 | 11.5 | | 0 of 1139 |
+
+- The same quality everywhere: 854 x 480 ("large", what YouTube picks for
+  that viewport), video ahead by 47 to 69 s, no frame dropped.
+- The renderer is the engine's, whatever hosts it: the engine's own
+  account just after a collection (memory-infra dump, `private_footprint`)
+  gave 287.8 MB for SKANPro's renderer, 291.0 for the engine alone, 284.9
+  for Edge's. Sample to sample a renderer moves by 5 to 10 MB as the video
+  buffers; the first sample of a round is often 70 MB higher (the page
+  still settling).
+- Edge's main process uses 58 MB where WebView2's uses 32 to 35: Edge's
+  own browser features. SKANPro's main process is 3 MB over the bare
+  host's: the request filter and the extensions (`parts` is in between).
+- What SKANPro adds is its own process: 20.2 MB, against 3.7 (round 1)
+  and 7.5 MB (round 2) for the bare host. Regions (VirtualQueryEx and
+  QueryWorkingSetEx, `tools/ci/regions.cs`): 18.6 to 18.9 MB private in
+  the working set, of it one heap region of 8.5 MB (Shield's lists: the
+  engine holds about 9.5 MB live once built, 31 MB at the peak of the
+  build, given back) and one of 2.5 MB: softbuffer's bitmap of the whole
+  window (1000 x 660 x 4 bytes; `CreateDIBSection` with no file section is
+  private memory). On the owner's maximised full-HD window that bitmap is
+  about 7.9 MB, though only the top bar's 38 rows of it are ever shown
+  where the dock floats (D-083).
+- The engine's own account (`tools/dev/memory-dump.py`): how to read it is
+  in TESTING.md. Collected with `Tracing.start` (category
+  `disabled-by-default-memory-infra`, `memoryDumpConfig.triggers` empty,
+  `transferMode` `ReportEvents`) and `Tracing.requestMemoryDump`, on the
+  browser's DevTools socket (`/json/version`); one process's dump can come
+  in several events.

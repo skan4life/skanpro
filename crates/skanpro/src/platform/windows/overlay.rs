@@ -128,6 +128,11 @@ impl Overlay {
             return;
         }
         self.visible = on;
+        if !on {
+            // A hidden window keeps no copy of its pixels: the next
+            // present makes one again (the system keeps what it shows).
+            self.surface = None;
+        }
         let flag = if on { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW };
         unsafe {
             let _ = SetWindowPos(self.hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | flag);

@@ -1345,3 +1345,34 @@ pub fn focus_went_to_page(window: &Window) -> bool {
         None => true,
     }
 }
+
+/// Paint the window from `top` (pixels) down in one colour (0x00RRGGBB):
+/// what shows where no page covers the window yet. The system paints it,
+/// so the shell keeps no picture of that part (`present.rs`).
+pub fn fill_below(window: &Window, top: u32, colour: u32) {
+    use windows::Win32::Foundation::COLORREF;
+    use windows::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject, FillRect, GetDC, ReleaseDC};
+    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+    let Some(hwnd) = hwnd_of(window) else { return };
+    let mut area = RECT::default();
+    // SAFETY: plain calls on our own window; the brush and the window's
+    // drawing context are given back before returning.
+    unsafe {
+        if GetClientRect(hwnd, &mut area).is_err() {
+            return;
+        }
+        area.top = top.min(i32::MAX as u32) as i32;
+        if area.top >= area.bottom {
+            return;
+        }
+        let dc = GetDC(Some(hwnd));
+        if dc.is_invalid() {
+            return;
+        }
+        // (COLORREF is 0x00BBGGRR.)
+        let brush = CreateSolidBrush(COLORREF((colour & 0xFF) << 16 | (colour & 0xFF00) | (colour >> 16 & 0xFF)));
+        FillRect(dc, &area, brush);
+        let _ = DeleteObject(brush.into());
+        ReleaseDC(Some(hwnd), dc);
+    }
+}

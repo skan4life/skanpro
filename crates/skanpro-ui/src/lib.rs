@@ -330,18 +330,23 @@ impl Shell {
         self.dock.resize(width, &mut self.engine, scale);
         self.top_px = pixmap(width, topbar::HEIGHT, scale);
         self.dock_px = pixmap(width, self.dock.height(), scale);
-        let (w, h) = self.suggest.size(self.top.field_full().w);
-        self.suggest_px = pixmap(w, h, scale);
-        let (w, h) = self.panel_size();
-        self.panel_px = pixmap(w, h, scale);
+        self.suggest_px = self.suggest_picture();
+        self.panel_px = if self.panel_open() {
+            let (w, h) = self.panel_size();
+            pixmap(w, h, scale)
+        } else {
+            pixmap(1.0, 1.0, 1.0)
+        };
         self.dirty();
     }
 
     fn dirty(&mut self) {
         self.top_dirty = true;
         self.dock_dirty = true;
-        self.suggest_dirty = !self.suggest.rows.is_empty();
-        self.panel_dirty = self.panel_open();
+        // (A pending repaint stays: for a panel that just closed, it is
+        // what lets its picture go.)
+        self.suggest_dirty |= !self.suggest.rows.is_empty();
+        self.panel_dirty |= self.panel_open();
     }
 
     /// The fonts for emoji and for scripts the UI font lacks have been
@@ -546,8 +551,9 @@ impl Shell {
         if self.reduce_motion {
             self.top.settle_downloads();
         }
-        if !badge.shown {
+        if !badge.shown && self.dl_panel.open {
             self.dl_panel.close();
+            self.panel_dirty = true;
         }
         self.top_dirty = true;
         self.panel_dirty |= self.dl_panel.open;
@@ -776,9 +782,18 @@ impl Shell {
         self.suggest.rows = rows;
         self.suggest.selected = None;
         self.suggest.hover = None;
-        let (w, h) = self.suggest.size(self.top.field_full().w);
-        self.suggest_px = pixmap(w, h, self.scale);
+        self.suggest_px = self.suggest_picture();
         self.suggest_dirty = true;
+    }
+
+    /// A picture the size of the suggestions, or a dot while there are
+    /// none: what is not shown keeps no memory.
+    fn suggest_picture(&self) -> Pixmap {
+        if self.suggest.rows.is_empty() {
+            return pixmap(1.0, 1.0, 1.0);
+        }
+        let (w, h) = self.suggest.size(self.top.field_full().w);
+        pixmap(w, h, self.scale)
     }
 
     /// Where the suggestions' picture goes, in window coordinates (its
@@ -1104,20 +1119,27 @@ impl Shell {
         }
         if self.panel_dirty {
             let which = self.which();
-            let mut canvas = Canvas::new(&mut self.panel_px, self.scale);
-            match which {
-                Some(Which::Downloads) => self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme),
-                Some(Which::Extensions) => self.ext_panel.paint(&mut canvas, &mut self.engine, &self.theme),
-                _ => self.panel.paint(&mut canvas, &mut self.engine, &self.theme),
+            if which.is_none() {
+                // Closed: its picture goes (it comes back when one opens).
+                self.panel_px = pixmap(1.0, 1.0, 1.0);
+            } else {
+                let mut canvas = Canvas::new(&mut self.panel_px, self.scale);
+                match which {
+                    Some(Which::Downloads) => self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                    Some(Which::Extensions) => self.ext_panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                    _ => self.panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                }
+                self.panel_fresh = true;
             }
             self.panel_dirty = false;
-            self.panel_fresh = true;
         }
         if self.suggest_dirty {
-            let mut canvas = Canvas::new(&mut self.suggest_px, self.scale);
-            self.suggest.paint(&mut canvas, &mut self.engine, &self.theme, self.top.field_full().w);
+            if !self.suggest.rows.is_empty() {
+                let mut canvas = Canvas::new(&mut self.suggest_px, self.scale);
+                self.suggest.paint(&mut canvas, &mut self.engine, &self.theme, self.top.field_full().w);
+                self.suggest_fresh = true;
+            }
             self.suggest_dirty = false;
-            self.suggest_fresh = true;
         }
         self.top_dirty = false;
         self.dock_dirty = false;

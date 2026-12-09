@@ -796,6 +796,41 @@ Windows only (the engines of the Mac and Linux do not run them).
   ID WHY`, `theme-off`; the extensions panel's `ext-panel open` line says
   face `theme` when it asks about one.
 
+## Measuring memory on Windows (RESEARCH 11)
+
+Both are `build.yml` targets, dispatched by hand like the smoke test, and
+each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
+
+- `target=measure` (`tools/ci/measure-memory.ps1`): SKANPro of the last
+  preview build beside Edge, Chrome and Servo, just opened, five tabs, a
+  YouTube page. Results on the branch `dist-measure`.
+- `target=youtube` (`tools/ci/measure-youtube.ps1`, run under PowerShell
+  7: `Invoke-RestMethod -NoProxy` does not exist in 5.1): one video
+  playing in SKANPro as built from the dispatched commit, in the engine
+  alone (`cargo build --release --example bare`), in the engine with our
+  page script, extensions and a request filter (`bare --extensions
+  --script page.js --filter`), and in Edge, at the same viewport. Per
+  browser and round: three samples (processes by kind, private working
+  set, the page's own metrics, the video's size, quality, frames and
+  dropped frames), the regions of our process and of the video's renderer
+  by kind (`tools/ci/regions.cs`: private, mapped, image; committed, in
+  the working set, private), the engine's own memory account and a
+  picture. Results on the branch `dist-youtube`: `youtube.log` (the
+  tables at its end), `youtube.csv`, `<browser>-<round>-dump.jsonl.gz`.
+  Each browser gets its own DevTools port on 127.0.0.1: SKANPro through
+  the environment and the engine's policy key (removed once it started),
+  the others by their arguments.
+- Reading an account: `python3 -I tools/dev/memory-dump.py [--depth N]
+  [--process renderer] [--min MB] FILE.jsonl.gz...` prints each process's
+  private footprint and the engine's allocators (V8, PartitionAlloc,
+  Skia, the GPU, ...), the pieces of one process merged.
+- Fetch a file: `gh api 'repos/skan4life/skanpro/contents/youtube.log?ref=dist-youtube'
+  -H 'Accept: application/vnd.github.raw'`; list the branch with
+  `gh api repos/skan4life/skanpro/git/trees/dist-youtube`.
+- Numbers to compare are medians of samples, never one sample: a
+  renderer playing a video moves by 5 to 10 MB as it buffers, and the
+  first sample of a round is often 70 MB higher.
+
 ## Windows build by hand
 ```
 cargo build --release -p skanpro --target x86_64-pc-windows-gnu
