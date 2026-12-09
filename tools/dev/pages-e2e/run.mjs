@@ -499,7 +499,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   });
   await page.evaluate(d => window.__skanproBoot(d), older);
   const oldRow = page.locator('#older');
-  check('dots: a row written the old way gets its dot, and its hint goes behind it', await oldRow.locator('.dot').isVisible() && (await oldRow.locator('.hint').count()) === 0 && (await oldRow.getAttribute('data-info')) === 'settings.test_older');
+  check('dots: a row written the old way gets its dot, and its hint goes behind it', await oldRow.locator('.dot').isVisible() && !(await oldRow.locator('.hint').isVisible()) && (await oldRow.locator('.hint').textContent()).startsWith('Thử') && (await oldRow.getAttribute('data-info')) === 'settings.test_older');
   await oldRow.locator('.dot').click();
   const cases = await page.locator('#bubble .case').allTextContents();
   check('... and "Off: ... On: ..." in its hint become the two cases, on first, off ringed', cases.length === 2 && cases[0].includes('có thêm một điều') && cases[1].includes('mọi thứ như cũ') && (await page.locator('#bubble .tag.now').textContent()) === STRINGS.vi['settings.info.off'] && (await page.locator('#bubble p').textContent()) === 'Thử cách viết cũ.', cases);

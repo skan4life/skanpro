@@ -850,7 +850,8 @@
 
   // A row written as before D-100 (name and hint side by side, as other
   // work may still add them) is taken into the new look: its name gets
-  // the dot and its hint moves behind it.
+  // the dot and its hint moves behind it (kept in the page, hidden, for
+  // whatever reads it there).
   function adoptRows() {
     document.querySelectorAll('.group > .row:not([data-info])').forEach(function (row) {
       var hint = row.querySelector('.hint[data-i18n]');
@@ -860,7 +861,7 @@
       if (!name) return;
       name.classList.add('name');
       row.dataset.info = key;
-      hint.remove();
+      hint.hidden = true;
     });
   }
 
