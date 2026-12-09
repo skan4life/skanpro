@@ -217,14 +217,11 @@ pub struct PasswordSettings {
     /// The profile followed (`edge/Default`), as `import::find` names it;
     /// empty: the one browsed in last, chosen at the next look.
     pub follow_from: String,
-    /// The person answered the offer to follow (yes or never): it is not
-    /// put to them again.
-    pub follow_asked: bool,
 }
 
 impl Default for PasswordSettings {
     fn default() -> Self {
-        Self { offer: true, fill: true, follow: false, follow_from: String::new(), follow_asked: false }
+        Self { offer: true, fill: true, follow: false, follow_from: String::new() }
     }
 }
 
@@ -663,7 +660,7 @@ mod tests {
         assert!(!s.passwords.offer && s.passwords.fill);
         assert!(s.set("passwords.fill", json!("yes")).is_err());
         // Following another browser is off until asked for (D-113).
-        assert!(!s.passwords.follow && s.passwords.follow_from.is_empty() && !s.passwords.follow_asked);
+        assert!(!s.passwords.follow && s.passwords.follow_from.is_empty());
         s.set("passwords.follow", json!(true)).unwrap();
         assert!(s.passwords.follow);
         // A file from before has none: both on.

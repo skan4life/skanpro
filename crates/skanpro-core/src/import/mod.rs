@@ -80,14 +80,6 @@ pub struct Source {
     root: PathBuf,
 }
 
-impl Source {
-    /// The browser's everyday name, without the maker: "Edge", "Chrome",
-    /// "Firefox". For a short line such as the offer's question.
-    pub fn short_name(&self) -> &'static str {
-        ["Microsoft ", "Google ", "Mozilla "].iter().find_map(|maker| self.name.strip_prefix(maker)).unwrap_or(self.name)
-    }
-}
-
 fn profile_id(browser: &str, dir: &std::path::Path) -> String {
     format!("{browser}/{}", dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
 }
@@ -317,7 +309,6 @@ mod tests {
         assert_eq!(ids, ["edge/Default", "firefox/x.default"]);
         let edge = &found[0];
         assert_eq!((edge.name, edge.profile.as_str(), edge.passwords, edge.locked, edge.lock, edge.history), ("Microsoft Edge", "Duy", 2, 1, Some(Lock::AppBound), 3));
-        assert_eq!(edge.short_name(), "Edge");
         let taken = take(edge, What { passwords: true, history: true, ..What::default() }, &keys, 1);
         assert_eq!(taken.logins.len(), 1);
         assert_eq!(taken.locked, 1);

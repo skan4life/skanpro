@@ -1297,22 +1297,21 @@ minutes; those runs are not counted here.
 - Built (D-113): the import page is now "Nhập dữ liệu trình duyệt" with
   passwords, bookmarks and history ticks; the bookmarks bar comes in as
   pinned shortcuts; "Nhập mỗi lần khởi động" (`passwords.follow`, on the
-  passwords page and in settings) follows one profile: a look 3 s after
+  import page and in settings' new part "Nhập dữ liệu") follows one
+  profile: a look 3 s after
   the start, every 30 minutes and when the window comes back after 2
   minutes, skipped when its files did not change; new and changed
   sign-ins, new pages and the bar's links follow; a sign-in taken out
   there goes at a second whole look 10 s later; what the person saved,
-  changed or took out here is theirs. Windows: the save bubble (an arrow
-  in place of the key) offers it once a few seconds after a start, with
-  what it would bring; "Không" never asks again.
+  changed or took out here is theirs. SKANPro never asks by itself: a
+  bubble offering it after a start was built, then taken out at the
+  owner's word ("đừng có spam người dùng thấy phiền").
 - Checked: `cargo test --workspace`, clippy for Linux, Windows and macOS,
-  pages-e2e (every new check passed; the two eyes checks that failed are
-  the new tab page thread's), snapshots `passwords-*-follow.png` looked at
-  (the browser's short name and the counts fit). Windows smoke section
-  11b written (TESTING, "Bringing in another browser at every start"):
-  an Edge profile made on the runner with DPAPI and AES-GCM as Edge keeps
-  it.
+  pages-e2e (every new check passed; the two eyes checks that fail fail
+  the same on 1d93f67, the new tab page thread's), smoke-linux. Windows
+  smoke section 11b written (TESTING, "Bringing in another browser at
+  every start"): an Edge profile made on the runner with DPAPI and
+  AES-GCM as Edge keeps it, switched on from settings.
 - Not done: Google sign-in (above); sync between two computers (the owner
   needs none: "nếu có tôi cũng đâu cần đồng bộ", and he keeps neither
-  OneDrive nor Google Drive); the offer on macOS and Linux (no window
-  over the page there yet).
+  OneDrive nor Google Drive).

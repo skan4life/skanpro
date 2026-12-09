@@ -2972,10 +2972,10 @@ tabs should be dragged to reorder and should have their sites' icons.
   used last first. The bookmarks bar's links become pinned shortcuts
   (D-093), in its order; folders on the bar are left out (a pin is one
   page); http(s) only; never more than pins allow.
-- "Nhập mỗi lần khởi động" (`passwords.follow`, off by default): SKANPro
-  looks at the chosen profile (or the one used last) 3 s after the start,
-  every 30 minutes, and when its window comes back after 2 minutes or
-  more, on a thread of its own. The size and time of the profile's files
+- "Nhập mỗi lần khởi động" (`passwords.follow`, off by default): once
+  switched on, SKANPro looks at the chosen profile (or the one used
+  last) 3 s after the start, every 30 minutes, and when its window comes
+  back after 2 minutes or more, on a thread of its own. The size and time of the profile's files
   are kept (`follow.json`): when nothing changed nothing is read. Pages
   come in from the last one brought on; new links on the bar are pinned,
   links taken off the bar are unpinned, a pin the person took out stays
@@ -2990,13 +2990,15 @@ tabs should be dragged to reorder and should have their sites' icons.
   changed there later; a sign-in saved or edited here is the person's.
   Which sign-ins came from where is kept inside the sealed vault, not in
   a file of its own. Switching it off forgets that, and what came stays.
-- The offer: a few seconds after a start, if another browser on the PC
-  has something, the save bubble (with an arrow in place of the key) asks
-  "Mang dữ liệu từ Edge sang?" with what it would bring, "Mang sang",
-  "Để sau", "Không". Once a start at most; "Không" never again; it gives
-  way to a password bubble or list. Windows only for now (where SKANPro
-  draws over the page); on macOS and Linux the switch is on the
-  passwords page and in settings.
+- SKANPro never asks by itself. A bubble offering it once after a start
+  was built and taken out the same night: the owner wants it in settings
+  and nothing more ("để trong setting có phần nhập dữ liệu từ edge hoặc
+  chrom qua nhé, đừng có spam người dùng thấy phiền"). Settings have a
+  part of their own for it, "Nhập dữ liệu", in the list at the side:
+  "Nhập từ Edge, Chrome và trình duyệt khác" opens the import page, and
+  the switch "Nhập dữ liệu mỗi lần khởi động" turns following on (the
+  profile used last, chosen at the first look). The same switch, with
+  the choice of profile, is on the import page.
 - Not a sync between computers: that needs a place both can reach. Asked,
   the owner said he needs none (he keeps neither OneDrive nor Google
   Drive, 2026-12-10). What is here follows one profile on this PC, one

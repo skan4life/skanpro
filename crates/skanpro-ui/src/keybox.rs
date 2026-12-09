@@ -31,10 +31,8 @@ pub struct KeyRow {
 pub enum KeyView {
     /// The accounts for the field the person is in, under that field.
     Pick { rows: Vec<KeyRow>, manage: String },
-    /// After a sign-in: keep the password? (`Icon::Key`.) The same bubble
-    /// offers to bring things in from another browser (D-113,
-    /// `Icon::Download`).
-    Save { icon: Icon, title: String, user: String, dots: String, save: String, later: String, never: String },
+    /// After a sign-in: keep the password?
+    Save { title: String, user: String, dots: String, save: String, later: String, never: String },
 }
 
 /// The parts that can be pressed.
@@ -230,7 +228,7 @@ impl KeyBox {
         }
         match view {
             KeyView::Pick { rows, manage } => self.paint_pick(canvas, engine, theme, rows, manage),
-            KeyView::Save { icon, title, user, dots, save, later, never } => self.paint_save(canvas, engine, theme, *icon, [title, user, dots, save, later, never]),
+            KeyView::Save { title, user, dots, save, later, never } => self.paint_save(canvas, engine, theme, [title, user, dots, save, later, never]),
         }
     }
 
@@ -269,25 +267,19 @@ impl KeyBox {
         engine.draw(canvas, manage, r.x + 42.0, r.cy(), 13.0, REGULAR, theme.ink2, Some(r.w - 50.0));
     }
 
-    fn paint_save(&self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme, icon: Icon, words: [&String; 6]) {
+    fn paint_save(&self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme, words: [&String; 6]) {
         let [title, user, dots, save, later, never] = words;
         let p = self.panel();
-        // The key (or the arrow) on a round tile of the accent, then the
-        // question.
+        // The key on a round tile of the accent, then the question.
         canvas.circle(p.x + 30.0, p.y + 30.0, 16.0, theme.accent.alpha(if theme.dark { 0.3 } else { 0.16 }));
-        icons::draw(canvas, icon, RectF::new(p.x + 14.0, p.y + 14.0, 32.0, 32.0), 17.0, theme.accent.mix(theme.ink, 0.25));
+        icons::draw(canvas, Icon::Key, RectF::new(p.x + 14.0, p.y + 14.0, 32.0, 32.0), 17.0, theme.accent.mix(theme.ink, 0.25));
         engine.draw(canvas, title, p.x + 56.0, p.y + 30.0, 14.5, SEMIBOLD, theme.ink, Some(p.w - 70.0));
         // What would be kept: the name and the password's dots.
         let card = RectF::new(p.x + 14.0, p.y + 56.0, p.w - 28.0, 42.0);
         canvas.rrect(card, 11.0, theme.hover);
-        // The right-hand words take what they need (at most a third and a
-        // bit); the left-hand ones get the rest.
-        let dw = if dots.is_empty() { 0.0 } else { engine.width(dots, 13.0, SEMIBOLD, canvas.scale).min(card.w * 0.36) };
-        let gap = if dw > 0.0 { 10.0 } else { 0.0 };
-        engine.draw(canvas, user, card.x + 12.0, card.cy(), 13.0, REGULAR, theme.ink, Some(card.w - 24.0 - dw - gap));
-        if dw > 0.0 {
-            engine.draw(canvas, dots, card.right() - 12.0 - dw, card.cy(), 13.0, SEMIBOLD, theme.ink2, Some(dw + 1.0));
-        }
+        engine.draw(canvas, user, card.x + 12.0, card.cy(), 13.0, REGULAR, theme.ink, Some(card.w * 0.58));
+        let dw = engine.width(dots, 13.0, SEMIBOLD, canvas.scale).min(card.w * 0.36);
+        engine.draw(canvas, dots, card.right() - 12.0 - dw, card.cy(), 13.0, SEMIBOLD, theme.ink2, Some(dw + 1.0));
         let (save_r, later_r, never_r) = self.save_buttons();
         // "Never for this site", quiet, on the left.
         self.back(canvas, theme, KeyPart::Never, never_r, 10.0);
@@ -335,7 +327,7 @@ mod tests {
     fn the_bubble_has_its_three_answers_and_a_press_sinks_and_comes_back() {
         let mut b = KeyBox::default();
         let words = |s: &str| s.to_string();
-        b.show(KeyView::Save { icon: Icon::Key, title: words("Save?"), user: words("ann"), dots: words("••••"), save: words("Save"), later: words("Later"), never: words("Never") }, 0.0, false);
+        b.show(KeyView::Save { title: words("Save?"), user: words("ann"), dots: words("••••"), save: words("Save"), later: words("Later"), never: words("Never") }, 0.0, false);
         let parts: Vec<KeyPart> = b.parts().into_iter().map(|(p, _)| p).collect();
         assert_eq!(parts, vec![KeyPart::Save, KeyPart::Later, KeyPart::Never]);
         let (_, save) = b.parts()[0];

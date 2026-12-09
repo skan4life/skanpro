@@ -51,7 +51,7 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
     mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
-    passwords: { offer: true, fill: true, follow: false, follow_from: '', follow_asked: false },
+    passwords: { offer: true, fill: true, follow: false, follow_from: '' },
     zoom: { default: 100, per_site: true },
   };
 }
@@ -1462,9 +1462,18 @@ function pw(more = {}) {
   check('settings: the passwords part has its two switches, on', await page.locator('[data-setting="passwords.offer"]').isChecked() && await page.locator('[data-setting="passwords.fill"]').isChecked());
   await page.locator('[data-setting="passwords.fill"]').click();
   check('settings: a switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.fill' && m.value === false));
-  check('settings: importing on every start is there, off', (await page.locator('[data-setting="passwords.follow"]').count()) === 1 && !(await page.locator('[data-setting="passwords.follow"]').isChecked()));
-  check('settings: ... beside the way to the import page', (await page.locator('a[href="passwords#import"]').count()) === 1);
   await page.screenshot({ path: path.join(out, 'settings-passwords.png') });
+  // Bringing things in from Edge or Chrome (D-113): a part of its own, in
+  // the list at the side; SKANPro never asks by itself.
+  check('settings: importing has a part of its own, in the list at the side', (await page.locator('a.nav[href="#import"]').count()) === 1 && (await page.locator('#import h2').textContent()) === STRINGS.vi['settings.import']);
+  check('settings: ... with the way to the import page', (await page.locator('#import a[href="passwords#import"]').count()) === 1 && (await page.locator('#import .row .name').first().textContent()) === STRINGS.vi['settings.passwords.import']);
+  check('settings: ... and importing on every start, off', (await page.locator('#import [data-setting="passwords.follow"]').count()) === 1 && !(await page.locator('[data-setting="passwords.follow"]').isChecked()));
+  await page.locator('a.nav[href="#import"]').click();
+  await page.waitForTimeout(500);
+  await page.locator('#import [data-setting="passwords.follow"]').click();
+  check('settings: ... whose switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.follow' && m.value === true));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, 'settings-import.png') });
   await close();
 }
 

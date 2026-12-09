@@ -342,7 +342,6 @@ impl App {
             return;
         }
         trace::note(&format!("pw-list\t{}", rows.len()));
-        self.follow_offer_gone();
         self.tell_known(id, &origin);
         self.passwords.field = Some(Field { tab: id, origin, rect });
         if let Some(ui) = &mut self.ui {
@@ -355,7 +354,7 @@ impl App {
     /// For the trace: where the box's parts are (window coordinates,
     /// logical pixels), so that a test can press them. Places only, never
     /// a name or a password.
-    pub(super) fn trace_keys(&self) {
+    fn trace_keys(&self) {
         if !trace::on() {
             return;
         }
@@ -416,7 +415,6 @@ impl App {
         let site = vault::host_of(&sent.origin).trim_start_matches("www.").to_string();
         let update = matches!(sent.offer, Offer::Update(_));
         let view = KeyView::Save {
-            icon: skanpro_ui::icons::Icon::Key,
             title: self.i18n.tf(if update { "pw.update.title" } else { "pw.save.title" }, &[("site", &site)]),
             user: if sent.user.is_empty() { self.i18n.t("pw.no_user").to_string() } else { sent.user.clone() },
             dots: dots(&sent.pass),
@@ -425,7 +423,6 @@ impl App {
             never: self.i18n.t("pw.never").to_string(),
         };
         trace::note(&format!("pw-offer\t{}", if update { "update" } else { "save" }));
-        self.follow_offer_gone();
         self.passwords.field = None;
         self.passwords.offer = Some(sent);
         if let Some(ui) = &mut self.ui {
@@ -473,7 +470,6 @@ impl App {
                 self.hide_accounts();
                 self.open_internal("passwords");
             }
-            KeyPart::Save | KeyPart::Later | KeyPart::Never if self.passwords.follow.offer.is_some() => self.follow_answer(part),
             KeyPart::Save | KeyPart::Later | KeyPart::Never => {
                 let Some(sent) = self.passwords.offer.take() else { return };
                 if let Some(ui) = &mut self.ui {
@@ -534,13 +530,6 @@ impl App {
         if self.passwords.offer.as_ref().is_some_and(|s| s.tab == id) {
             trace::note("pw-answer\taway");
             self.close_offer();
-        }
-        if self.passwords.follow.offer.is_some() {
-            self.follow_offer_gone();
-            if let Some(ui) = &mut self.ui {
-                ui.shell.hide_keys();
-            }
-            self.paint(false);
         }
     }
 

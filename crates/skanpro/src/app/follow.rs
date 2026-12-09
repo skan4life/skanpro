@@ -1,9 +1,9 @@
-//! Following another browser, the window's side (D-113): the one offer to
-//! do it (the shell's bubble, once, a few seconds after the start), the
-//! looks at that browser's profile (a few seconds after each start, when
-//! the window comes back to the front after a while, every half hour),
-//! and what each look brings in: sign-ins into the vault, pages into the
-//! history, the bookmarks bar into the pins.
+//! Following another browser, the window's side (D-113): once it is
+//! switched on (in settings or on the import page; SKANPro never asks by
+//! itself), the looks at that browser's profile (a few seconds after each
+//! start, when the window comes back to the front after a while, every
+//! half hour), and what each look brings in: sign-ins into the vault,
+//! pages into the history, the bookmarks bar into the pins.
 //!
 //! A look reads nothing when the profile's files are as they were (their
 //! sizes and times), and runs on a thread of its own. Nothing leaves the
@@ -11,9 +11,7 @@
 
 use super::passwords::PwNews;
 use super::*;
-use skanpro_core::import::{self, follow::State, Source, Taken, What};
-use skanpro_ui::icons::Icon;
-use skanpro_ui::{KeyPart, KeyView, RectF};
+use skanpro_core::import::{self, follow::State, Taken, What};
 
 /// The first look after the start: late enough not to slow it.
 const FIRST_LOOK: Duration = Duration::from_secs(3);
@@ -29,8 +27,6 @@ const SETTLE: Duration = Duration::from_secs(10);
 
 /// What the threads bring back. Its `Debug` names the kind only.
 pub enum FollowNews {
-    /// The profile worth offering, if any.
-    Offer(Option<Box<Source>>),
     /// The profile's files are as at the last look.
     Same,
     /// A look's harvest: the profile's id, its files' mark, what came out.
@@ -42,7 +38,6 @@ pub enum FollowNews {
 impl std::fmt::Debug for FollowNews {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            FollowNews::Offer(..) => "Offer",
             FollowNews::Same => "Same",
             FollowNews::Took(..) => "Took",
             FollowNews::Gone => "Gone",
@@ -59,10 +54,6 @@ pub(super) struct Following {
     looking: bool,
     /// When the last look ended.
     last: Option<Instant>,
-    /// The profile the bubble offers to follow, while it is up.
-    pub(super) offer: Option<Source>,
-    /// The offer was made (or looked for) in this run: once a run at most.
-    offered: bool,
     /// What the last look brought, for the passwords page.
     report: Option<Value>,
     /// The next look reads everything, whatever the files' stamp says.
@@ -70,9 +61,9 @@ pub(super) struct Following {
 }
 
 impl App {
-    /// The window is up: the first look (or the offer) comes in a moment.
+    /// The window is up: the first look, when following, comes in a moment.
     pub(super) fn follow_start(&mut self) {
-        if !self.incognito {
+        if !self.incognito && self.settings.passwords.follow {
             self.passwords.follow.at = Some(Instant::now() + FIRST_LOOK);
         }
     }
@@ -81,16 +72,11 @@ impl App {
         self.passwords.follow.at
     }
 
-    /// The time for a look (or for the offer) has come.
+    /// The time for a look has come.
     pub(super) fn follow_due(&mut self) {
         self.passwords.follow.at = None;
-        if self.incognito || self.passwords.follow.looking {
-            return;
-        }
-        if self.settings.passwords.follow {
+        if !self.incognito && !self.passwords.follow.looking && self.settings.passwords.follow {
             self.follow_look();
-        } else if !self.settings.passwords.follow_asked && !self.passwords.follow.offered && self.can_offer_to_follow() {
-            self.follow_find_offer();
         }
     }
 
@@ -102,11 +88,6 @@ impl App {
         }
         let soon = Instant::now() + Duration::from_secs(1);
         f.at = Some(f.at.map_or(soon, |at| at.min(soon)));
-    }
-
-    /// Where the bubble can be drawn over the page (Windows so far).
-    fn can_offer_to_follow(&self) -> bool {
-        self.ui.as_ref().is_some_and(|ui| ui.keys_overlay.is_some())
     }
 
     fn follow_state(&mut self) -> &mut State {
@@ -123,94 +104,12 @@ impl App {
         self.writer.write(path, bytes);
     }
 
-    // ----- the offer -----
-
-    fn follow_find_offer(&mut self) {
-        self.passwords.follow.offered = true;
-        self.passwords.follow.looking = true;
-        let proxy = self.proxy.clone();
-        std::thread::spawn(move || {
-            let found = import::find(&import::Env::from_system());
-            let best = import::pick(&found).cloned().map(Box::new);
-            let _ = proxy.send_event(UserEvent::Passwords(PwNews::Follow(FollowNews::Offer(best))));
-        });
-    }
-
-    /// The bubble: bring things in from that browser, now and from then on?
-    fn offer_to_follow(&mut self, source: Source) {
-        // One bubble at a time: a list under a field or an offer to save
-        // a password is about what the person is doing now.
-        if !self.can_offer_to_follow() || self.ui.as_ref().is_some_and(|ui| ui.shell.keys_view().is_some()) {
-            return;
-        }
-        let mut bits = Vec::new();
-        if source.bookmarks > 0 {
-            bits.push(self.i18n.tf("follow.offer.bookmarks", &[("n", &source.bookmarks.to_string())]));
-        }
-        let openable = source.passwords.saturating_sub(source.locked);
-        if openable > 0 {
-            bits.push(self.i18n.tf("follow.offer.passwords", &[("n", &openable.to_string())]));
-        }
-        if source.history > 0 {
-            bits.push(self.i18n.t("follow.offer.history").to_string());
-        }
-        let view = KeyView::Save {
-            icon: Icon::Download,
-            title: self.i18n.tf("follow.offer.title", &[("browser", source.short_name())]),
-            // What would come over, and on the right, quieter, whose
-            // profile it is when the browser names one.
-            user: bits.join(" · "),
-            dots: source.profile.clone(),
-            save: self.i18n.t("follow.offer.yes").to_string(),
-            later: self.i18n.t("pw.later").to_string(),
-            never: self.i18n.t("follow.offer.no").to_string(),
-        };
-        trace::note(&format!("follow-offer\t{}", source.browser));
-        self.passwords.follow.offer = Some(source);
-        if let Some(ui) = &mut self.ui {
-            ui.shell.show_keys(view, RectF::new(0.0, 0.0, 0.0, 0.0));
-        }
-        self.trace_keys();
-        self.paint(false);
-    }
-
-    /// Another view took the bubble's place: as "later".
-    pub(super) fn follow_offer_gone(&mut self) {
-        if self.passwords.follow.offer.take().is_some() {
-            trace::note("follow-answer\taway");
-        }
-    }
-
-    /// The person answered the bubble.
-    pub(super) fn follow_answer(&mut self, part: KeyPart) {
-        let Some(source) = self.passwords.follow.offer.take() else { return };
-        if let Some(ui) = &mut self.ui {
-            ui.shell.hide_keys();
-        }
-        trace::note(&format!("follow-answer\t{}", match part {
-            KeyPart::Save => "yes",
-            KeyPart::Never => "never",
-            _ => "later",
-        }));
-        match part {
-            KeyPart::Save => self.follow_set(&source.id),
-            KeyPart::Never => {
-                let before = self.settings.clone();
-                self.settings.passwords.follow_asked = true;
-                self.settings_changed(&before);
-            }
-            _ => {}
-        }
-        self.paint(false);
-    }
-
-    /// Follow this profile (`""`: none) from now on: asked for in the
-    /// bubble or on the passwords page.
+    /// Follow this profile (`""`: none) from now on: asked for on the
+    /// import page.
     pub(super) fn follow_set(&mut self, id: &str) {
         let before = self.settings.clone();
         self.settings.passwords.follow = !id.is_empty();
         self.settings.passwords.follow_from = id.to_string();
-        self.settings.passwords.follow_asked = true;
         self.settings_changed(&before);
         // (`apply_settings` looks, or forgets, from here.)
         self.boot_passwords_pages();
@@ -283,13 +182,6 @@ impl App {
     pub(super) fn on_follow_news(&mut self, news: FollowNews) {
         let now = Instant::now();
         match news {
-            FollowNews::Offer(source) => {
-                self.passwords.follow.looking = false;
-                match source {
-                    Some(source) if !self.settings.passwords.follow && !self.settings.passwords.follow_asked => self.offer_to_follow(*source),
-                    _ => trace::note("follow-offer\tnone"),
-                }
-            }
             FollowNews::Same => {
                 trace::note("follow-look\tsame");
                 self.follow_looked(now);
