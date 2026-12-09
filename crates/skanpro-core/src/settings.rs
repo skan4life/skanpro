@@ -224,6 +224,11 @@ pub struct Settings {
     /// that the page seems to run up to the window's edge (D-092). Off: it
     /// keeps the theme's colour. A theme from the store keeps its own.
     pub top_follows_page: bool,
+    /// The pinned shortcuts stay out in the top bar, as a bookmarks bar
+    /// does (D-093). Off: they wait out of sight and come out when the
+    /// pointer comes to the bar. Ctrl+Shift+B turns it on and off, as in
+    /// Chrome.
+    pub pins_always: bool,
     /// Search engine id, see `omnibox::ENGINES`.
     pub search_engine: String,
     /// Reopen the previous tabs at startup.
@@ -263,6 +268,7 @@ impl Default for Settings {
             dock_tuck: true,
             reduce_motion: false,
             top_follows_page: true,
+            pins_always: false,
             search_engine: "google".into(),
             restore_session: true,
             sleep_tabs: true,
@@ -414,6 +420,16 @@ mod tests {
         s.set("top_follows_page", json!(false)).unwrap();
         assert!(!s.top_follows_page);
         assert!(s.set("top_follows_page", json!("#fff")).is_err());
+    }
+
+    #[test]
+    fn the_pins_wait_out_of_sight_until_asked_to_stay() {
+        let older: Settings = serde_json::from_str(r#"{"top_follows_page":false}"#).unwrap();
+        assert!(!older.pins_always);
+        let mut s = Settings::default();
+        s.set("pins_always", json!(true)).unwrap();
+        assert!(s.pins_always);
+        assert!(s.set("pins_always", json!(1)).is_err());
     }
 
     #[test]

@@ -220,7 +220,10 @@ impl App {
                     let _ = proxy.send_event(UserEvent::Lens(tab, Box::new(lens::Step::Fetched(ready, at))));
                 });
             }
-            _ => self.lens_cut(tab, at),
+            // The engine said no address (or a picture of its own kind):
+            // the page is asked where the picture is, and a picture's own
+            // address, if it names one, is tried before the cut.
+            _ => self.lens_cut(tab, at, menu.target == menus::Target::Image),
         }
     }
 
@@ -229,20 +232,36 @@ impl App {
             lens::Step::Fetched(Some(ready), _) | lens::Step::Ready(Some(ready)) => self.lens_open(tab, ready),
             lens::Step::Fetched(None, at) => {
                 trace::note("lens\tnot-fetched");
-                self.lens_cut(tab, at);
+                self.lens_cut(tab, at, false);
             }
-            lens::Step::Placed(answer) => self.lens_capture(tab, answer),
+            lens::Step::Placed(answer, fetch) => match lens::named_address(&answer).filter(|_| fetch) {
+                Some(address) => {
+                    trace::note("lens\tnamed-by-page");
+                    let proxy = self.proxy.clone();
+                    lens::fetch(address, move |bytes| {
+                        let ready = bytes.and_then(lens::prepare);
+                        let _ = proxy.send_event(UserEvent::Lens(tab, Box::new(lens::Step::FetchedNamed(ready, answer))));
+                    });
+                }
+                None => self.lens_capture(tab, answer),
+            },
+            lens::Step::FetchedNamed(Some(ready), _) => self.lens_open(tab, ready),
+            lens::Step::FetchedNamed(None, answer) => {
+                trace::note("lens\tnot-fetched");
+                self.lens_capture(tab, answer);
+            }
             lens::Step::Ready(None) => trace::note("lens-failed\tnothing to send"),
         }
     }
 
     /// Ask the page where the picture under the click is: it is cut out of
-    /// what the page shows.
-    fn lens_cut(&mut self, tab: TabId, at: (f32, f32)) {
+    /// what the page shows, unless (`fetch`) the page names a picture's
+    /// address that gives the picture itself.
+    fn lens_cut(&mut self, tab: TabId, at: (f32, f32), fetch: bool) {
         let Some(ui) = &self.ui else { return };
         let proxy = self.proxy.clone();
         ui.host.ask_page(tab, &lens::rect_question(at.0, at.1), move |answer| {
-            let _ = proxy.send_event(UserEvent::Lens(tab, Box::new(lens::Step::Placed(answer))));
+            let _ = proxy.send_event(UserEvent::Lens(tab, Box::new(lens::Step::Placed(answer, fetch))));
         });
     }
 
