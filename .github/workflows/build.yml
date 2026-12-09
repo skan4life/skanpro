@@ -14,6 +14,10 @@
 # pages (tools/ci/measure-memory.ps1) and leaves its findings on the branch
 # `dist-measure`. (It lives here because a workflow can only be started by
 # hand once the default branch knows it.)
+# `youtube` builds SKANPro and the engine alone in a window
+# (crates/skanpro/examples/bare.rs) and measures what each, and Edge, takes
+# for one YouTube video playing (tools/ci/measure-youtube.ps1); findings on
+# the branch `dist-youtube`.
 name: build
 
 on:
@@ -22,7 +26,7 @@ on:
       target:
         description: "Which system to build for"
         type: choice
-        options: [windows, macos, all, measure]
+        options: [windows, macos, all, measure, youtube]
         default: windows
       settle:
         description: "measure: seconds each browser is given before it is measured"
@@ -45,7 +49,7 @@ jobs:
   # is the same for every system: it is made once, on the cheapest machine,
   # and handed to the builds, which ship it beside the program.
   pack:
-    if: inputs.target != 'measure'
+    if: inputs.target != 'measure' && inputs.target != 'youtube'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -71,7 +75,7 @@ jobs:
     # Without the pack the build is still worth having: the smoke test says
     # that it is missing.
     needs: pack
-    if: ${{ !cancelled() && inputs.target != 'macos' && inputs.target != 'measure' }}
+    if: ${{ !cancelled() && inputs.target != 'macos' && inputs.target != 'measure' && inputs.target != 'youtube' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -109,7 +113,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   macos:
-    if: inputs.target != 'windows' && inputs.target != 'measure'
+    if: inputs.target != 'windows' && inputs.target != 'measure' && inputs.target != 'youtube'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -164,5 +168,34 @@ jobs:
         if: always()
         shell: bash
         run: ./tools/ci/publish.sh dist-measure out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  youtube:
+    if: inputs.target == 'youtube'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+      - name: Build
+        run: cargo build --release -p skanpro --bin skanpro --example bare
+      # Shield's data pack the last Windows build left, beside the program.
+      - name: Fetch Shield's data pack
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin dist-windows
+          mkdir -p out
+          git archive FETCH_HEAD shield | tar -x -C target/release
+          ls target/release/shield | head
+      - name: Measure
+        shell: powershell
+        run: ./tools/ci/measure-youtube.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Rounds 2
+      - name: Publish to dist-youtube
+        if: always()
+        shell: bash
+        run: ./tools/ci/publish.sh dist-youtube out
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
