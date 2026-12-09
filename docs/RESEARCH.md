@@ -1158,7 +1158,7 @@ What WebView2 offers ([ICoreWebView2_3](https://learn.microsoft.com/en-us/micros
 
 - `MemoryUsageTargetLevel` LOW for a view that is not shown: SKANPro has
   set it since D-066 (`platform::set_in_front`).
-- `TrySuspend` (D-075, not built yet): "similar to putting a tab to sleep
+- `TrySuspend` (D-075, built; D-077: only busy pages): "similar to putting a tab to sleep
   in the Edge browser". It pauses the page's timers and animations,
   minimises the renderer's CPU, and "allows the operating system to reuse
   the memory that was used by the renderer process". The controller's
@@ -1179,3 +1179,44 @@ next download". SKANPro sets `ResultFilePath` itself (D-073), so it finds
 the folder as Windows names it (`SHGetKnownFolderPath(FOLDERID_Downloads)`,
 which follows a Downloads folder moved to another drive) and makes it when
 missing (D-076).
+
+### 11.1 Freezing measured, and Shield's share on YouTube (run 24)
+
+Windows run 24 (48188251156, commit 9799a39, hosted Windows Server 2025,
+WebView2 158.0.4370.45):
+
+- Freezing every tab out of sight (D-075 as first built, after 20 s in
+  the test): coming back to a frozen tab took 48 and 35 ms from the key to
+  the page drawn again, against 22, 30 and 29 ms for a tab that was not
+  frozen (`tab-back`). Nothing was loaded again. But the two real sites
+  out of sight (VnExpress, Wikipedia) cost next to nothing before they
+  were frozen: the whole engine used 47 ms of processor time in 10 s
+  (0.5 % of one processor) and 120.6 MB private; with both frozen, 94 ms
+  and 176.9 MB. The page out of sight is already slowed by the engine
+  (timers at most once a second, then once a minute) and asked for less
+  memory (D-066), so freezing a quiet page saves nothing that shows.
+- Chrome freezes a tab hidden and silent for more than five minutes only
+  when it is "CPU-intensive" (Energy Saver on), unless it does calls,
+  drives a device or holds a Web Lock or IndexedDB connection that blocks
+  others; its threshold is set "to freeze approximately 10% of background
+  tabs", and tabs allowed to show notifications were first left out
+  ([Chrome's blog](https://developer.chrome.com/blog/freezing-on-energy-saver),
+  [intent to ship](https://groups.google.com/a/chromium.org/g/blink-dev/c/OVoSqEhtpNI)).
+  Edge's sleeping tabs freeze any tab after 2 hours by default, with a
+  list of exceptions (sound, capture, WebUSB, Web Locks, ...;
+  [Edge FAQ](https://techcommunity.microsoft.com/t5/articles/sleeping-tabs-faq/td-p/1705434)).
+  SKANPro follows Chrome (D-077).
+- YouTube's watch page with Shield on and with Shield paused on the site,
+  the same video, one start each: the renderer 356.3 MB private with
+  Shield, 349.9 MB without; all of SKANPro and the engine 480.1 MB with,
+  488.5 MB without. Shield's share of YouTube's memory is lost in the
+  noise; the 60 to 75 MB that SKANPro's renderer had over Edge's and
+  Chrome's (section 11, table) does not come from Shield. The video began
+  2.4 s after its page with Shield (2 frames dropped of 501), 1.0 s
+  without (0 of 609): the 1 to 3 s that uBlock's rule against the wait
+  costs (D-061).
+- One check failed for the first time in run 24 and passed in run 23:
+  after Shield was paused on the test site, the test page's picture
+  failed without reaching the test server and without Shield blocking it
+  (`kept-out` has no line for it, `served.txt` no request). Not explained
+  yet; watched in the next runs.

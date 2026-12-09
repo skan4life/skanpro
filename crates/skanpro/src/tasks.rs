@@ -107,6 +107,50 @@ impl Sampler {
     }
 }
 
+/// Which pages out of sight keep the processor busy, from two looks at the
+/// engine's processes some seconds apart. Chrome freezes a hidden tab only
+/// when it is busy like this (its "freezing on Energy Saver"); a quiet one
+/// costs next to nothing and may be waiting for a message to show.
+pub struct Busy {
+    last: HashMap<u32, (Instant, u64)>,
+}
+
+impl Busy {
+    pub fn new() -> Self {
+        Self { last: HashMap::new() }
+    }
+
+    /// For each page out of sight (by its main frame), the share of one
+    /// processor that its process used since the last look; the first look
+    /// at a process only notes where it stands. A process that also serves
+    /// a page in sight, or anything not named in `hidden`, says nothing
+    /// about the hidden pages and is left out.
+    pub fn shares(&mut self, procs: &[ProcessUse], hidden: &[u32], now: Instant) -> Vec<(u32, f64)> {
+        let mut out: Vec<(u32, f64)> = Vec::new();
+        for p in procs.iter().filter(|p| p.kind == Kind::Page) {
+            let before = self.last.insert(p.pid, (now, p.cpu));
+            let Some((then, used)) = before else { continue };
+            if p.frames.is_empty() || !p.frames.iter().all(|frame| hidden.contains(frame)) {
+                continue;
+            }
+            let wall = now.duration_since(then).as_secs_f64() * 1e7;
+            if wall <= 0.0 || p.cpu < used {
+                continue;
+            }
+            let share = (p.cpu - used) as f64 / wall;
+            for frame in &p.frames {
+                match out.iter_mut().find(|(f, _)| f == frame) {
+                    Some((_, most)) => *most = most.max(share),
+                    None => out.push((*frame, share)),
+                }
+            }
+        }
+        let alive: Vec<u32> = procs.iter().map(|p| p.pid).collect();
+        self.last.retain(|pid, _| alive.contains(pid));
+        out
+    }
+}
+
 /// The page's data: one row per process, the biggest first (SKANPro's own
 /// first of all), and the tabs that sleep.
 pub fn rows(procs: &[ProcessUse], tabs: &[TabLine], sampler: &mut Sampler, now: Instant) -> Value {
@@ -169,6 +213,32 @@ mod tests {
         assert_eq!(rows[1]["cpu"], Value::Null, "no share before a second sample");
         assert_eq!(v["memory"], 400u64 << 20);
         assert_eq!(v["asleep"], json!(["Ngủ"]));
+    }
+
+    #[test]
+    fn a_hidden_page_is_busy_only_by_its_own_process() {
+        let mut busy = Busy::new();
+        let t0 = Instant::now();
+        let t1 = t0 + Duration::from_secs(10);
+        // 10: hidden and busy; 11: hidden and quiet; 12 shares a process
+        // with 13, which is in sight; the GPU serves everybody.
+        let first = [proc(1, Kind::Page, &[10], 0, 0), proc(2, Kind::Page, &[11], 0, 0), proc(3, Kind::Page, &[12, 13], 0, 0), proc(4, Kind::Gpu, &[10, 11], 0, 0)];
+        assert!(busy.shares(&first, &[10, 11, 12], t0).is_empty(), "the first look only notes");
+        // Over ten seconds: 3 s of processor time (30 %), 0.01 s, 5 s, 9 s.
+        let second = [
+            proc(1, Kind::Page, &[10], 0, 30_000_000),
+            proc(2, Kind::Page, &[11], 0, 100_000),
+            proc(3, Kind::Page, &[12, 13], 0, 50_000_000),
+            proc(4, Kind::Gpu, &[10, 11], 0, 90_000_000),
+        ];
+        let shares = busy.shares(&second, &[10, 11, 12], t1);
+        let of = |frame: u32| shares.iter().find(|(f, _)| *f == frame).map(|(_, s)| *s);
+        assert!((of(10).unwrap() - 0.30).abs() < 1e-9, "{shares:?}");
+        assert!((of(11).unwrap() - 0.001).abs() < 1e-9, "{shares:?}");
+        assert_eq!(of(12), None, "its process also serves a page in sight");
+        // A process that went away is forgotten.
+        busy.shares(&second[..1], &[10], t1);
+        assert_eq!(busy.last.len(), 1);
     }
 
     #[test]

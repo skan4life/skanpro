@@ -67,7 +67,10 @@ pub enum UserEvent {
     /// Finished downloads whose files are no longer where they were saved
     /// (looked for away from the main thread: a disk may be asleep).
     Missing(Vec<u64>),
-    /// The engine froze a hidden tab's page (true), or would not (D-075).
+    /// The engine's processes, measured, to see which hidden pages keep the
+    /// processor busy (D-077).
+    Busy(Vec<tasks::ProcessUse>),
+    /// The engine froze a hidden tab's page (true), or would not (D-077).
     Frozen(TabId, bool),
 }
 

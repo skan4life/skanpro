@@ -1412,3 +1412,31 @@ tabs should be dragged to reorder and should have their sites' icons.
 - The dock's steps aside are traced as `dock-tuck` (`tucked`, `shown`,
   `peek`, with why), not as `dock`: the tests read the last `dock` line as
   where the tabs are (correction to D-070).
+
+## D-077 Only a busy tab out of sight is frozen (accepted, replaces D-075's freezing of every tab out of sight)
+
+- Run 24 measured D-075 as first built (RESEARCH.md 11.1): coming back to
+  a frozen tab takes 35 to 48 ms against 22 to 30 ms, which no one sees,
+  but quiet pages out of sight cost next to nothing, so freezing them
+  saved nothing, while it stops what they do in the background (a chat
+  page waiting for messages, a page that keeps its numbers up to date).
+  The owner's condition (D-075): only where nothing gets worse.
+- Now, as Chrome does: a tab out of sight and silent for 5 minutes is
+  frozen only when its page keeps the processor busy, at least 2 % of one
+  processor since the last look. While a tab out of sight could still be
+  frozen, the app measures the engine's processes every 30 s
+  (`GetProcessExtendedInfos`, the task manager's source); a page's share
+  is its renderer process's, and a process that also serves a page in
+  sight says nothing (never frozen). A tab that plays sound, is in the
+  mini player or still loads is not frozen; the engine itself refuses a
+  page that is in a call or holds a Web Lock.
+- The time out of sight counts from when a tab fell silent or left the
+  mini player. This makes the 30-minute sleep start later for such a tab,
+  never sooner. With "Cho thẻ nền ngủ" off, nothing is frozen either.
+- WebKit (macOS, Linux) cannot say which process serves which page, and
+  has no freezing: nothing is frozen there.
+- Trace: `tab-cpu <index> <percent>` for each tab judged, `tab-frozen
+  <index> yes|no`. Checks: unit test of the shares; Windows smoke (a page
+  whose worker works 30 ms in every 100 is frozen, a quiet page on another
+  site is not, the frozen one comes back without loading and goes on);
+  Linux smoke (nothing is frozen).

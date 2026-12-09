@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Busy</title>
+<style>body { font: 16px system-ui, sans-serif; margin: 40px; }</style>
+</head>
+<body>
+<h1>A page that keeps the processor busy</h1>
+<p>A worker works for 30 ms out of every 100, whether the page is in sight or
+not, and the title says how many rounds it has done. A frozen page's worker
+stops, and goes on where it was when the page is shown again.</p>
+<script>
+(function () {
+  var source = 'var rounds = 0;' +
+    'function work() { var end = Date.now() + 30; while (Date.now() < end) {} rounds++; postMessage(rounds); setTimeout(work, 70); }' +
+    'work();';
+  var worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+  worker.onmessage = function (e) { document.title = 'Busy ' + e.data; };
+})();
+</script>
+</body>
+</html>

@@ -43,11 +43,16 @@ const MIN_SIZE: (u32, u32) = (480, 320);
 const SAVE_DELAY: Duration = Duration::from_secs(2);
 /// How often hidden tabs are looked at for sleep.
 const SLEEP_CHECK: Duration = Duration::from_secs(30);
-/// A tab out of sight this long is frozen (D-075): its page stops using the
-/// processor and the system may reuse its memory, and nothing is reloaded
-/// when it is shown again. The tabs a person goes back and forth between
-/// are never out of sight this long.
+/// A tab out of sight and silent this long is frozen if its page keeps the
+/// processor busy (D-077, Chrome's rule): it stops using the processor and
+/// nothing is reloaded when it is shown again. The tabs a person goes back
+/// and forth between are never out of sight this long.
 const FREEZE_AFTER: Duration = Duration::from_secs(5 * 60);
+/// Busy: at least this share of one processor over the last look. Quiet
+/// pages out of sight use a tenth of that or less (run 24: two news and
+/// encyclopedia pages, 0.5 % for the whole engine), and freezing them saved
+/// nothing; a chat page that waits for messages must keep hearing them.
+const BUSY_SHARE: f64 = 0.02;
 /// Shield's count of what it blocked moves all the time; it is written at
 /// most this often.
 const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
@@ -196,6 +201,8 @@ pub struct App {
     frozen: HashMap<TabId, bool>,
     /// See `FREEZE_AFTER` (tests shorten it).
     freeze_after: Duration,
+    /// How busy each page out of sight keeps the processor (`BUSY_SHARE`).
+    busy: crate::tasks::Busy,
     /// The tab just brought to the front, when, and whether it was frozen:
     /// for the time until its page shows again (`tab-back` in the trace).
     coming_back: Option<(TabId, Instant, bool)>,
@@ -417,6 +424,7 @@ impl App {
             hidden_since: HashMap::new(),
             frozen: HashMap::new(),
             freeze_after,
+            busy: crate::tasks::Busy::new(),
             coming_back: None,
             sleep_check_at: Instant::now() + SLEEP_CHECK,
             sampler: crate::tasks::Sampler::new(),
@@ -546,44 +554,43 @@ impl App {
 
     // ----- sleeping tabs -----
 
-    /// A tab out of sight for a few minutes is frozen (D-075), once: its
-    /// page keeps everything and wakes when shown. A tab out of sight for
-    /// longer than the setting says gives its page back: the engine's
-    /// process for it ends and its memory with it. The tab stays in the
-    /// dock and loads again when it is shown. Neither happens to a tab that
-    /// plays sound (music in the background) or one whose video is in the
-    /// mini player.
+    /// A tab out of sight and silent for a few minutes whose page keeps
+    /// the processor busy is frozen (D-077), once: its page keeps
+    /// everything and wakes when shown. A tab out of sight for longer than
+    /// the setting says gives its page back: the engine's process for it
+    /// ends and its memory with it. The tab stays in the dock and loads
+    /// again when it is shown. Neither happens to a tab that plays sound
+    /// (music in the background) or one whose video is in the mini player,
+    /// and the time out of sight counts from when it fell silent. With the
+    /// setting off, neither happens at all.
     fn put_tabs_to_sleep(&mut self, now: Instant) {
         let Some(ui) = &mut self.ui else { return };
         let active = self.tabs.active();
         let with_page = ui.host.ids();
         self.hidden_since.retain(|id, _| with_page.contains(id) && Some(*id) != active);
         for id in &with_page {
-            if Some(*id) != active {
+            if Some(*id) == active {
+                continue;
+            }
+            let in_use = self.tabs.get(*id).is_some_and(|t| t.audible) || self.mini.holds(*id);
+            if in_use {
+                self.hidden_since.insert(*id, now);
+            } else {
                 self.hidden_since.entry(*id).or_insert(now);
             }
         }
         self.frozen.retain(|id, _| self.hidden_since.contains_key(id));
-        let to_freeze: Vec<TabId> = self
-            .hidden_since
-            .iter()
-            .filter(|(id, since)| {
-                now.duration_since(**since) >= self.freeze_after
-                    && !self.frozen.contains_key(*id)
-                    && self.tabs.get(**id).is_some_and(|t| !t.audible && !t.loading)
-                    && !self.mini.holds(**id)
-            })
-            .map(|(id, _)| *id)
-            .collect();
-        for id in to_freeze {
-            self.frozen.insert(id, false);
-            let proxy = self.proxy.clone();
-            ui.host.freeze(id, Box::new(move |frozen| {
-                let _ = proxy.send_event(UserEvent::Frozen(id, frozen));
-            }));
-        }
         if !self.settings.sleep_tabs {
             return;
+        }
+        // Whether a page is busy takes two looks at the engine's processes
+        // (`freeze_busy`); they are taken while a hidden page could still
+        // be frozen.
+        if self.hidden_since.keys().any(|id| !self.frozen.contains_key(id)) {
+            let proxy = self.proxy.clone();
+            ui.host.processes(Box::new(move |procs| {
+                let _ = proxy.send_event(UserEvent::Busy(procs));
+            }));
         }
         let limit = Duration::from_secs(u64::from(self.settings.discard_after_minutes) * 60);
         let tired: Vec<TabId> = self
@@ -602,6 +609,39 @@ impl App {
             trace::note(&format!("tab-slept\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
         }
         self.sync();
+    }
+
+    /// The engine's processes, measured: hidden tabs that have been out of
+    /// sight and silent long enough, and whose page keeps the processor
+    /// busy, are frozen (D-077). Engines that cannot say which process
+    /// serves which page (WebKit) freeze nothing.
+    fn freeze_busy(&mut self, procs: &[crate::tasks::ProcessUse]) {
+        let Some(ui) = &self.ui else { return };
+        let now = Instant::now();
+        let frames: Vec<(TabId, u32)> = self.hidden_since.keys().filter_map(|id| ui.host.frame_id(*id).map(|frame| (*id, frame))).collect();
+        let hidden: Vec<u32> = frames.iter().map(|(_, frame)| *frame).collect();
+        let shares = self.busy.shares(procs, &hidden, now);
+        let mut to_freeze = Vec::new();
+        for (id, frame) in frames {
+            let long_enough = self.hidden_since.get(&id).is_some_and(|since| now.duration_since(*since) >= self.freeze_after);
+            let quiet = self.tabs.get(id).is_some_and(|t| !t.audible && !t.loading) && !self.mini.holds(id);
+            if !long_enough || !quiet || self.frozen.contains_key(&id) {
+                continue;
+            }
+            let Some(share) = shares.iter().find(|(f, _)| *f == frame).map(|(_, share)| *share) else { continue };
+            trace::note(&format!("tab-cpu\t{}\t{:.2}", self.tabs.index_of(id).map_or(-1, |i| i as i64), share * 100.0));
+            if share >= BUSY_SHARE {
+                to_freeze.push(id);
+            }
+        }
+        let Some(ui) = &mut self.ui else { return };
+        for id in to_freeze {
+            self.frozen.insert(id, false);
+            let proxy = self.proxy.clone();
+            ui.host.freeze(id, Box::new(move |frozen| {
+                let _ = proxy.send_event(UserEvent::Frozen(id, frozen));
+            }));
+        }
     }
 
     // ----- suggestions -----
@@ -2404,6 +2444,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::FolderPicked(path) => self.folder_picked(path),
             UserEvent::Cleared(ok) => self.cleared(ok),
             UserEvent::Missing(ids) => self.found_missing(ids),
+            UserEvent::Busy(procs) => self.freeze_busy(&procs),
             UserEvent::Frozen(id, frozen) => {
                 // (A tab shown again meanwhile is no longer in the list.)
                 if let Some(state) = self.frozen.get_mut(&id) {

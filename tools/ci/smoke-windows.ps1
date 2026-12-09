@@ -1431,11 +1431,15 @@ Check "... and it goes down again a moment after the pointer has left" (WaitFor 
 StopApp
 $script:folder = $data
 
-# ----- tabs out of sight are frozen (D-075) -----
-# A person's tabs are frozen after five minutes out of sight; this start
-# says 20 seconds. Two real sites in tabs behind a test page: what freezing
-# saves (memory, the processor), whether the page comes back without
-# loading again, and how long coming back takes, frozen or not.
+# ----- busy tabs out of sight are frozen (D-077) -----
+# A person's tabs are looked at after five minutes out of sight and silent;
+# this start says 20 seconds. Only a page that keeps the processor busy is
+# frozen (Chrome's rule): a quiet one costs next to nothing and may be
+# waiting for a message. Behind a test page: a busy page (a worker that
+# works 30 ms in every 100), a quiet page on another site, and two real
+# sites whose share is only noted. What freezing saves, whether the page
+# comes back without loading again and goes on where it was, and how long
+# coming back takes.
 # The engine's processes: the private working set (what Task Manager
 # shows) in MB, and processor time used so far in ms.
 function EngineUse {
@@ -1453,24 +1457,36 @@ function UseOverTen {
     $a = EngineUse; Start-Sleep -Seconds 10; $b = EngineUse
     "$($b[0]) MB, $([math]::Round($b[1] - $a[1])) ms of processor time in 10 s"
 }
+# The rounds the busy page's worker has done, by the title, while it is in front.
+function BusyRounds { if ((Title) -match '^Busy (\d+)') { [int]$Matches[1] } else { -1 } }
 $script:folder = Join-Path $PWD "ci-data-freeze"
 New-Item -ItemType Directory -Force $script:folder | Out-Null
 StartApp "freeze" @("--window-size", "900x620", "--freeze-after", "20", "$site/long.html")
 Check "(a test page in the first tab)" (WaitFor 15 { (Title) -like "Long*" }) (State)
-Ctrl "T"; Go "https://vnexpress.net"
-[void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*vnexpress*" }).Count -ge 1 })
+$busySite = $site.Replace("127.0.0.1", "127.0.0.4"); $quietSite = $site.Replace("127.0.0.1", "127.0.0.3")
+Ctrl "T"; Go "$busySite/busy.html"
+[void](WaitFor 15 { (BusyRounds) -ge 10 })
+$rounds = BusyRounds
+Ctrl "T"; Go "$quietSite/long.html"
+[void](WaitFor 15 { (Title) -like "Long*" })
 Ctrl "T"; Go "https://en.wikipedia.org/wiki/Web_browser"
 [void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*wikipedia*" }).Count -ge 1 })
+Ctrl "T"; Go "https://vnexpress.net"
+[void](WaitFor 30 { @(Lines "load-finished" | Where-Object { $_ -like "*vnexpress*" }).Count -ge 1 })
 Start-Sleep -Seconds 3
 Ctrl "1"
-[void](WaitFor 5 { (Tabs) -eq "3 0" })
-Say "note: three tabs, the two sites out of sight and not frozen yet: $(UseOverTen)"
-Check "tabs out of sight for a while are frozen by the engine" (WaitFor 60 { @(Lines "tab-frozen" | Where-Object { $_ -like "* yes" }).Count -ge 2 }) "the app said: $((Lines 'tab-frozen') -join '; ')"
-Start-Sleep -Seconds 3
-Say "note: ... the same two frozen: $(UseOverTen)"
-$news = @(Lines "load-started" | Where-Object { $_ -like "*vnexpress*" }).Count
+[void](WaitFor 5 { (Tabs) -eq "5 0" })
+Say "note: five tabs, four out of sight and none frozen yet: $(UseOverTen)"
+Check "a busy tab out of sight is frozen by the engine" (WaitFor 75 { @(Lines "tab-frozen" | Where-Object { $_ -eq "tab-frozen 1 yes" }).Count -ge 1 }) "the app said: $((Lines 'tab-frozen') -join '; '); shares: $((Lines 'tab-cpu') -join '; ')"
+Start-Sleep -Seconds 25
+Check "... and a quiet one is not" (@(Lines "tab-frozen" | Where-Object { $_ -like "tab-frozen 2 *" }).Count -eq 0 -and @(Lines "tab-cpu" | Where-Object { $_ -like "tab-cpu 2 *" }).Count -ge 1) "frozen: $((Lines 'tab-frozen') -join '; '); shares (index, % of one processor): $((Lines 'tab-cpu') -join '; ')"
+Say "note: the real sites out of sight (3 wikipedia, 4 vnexpress), frozen if busy: $((Lines 'tab-frozen') -join '; ')"
+Say "note: ... with the busy one frozen: $(UseOverTen)"
+$busyLoads = @(Lines "load-started" | Where-Object { $_ -like "*busy.html*" }).Count
 Ctrl "2"
-Check "a frozen tab comes back without loading its page again" ((WaitFor 8 { (Last "tab-back") -like "1 * frozen" }) -and (@(Lines "load-started" | Where-Object { $_ -like "*vnexpress*" }).Count -eq $news)) "back: $((Lines 'tab-back') -join '; '); loads of the site since: $(@(Lines 'load-started' | Where-Object { $_ -like '*vnexpress*' }).Count - $news)"
+Check "a frozen tab comes back without loading its page again" ((WaitFor 8 { (Last "tab-back") -like "1 * frozen" }) -and (@(Lines "load-started" | Where-Object { $_ -like "*busy.html*" }).Count -eq $busyLoads)) "back: $((Lines 'tab-back') -join '; '); loads of the page since: $(@(Lines 'load-started' | Where-Object { $_ -like '*busy.html*' }).Count - $busyLoads)"
+$back = BusyRounds
+Check "... and its page goes on where it was" ($back -gt $rounds -and (WaitFor 5 { (BusyRounds) -gt $back })) "rounds of its worker when it was last in front: $rounds, when it came back: $back, now: $(BusyRounds)"
 Shot "26h-frozen-tab-back"
 Ctrl "1"
 [void](WaitFor 5 { (Last "tab-back") -like "0 *" })
