@@ -20,8 +20,9 @@ Nothing blocks the work right now.
   `releases/0.4.3/` of the releases repository (commit 85918ea), the feed
   checked from GitHub's file server against the key in `update.rs`
   (sha256 dec8afb7..., 12 256 605 bytes). A copy: project files
-  `preview/0.4.3/`. With it his ask 12 (themes) is done; all 14 asks
-  after preview 3 are out.
+  `preview/0.4.3/`. With it his ask 12 (themes) is done. Of his 14 asks
+  after preview 3, one part stays open: SKANPro's own share of memory on
+  YouTube (asks 4 and 5, next step 4).
 - 0.4.2 (themes, first half: the theme colour on the bars and pages, the
   new tab page's picture) went out on 2026-12-09 06:22 Berlin: run 31's
   build (83617ef, 337 of 337 checks), `releases/0.4.2/` of the releases
