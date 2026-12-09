@@ -13,6 +13,13 @@ const CSP: &str = "default-src 'none'; script-src skanpro: https://skanpro.local
 style-src skanpro: https://skanpro.localhost 'unsafe-inline'; img-src skanpro: https://skanpro.localhost data:; \
 frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
+/// The page that sends a picture to Google Lens (`lens.rs`, D-089): its
+/// script and the picture it carries, and a form to Google and nowhere
+/// else. The engine holds the redirects of a form's answer to this too:
+/// Lens answers from google.com.
+const LENS_CSP: &str = "default-src 'none'; script-src skanpro: https://skanpro.localhost; style-src 'unsafe-inline'; \
+frame-ancestors 'none'; base-uri 'none'; form-action https://lens.google.com https://*.google.com https://google.com";
+
 fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     const HTML: &str = "text/html; charset=utf-8";
     const WEBP: &str = "image/webp";
@@ -31,6 +38,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         // The passwords page's own part (D-110).
         "/passwords.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/passwords.js")),
         "/passwords.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/passwords.css")),
+        "/lens.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/lens.js")),
         // The logo (tools/icon/make.py): whole, and in the two layers of the
         // new tab page's moving eyes.
         "/logo.webp" => (WEBP, include_bytes!("../../../assets/pages/logo.webp")),
@@ -49,6 +57,9 @@ pub fn respond(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     // The new tab page's picture, at the address only our pages are told
     // (`wallpaper.rs`, D-081).
     let found = found.or_else(|| ours.then(|| crate::wallpaper::served(path)).flatten().map(|(mime, bytes)| (mime, Cow::Owned(bytes.to_vec()))));
+    // The page that sends a picture to Lens (`lens.rs`, D-089).
+    let lens = ours && path.starts_with("/lens/");
+    let found = found.or_else(|| lens.then(|| ("text/html; charset=utf-8", Cow::Owned(crate::lens::page(path).into_bytes()))));
     let (status, mime, body) = match found {
         Some((mime, body)) => (StatusCode::OK, mime, body),
         None => (StatusCode::NOT_FOUND, "text/plain; charset=utf-8", Cow::Borrowed(&b"Not found"[..])),
@@ -56,7 +67,7 @@ pub fn respond(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, mime)
-        .header("Content-Security-Policy", CSP)
+        .header("Content-Security-Policy", if lens { LENS_CSP } else { CSP })
         .header("X-Content-Type-Options", "nosniff")
         .header(header::CACHE_CONTROL, "no-store")
         .body(body)
@@ -156,6 +167,24 @@ mod tests {
         for path in ["/wallpaper/", "/wallpaper/0123456789abcdef0123456789abcdef", "/wallpaper/own.jpg", "/wallpaper/daily.jpg", "/wallpaper/theme"] {
             assert_eq!(get(path).status(), StatusCode::NOT_FOUND, "{path}");
         }
+    }
+
+    /// The Lens page may send a form to Lens and to nowhere else; the other
+    /// pages send none.
+    #[test]
+    fn only_the_lens_page_sends_a_form_and_only_to_google() {
+        let page = get("/lens/0123456789abcdef0123456789abcdef");
+        assert_eq!(page.status(), StatusCode::OK);
+        let csp = page.headers()["Content-Security-Policy"].to_str().unwrap();
+        assert!(csp.contains("form-action https://lens.google.com https://*.google.com https://google.com") && csp.contains("frame-ancestors 'none'"), "{csp}");
+        // Nothing held at a guessed address: the page sends nothing.
+        assert!(!std::str::from_utf8(page.body()).unwrap().contains("encoded_image"));
+        assert_eq!(get("/lens.js").status(), StatusCode::OK);
+        let settings = get("/settings");
+        assert!(settings.headers()["Content-Security-Policy"].to_str().unwrap().contains("form-action 'none'"));
+        // Only at our own host.
+        let request = Request::builder().uri("skanpro://evil.example/lens/x").body(Vec::new()).unwrap();
+        assert_eq!(respond(&request).status(), StatusCode::NOT_FOUND);
     }
 
     #[test]

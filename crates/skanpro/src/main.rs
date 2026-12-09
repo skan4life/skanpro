@@ -10,6 +10,7 @@ mod ext;
 mod incognito;
 mod instance;
 mod keys;
+mod lens;
 mod menus;
 mod pack;
 mod pages;
@@ -91,6 +92,8 @@ pub enum UserEvent {
     /// Saved passwords: Windows Hello's answer, other browsers found or
     /// read, where to write the passwords out (D-110, D-111).
     Passwords(app::PwNews),
+    /// A search with Google Lens from a tab's page went a step further (D-089).
+    Lens(TabId, Box<lens::Step>),
 }
 
 /// What the pointer does over our maximise button on Windows. The system

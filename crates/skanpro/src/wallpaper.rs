@@ -115,7 +115,7 @@ pub fn served(path: &str) -> Option<(&'static str, Arc<[u8]>)> {
 
 /// 128 bits nobody outside this process can foresee: the standard
 /// library's hasher keys come from the system's random source.
-fn token() -> String {
+pub(crate) fn token() -> String {
     use std::hash::{BuildHasher, Hasher};
     let state = std::collections::hash_map::RandomState::new();
     let half = |n: u64| {
