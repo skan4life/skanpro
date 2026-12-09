@@ -941,3 +941,34 @@ and takes a few minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
+
+### 2026-12-09 (thread "Thêm mật khẩu và nhập từ trình duyệt khác": saved passwords, passkeys, import; ask 3)
+- His ask, verbatim: "Thêm đồng bộ đăng nhập tài khoảng gg hoặc import dữ
+  liệu từ trình duyệt khác! có mật khẩu, rồi khoá, key bảo mật kiểu vậy á!
+  Phần này quan trọng làm kĩ vào, nhưng trải nghiệm mượt và sang trọng, nha
+  tiện lợi và đơn giản á! không phiền!"
+- Researched first (RESEARCH 15): Google's sync has been Chrome's alone
+  since March 2021; Chrome 127+ binds its passwords to itself (`v20`);
+  Firefox's `key4.db`; WebView2's own saver cannot be read or filled from;
+  Windows Hello's prompt for a desktop window; Windows 11's passkey list.
+- Built: SKANPro's own password vault sealed with a DPAPI key (D-110);
+  `keys.js` in every page's top frame finds the sign-in fields; the list
+  under the field and the "Save password?" bubble drawn by the shell
+  (`keybox.rs`); the page `skanpro://passwords` (search, show and copy
+  behind Windows Hello, edit, delete with undo, never-saved sites,
+  Windows' passkeys, export); import from Edge, Chrome, Cốc Cốc, Brave,
+  Opera, Vivaldi and Firefox on the PC, history too, and from CSV files
+  (D-111); Hello for show/copy/export/passkey removal, refused where Hello
+  is not set up (D-112). Settings: Passwords (offer, fill, a row to the
+  page); a "Passwords" line in the main menu after Extensions.
+- Checked: `cargo test --workspace`, clippy for Linux, Windows and macOS,
+  keys-e2e 29/29, pages-e2e all passed, snapshots looked at. Windows smoke
+  section 11 written (TESTING, "Saved passwords"); run 51 (48348737113,
+  22c38a8) on `dist-windows--claude-project-thread-dq1v44`.
+- Not done, on purpose: Google sign-in or sync (not allowed), opening
+  Chrome's `v20` passwords (only by what stealers do), the list and bubble
+  on macOS and Linux (no window over the page there yet), Touch ID on
+  macOS (the gate is in place for it), bookmarks (SKANPro has none yet).
+- To look at on the owner's PC, with his approval: Windows Hello's prompt
+  over SKANPro, his Edge profile coming in, Chrome's locked count and its
+  CSV, a real site's sign-in with a throwaway account.
