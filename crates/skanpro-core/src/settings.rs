@@ -187,6 +187,13 @@ pub struct Settings {
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
+    /// The eyes on the new tab page follow the pointer and the text, blink,
+    /// doze and react (D-132). Off: they stay still, as with less motion.
+    pub eyes_lively: bool,
+    /// The new tab page's tiles show each site's big icon, fetched from the
+    /// site once a month (D-131). Off: the tab's small icon, and nothing
+    /// fetched.
+    pub sharp_site_icons: bool,
     pub reduce_motion: bool,
     /// Search engine id, see `omnibox::ENGINES`.
     pub search_engine: String,
@@ -220,6 +227,8 @@ impl Default for Settings {
             store_theme: None,
             dock_size: DockSize::Medium,
             dock_compact: false,
+            eyes_lively: true,
+            sharp_site_icons: true,
             reduce_motion: false,
             search_engine: "google".into(),
             restore_session: true,
@@ -338,6 +347,19 @@ mod tests {
         assert!(!s.mini_on_tab_switch);
         // "Hiện lại nút dislike youtube"
         assert!(s.youtube_dislikes);
+        // Lively eyes and sharp tiles (2026-12-09, asks 10 and 11).
+        assert!(s.eyes_lively && s.sharp_site_icons);
+    }
+
+    #[test]
+    fn a_file_from_before_the_eyes_and_icons_switches_has_them_on() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small","reduce_motion":false}"#).unwrap();
+        assert!(older.eyes_lively && older.sharp_site_icons);
+        let mut s = older;
+        s.set("eyes_lively", json!(false)).unwrap();
+        s.set("sharp_site_icons", json!(false)).unwrap();
+        assert!(!s.eyes_lively && !s.sharp_site_icons);
+        assert!(s.set("eyes_lively", json!("a bit")).is_err());
     }
 
     #[test]

@@ -1680,3 +1680,51 @@ right in the test.
   out of sight (a cooking timer, a focus timer) read the clock rather than
   count ticks, as they must in Chrome and Edge. SKANPro leaves the rule as
   it is.
+
+## 14. The new tab page: why the tiles were blurry, the keyboard hand-over (2026-12-09, new tab page thread)
+
+### 14.1 Site icons
+- WebView2's `GetFavicon` (`ICoreWebView2_15`) returns "the downloaded
+  favicon" and says nothing of its size
+  ([GetFaviconAsync](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.getfaviconasync)).
+  Measured on the Windows runner (96 dpi, run 48313626294 of 19a46b7,
+  traces `live`, `live-plain`, `extensions` on `dist-windows`): every
+  favicon came at
+  16 x 16, vnexpress.net and youtube.com included. A tile draws it at
+  64 px: four times enlarged, hence the owner's "mờ mờ".
+- Chrome's most visited tiles prefer the site's touch icon:
+  `components/ntp_tiles/icon_cacher_impl.cc` uses `large_icon_url` (a
+  touch icon) before the favicon, wants 128 px frames, and for tiles it
+  has no good icon for asks Google's server (`t0.gstatic.com/faviconV2`)
+  ([source](https://chromium.googlesource.com/chromium/src/+/HEAD/components/ntp_tiles/icon_cacher_impl.cc);
+  [LargeIconService](https://chromium.googlesource.com/chromium/src/+/205191a32c9db91062c5342e901b2da2d67a49e5/components/favicon/core/large_icon_service.h)).
+  SKANPro asks no third party: only the site itself, for what its own
+  page names (D-131).
+- Where a site keeps a big icon: `<link rel="apple-touch-icon">` (180 px
+  when no size is given, Apple's current size), `rel="icon"` with
+  `sizes`, `rel="fluid-icon"` (GitHub, 512 px), the web app manifest's
+  `icons` (often 192 and 512, some only `purpose: maskable`, which is cut
+  to a circle by design and so taken last), and `/apple-touch-icon.png`
+  at the root, which Safari asks for unnamed. SVG icons need a vector
+  renderer; the `image` crate has none.
+- A fetch by the browser itself goes around the engine's guard of the
+  local network: since Chrome 142 a public page's requests to a private
+  address or to the machine itself need the person's permission (Local
+  Network Access,
+  [Chrome's post](https://developer.chrome.com/blog/local-network-access),
+  [intent to ship](https://groups.google.com/a/chromium.org/g/blink-dev/c/cwu_RUmBpzY)).
+  So `bigicon.rs` keeps to internet addresses for every host but the
+  page's own (D-131).
+- The `image` crate reads ICO by its largest entry, and PNG, JPEG, WebP,
+  GIF, BMP; `bigicon::make_icon` takes any of them of 48 px or more.
+
+### 14.2 Handing the keyboard to the page's search box
+- A new tab's page is there (`page.hello`) 95 to 170 ms after the tab
+  came to the front on Linux (WebKitGTK, debug build), 17 ms for a page
+  that was there already (`newtab-keys` against `keyboard shell` in the
+  smoke test's traces). Keys typed in that gap go to the address bar,
+  which has the keyboard, and move to the box with it.
+- Focus and keys reach the page from the window by two roads (the
+  window's script call and the engine's input), whose order is not
+  promised: so the box puts the text from the address bar before any key
+  that reached the page first, not over it (`__skanproTake`).

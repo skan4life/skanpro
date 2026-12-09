@@ -152,6 +152,27 @@ on that ground, without the veil, and the sites' names and the blocked
 count sit on small plates (`surface`, a hairline ring, fully round) so
 they read on the picture and off it.
 
+
+## The new tab page's search box and eyes (D-130, D-132)
+The search box is a 48 px pill (radius 24, one soft shadow); focused it
+rises 1 px and grows to 1.012, pressed it gives to 0.985. Its rows open in
+a card 8 px under it, as wide, radius 18, over the tiles, with a spring
+(`hits-in`); a row is 42 px, radius 12, an icon (the site's favicon or a
+glyph), the main text and a quieter detail; the row picked by the arrows
+and the one under the pointer have the hover background, a pressed row
+gives to 0.98. The × to clear pops in when there is text and gives to 0.8
+when pressed.
+
+The eyes sit 188 px wide above the box (156 below 640 px). With a picture
+behind the page they perch at the top, 112 px wide, 16 px down, with a
+drop shadow, at the middle or a fifth in from either side, whichever is
+calmest on the picture; their place above the box keeps its room. Their
+springs: pupils 170/17, lids 900/38 (upper) and 420/28 (lower), the body
+260/15, its stretch 520/14 (it wobbles back). Pupils go 36 x 26 units (of
+1024) toward what they look at, the lids are a darker pink toward their
+edge with a lash line. Nothing moves with less motion or `eyes_lively`
+off, and the cursor no longer says they can be pulled.
+
 ## Type
 System UI font (Segoe UI on Windows, SF on macOS). 13 px in the address pill,
 12 px in dock chips, 11 px for the Shield count. Weights 400 and 600 only.

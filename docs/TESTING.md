@@ -868,6 +868,32 @@ Windows only (the engines of the Mac and Linux do not run them).
   sight is asked to nap once (WebKitGTK refuses), the upload page and the
   timer are kept awake.
 
+## The new tab page's search box, icons and eyes (D-130 to D-132)
+- `tools/dev/pages-e2e.sh`: the box keeps the caret when pressed, says
+  each change to the app (`newtab.query`), shows the rows under it (as
+  wide, over the tiles), arrow keys, Enter on a row or on the text, a
+  click on a row, a late answer dropped, Esc, ×, a key anywhere on the
+  page, the hand-over from the address bar (`__skanproTake`, also when
+  the page was there already). The eyes: they look at the pointer, blink
+  when pressed, stretch when pulled, sunglasses, dizzy, smile; drowsy
+  after 45 s and asleep after 2 minutes on a clock of the test's own;
+  still with less motion and with `eyes_lively` off; perched at the top
+  with a picture, at the calmer side of a busy one (`BUSY_PICTURE`),
+  in the middle on a narrow page, home again without it, the box never
+  moved. Pictures `newtab-suggest.png`, `newtab-eyes-*.png`,
+  `newtab-perch-*.png`.
+- `tools/dev/smoke-linux.sh` and the Windows smoke test (section 4):
+  `tools/ci/www/icons.html` names a 180 px apple-touch-icon; the trace
+  says `site-icon 64x64`. Windows: a new tab hands the keyboard to the box
+  (`newtab-keys`), what is typed lands there (`newtab-typed`), letters
+  right behind Ctrl+T reach it too; in the live part a search typed there
+  gets the search engine's rows (`newtab-suggestions`, and the page asked
+  through its debugging port); with a theme the eyes perch at the top.
+- Trace lines: `newtab-keys N` (characters carried over from the address
+  bar), `newtab-typed N`, `newtab-suggestions N ROWS`, `newtab-go`,
+  `newtab-pick I`, `site-icon-look NAMED PICKED manifest|-`,
+  `site-icon WxH|none`. Counts only: never what was typed.
+
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and

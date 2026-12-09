@@ -136,9 +136,9 @@ The shell (M1):
 - Address bar: typing, selection, clipboard, IME, search-or-address
   resolution (Google by default), security mark (lock / warning).
 - The keyboard is either in the address bar or in the page, and the app
-  knows which: a new tab starts in the address bar, a click in the page or
-  Enter or Esc hands it to the page, Ctrl+L takes it back, a letter typed
-  on the new tab page lands in the address bar.
+  knows which: a new tab starts in the address bar and hands it to its
+  page's own search box once the page is there (D-130), a click in the
+  page or Enter or Esc hands it to the page, Ctrl+L takes it back.
 - New tab page (starter tiles, most visited sites once there is history)
   and settings page, served from the binary. Settings apply at once: dock
   size, compact dock, theme, reduced motion, language, search engine,
@@ -921,3 +921,30 @@ and takes a few minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
+
+### 2026-12-09 (new tab page thread: "Sửa trang Thẻ mới và chú mắt", asks 10 and 11)
+- Branch `claude/project-thread-ojcs07`, from d1b2027. Asks 10 and 11 of
+  his 18 (2026-12-09 16:04 Berlin).
+- D-130: the new tab page's search box works where it is, with the
+  address bar's suggestions in a card under it; the keyboard goes from
+  the address bar to the box once the page is there, with what was typed
+  meanwhile. `app/newtab.rs` (the window's side), `bindSearch` in
+  pages.js; page.js no longer hands keys over (`page.type` and
+  `page.focus_address` are gone).
+- D-131: sharp tiles. `site_icons.rs` keeps a 64 px `big` icon beside the
+  favicon, `bigicon.rs` fetches it off the main thread, never from this
+  machine or the local network for another host than the page's; page.js
+  names the page's icons. Setting `sharp_site_icons`.
+- D-132: the eyes perch at the calmest spot at the top when a picture is
+  behind the page, and react (lids, blinks, moods, pull, dizzy,
+  sunglasses, smile). Setting `eyes_lively`. Found and fixed: with less
+  motion asked for, the eyes could stay frozen off-centre, and the
+  sunglasses stay hidden, when a pointer event came before the page's
+  settings (the flaky reduced-motion check noted above).
+- Tests: `cargo test --workspace` 368 passed (165 app, 128 core, 38
+  Shield, 37 UI); clippy clean on Linux, Windows and macOS;
+  `tools/dev/pages-e2e.sh` 250 of 250 (three runs); `tools/dev/smoke-linux.sh`
+  91 of 91 (a new check: a site's big icon, `tools/ci/www/icons.html`).
+  The Windows smoke test's keyboard checks now expect the box to take the
+  keyboard (sections 1 and 4), the live part types into the box and the
+  bar, the theme part checks where the eyes perch.

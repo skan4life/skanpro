@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod bigicon;
 mod dislikes;
 mod download;
 mod ext;
@@ -55,6 +56,9 @@ pub enum UserEvent {
     Open(Vec<String>),
     /// The search engine's suggestions for what was typed (`suggest.rs`).
     Suggestions(String, Vec<String>),
+    /// A site's own big icon for the new tab page's tile, as PNG, or that
+    /// none was found (`bigicon.rs`, D-131).
+    SiteIcon(String, Option<Vec<u8>>),
     /// Return YouTube Dislike gave no count, and why (for the trace).
     DislikesFailed(String),
     /// The engine's processes, measured, for the task manager page in that tab.

@@ -38,6 +38,7 @@ use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, Window
 
 mod downloads;
 mod extensions;
+mod newtab;
 mod updates;
 mod wallpapers;
 
@@ -197,6 +198,8 @@ pub struct App {
     /// What is typed in the address bar now, and the rows shown for it.
     typed_now: String,
     suggestions: Vec<skanpro_core::suggest::Row>,
+    /// The new tab page's search box and the sites' big icons (D-130, D-131).
+    newtab: newtab::NewTab,
     dislikes: crate::dislikes::Dislikes,
     /// Which tabs out of sight nap or sleep, and when (D-086).
     naps: Naps,
@@ -468,6 +471,7 @@ impl App {
             retuck_at: None,
             typed_now: String::new(),
             suggestions: Vec::new(),
+            newtab: Default::default(),
             updater,
             update_news: None,
             extensions,
@@ -1093,7 +1097,10 @@ impl App {
             self.show_dock("tab");
         }
         if self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
+            // The keyboard waits in the address bar until the page's own
+            // search box can take it (D-130).
             self.focus_address();
+            self.expect_new_tab_page(id);
         } else {
             self.give_keyboard();
         }
@@ -1236,8 +1243,11 @@ impl App {
 
     // ----- the keyboard -----
 
-    /// The address bar wants the keyboard: take it from the page.
+    /// The address bar wants the keyboard: take it from the page. (A new
+    /// tab's page that boots after this does not take it back: the person
+    /// chose the bar.)
     fn take_keyboard(&mut self) {
+        self.newtab.hand_over = None;
         let Some(ui) = &mut self.ui else { return };
         ui.host.focus_shell();
         ui.window.set_ime_allowed(true);
@@ -2117,8 +2127,9 @@ impl App {
                     }
                 }
             }
-            // Site icons arrive with the history milestone.
-            "icon" => {}
+            // The icons the page names: its site's big one is looked for
+            // when due (D-131).
+            "icon" => self.page_icons(id, source, &message),
             // The page opened a line to its site that stays open, or may
             // show notifications (page.js): it must keep hearing what comes,
             // so it does not nap out of sight (D-086). A page that says so
@@ -2204,6 +2215,9 @@ impl App {
                 match kind {
                     "page.hello" => {
                         self.boot_page(id);
+                        if is_new_tab(source) {
+                            self.newtab_ready(id);
+                        }
                         if omnibox::internal_page(source) == Some("downloads") {
                             self.look_for_missing();
                         }
@@ -2287,12 +2301,6 @@ impl App {
                             self.touch();
                         }
                     }
-                    // The new tab page's search box is the address bar's stand-in.
-                    "page.focus_address" => {
-                        if self.tabs.active() == Some(id) {
-                            self.focus_address();
-                        }
-                    }
                     // A tile taken off the new tab page, or put back (Undo).
                     "newtab.hide" | "newtab.show" => {
                         if let Some(site) = text("site").filter(|s| s.len() <= 255) {
@@ -2301,17 +2309,8 @@ impl App {
                         }
                         self.boot_pages();
                     }
-                    // A key pressed on the new tab page belongs in the address bar.
-                    "page.type" => {
-                        let typed: String = text("text").unwrap_or("").chars().filter(|c| !c.is_control()).take(8).collect();
-                        if !typed.is_empty() && self.tabs.active() == Some(id) {
-                            self.trace_key("page", format_args!("text {}", typed.chars().count()));
-                            if !self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
-                                self.focus_address();
-                            }
-                            self.input(Input::Text(typed));
-                        }
-                    }
+                    // The new tab page's search box (D-130).
+                    kind if kind.starts_with("newtab.") => self.newtab_page(id, kind, &message),
                     _ => {}
                 }
             }
@@ -2390,7 +2389,7 @@ impl App {
                     "title": site.title,
                     "letter": letter,
                     "tint": css(theme.tint_for(&site.host)),
-                    "icon": self.site_icons.data_url(&site.host),
+                    "icon": if self.settings.sharp_site_icons { self.site_icons.data_url(&site.host) } else { self.site_icons.small_data_url(&site.host) },
                 })
             })
             .collect()
@@ -2454,7 +2453,7 @@ impl App {
             .map(|visit| {
                 let site = skanpro_core::history::site_of(&visit.url).unwrap_or_default();
                 if !icons.contains_key(&site) {
-                    if let Some(icon) = self.site_icons.data_url(&site) {
+                    if let Some(icon) = self.site_icons.small_data_url(&site) {
                         icons.insert(site.clone(), Value::String(icon));
                     }
                 }
@@ -2721,6 +2720,7 @@ impl ApplicationHandler<UserEvent> for App {
                 if typed == self.typed_now && self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused()) {
                     self.show_suggestions(&list);
                 }
+                self.newtab_answer(&typed, &list);
             }
             UserEvent::Download(news) => self.on_download(news),
             UserEvent::SavedAs(key, path) => self.saved_as(key, path),
@@ -2729,6 +2729,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),
+            UserEvent::SiteIcon(site, png) => self.on_site_icon(site, png),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
             UserEvent::Popup(number, event) => self.on_popup(number, event),

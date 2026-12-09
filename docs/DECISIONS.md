@@ -2000,3 +2000,95 @@ tabs should be dragged to reorder and should have their sites' icons.
   beforehand which it is. The owner (11:58 Berlin): "Nếu không làm được thì
   thôi chứ đừng cố r sai nhé". Not turned on: downloads are as in 0.4.5.
   The measuring section is in the Windows smoke test of commit a29b86d.
+
+## D-130 The new tab page's search box works where it is (accepted, owner asked; replaces D-072's stand-in box)
+
+- The owner (2026-12-09 16:04 Berlin, ask 10): "cái phần nhập địa chỉ nhấn
+  vô không được, nhấn vô là nó tự động lên thanh địa chỉ ở trên". The box
+  was the address bar's stand-in (D-072): a press or a key moved the caret
+  to the top bar.
+- Now it is a real field (`#q`, a combobox): what is typed stays in it,
+  and the window answers each change (`newtab.query`) with the rows the
+  address bar would show for it (`suggest::visits` + the search engine's
+  suggestions, at most three), drawn in a card right under the box
+  (`__skanproSuggest`). Arrow keys walk the rows, Enter goes to the row
+  picked or to what is typed (`newtab.pick`, `newtab.go`, both resolved by
+  the window as the address bar would), Esc closes the rows, then empties
+  the box; × clears it. A key pressed anywhere on the page goes on in the
+  box, after what it holds. A late answer for older text is dropped.
+- The keyboard on a new tab: it goes to the address bar first, as before,
+  so that nothing typed is lost while the page loads; once the page says
+  it is there (`page.hello`, or `newtab.ready` from a page that was there
+  already) the window hands it to the box with whatever was typed into the
+  bar meanwhile (`__skanproTake`: after what the box held when the tab came
+  to the front, before any key that reached the page first). Only within
+  1.5 s of the tab coming to the front (`HAND_OVER_WITHIN`), and not once
+  the person has chosen the bar (Ctrl+L, Ctrl+K, a press on it:
+  `take_keyboard` forgets the hand-over). Measured: 95 to 170 ms on Linux
+  (debug build), 17 ms for a page that was there.
+- Typed text never reaches the trace: `newtab-typed`, `newtab-keys` and
+  `newtab-suggestions` carry counts only.
+- Ctrl+K and Ctrl+E on the page still go to the address bar (page.js
+  `pagekey`), as in Chrome.
+
+## D-131 Site tiles use the site's big icon (accepted, owner asked)
+
+- The owner (ask 10): "logo các web nó không được full hd á, nó cứ mờ mờ á".
+  WebView2's favicon (`GetFavicon`) is the tab's: 16 or 32 px, drawn at
+  64 px on a tile it is blurred.
+- Now page.js names the page's icons once it is parsed and again once it
+  has loaded (`icon`: `link rel` icon / apple-touch-icon(-precomposed) /
+  fluid-icon, at most 24, and the manifest's address). The window picks
+  at most three (`site_icons::pick`: 96 px or more, smallest first; then
+  64 to 95, biggest first; then sizes not given; maskable ones last; no
+  SVG, `mask-icon`, data: or script addresses), then the manifest's icons,
+  then `/apple-touch-icon.png`, five requests at most, on a thread of its
+  own (`bigicon.rs`, ureq, 8 s, 512 KB per picture, 64 KB per manifest).
+  A picture at least 48 px on its short side is scaled to fit 64 px,
+  centred on a square, and kept as PNG beside the favicon in
+  `site-icons.json` (`big`, at most 48 KB each). One with a single colour
+  is refused. Looked for again after 30 days, after 3 days when none was
+  found; never in an incognito window.
+- The fetch reaches no further than the page could: an icon on another
+  host than the page's is fetched only from an address on the internet
+  (`reaches_inside` for named ones, the resolver `Outside` for names, also
+  after a redirect), never from this machine or the local network, which
+  Chromium guards pages from since Chrome 142 (Local Network Access, a
+  permission prompt; RESEARCH 14.1). A page's own host may be anything (it
+  can fetch from it itself), and so may the system's proxy.
+- The tiles take the big one; the history page and the suggestion rows
+  keep the favicon (`small_data_url`), which is what fits 16 px.
+- SVG is left out: the `image` crate draws no vectors, and a renderer
+  (resvg) would add a dependency for the few sites that offer nothing
+  else. Measured on Linux: a 180 px apple-touch-icon from the local test
+  server became a 64 x 64 tile icon 4 ms after it was looked for.
+- Setting `sharp_site_icons` (on): off, nothing is fetched and the tiles
+  show the favicon.
+
+## D-132 The eyes go up out of the picture's way and react (accepted, owner asked)
+
+- The owner (ask 11): "Tôi muốn con mắt khi người chơi đổi chủ đề mất thì nó
+  sẽ lên phía trên á, chỗ nào cho phù hợp. xong có tương tác với nó nữa, ví
+  dụ lấy mắt kính hay gì đó nhiều lên, nó phải ứng các thứ".
+- Where they sit: with a picture behind the new tab page (a theme's, the
+  day's, one's own) the logo leaves its place above the search box for a
+  perch at the top of the page, 112 px wide, 16 px down, with a soft
+  shadow: in the middle, or at a fifth from the left or right edge where
+  the picture is clearly calmer (brightness edges counted on a small copy
+  of the picture as it is shown, `calmest`; the middle wins unless it is
+  more than 1.35 times as busy as the calmer side; only the middle below
+  640 px). It hops there with a
+  spring and comes home when the picture goes. Its place above the box
+  keeps its room, so the box never moves.
+- What they do (all springs, nothing runs while they are still): look at
+  the pointer, and at the caret while typing; blink every 2.6 to 6.8 s,
+  sometimes twice; blink when pressed; stretch like rubber when pulled
+  (30 px at most) and spring back with a wobble; get dizzy after four
+  presses in 1.4 s; put sunglasses on or off at a double click (on by
+  default in an incognito window); smile when a search goes or a tile
+  comes back; look at a tile taken off; droop after 45 s with nothing done
+  and fall asleep after 2 minutes; lids a little lower at night (23 to 5
+  h); wide awake when woken. Pupils and lids are clipped to the lenses.
+- Less motion (the system's or SKANPro's) or setting `eyes_lively` off:
+  they stay still where they rest, even if that comes while they move;
+  the sunglasses still go on at a double click, at once.
