@@ -43,6 +43,7 @@ mod extensions;
 mod ownmenu;
 mod updates;
 mod wallpapers;
+mod zoom;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
 const MIN_SIZE: (u32, u32) = (480, 320);
@@ -254,6 +255,13 @@ pub struct App {
     wallpapers: wallpapers::Wallpapers,
     /// Behind our pages until they paint.
     grounds: Grounds,
+    /// How big each tab's page is shown, and the sites' sizes (D-090).
+    zoom: skanpro_core::zoom::Zoom,
+    /// When the sites' sizes are due to be written.
+    zoom_save_at: Option<Instant>,
+    /// A form the browser posts as a new tab's first page (D-091), until
+    /// the tab's view is made.
+    first_post: Option<(TabId, crate::web::Post)>,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -431,6 +439,7 @@ impl App {
         trace::note("shield-started");
         let updater = updates::start(&args, incognito, proxy.clone());
         let extensions = extensions::start(&args, incognito, &dirs);
+        let zoom = Self::load_zoom(&args, &dirs, &settings);
         let now = Instant::now();
         Self {
             args,
@@ -470,6 +479,9 @@ impl App {
             moving: false,
             save_at: None,
             count_save_at: None,
+            zoom,
+            zoom_save_at: None,
+            first_post: None,
             geometry: None,
             scale: 1.0,
             frame_pointer: false,
@@ -673,6 +685,7 @@ impl App {
         let slept = !due.sleep.is_empty();
         for id in due.sleep {
             ui.host.destroy(id);
+            self.zoom.gone(id);
             self.naps.slept(id);
             if let Some(tab) = self.tabs.get_mut(id) {
                 tab.asleep = true;
@@ -939,6 +952,7 @@ impl App {
 
     /// Bring the shell up to date with the tabs.
     fn sync(&mut self) {
+        let zoom = self.tabs.active().and_then(|id| self.zoom_badge(id));
         let Some(ui) = &mut self.ui else { return };
         let views: Vec<TabView> = self
             .tabs
@@ -966,6 +980,7 @@ impl App {
             can_forward: t.can_go_forward,
             blocked: t.blocked,
             shield_on: self.shield.active_on(&t.url),
+            zoom,
         }));
         let app = if self.incognito { format!("SKANPro ({})", self.i18n.t("window.incognito")) } else { "SKANPro".to_string() };
         let title = match active {
@@ -1050,6 +1065,7 @@ impl App {
         ui.window.set_visible(false);
         let engine = ui.host.engine_pid();
         self.save();
+        self.save_zoom();
         self.shield.stop();
         // The views close, and with the last one the engine winds down.
         self.ui = None;
@@ -1071,15 +1087,18 @@ impl App {
     // ----- tabs -----
 
     fn ensure_view(&mut self, id: TabId) {
-        let Some(ui) = &mut self.ui else { return };
-        if ui.host.has(id) {
+        if self.ui.as_ref().is_none_or(|ui| ui.host.has(id)) {
             return;
         }
+        let Some(url) = self.tabs.get(id).map(|tab| tab.url.clone()) else { return };
+        let zoom = self.zoom_for_new_view(id, &url);
+        let post = self.first_post.take_if(|(tab, _)| *tab == id).map(|(_, post)| post);
+        let Some(ui) = &mut self.ui else { return };
         let Some(tab) = self.tabs.get_mut(id) else { return };
         tab.asleep = false;
         tab.loading = true;
         let began = Instant::now();
-        if let Err(e) = ui.host.create(id, &tab.url, page_background(&self.grounds, &tab.url)) {
+        if let Err(e) = ui.host.create(id, &tab.url, page_background(&self.grounds, &tab.url), zoom, post) {
             tab.loading = false;
             eprintln!("skanpro: could not open a page view: {e}");
         }
@@ -1275,6 +1294,7 @@ impl App {
         if let Some(ui) = &mut self.ui {
             ui.host.destroy(id);
         }
+        self.zoom.gone(id);
         if outcome.now_active.is_some() {
             self.show_active();
         } else {
@@ -1507,6 +1527,9 @@ impl App {
             }
             Command::Menu => self.show_menu(el, Menu::Main),
             Command::Search => self.focus_address(),
+            Command::ZoomIn => self.zoom_asked(Some(true)),
+            Command::ZoomOut => self.zoom_asked(Some(false)),
+            Command::ZoomReset => self.zoom_asked(None),
             Command::Quit => self.quit(el),
         }
     }
@@ -1607,6 +1630,8 @@ impl App {
             UiAction::FocusAddress => self.take_keyboard(),
             UiAction::FocusPage => self.give_keyboard(),
             UiAction::DockPeek => self.peek_dock("handle"),
+            UiAction::ZoomReset => self.zoom_asked(None),
+            UiAction::ZoomStep(up) => self.zoom_asked(Some(up)),
             UiAction::Minimize | UiAction::ToggleMaximize | UiAction::DragWindow => {
                 let Some(ui) = &self.ui else { return };
                 match action {
@@ -2011,6 +2036,8 @@ impl App {
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
                 self.mini.gone(id);
+                // The new page comes at its site's size (D-090).
+                self.zoom_page(id, &url);
                 if self.tabs.active() == Some(id) {
                     self.show_dock("load");
                 }
@@ -2078,6 +2105,10 @@ impl App {
                 if let Some(tab) = self.tabs.get_mut(new) {
                     tab.loading = is_web(&url);
                 }
+                // Its first page started before it had a tab.
+                if is_web(&url) {
+                    self.zoom_page(new, &url);
+                }
                 // What its view said before it had a tab was not heard.
                 self.refresh(new);
                 if behind {
@@ -2086,12 +2117,14 @@ impl App {
                     self.show_active();
                 }
             }
-            WebEvent::Navigating => {
+            WebEvent::Navigating(url) => {
+                self.zoom_navigating(id, &url);
                 if let Some(tab) = self.tabs.get_mut(id) {
                     tab.loading = true;
                 }
                 self.sync();
             }
+            WebEvent::Zoom { factor, by_person } => self.zoom_said(id, factor, by_person),
             WebEvent::Command(command) => {
                 if self.tabs.active() == Some(id) {
                     self.trace_key("page", format_args!("command {command:?}"));
@@ -2408,6 +2441,12 @@ impl App {
                         }
                     }
                     "downloads.pick" => self.pick_download_folder(),
+                    // A site's size, forgotten (D-090).
+                    "zoom.forget" => {
+                        if let Some(site) = text("site").filter(|site| site.len() <= 300) {
+                            self.zoom_forget(site);
+                        }
+                    }
                     // The picture the person chose, made ready by the settings page.
                     "wallpaper.own" => {
                         if let Some(data) = text("data") {
@@ -2621,6 +2660,7 @@ impl App {
             "extensions": if page == "extensions" { self.extensions_view() } else { Value::Null },
             "wallpaper": if matches!(page, "newtab" | "settings") { self.wallpaper_view() } else { Value::Null },
             "wallpaper_own": page == "settings" && self.has_own_wallpaper(),
+            "zoom": if page == "settings" { self.zoom_view() } else { Value::Null },
         })
     }
 
@@ -2720,6 +2760,9 @@ impl App {
             if let Some(ui) = &self.ui {
                 ui.host.sweep_shield();
             }
+        }
+        if before.zoom != self.settings.zoom {
+            self.zoom_settings_changed();
         }
         let placeholder = self.placeholder();
         let Some(ui) = &mut self.ui else { return };
@@ -3202,6 +3245,13 @@ impl ApplicationHandler<UserEvent> for App {
                 if let Some((path, bytes)) = self.shield.to_save() {
                     self.writer.write(path, bytes);
                 }
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
+        if let Some(at) = self.zoom_save_at {
+            if now >= at {
+                self.save_zoom();
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }

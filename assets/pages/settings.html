@@ -61,6 +61,21 @@
           <button type="button" class="btn" id="wallpaper-choose" data-i18n="settings.wallpaper.change"></button>
           <input type="file" id="wallpaper-file" accept="image/*" hidden>
         </div>
+        <!-- How big pages are shown (D-090): the size every page opens at,
+             whether a size given to a page stays for its site, and the sites
+             that have one. -->
+        <label class="row">
+          <span class="text"><span data-i18n="settings.zoom"></span><span class="hint" data-i18n="settings.zoom.hint"></span></span>
+          <select id="zoom_default" data-setting="zoom.default" data-number></select>
+        </label>
+        <label class="row">
+          <span class="text"><span data-i18n="settings.zoom_per_site"></span><span class="hint" data-i18n="settings.zoom_per_site.hint"></span></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="zoom.per_site">
+        </label>
+        <div class="row stack" id="zoom-sites" hidden>
+          <span data-i18n="settings.zoom_sites"></span>
+          <ul class="sites-paused" id="zoom-sites-list"></ul>
+        </div>
         <label class="row">
           <span class="text"><span data-i18n="settings.reduce_motion"></span><span class="hint" data-i18n="settings.reduce_motion.hint"></span></span>
           <input class="switch" type="checkbox" role="switch" data-setting="reduce_motion">

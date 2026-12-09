@@ -118,10 +118,11 @@
   }, true);
   // Keys the page has the first say on (keys.rs, `page_first`): Chrome's
   // Ctrl+K and Ctrl+E go to the address bar unless the page used them (a
-  // web app's own search box, say).
+  // web app's own search box, say); Ctrl+0 puts the page's default size
+  // back (D-090) unless the page has a use for it (an editor's own).
   addEventListener('keydown', function (e) {
     if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return;
-    if (e.code === 'KeyK' || e.code === 'KeyE') post({ t: 'pagekey', code: e.code, ctrl: e.ctrlKey, meta: e.metaKey });
+    if (/^(KeyK|KeyE|Digit0|Numpad0)$/.test(e.code)) post({ t: 'pagekey', code: e.code, ctrl: e.ctrlKey, meta: e.metaKey });
   });
   var edge = false;
   addEventListener('mousemove', function (e) {

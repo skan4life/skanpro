@@ -189,14 +189,16 @@ fn dropped(name: &str) -> bool {
 }
 
 /// The engine's line that puts the video that was clicked into its window,
-/// the one the mini player is (D-063).
-const PICTURE_IN_PICTURE: &str = "pictureInPicture";
+/// the one the mini player is (D-063), by its names: the WebView2 runtime
+/// spells it "pictureInPciture" (seen in Windows run 42, runtime 158);
+/// the right spelling is there should a later runtime mend it.
+const PICTURE_IN_PICTURE: &[&str] = &["pictureInPciture", "pictureInPicture"];
 
-/// One of the engine's lines, by its name, in its submenus too.
-fn engine_line<'a>(items: &'a [EngineItem], name: &str) -> Option<&'a EngineItem> {
+/// One of the engine's lines, by any of its names, in its submenus too.
+fn engine_line<'a>(items: &'a [EngineItem], names: &[&str]) -> Option<&'a EngineItem> {
     items.iter().find_map(|item| match &item.kind {
-        ItemKind::Command if item.name == name => Some(item),
-        ItemKind::Submenu(children) => engine_line(children, name),
+        ItemKind::Command if names.contains(&item.name.as_str()) => Some(item),
+        ItemKind::Submenu(children) => engine_line(children, names),
         _ => None,
     })
 }
@@ -299,7 +301,7 @@ pub fn page(t: &I18n, menu: &PageMenu, engine: &str, mini: bool) -> Vec<Entry> {
                     Some(item) => only_if(line(label, "Alt+P", Pick::Engine(item.id)), item.enabled),
                     None => line(label, "Alt+P", Pick::Run(Command::MiniPlayer)),
                 });
-                taken = &[PICTURE_IN_PICTURE];
+                taken = PICTURE_IN_PICTURE;
             }
         }
         _ => {}
@@ -557,6 +559,11 @@ mod tests {
         assert_eq!(labels(&page(&t, &inside, "Google", true)), ["Search this frame with Google Lens", "-", "Picture in picture"]);
         // No mini player here: the engine's lines as they are.
         assert_eq!(labels(&page(&t, &video, "Google", false)), ["Search this frame with Google Lens", "-", "Loop", "Picture in picture", "-", "Save video as..."]);
+        // The runtime's own spelling of the line's name (run 42): the same,
+        // never the engine's line beside ours.
+        let spelt = PageMenu { items: vec![engine(11, "pictureInPciture", "&Picture in picture")], ..video.clone() };
+        assert_eq!(labels(&page(&t, &spelt, "Google", true)), ["Search this frame with Google Lens", "Mini player"]);
+        assert!(matches!(&page(&t, &spelt, "Google", true)[1], Entry::Line { pick: Pick::Engine(11), .. }));
     }
 
     #[test]

@@ -2071,6 +2071,79 @@ tabs should be dragged to reorder and should have their sites' icons.
   the page's link, words or picture. A picture goes to Google only when
   the person picks the line.
 
+## D-090 A page's size: Ctrl and the wheel or the keys, shown in the address bar, kept for each site, a default in the settings (accepted, my call; the owner asked to see somewhere that a page is zoomed, to set it back, and a setting for it)
+
+- His ask 2 of 2026-12-09 (16:04 Berlin): "phóng trang thu to nhỏ, ví dụ
+  nhấn ctrl + chuột giữa thu nhỏ các thứ thì hiện trên chỗ nào để thấy có
+  gì chỉnh lại, với thêm trong setting luôn!"
+- As in Chrome: Ctrl+wheel over a page, Ctrl+plus and Ctrl+minus step
+  through Chromium's sizes (25 to 500 %); Ctrl+0 goes back to the
+  default. A size the person makes is kept for the page's host (the port
+  left out, as Chrome does; SKANPro's own pages are kept as
+  `skanpro://<page>`), in every tab of that site at once and at the next
+  start, in `zoom.json` beside the settings (at most 500 sites; written 2 s
+  after the last change, and at shut). A private window reads the sizes
+  and keeps none. A file page or `about:` page keeps its size while it is
+  shown, reloads too.
+- While a page is not at the default size, the address field shows it at
+  its right end: a small accent capsule with a magnifier (plus or minus)
+  and "110%". It pops in with a bounce, bounces again on every change,
+  shrinks away at the default, and is not there while the person types.
+  Pressed, the page goes back to the default (and the site's size is
+  forgotten); the wheel over it steps the size, as Ctrl and the wheel do
+  over the page.
+- Settings, Appearance: "Cỡ trang" (the default size, 50 to 300 %, the
+  sizes Chrome offers), "Nhớ cỡ của từng trang web" (on; off: a size
+  lasts while its page is shown) and the sites that have a size of their
+  own, each with "Quên".
+- How it is done with WebView2 (RESEARCH 16): a size the program puts
+  (`ZoomFactor`) becomes the view's own; the engine keeps it from page to
+  page and goes back to it under its own Ctrl+0. A size the person makes
+  with Ctrl and the wheel or the keys lasts for that page only and is
+  dropped at the next one. So: when a tab sets off for a page that keeps
+  the size (the same site, or the same page again), the person's size is
+  made the view's own first (it changes nothing on the screen); every new
+  page gets its site's size as it starts loading; a new view gets it
+  before its first page. The engine's word on a size is the person's when
+  Ctrl is held then or a zoom key was just pressed in the page, and the
+  echo of a size SKANPro put is known as such (a queue of the sizes put).
+  Ctrl+0 in a page is the page's first (a web app may use it, as for
+  Ctrl+K); when the page leaves it alone the browser sets the default
+  itself, since the engine's own Ctrl+0 goes back to the view's size.
+- Not done: Chrome's zoom bubble with its own + and − (the capsule and
+  the wheel over it do that work); a size per tab rather than per site
+  (the switch gives that).
+
+## D-091 Google Lens gets the picture from the browser itself, as Chrome's own menu sends it (accepted, my call; amends D-089)
+
+- Windows run 42 (48347256161, at 1b346d2): the picture went, and Google
+  answered with its "403. That's an error. We're sorry, but you do not
+  have access to this page." page, for a picture and for a video's frame
+  alike. The form was posted by SKANPro's own page
+  (`skanpro://localhost/lens/<token>`), so Google heard from the origin
+  `skanpro://localhost`, as a form one site sends to another. Chrome's own
+  menu does not send it that way: the browser posts the form itself, no
+  page behind it (`CoreTabHelper::PostContentToURL`, `OpenURLParams` with
+  `post_data`).
+- So SKANPro does the same: the picture goes as the one part of a
+  `multipart/form-data` form (`encoded_image`, named and typed) that the
+  browser posts as the first page of a new tab beside the page, in front
+  (WebView2 `NavigateWithWebResourceRequest`). No page of SKANPro's holds
+  the picture or sends anything; the tab's history starts at Lens's
+  answer, so Back never sends the picture again.
+- The address names no other browser's menu: Chrome's entry point
+  (`ep=ccm`) and its `re`/`s` values were Chrome's to send, and SKANPro
+  has no word with Google about its own. Left: `hl` (the answer's
+  language), `st` (when the search began) and `vpw`/`vph` (how big the
+  answer is shown).
+- Whether Google answers this from the Windows test machine (a cloud
+  address) is for the next run to say; the trace now says what came back
+  for a form or a document that was not a plain answer (`doc-response`).
+  If Google still refuses there, the owner's own PC decides.
+- Also from run 42: the WebView2 runtime (158) names its picture-in-picture
+  line `pictureInPciture`, so the engine's line stood beside SKANPro's
+  "Mini player" in a video's menu. Both spellings are known now.
+
 ## D-140 Closing SKANPro ends everything, and the tabs of the last time wait behind "Reopen closed tab" (the owner's ask 17 of 2026-12-09; how, my call)
 
 - His words: "nếu tắt thì tắt hết luôn, tại sao mấy tab tôi mở, khi đóng

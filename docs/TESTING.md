@@ -915,39 +915,78 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
 ## SKANPro's own menus and Google Lens (D-089)
 - Unit tests: `menus` (what each menu holds, a page's menu with SKANPro's
   lines first, the mini player line standing for the engine's "Picture
-  in picture", the trace's outline without the page's words), `lens`
-  (a held picture served once, sizes, `data:` addresses, the cut out of a
-  picture of the page), `pages` (the Lens page's policy). Snapshots
+  in picture" under both of its names, the trace's outline without the
+  page's words), `lens` (the form the browser posts, byte for byte, and
+  its address; sizes, `data:` addresses, the cut out of a picture of the
+  page), `pages` (no page of ours sends a form). Snapshots
   `menu-light*.png` and `menu-dark-hidpi*.png` (the menu up and in the
   middle of its spring): look at them.
-- `lens::tests::the_sending_page_is_written_out_for_the_pages_test` writes
-  the Lens page as the app serves it, its policy and its picture into
-  `target/lens/`; `tools/dev/pages-e2e.sh` then sends it in Chromium,
-  offline, Lens's answer (a redirect into google.com) played by the test:
-  the form's address and fields, the picture's bytes in the part
-  `encoded_image`, the redirect let through, the page gone from the
-  history, Back to the page before. Run `cargo test` first.
+- Since D-091 no page of SKANPro's sends the picture (the browser posts
+  it: WebView2 `NavigateWithWebResourceRequest`), so pages-e2e has no Lens
+  part any more; only Windows shows the post and Google's answer.
 - The Windows smoke test, section 6b: the main and tab menus drawn over
   the page where the trace's `menu-parts` say, picked with the mouse and
   with the keys; then `www/menu.html` (a picture that is a link, a word, a
   video) in a profile of its own: a page's menu where it was clicked, with
   the keyboard and given back, Escape, another right click in its stead,
   the link into a tab behind, Lens for the picture (from its address)
-  and for the video's frame (cut out of a picture of the page), Back not
-  coming to the sending page, Copy, a search for the word, the mini player
-  for the video and back. Pictures `29b-page-menu`, `29c-lens` (Google's
-  answer on the test machine), `29d-page-menu-mini`.
+  and for the video's frame (cut out of a picture of the page), Google's
+  answer not an error, Back in Lens's tab not posting again, Copy, a
+  search for the word, one mini player line in a video's menu (not the
+  engine's beside ours), the mini player for the video and back.
+  Pictures `29b-page-menu`, `29c-lens` (Google's answer on the test
+  machine), `29d-page-menu-mini`. (`Told KIND` reads trace lines without
+  their kind: `Lines` keeps it, which run 42's first page-menu checks
+  forgot.)
 - Trace lines: `menu NAME OUTLINE` (a page's: `open-link-tab`,
   `open-link-incognito`, `lens`, `search-text`, `MiniPlayer`, `more`, `up`
   and the engine's names, `(...)` for a line that cannot be picked, `-`
   for a rule), `menu-parts {rowN: [x,y,w,h]}`, `menu-closed ROW|-1`,
-  `page-menu-done COMMAND|-`, `keyboard menu`, and for Lens `lens asked
-  image|frame`, `lens not-fetched`, `lens captured BYTES`, `lens ready
-  TYPE BYTES`, `lens sent TYPE BYTES`, `lens nothing-held`, `lens-failed
-  WHY`.
+  `page-menu-done COMMAND|-`, `keyboard menu`, `page-menu-target KIND
+  link SCHEME source SCHEME (has-source|no-source|source-unknown)` (what
+  the engine said the menu is about: schemes only), and for Lens `lens
+  asked image|frame`, `lens not-fetched`, `lens captured BYTES`, `lens
+  ready TYPE BYTES`, `lens sent TYPE BYTES` (handed to the engine with
+  its tab's view), `lens-failed WHY`, `post-failed WHY`; with `--trace`
+  only, `doc-response METHOD STATUS DEST URL LOCATION` for every form a
+  document sent and every document answer that was not a plain one
+  (redirects, errors).
 - The mini player's window is found as the engine's window that stays on
   top (`[Native]::OnTop`): its title is in the engine's language since
   D-088.
+
+## A page's size (D-090)
+- Unit tests: `zoom` in skanpro-core (Chromium's steps, sites by host,
+  the bookkeeping of what the engine says against what was put, a size
+  taken to the next page of a site, other tabs of the site, settings,
+  forgetting, the file), `keys` (Ctrl+plus, Ctrl+minus, Ctrl+0, the
+  keypad's too), settings (the default normalised). Snapshot test
+  `snapshot_zoom` (the size in the address field: placement, press,
+  wheel, gone while typing, gone at the default): look at
+  `topbar-zoom-out-light.png` and `topbar-zoom-in-dark-2x.png`.
+- pages-e2e: the settings page's "Cỡ trang" select, the switch, the list
+  of sites with their own size and "Quên" (`settings-zoom.png`,
+  `settings-zoom-sites.png`).
+- The Windows smoke test, its own profile (`ci-data-zoom`), on
+  `www/zoom.html`, which says in its title how big the engine shows it
+  (devicePixelRatio times 100, so the page's own word, not the app's):
+  Ctrl and the wheel over the page (110 %, said to be the person's, the
+  size in the address bar, picture `26h-zoom-in-the-bar`), the wheel over
+  that size (125, back to 110), another page of the site and a reload
+  keep it (notes say what the engine reported meanwhile), another site at
+  100 with nothing in the bar, back to the first site at 110, a press on
+  the size (100, the address bar not taking the keyboard), Ctrl+plus
+  twice in the page, Ctrl+0, Ctrl+0 after the size was taken to another
+  page (the view's own size is the site's then), Ctrl+minus (90), the
+  file written; then a second start with a default of 125 % in the
+  settings: the site at 90 from its first picture on (`zoom-view`, no 100
+  in between), another site at 125 with nothing in the bar, Ctrl+0
+  leaving it there (picture `26i-zoom-default-125`).
+- Trace lines: `zoom TAB PERCENT person|engine` (the engine's word),
+  `zoom-put TAB PERCENT` (a size SKANPro put), `zoom-view TAB PERCENT`
+  (a new view's size before its first page, when not 100), `zoom-asked
+  in|out|reset PERCENT` (the keys while the address bar has them, the
+  size in the bar), `zoom-forgot`.
 
 ## Windows build by hand
 ```

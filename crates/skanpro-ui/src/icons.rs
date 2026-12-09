@@ -30,6 +30,10 @@ pub enum Icon {
     List,
     /// Extensions (D-079): a piece of a jigsaw puzzle, as in Chrome.
     Puzzle,
+    /// A page shown bigger or smaller than the default (D-090): a
+    /// magnifying glass with a plus or a minus in it.
+    ZoomIn,
+    ZoomOut,
     WinMinimize,
     WinMaximize,
     WinRestore,
@@ -149,6 +153,19 @@ pub fn draw(canvas: &mut Canvas, icon: Icon, rect: RectF, size: f32, color: Rgba
             arc(&mut p, 7.0, 7.0, 4.2, 0.0, 360.0, true);
             p.move_to(10.2, 10.2);
             p.line_to(13.4, 13.4);
+            st(canvas, place, k, color, p, width);
+        }
+        Icon::ZoomIn | Icon::ZoomOut => {
+            let mut p = PathBuilder::new();
+            arc(&mut p, 7.0, 7.0, 4.6, 0.0, 360.0, true);
+            p.move_to(10.5, 10.5);
+            p.line_to(13.6, 13.6);
+            p.move_to(5.0, 7.0);
+            p.line_to(9.0, 7.0);
+            if icon == Icon::ZoomIn {
+                p.move_to(7.0, 5.0);
+                p.line_to(7.0, 9.0);
+            }
             st(canvas, place, k, color, p, width);
         }
         Icon::Gear => {
