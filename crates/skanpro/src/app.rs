@@ -1077,6 +1077,15 @@ impl App {
         if self.fullscreen.is_some_and(|tab| tab != id) {
             self.end_fullscreen();
         }
+        // A new tab's view is made first (90 ms on the test machine, the
+        // window busy meanwhile): what is typed in that time waits for its
+        // address bar, and so for its search box (D-130), instead of going
+        // to the page left behind.
+        if self.shown != Some(id) && self.tabs.get(id).is_some_and(|t| is_new_tab(&t.url)) {
+            if let Some(ui) = &self.ui {
+                ui.host.focus_shell();
+            }
+        }
         self.ensure_view(id);
         let from = self.shown.replace(id);
         if from != Some(id) {

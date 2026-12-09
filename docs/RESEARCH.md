@@ -1775,6 +1775,14 @@ right in the test.
   that was there already (`newtab-keys` against `keyboard shell` in the
   smoke test's traces). Keys typed in that gap go to the address bar,
   which has the keyboard, and move to the box with it.
+- On the Windows runner (run 53, `trace4`): Ctrl+T inside a page reached
+  the app as the page's command, the new tab's view was made in 82 to 94
+  ms and the tab was in front 150 ms after the command. The view is made
+  on the window's thread, so what is typed in that time waits in the
+  queue for whichever window had the keyboard: the page left behind,
+  unless the window takes it first (D-130). Letters sent within a
+  millisecond of Ctrl+T, as a macro tool sends them, are handed to the
+  page by the engine before the app hears of Ctrl+T at all.
 - Focus and keys reach the page from the window by two roads (the
   window's script call and the engine's input), whose order is not
   promised: so the box puts the text from the address bar before any key

@@ -2096,6 +2096,12 @@ tabs should be dragged to reorder and should have their sites' icons.
   the person has chosen the bar (Ctrl+L, Ctrl+K, a press on it:
   `take_keyboard` forgets the hand-over). Measured: 95 to 170 ms on Linux
   (debug build), 17 ms for a page that was there.
+- The window takes the keyboard from the page left behind before it makes
+  the new tab's view (`show_active`): on the Windows runner that takes 82
+  to 94 ms, during which the window does nothing else, and letters typed
+  then went to the page left behind (run 53: Ctrl+T inside a new tab page
+  and "xyz" right after it ended in the old tab's box). Now they wait in
+  the new tab's address bar and go over to its box.
 - Typed text never reaches the trace: `newtab-typed`, `newtab-keys` and
   `newtab-suggestions` carry counts only.
 - Ctrl+K and Ctrl+E on the page still go to the address bar (page.js

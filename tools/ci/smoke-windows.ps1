@@ -657,18 +657,23 @@ Check "Ctrl+T in one go, inside a page, opens a tab" (WaitFor 3 { (Tabs) -ne $ta
 Check "... whose search box takes the keyboard" (WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" }) (State)
 [void][Native]::Burst([byte[]]@(), "abc123:/.")
 Check "nine characters in one go arrive whole there" (WaitFor 3 { (Last "newtab-typed") -eq "9" }) "$(State) the box: $(Last 'newtab-typed')"
-# Letters right behind Ctrl+T land in the address bar while the page is on
-# its way, and go over to its search box with the keyboard (D-130).
-$tabs = Tabs
+# Letters typed while a new tab is being made (its view takes about 90 ms
+# here) wait in its address bar, and go over to its search box with the
+# keyboard once its page is there (D-130), not to the page left behind.
+# (Typed within a millisecond of Ctrl+T inside a page they still reach that
+# page: the engine has handed them to it before the app hears of Ctrl+T.)
+$tabs = Tabs; $handed = @(Lines "newtab-keys").Count
 [void][Native]::Burst([byte[]]@(0x11), "t")
+Start-Sleep -Milliseconds 30
 [void][Native]::Burst([byte[]]@(), "xyz")
-Check "letters typed straight after Ctrl+T, before its page is there, all reach its search box" (WaitFor 3 { ((Tabs) -ne $tabs) -and (Last "newtab-typed") -eq "3" -and (Last "address") -eq "off" -and (& $InPage) }) "$(State) the box: $(Last 'newtab-typed'); handed over from the address bar: $(Last 'newtab-keys')"
+Check "letters typed just after Ctrl+T inside a page, while the new tab is made, all reach its search box" (WaitFor 3 { ((Tabs) -ne $tabs) -and @(Lines "newtab-keys").Count -gt $handed -and (Last "newtab-typed") -eq "3" -and (Last "newtab-keys") -eq "3" -and (Last "address") -eq "off" -and (& $InPage) }) "$(State) the box: $(Last 'newtab-typed'); handed over from the address bar: $(Last 'newtab-keys')"
 Ctrl "L"
 [void](WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" })
-$tabs = Tabs
+$tabs = Tabs; $handed = @(Lines "newtab-keys").Count
 [void][Native]::Burst([byte[]]@(0x11), "t")
+[void][Native]::Burst([byte[]]@(), "uvw")
 Check "Ctrl+T in one go, in the address bar, opens a tab" (WaitFor 3 { (Tabs) -ne $tabs }) (State)
-[void](WaitFor 3 { (& $InPage) -and (Last "address") -eq "off" })
+Check "... and letters right behind it reach its search box" (WaitFor 3 { @(Lines "newtab-keys").Count -gt $handed -and (Last "newtab-typed") -eq "3" -and (Last "newtab-keys") -eq "3" -and (Last "address") -eq "off" -and (& $InPage) }) "$(State) the box: $(Last 'newtab-typed'); handed over from the address bar: $(Last 'newtab-keys')"
 Ctrl "L"
 [void](WaitFor 3 { (& $InBar) -and (Last "address") -eq "on 0" })
 [void][Native]::Burst([byte[]]@(), "abc123:/.")
