@@ -72,6 +72,10 @@ pub enum WebEvent {
     /// by the engine: Ctrl+Tab may follow (D-086).
     #[cfg_attr(not(windows), allow(dead_code))]
     Ctrl,
+    /// The page was right-clicked: the engine waits while SKANPro shows its
+    /// own menu (D-089), until `TabHost::finish_menu`.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Menu(Box<crate::menus::PageMenu>),
 }
 
 /// What happens in an extension's window (D-079).
@@ -598,6 +602,11 @@ impl TabHost {
         }
     }
 
+    /// Where the pages begin, from the window's top, in logical pixels.
+    pub fn page_top(&self) -> f32 {
+        self.insets.0
+    }
+
     /// Tell the host how much room the shell takes; the visible page fills the rest.
     pub fn set_insets(&mut self, top: f32, bottom: f32) {
         self.insets = (top, bottom);
@@ -624,6 +633,11 @@ impl TabHost {
     /// Where downloads go from now on.
     pub fn set_download_rule(&self, rule: download::Rule) {
         self.maker.engine.set_download_rule(rule);
+    }
+
+    /// The engine's own words in `tag` (BCP 47); before the first view.
+    pub fn set_language(&self, tag: &str) {
+        self.maker.engine.set_language(tag);
     }
 
     /// Pause, go on with or cancel a download; false when that cannot be.
@@ -720,6 +734,38 @@ impl TabHost {
         if let Some(old) = self.visible.replace(id).and_then(|old| self.views.get(&old)) {
             let _ = old.webview.set_visible(false);
             platform::set_in_front(&old.webview, false);
+        }
+    }
+
+    /// What a tab's page shows now, as a PNG in its view's pixels; empty
+    /// when it cannot be had (D-089).
+    pub fn capture(&self, id: TabId, done: Box<dyn FnOnce(Vec<u8>)>) {
+        match self.views.get(&id) {
+            Some(view) => platform::capture(&view.webview, done),
+            None => done(Vec::new()),
+        }
+    }
+
+    /// Run `expression` in a tab's page and hear what it gives back (as
+    /// JSON) through `then`; an error or no page gives "null".
+    pub fn ask_page(&self, id: TabId, expression: &str, then: impl Fn(String) + std::marker::Send + Sync + 'static) {
+        match self.views.get(&id) {
+            Some(view) => {
+                let then = std::sync::Arc::new(then);
+                let answer = then.clone();
+                if view.webview.evaluate_script_with_callback(expression, move |said| answer(said)).is_err() {
+                    then("null".into());
+                }
+            }
+            None => then("null".into()),
+        }
+    }
+
+    /// The page's right-click menu number `serial` has closed: the engine
+    /// does `command`, one of its own lines, or nothing (D-089).
+    pub fn finish_menu(&self, id: TabId, serial: u64, command: Option<i32>) {
+        if let Some(view) = self.views.get(&id) {
+            platform::finish_menu(&view.shared.platform, Some(serial), command);
         }
     }
 

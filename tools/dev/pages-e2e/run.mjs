@@ -881,6 +881,73 @@ for (const theme of ['light', 'dark']) {
   await close();
 }
 
+// ---------- the page that sends a picture to Google Lens (D-089) ----------
+// As the app serves it, with its policy: lens.rs's test writes it out into
+// target/lens/ (cargo test first). Lens's answer, a redirect into
+// google.com, is played here; the browser is offline, so nothing reaches
+// Google and the answer's page is the browser's own error page. The page
+// comes after another one, as in a tab where Back has somewhere to go.
+{
+  const dir = path.join(root, 'target/lens');
+  if (!fs.existsSync(path.join(dir, 'sending.html'))) {
+    check('lens: the page as the app serves it is there (cargo test writes it out)', false);
+  } else {
+    const policy = fs.readFileSync(path.join(dir, 'policy.txt'), 'utf8');
+    const picture = fs.readFileSync(path.join(dir, 'picture.png'));
+    const ANSWER = 'https://www.google.com/search?lns=answer';
+    const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    await context.setOffline(true);
+    let sent = null;
+    let served = 0;
+    const html = body => ({ contentType: 'text/html; charset=utf-8', body });
+    await context.route('https://skanpro.localhost/**', route => {
+      const address = new URL(route.request().url()).pathname;
+      if (address === '/lens.js') return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(root, 'assets/pages/lens.js')) });
+      if (address === '/lens/sample') {
+        // Once only, as lens.rs serves it; asked again, the page that sends nothing.
+        served++;
+        return route.fulfill({ ...html(fs.readFileSync(path.join(dir, served === 1 ? 'sending.html' : 'nothing.html'))), headers: { 'content-security-policy': policy } });
+      }
+      if (address === '/before') return route.fulfill(html('<title>Before</title>'));
+      if (address === '/newtab') return route.fulfill(html('<title>New tab</title>'));
+      return route.fulfill({ status: 404, body: 'Not found' });
+    });
+    await context.route('https://lens.google.com/**', route => {
+      const request = route.request();
+      sent = { url: new URL(request.url()), method: request.method(), type: request.headers()['content-type'] ?? '', body: request.postDataBuffer() };
+      return route.fulfill({ status: 303, headers: { location: ANSWER } });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    const asked = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('request', r => asked.push(r.url()));
+    await page.goto('https://skanpro.localhost/before');
+    const before = await page.evaluate(() => history.length);
+    await page.goto('https://skanpro.localhost/lens/sample', { waitUntil: 'commit' });
+    // (Offline, the answer's page is an error page: waited for by its address.)
+    let left = false;
+    for (let i = 0; i < 50 && !left; i++) {
+      await page.waitForTimeout(100);
+      left = !page.url().startsWith('https://skanpro.localhost/');
+    }
+    await page.waitForTimeout(300);
+    check('lens: the page sends its picture, and Lens\'s answer from google.com takes its place (the policy lets the form\'s redirect through)', left && asked.includes(ANSWER), { at: page.url(), asked, errors });
+    const q = sent ? Object.fromEntries(sent.url.searchParams) : {};
+    check('lens: ... as a form, to the upload address, with what Chrome tells Lens', sent && sent.method === 'POST' && sent.url.pathname === '/v3/upload' && q.ep === 'ccm' && q.re === 'df' && q.s === '4' && q.hl === 'vi' && /^\d{1,15}$/.test(q.st ?? '') && q.vpw === '1000' && q.vph === '700', sent && { url: sent.url.href, method: sent.method });
+    const body = sent?.body ?? Buffer.alloc(0);
+    const head = body.toString('latin1');
+    check('lens: ... the picture itself in the part Lens reads, named and typed', sent && sent.type.startsWith('multipart/form-data; boundary=') && /name="encoded_image"; filename="image\.png"\r\nContent-Type: image\/png\r\n\r\n/.test(head) && body.indexOf(picture) > 0, { type: sent?.type, size: body.length, start: head.slice(0, 200) });
+    const now = await page.evaluate(() => history.length);
+    check('lens: ... and the page that sent it is not in the history', left && now === before + 1, { before, now, at: page.url() });
+    await page.goBack();
+    check('lens: Back goes to the page before, never back to the one that sent the picture', page.url() === 'https://skanpro.localhost/before' && served === 1, { at: page.url(), served });
+    check('lens: no errors in the page', errors.length === 0, errors);
+    await context.close();
+  }
+}
+
 await browser.close();
 console.log(failures ? `${failures} failed` : 'all passed');
 process.exit(failures ? 1 : 0);

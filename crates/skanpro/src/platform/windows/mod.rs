@@ -51,9 +51,14 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2EnvironmentOptions, ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PROCESS_FAILED_KIND,
     COREWEBVIEW2_PROCESS_FAILED_REASON,
 };
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    ICoreWebView2ContextMenuItemCollection, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2Deferral, ICoreWebView2_11, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND,
+    COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SUBMENU, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_AUDIO,
+    COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_SELECTED_TEXT, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_VIDEO,
+};
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, CoreWebView2CustomSchemeRegistration, CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
-    ContentLoadingEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    CapturePreviewCompletedHandler, ContentLoadingEventHandler, ContextMenuRequestedEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, ProcessFailedEventHandler, SetPermissionStateCompletedHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
     WindowCloseRequestedEventHandler,
 };
@@ -95,6 +100,9 @@ pub struct Engine {
     /// The sites that may start sound by themselves, as origins.
     sound: Vec<String>,
     downloads: Rc<files::Downloads>,
+    /// The language the engine's own words come in (`vi-VN`): SKANPro's,
+    /// not Windows' (D-088). Set before the first view is made.
+    language: RefCell<Option<String>>,
 }
 
 impl Engine {
@@ -113,7 +121,14 @@ impl Engine {
             browser: Cell::new(0),
             sound,
             downloads: files::Downloads::new(downloads),
+            language: RefCell::new(None),
         }
+    }
+
+    /// The engine speaks `tag` (BCP 47) from its start on: its menus and
+    /// dialogs, and the language sites are told is preferred.
+    pub fn set_language(&self, tag: &str) {
+        *self.language.borrow_mut() = Some(tag.to_string());
     }
 
     /// The environment every view of this window shares, made the first
@@ -124,7 +139,8 @@ impl Engine {
             return Some(environment.clone());
         }
         let began = Instant::now();
-        match unsafe { create_environment(&self.profile, !self.incognito) } {
+        let language = self.language.borrow().clone();
+        match unsafe { create_environment(&self.profile, !self.incognito, language.as_deref()) } {
             Ok(environment) => {
                 trace::note(&format!("engine-made	{:.0}	extensions {}", began.elapsed().as_secs_f64() * 1000.0, if self.incognito { "off" } else { "on" }));
                 let _ = self.environment.set(environment.clone());
@@ -199,6 +215,10 @@ pub struct ViewState {
     /// answered for them: a tab that sets off for a site meanwhile is sent
     /// its script once more (`send_after`).
     unanswered: RefCell<Vec<(String, HSTRING)>>,
+    /// The engine's request for a right-click menu that SKANPro shows in
+    /// its own way (D-089), by its number, until the menu closes: the
+    /// engine waits on it.
+    menu: RefCell<Option<(u64, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2Deferral)>>,
 }
 
 /// Something that waits for a script: whose it is (for the trace), and how
@@ -566,14 +586,14 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup
 }
 
 /// The engine's environment: the profile in `profile`, our pages' scheme
-/// registered, extensions on or off. What wry would set is set the same
-/// way (the arguments, the system's language for the engine's own words).
-unsafe fn create_environment(profile: &Path, extensions: bool) -> Result<ICoreWebView2Environment, String> {
+/// registered, extensions on or off, its own words in `language` (Windows'
+/// language when none is given, as wry would do).
+unsafe fn create_environment(profile: &Path, extensions: bool, language: Option<&str>) -> Result<ICoreWebView2Environment, String> {
     unsafe {
         let options = CoreWebView2EnvironmentOptions::default();
         options.set_additional_browser_arguments(BROWSER_ARGS.to_string());
         options.set_are_browser_extensions_enabled(extensions);
-        if let Some(language) = system_language() {
+        if let Some(language) = language.map(str::to_string).or_else(system_language) {
             options.set_language(language);
         }
         // Our pages get a scheme of their own, which the engine treats as a
@@ -745,6 +765,7 @@ pub fn remove_script(state: &ViewState, id: ScriptId) {
 /// The view is going away: let go of the engine, and of what waited for
 /// it (a document held back has nowhere to load any more).
 pub fn view_closing(engine: &Engine, state: &ViewState) {
+    finish_menu(state, None, None);
     engine.workers.view_gone(state);
     state.core.borrow_mut().take();
     state.waits.borrow_mut().clear();
@@ -1195,6 +1216,37 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
             &mut token,
         )?;
 
+        // The page's right-click menu is SKANPro's own (D-089): the engine
+        // says what it would show and waits while ours is open.
+        if let Ok(core) = core.cast::<ICoreWebView2_11>() {
+            let on_menu = send.clone();
+            let pending = Rc::downgrade(state);
+            core.add_ContextMenuRequested(
+                &ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    // Where the shell cannot show menus over the page, the
+                    // engine shows its own.
+                    if !OWN_MENUS.load(std::sync::atomic::Ordering::Relaxed) {
+                        return Ok(());
+                    }
+                    let Some(state) = pending.upgrade() else { return Ok(()) };
+                    let mut menu = read_menu(&args)?;
+                    args.SetHandled(true)?;
+                    let deferral = args.GetDeferral()?;
+                    // Numbered, so that the close of a menu shown before
+                    // never ends this one (D-089).
+                    menu.serial = MENUS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                    // One still open on this page is over.
+                    if let Some((_, _, older)) = state.menu.replace(Some((menu.serial, args, deferral))) {
+                        let _ = older.Complete();
+                    }
+                    on_menu(WebEvent::Menu(Box::new(menu)));
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        }
+
         // wry takes the view off the screen when its page calls
         // `window.close()`; the tab has to follow.
         let on_close = send.clone();
@@ -1265,6 +1317,161 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
             )?;
         }
         Ok(())
+    }
+}
+
+/// What the engine would put in a page's right-click menu, and what the
+/// menu is about (D-089).
+unsafe fn read_menu(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> windows::core::Result<crate::menus::PageMenu> {
+    use crate::menus::{PageMenu, Target};
+    unsafe {
+        let target = args.ContextMenuTarget()?;
+        let mut kind = COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND::default();
+        target.Kind(&mut kind)?;
+        let text = |has: &dyn Fn(*mut BOOL) -> windows::core::Result<()>, get: &dyn Fn(*mut PWSTR) -> windows::core::Result<()>| -> Option<String> {
+            let mut yes = BOOL::default();
+            has(&mut yes).ok()?;
+            if !yes.as_bool() {
+                return None;
+            }
+            let mut value = PWSTR::null();
+            get(&mut value).ok()?;
+            Some(take_pwstr(value)).filter(|v| !v.is_empty())
+        };
+        let link = text(&|v| target.HasLinkUri(v), &|v| target.LinkUri(v)).filter(|url| url.starts_with("https://") || url.starts_with("http://"));
+        let source = text(&|v| target.HasSourceUri(v), &|v| target.SourceUri(v));
+        let selection = text(&|v| target.HasSelection(v), &|v| target.SelectionText(v));
+        let mut editable = BOOL::default();
+        target.IsEditable(&mut editable)?;
+        let mut at = POINT::default();
+        args.Location(&mut at)?;
+        Ok(PageMenu {
+            target: match kind {
+                COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE => Target::Image,
+                COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_VIDEO => Target::Video,
+                COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_AUDIO => Target::Audio,
+                COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_SELECTED_TEXT => Target::Selection,
+                _ => Target::Page,
+            },
+            link,
+            source,
+            selection,
+            editable: editable.as_bool(),
+            // (In the view's pixels; the app makes them logical.)
+            at: (at.x as f32, at.y as f32),
+            items: read_items(&args.MenuItems()?, 0)?,
+            serial: 0,
+        })
+    }
+}
+
+/// The lines of an engine's menu, submenus within (not deeper than three).
+unsafe fn read_items(items: &ICoreWebView2ContextMenuItemCollection, depth: u32) -> windows::core::Result<Vec<crate::menus::EngineItem>> {
+    use crate::menus::{EngineItem, ItemKind};
+    unsafe {
+        let mut count = 0u32;
+        items.Count(&mut count)?;
+        let mut out = Vec::with_capacity(count as usize);
+        for index in 0..count {
+            let item = items.GetValueAtIndex(index)?;
+            let string = |get: &dyn Fn(*mut PWSTR) -> windows::core::Result<()>| -> String {
+                let mut value = PWSTR::null();
+                match get(&mut value) {
+                    Ok(()) => take_pwstr(value),
+                    Err(_) => String::new(),
+                }
+            };
+            let mut kind = COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND::default();
+            item.Kind(&mut kind)?;
+            let (mut id, mut enabled, mut checked) = (0i32, BOOL::default(), BOOL::default());
+            item.CommandId(&mut id)?;
+            let _ = item.IsEnabled(&mut enabled);
+            let _ = item.IsChecked(&mut checked);
+            let kind = match kind {
+                COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR => ItemKind::Separator,
+                COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SUBMENU if depth < 3 => ItemKind::Submenu(read_items(&item.Children()?, depth + 1)?),
+                COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SUBMENU => ItemKind::Submenu(Vec::new()),
+                _ => ItemKind::Command,
+            };
+            out.push(EngineItem {
+                id,
+                name: string(&|v| item.Name(v)),
+                label: string(&|v| item.Label(v)),
+                keys: string(&|v| item.ShortcutKeyDescription(v)),
+                enabled: enabled.as_bool(),
+                checked: checked.as_bool(),
+                kind,
+            });
+        }
+        Ok(out)
+    }
+}
+
+/// How many right-click menus the engine has asked for, in all views.
+static MENUS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The shell shows the pages' right-click menus (D-089).
+static OWN_MENUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// From now on the shell shows the pages' right-click menus (`true`), or
+/// the engine does.
+pub fn take_page_menus(on: bool) {
+    OWN_MENUS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The page's right-click menu number `serial` has closed: the engine does
+/// `command`, one of its own lines, or nothing (D-089). `None` for `serial`:
+/// whichever is open (the view is going).
+pub fn finish_menu(state: &ViewState, serial: Option<u64>, command: Option<i32>) {
+    let taken = {
+        let mut menu = state.menu.borrow_mut();
+        match (serial, menu.as_ref()) {
+            (Some(serial), Some((open, _, _))) if *open != serial => None,
+            _ => menu.take(),
+        }
+    };
+    let Some((_, args, deferral)) = taken else { return };
+    unsafe {
+        if let Some(command) = command {
+            let _ = args.SetSelectedCommandId(command);
+        }
+        let _ = deferral.Complete();
+    }
+}
+
+/// What the page shows now, as a PNG in the view's own pixels (for a
+/// video's frame to Google Lens, D-089); empty when the engine would not.
+pub fn capture(webview: &WebView, done: Box<dyn FnOnce(Vec<u8>)>) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG;
+    use windows::Win32::System::Com::STREAM_SEEK_SET;
+    let done = Rc::new(RefCell::new(Some(done)));
+    let fail = done.clone();
+    let asked = (|| unsafe {
+        let core = webview.controller().CoreWebView2()?;
+        let stream = SHCreateMemStream(None).ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_OUTOFMEMORY))?;
+        let kept = stream.clone();
+        core.CapturePreview(
+            COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+            &stream,
+            &CapturePreviewCompletedHandler::create(Box::new(move |result| {
+                let bytes = match result {
+                    Ok(()) => {
+                        let _ = kept.Seek(0, STREAM_SEEK_SET, None);
+                        read_all(&kept, 64 * 1024 * 1024)
+                    }
+                    Err(_) => Vec::new(),
+                };
+                if let Some(done) = done.borrow_mut().take() {
+                    done(bytes);
+                }
+                Ok(())
+            })),
+        )
+    })();
+    if asked.is_err() {
+        if let Some(done) = fail.borrow_mut().take() {
+            done(Vec::new());
+        }
     }
 }
 

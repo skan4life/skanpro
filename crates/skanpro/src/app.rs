@@ -24,7 +24,7 @@ use skanpro_core::settings::{Settings, StoreTheme, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
-use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, ShieldInfo, SuggestRow, TabView, Theme, UiAction};
+use skanpro_ui::{Button, CursorKind, EditKey, Input, MenuAnchor, MenuButton, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, ShieldInfo, SuggestRow, TabView, Theme, UiAction};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
@@ -38,6 +38,7 @@ use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, Window
 
 mod downloads;
 mod extensions;
+mod ownmenu;
 mod updates;
 mod wallpapers;
 
@@ -162,6 +163,11 @@ pub struct App {
     pointer_window: Option<WindowId>,
     /// Whether the panel was open at the last paint (for the trace).
     panel_was_open: bool,
+    /// A menu of ours on the screen, and what its lines do (D-089).
+    menu: Option<ownmenu::OpenMenu>,
+    /// The window itself has the keyboard: the address bar or a menu of
+    /// ours, not the page (which is a window of its own inside it).
+    window_focused: bool,
     click: Option<Click>,
     cursor: CursorKind,
     title: String,
@@ -443,6 +449,8 @@ impl App {
             pointer: (-1.0, -1.0),
             pointer_window: None,
             panel_was_open: false,
+            menu: None,
+            window_focused: false,
             click: None,
             cursor: CursorKind::Default,
             title: String::new(),
@@ -562,6 +570,10 @@ impl App {
         let labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.incognito, self.shield.clone(), &self.args.sound_from, crate::web::page_script(&labels));
         host.set_insets(shell.top_height(), shell.page_bottom());
+        host.set_language(skanpro_core::i18n::engine_tag(&self.settings.language));
+        // The pages' right-click menus are ours where the shell can put
+        // menus over the page (D-089).
+        platform::take_page_menus(panel_overlay.is_some());
         host.set_download_rule(self.download_rule());
         self.scale = scale;
         self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });
@@ -1236,6 +1248,10 @@ impl App {
         let Some(outcome) = self.tabs.close(id) else { return };
         self.icons.remove(&id);
         self.mini.gone(id);
+        // Its page's menu goes with it (the engine has let go of it).
+        if self.menu.as_ref().and_then(|menu| menu.page_tab()) == Some(id) {
+            self.close_panel();
+        }
         if self.shown == Some(id) {
             self.shown = None;
         }
@@ -1360,6 +1376,15 @@ impl App {
         let key = key_of(event);
         let editing = self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused());
 
+        // A menu of ours is up: the arrows walk it, Enter picks, Escape
+        // puts it away (D-089).
+        if self.ui.as_ref().is_some_and(|ui| ui.shell.menu_open()) {
+            if let Some(edit @ (EditKey::Up | EditKey::Down | EditKey::Enter | EditKey::Escape)) = edit_key(event, key, chord) {
+                self.trace_key("shell", format_args!("menu {edit:?}"));
+                self.input(Input::Key { key: edit, mods: Mods { shift: m.shift_key(), primary, word: false } });
+                return;
+            }
+        }
         if editing {
             if let Some(edit) = edit_key(event, key, chord) {
                 let word = if mac { m.alt_key() } else { m.control_key() };
@@ -1524,7 +1549,7 @@ impl App {
             }
             // Where this system's menus are not written yet, the menu
             // button opens the settings.
-            UiAction::MainMenu if !platform::has_menus() => self.open_internal("settings"),
+            UiAction::MainMenu if !platform::has_menus() && !self.own_menus() => self.open_internal("settings"),
             UiAction::MainMenu => self.show_menu(el, Menu::Main),
             UiAction::ShieldMenu if self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) => {
                 let info = self.shield_info();
@@ -1560,6 +1585,7 @@ impl App {
             UiAction::AddExtension => self.add_extension_pressed(),
             UiAction::Extensions(part) => self.extensions_part(part),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
+            UiAction::MenuPick(row) => self.menu_picked(el, row),
             UiAction::CloseWindow => self.quit(el),
             UiAction::FocusAddress => self.take_keyboard(),
             UiAction::FocusPage => self.give_keyboard(),
@@ -1667,7 +1693,8 @@ impl App {
     /// hands out everything else meanwhile (the web engine's work among
     /// it): this returns when the menu has closed.
     fn show_menu(&mut self, el: &ActiveEventLoop, which: Menu) {
-        if !platform::has_menus() {
+        let own = self.own_menus();
+        if !own && !platform::has_menus() {
             return;
         }
         let (name, entries) = match which {
@@ -1699,6 +1726,20 @@ impl App {
                 (MenuPlace::Below { right: button.right(), top: button.bottom() + MENU_GAP }, Some((button.x, button.y, button.w, button.h)))
             }
         };
+        if own {
+            // Drawn by the shell, bouncing (D-089).
+            let anchor = match place {
+                MenuPlace::Below { right, top } => MenuAnchor::Below { right, top },
+                MenuPlace::Above { left, bottom } => MenuAnchor::Above { left, bottom },
+            };
+            let button = match which {
+                Menu::Main => Some(MenuButton::Main),
+                Menu::Shield => Some(MenuButton::Shield),
+                Menu::Tab(_) => None,
+            };
+            self.open_own_menu(name, entries, anchor, button, None);
+            return;
+        }
         let lines: Vec<MenuLine<'_>> = entries
             .iter()
             .map(|entry| match entry {
@@ -1752,6 +1793,34 @@ impl App {
             Pick::Pause(site, pause) => self.set_paused(&site, pause),
             Pick::OpenShield => self.open_shield(),
             Pick::OpenExtensions => self.open_internal("extensions"),
+            Pick::OpenLink { url, incognito } => {
+                if !is_web(&url) {
+                    return;
+                }
+                if incognito && !self.incognito {
+                    self.open_incognito_at(Some(&url));
+                } else if let Some(from) = self.tabs.active() {
+                    // Behind the page, as a middle click opens it.
+                    let new = self.tabs.open_from(from, &url, "", true);
+                    self.ensure_view(new);
+                    self.sync();
+                    self.touch();
+                }
+            }
+            Pick::SearchText(words) => {
+                let words: String = words.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(1000).collect();
+                if words.is_empty() {
+                    return;
+                }
+                let url = omnibox::search_url(&self.settings.search_engine, &words);
+                match self.tabs.active() {
+                    Some(from) => self.tabs.open_from(from, &url, "", false),
+                    None => self.tabs.open(&url, "", Placement::End, true),
+                };
+                self.show_active();
+            }
+            // A page's menu does these itself (`ownmenu.rs`).
+            Pick::SearchImage | Pick::Engine(_) | Pick::Open(_) | Pick::Up => {}
         }
     }
 
@@ -1836,11 +1905,30 @@ impl App {
     /// A new incognito window: SKANPro started once more, on its own (D-074).
     /// Inside one, the keys open another tab of it.
     fn open_incognito(&mut self) {
+        self.open_incognito_at(None);
+    }
+
+    /// The same, showing `url` (a web address) instead of a new tab page.
+    fn open_incognito_at(&mut self, url: Option<&str>) {
         if self.incognito {
-            self.new_tab();
+            match url {
+                Some(url) => {
+                    self.tabs.open(url, "", Placement::AfterActive, true);
+                    self.show_active();
+                }
+                None => self.new_tab(),
+            }
             return;
         }
-        let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--incognito").arg("--data-dir").arg(&self.dirs.root).spawn());
+        let started = std::env::current_exe().and_then(|exe| {
+            let mut command = std::process::Command::new(exe);
+            command.arg("--incognito").arg("--data-dir").arg(&self.dirs.root);
+            // (Never taken for an option: it begins with http.)
+            if let Some(url) = url.filter(|url| is_web(url)) {
+                command.arg(url);
+            }
+            command.spawn()
+        });
         match started {
             Ok(_) => trace::note("incognito\tstarted"),
             Err(e) => eprintln!("skanpro: could not open an incognito window: {e}"),
@@ -1871,6 +1959,9 @@ impl App {
             // The tab closed while this was on its way.
             if let (WebEvent::Popup { key, .. }, Some(ui)) = (&event, &mut self.ui) {
                 ui.host.discard(*key);
+            }
+            if let (WebEvent::Menu(menu), Some(ui)) = (&event, &self.ui) {
+                ui.host.finish_menu(id, menu.serial, None);
             }
             return;
         }
@@ -2056,6 +2147,7 @@ impl App {
             }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
             WebEvent::Ctrl => self.ctrl_down(),
+            WebEvent::Menu(menu) => self.page_menu(id, *menu),
             WebEvent::Mini { ask, answer } => {
                 trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
                 if let Some(next) = self.mini.answered(id, ask, &answer, self.tabs.active()) {
@@ -2803,6 +2895,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),
+            UserEvent::Lens(tab, step) => self.lens_step(tab, *step),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
             UserEvent::Popup(number, event) => self.on_popup(number, event),
@@ -2872,10 +2965,12 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::Focused(focused) => {
                 trace::note(if focused { "window-focus\ton" } else { "window-focus\toff" });
+                self.window_focused = focused;
                 if focused {
                     // Windows gives the keyboard back to the window itself,
-                    // not to the page that had it.
-                    if !ui.shell.address_focused() {
+                    // not to the page that had it. A menu of ours keeps it
+                    // while it is up.
+                    if !ui.shell.address_focused() && !ui.shell.menu_open() {
                         self.give_keyboard();
                     }
                 } else {
@@ -3006,6 +3101,7 @@ impl ApplicationHandler<UserEvent> for App {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         platform::pump();
         self.drain_actions(el);
+        self.menu_gone();
         self.trace_address();
         let now = Instant::now();
         let mut deadline = None;
