@@ -118,6 +118,7 @@
   "settings.shortcuts.hint": "The same keys as in Chrome and Edge.",
   "settings.general": "General",
   "settings.language": "Language",
+  "settings.language.hint": "SKANPro's words, and the menus and dialogs of pages. Sites that have a version in this language show it. Page dialogs follow once SKANPro is reopened.",
   "settings.search_engine": "Search engine",
   "settings.restore_session": "Reopen my tabs at startup",
   "settings.mini_on_tab_switch": "Pop out a playing video when you switch tabs",

@@ -118,6 +118,7 @@
   "settings.shortcuts.hint": "Giống phím tắt của Chrome và Edge.",
   "settings.general": "Chung",
   "settings.language": "Ngôn ngữ",
+  "settings.language.hint": "Chữ của SKANPro, menu và hộp thoại của trang. Trang web có bản bằng ngôn ngữ này sẽ hiện bản đó. Hộp thoại của trang đổi theo sau khi mở lại SKANPro.",
   "settings.search_engine": "Công cụ tìm kiếm",
   "settings.restore_session": "Mở lại các thẻ cũ khi khởi động",
   "settings.mini_on_tab_switch": "Tự thu nhỏ video khi chuyển thẻ",

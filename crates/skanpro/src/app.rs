@@ -549,6 +549,7 @@ impl App {
         let labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.incognito, self.shield.clone(), &self.args.sound_from, crate::web::page_script(&labels));
         host.set_insets(shell.top_height(), shell.page_bottom());
+        host.set_language(skanpro_core::i18n::engine_tag(&self.settings.language));
         host.set_download_rule(self.download_rule());
         self.scale = scale;
         self.ui = Some(Ui { popup: None, host, presenter, shell, overlay, suggest_overlay, panel_overlay, window });

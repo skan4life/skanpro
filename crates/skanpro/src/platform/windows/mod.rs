@@ -92,6 +92,9 @@ pub struct Engine {
     /// The sites that may start sound by themselves, as origins.
     sound: Vec<String>,
     downloads: Rc<files::Downloads>,
+    /// The language the engine's own words come in (`vi-VN`): SKANPro's,
+    /// not Windows' (D-088). Set before the first view is made.
+    language: RefCell<Option<String>>,
 }
 
 impl Engine {
@@ -109,7 +112,14 @@ impl Engine {
             views: Cell::new(0),
             sound,
             downloads: files::Downloads::new(downloads),
+            language: RefCell::new(None),
         }
+    }
+
+    /// The engine speaks `tag` (BCP 47) from its start on: its menus and
+    /// dialogs, and the language sites are told is preferred.
+    pub fn set_language(&self, tag: &str) {
+        *self.language.borrow_mut() = Some(tag.to_string());
     }
 
     /// The environment every view of this window shares, made the first
@@ -120,7 +130,8 @@ impl Engine {
             return Some(environment.clone());
         }
         let began = Instant::now();
-        match unsafe { create_environment(&self.profile, !self.incognito) } {
+        let language = self.language.borrow().clone();
+        match unsafe { create_environment(&self.profile, !self.incognito, language.as_deref()) } {
             Ok(environment) => {
                 trace::note(&format!("engine-made	{:.0}	extensions {}", began.elapsed().as_secs_f64() * 1000.0, if self.incognito { "off" } else { "on" }));
                 let _ = self.environment.set(environment.clone());
@@ -557,14 +568,14 @@ pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup
 }
 
 /// The engine's environment: the profile in `profile`, our pages' scheme
-/// registered, extensions on or off. What wry would set is set the same
-/// way (the arguments, the system's language for the engine's own words).
-unsafe fn create_environment(profile: &Path, extensions: bool) -> Result<ICoreWebView2Environment, String> {
+/// registered, extensions on or off, its own words in `language` (Windows'
+/// language when none is given, as wry would do).
+unsafe fn create_environment(profile: &Path, extensions: bool, language: Option<&str>) -> Result<ICoreWebView2Environment, String> {
     unsafe {
         let options = CoreWebView2EnvironmentOptions::default();
         options.set_additional_browser_arguments(BROWSER_ARGS.to_string());
         options.set_are_browser_extensions_enabled(extensions);
-        if let Some(language) = system_language() {
+        if let Some(language) = language.map(str::to_string).or_else(system_language) {
             options.set_language(language);
         }
         // Our pages get a scheme of their own, which the engine treats as a

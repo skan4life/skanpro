@@ -621,6 +621,11 @@ impl TabHost {
         self.maker.engine.set_download_rule(rule);
     }
 
+    /// The engine's own words in `tag` (BCP 47); before the first view.
+    pub fn set_language(&self, tag: &str) {
+        self.maker.engine.set_language(tag);
+    }
+
     /// Pause, go on with or cancel a download; false when that cannot be.
     pub fn download_action(&self, key: u64, action: download::Action) -> bool {
         self.maker.engine.download_action(key, action)

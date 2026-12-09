@@ -2000,3 +2000,20 @@ tabs should be dragged to reorder and should have their sites' icons.
   beforehand which it is. The owner (11:58 Berlin): "Nếu không làm được thì
   thôi chứ đừng cố r sai nhé". Not turned on: downloads are as in 0.4.5.
   The measuring section is in the Windows smoke test of commit a29b86d.
+
+## D-088 The engine speaks SKANPro's language, not Windows' (accepted, my call; the owner asked why the browser is English though he set it to Vietnamese)
+
+- Until now the engine was given Windows' display language (`system_language`,
+  as wry does). On the owner's PC Windows is English, so the engine's own
+  words were English while SKANPro's were Vietnamese: the right-click menu
+  ("Back, Refresh, Save as, Print, More tools, Inspect"), the dialogs of
+  pages, the print and save dialogs, the PDF viewer.
+- Now the environment's `Language` is the tag for SKANPro's language
+  (`i18n::engine_tag`: `vi` gives `vi-VN`, `en` gives `en-US`). WebView2
+  applies it to its menus and dialogs, and also to the `Accept-Language`
+  header sites receive (Microsoft's reference for
+  `ICoreWebView2EnvironmentOptions::Language`). So a site that has a
+  Vietnamese version shows it. The settings row says so in its hint.
+- The language is fixed when the engine starts: a change in settings
+  reaches the engine's dialogs at the next start. SKANPro's own words, and
+  its own right-click menu (D-089), change at once.

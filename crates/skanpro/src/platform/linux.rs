@@ -34,6 +34,9 @@ impl Engine {
         Self { downloads: WryDownloads::new(downloads) }
     }
 
+    /// The system's engine takes the system's language for its own words.
+    pub fn set_language(&self, _tag: &str) {}
+
     pub fn set_download_rule(&self, rule: Rule) {
         self.downloads.set_rule(rule);
     }
