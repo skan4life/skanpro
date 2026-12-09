@@ -4,3 +4,8 @@
 <body style="font: 16px sans-serif; margin: 40px">
 <h1>B</h1>
 <p>The second page; Back goes to <a href="bf-a.html">A</a>.</p>
+<script>
+  addEventListener('pageshow', function (e) {
+    document.title = 'Back and forward: B' + (e.persisted ? ' (kept)' : '');
+  });
+</script>

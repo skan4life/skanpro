@@ -2165,16 +2165,17 @@ Navigation Timing; "still" = no element added or removed for 500 ms.
   Run 48429065906 at 4639503, ms until the page stands still, medians of
   2: YouTube by address 919 (Edge 837), by the page's own link 220 (Edge
   198); Wikipedia 363 against 189 (Edge 245 both ways, the link
-  `followed` as a plain click). GitHub's issues page has no link the
-  script takes for the repository's own address at the runner's size
-  (`none`), so it loads as before. This is D-200.
+  `followed` as a plain click). GitHub answered `none`: the address
+  used, github.com/microsoft/WebView2Feedback, is a 404 page now (the
+  repository lives under MicrosoftEdge), with no link to it; every GitHub
+  number of these two runs is of GitHub's 404 page. This is D-200.
 - SKANPro is not slower than the engine alone or Edge once a site was
   seen (run 48425831687 at d3c25dc, medians over 4 sites, rounds 2 and 3
   = warm): load 908 / 638 ms against bare 871 / 700 and Edge 930 / 938.
   vnexpress.net is faster with Shield: load 775 against 920 bare and
   3676 Edge, 132 requests against 204. Round 1 (nothing cached): SKANPro
-  first paint 830 against 582 bare (its profile and Shield's pack are
-  read the first time; seen once). After the cache is emptied: 943
+  first paint 830 against 582 bare; SKANPro was the first browser of the
+  run each time (run 3 interleaves). After the cache is emptied: 943
   against 876 bare, 928 Edge.
 - YouTube's DOM ready came at about 1000 ms with any request filter in
   run 48425831687 and at about 300 without; in run 48429065906's six

@@ -36,6 +36,9 @@
 #      own link to it (assets/scripts/pin-link.js, what SKANPro runs now):
 #      the time from the press until the page stands still (no element
 #      added or taken away for half a second).
+#   5. A video: YouTube's watch page (-Watch), -Watches times, from this
+#      machine's page: the time to the video's first frame and to its
+#      playing, by the page's own clock.
 # Every navigation here is the engine's (the debugging port's
 # Page.navigate), the same in all: SKANPro's own hold for Shield's script
 # before a pinned page (6 to 53 ms in the smoke test's traces) is not in
@@ -52,7 +55,9 @@ param(
     [string]$Sites = "https://www.youtube.com/,https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam,https://vnexpress.net/,https://github.com/MicrosoftEdge/WebView2Feedback",
     [int]$Rounds = 4,
     [int]$Repeat = 6,
-    [string]$Extra = ""
+    [string]$Extra = "",
+    [string]$Watch = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    [int]$Watches = 3
 )
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
@@ -213,6 +218,9 @@ $Early = @'
   addEventListener('pageshow', function (e) { window.__shows.push(e.persisted); });
   window.__change = 0;
   new MutationObserver(function () { window.__change = performance.now(); }).observe(document, { childList: true, subtree: true });
+  window.__frame = 0; window.__playing = 0;
+  document.addEventListener('loadeddata', function () { if (!window.__frame) window.__frame = performance.now(); }, true);
+  document.addEventListener('playing', function () { if (!window.__playing) window.__playing = performance.now(); }, true);
 })();
 '@
 # The page's own numbers for its load, as one line of JSON.
@@ -384,8 +392,48 @@ function Pinned($s, $name, $label, $from, $pin) {
     }
 }
 
+# ----- 5. a video (the owner: videos should start at once) -----
+# YouTube's watch page, -Watches times, each from this machine's page: the
+# times from the start of the navigation (the document's own clock) to the
+# video's first frame ("loadeddata") and to its playing. A video the
+# browser does not start by itself (its autoplay rule) is started as a
+# click would, once it is in the page; the table says so.
+$VideoNow = @'
+(function () {
+  var v = document.querySelector('#movie_player video') || document.querySelector('video');
+  var p = document.querySelector('#movie_player');
+  var ad = !!(p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')));
+  return JSON.stringify({ video: !!v, paused: v ? v.paused : true, frame: Math.round(window.__frame || 0), playing: Math.round(window.__playing || 0), ad: ad,
+    robot: !!document.querySelector('#movie_player .ytp-error, yt-playability-error-supported-renderers'), at: location.pathname });
+})()
+'@
+$VideoStart = "(function () { var v = document.querySelector('#movie_player video') || document.querySelector('video'); if (!v) return 'none'; v.muted = true; var p = v.play(); return p && p.then ? p.then(function () { return 'started'; }, function (e) { return e.name; }) : 'started'; })()"
+function Video($s, $name) {
+    for ($n = 1; $n -le $Watches; $n++) {
+        [void](Call $s "Page.navigate" @{ url = "$local/bf-b.html" })
+        [void](Hear $s "Page.loadEventFired" 15000)
+        Start-Sleep -Milliseconds 700
+        $s.Heard.Clear()
+        [void](Call $s "Page.navigate" @{ url = $Watch })
+        $pressed = ""
+        $state = $null
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($clock.ElapsedMilliseconds -lt 25000) {
+            Start-Sleep -Milliseconds 150
+            $said = Ask $s $VideoNow
+            if (-not $said.StartsWith("{")) { continue }
+            $state = $said | ConvertFrom-Json
+            if ($state.playing -gt 0 -or $state.robot) { break }
+            if ($state.video -and $state.paused -and -not $pressed -and $clock.ElapsedMilliseconds -gt 5000) { $pressed = Ask $s $VideoStart $true }
+        }
+        if (-not $state) { Say "  video ${n}: no answer from the page"; continue }
+        Say ("  video {0}: first frame {1} ms, playing {2} ms{3}{4}{5} ({6})" -f $n, $state.frame, $state.playing, $(if ($state.ad) { ", an advertisement" }), $(if ($pressed) { ", started by a click: $pressed" }), $(if ($state.robot) { ", YouTube refused (robot check or error)" }), $state.at)
+        $script:videos += [pscustomobject]@{ Browser = $name; Frame = $(if ($state.frame -gt 0) { $state.frame } else { "" }); Playing = $(if ($state.playing -gt 0) { $state.playing } else { "" }); Ad = $state.ad; Clicked = [bool]$pressed; Refused = $state.robot }
+    }
+}
+
 # ----- one browser -----
-$script:loads = @(); $script:backs = @(); $script:pins = @(); $script:memory = @(); $script:page = $null
+$script:loads = @(); $script:backs = @(); $script:pins = @(); $script:memory = @(); $script:videos = @(); $script:page = $null
 function Run($name, $port, $at) {
     $kind = ($name -split "\+")[0]
     $withExtra = $name.EndsWith("+x")
@@ -470,6 +518,7 @@ function Run($name, $port, $at) {
         Pinned $s $name "youtube" "https://www.youtube.com/@YouTube" "https://www.youtube.com/"
         Pinned $s $name "github" "https://github.com/MicrosoftEdge/WebView2Feedback/issues" "https://github.com/MicrosoftEdge/WebView2Feedback"
         Pinned $s $name "wikipedia" "https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i" "https://vi.wikipedia.org/wiki/Trang_Ch%C3%ADnh"
+        if ($Watches -gt 0) { Video $s $name }
     } catch {
         Say "  stopped: $($_.Exception.Message)"
         $Error.RemoveAt(0)
@@ -547,3 +596,14 @@ $pinTable = foreach ($group in ($script:pins | Group-Object Site, Browser)) {
     }
 }
 Say (($pinTable | Sort-Object Site, Browser | Format-Table -AutoSize | Out-String).TrimEnd())
+Say ""
+Say "A video ($Watch, $Watches times each from this machine's page): ms from the start of the navigation, medians, and every value:"
+$videoTable = foreach ($group in ($script:videos | Group-Object Browser)) {
+    [pscustomobject]@{
+        Browser = $group.Name; Watched = $group.Count
+        FirstFrame = Median ($group.Group | ForEach-Object { $_.Frame }); Playing = Median ($group.Group | ForEach-Object { $_.Playing })
+        Frames = (@($group.Group | ForEach-Object { $_.Frame }) -join " "); Plays = (@($group.Group | ForEach-Object { $_.Playing }) -join " ")
+        Ads = @($group.Group | Where-Object { $_.Ad }).Count; Clicked = @($group.Group | Where-Object { $_.Clicked }).Count; Refused = @($group.Group | Where-Object { $_.Refused }).Count
+    }
+}
+Say (($videoTable | Sort-Object Browser | Format-Table -AutoSize | Out-String).TrimEnd())

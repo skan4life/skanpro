@@ -5,11 +5,14 @@
 <h1>A</h1>
 <p>tools/ci/measure-load.ps1 comes back here with Back, from <a href="bf-b.html">B</a>.
 Each time the page is shown it notes whether it came back whole from the
-back/forward cache (persisted) and how long the way back took.</p>
+back/forward cache (persisted) and how long the way back took; its title
+says "(kept)" when it did.</p>
 <script>
   window.__shown = [];
   addEventListener('pageshow', function (e) {
     window.__shown.push(e.persisted);
+    // The smoke test reads this in the window's title (D-201).
+    document.title = 'Back and forward: A' + (e.persisted ? ' (kept)' : '');
     var asked = Number(sessionStorage.getItem('back-asked') || 0);
     if (asked) { window.__backMs = Date.now() - asked; sessionStorage.removeItem('back-asked'); }
   });
