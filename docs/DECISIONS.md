@@ -1889,3 +1889,65 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Checks: a unit test of `next_blank`; the Windows smoke test, section 10:
   the pointer swept along the dock, each way twice, frames on time, never
   seen and repeated, painting time (RESEARCH 12.4).
+
+## D-086 A busy tab out of sight naps after 5 seconds, and wakes before it is wanted (accepted, my call; the owner asked for tabs asleep within 5 or 1 s that come back with no lag; replaces D-077's 5 minutes)
+
+- The owner (2026-12-09 11:35 Berlin): a tab out of sight should sleep
+  within 5 or 1 seconds, yet a switch back should find it as if it never
+  slept, with no lag and nothing loaded again. 11:58: if it cannot be
+  done, leave it rather than get it wrong.
+- Of the two ways a page can sleep, only one fits: giving it back (the
+  sleep after 30 minutes, D-066; the page loads again when shown, which
+  is a reload) or freezing it (`TrySuspend`: it keeps everything, runs no
+  script, and wakes as it was). No other browser freezes a tab within
+  seconds, nor wakes one before it is shown (RESEARCH 13.1).
+- Now: a tab 5 s out of sight (`FREEZE_AFTER`) naps if its page keeps
+  the processor busy, 2 % of one processor or more (`BUSY_SHARE`),
+  measured between a look at the engine's processes taken once it was
+  out of sight and one at least 1 s later (`Busy::share`, D-077's
+  measure). A quiet page is looked at again every 30 s (`QUIET_LOOK`),
+  one not measured yet after 2 s (`LOOK_SOON`). The processes are looked
+  at only when a tab goes out of sight or one may nap: nothing runs on a
+  timer while no tab is out of sight.
+- Quiet pages stay awake. Run 38 let them nap too (RESEARCH 13.5): the
+  working set fell by about 75 MB, the committed memory by 12 MB, within
+  what two starts differ by; what a frozen page gives is mostly paged
+  out, not given back, and quiet pages out of sight cost next to no
+  processor time awake. Freezing them would stop what they do out of
+  sight for nothing. `--nap-quiet` lets them nap, for measuring.
+- Never a nap: a tab that plays sound or is in the mini player, or was
+  in the last 5 minutes (`USED_LATELY`); a page that loads; SKANPro's
+  own pages; a page that keeps working for the person out of sight, until
+  it loads another page. page.js says so when the page opens a WebSocket
+  (`socket`: a chat, a live score), when it may show notifications and
+  goes out of sight (`notify`), when it sends 256 KB or more in one
+  request (`upload`, XHR); the app sees it when the title changes after
+  3 s out of sight (`title`: an unread count, a timer). The engine itself
+  refuses a page in a call, holding a Web Lock or using a device; such a
+  page is asked again after a minute (`NAP_AGAIN`).
+- Waking ahead: the pointer coming onto a napping tab's tile in the dock
+  wakes it (`hover`); Ctrl going down on its own wakes the tabs on either
+  side of the one in front, which Ctrl+Tab and Ctrl+Shift+Tab bring
+  (`ctrl`). The engine resumes a page in milliseconds; a hand takes a
+  hundred or more to click or to press Tab. A tab woken for nothing naps
+  again after 30 s (`WOKEN_STAYS`). Woken out of sight, its memory target
+  is set low again (D-066).
+- A napping tab brought to the front with no warning (Ctrl and the
+  number of a tab further away, the tab in front closed with the mouse)
+  is woken by the engine as it is shown, and keeps its page.
+- The engine was asked whether it sees a page's WebSockets
+  (`WebResourceRequested`, `COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET`):
+  WebView2 158 never reported one in run 38, so that code is gone and
+  page.js's word is what counts.
+- Unchanged: the 30-minute sleep, and its switch "Cho thẻ nền ngủ" (off:
+  nothing naps either); WebKit (macOS, Linux) cannot freeze a page, so
+  nothing naps there.
+- Trace: `tab-cpu`, `tab-frozen`, `tab-woken <index> hover|ctrl`,
+  `tab-live <index> socket|notify|upload|title|page`, `tab-back <index>
+  <ms> awake|frozen|woken`. Checks: unit tests (`naps.rs`, `tasks.rs`);
+  the Linux smoke test (the guards for an upload and a timer); the
+  Windows smoke test, "Tabs that nap" (TESTING.md): ten tabs, three
+  rounds (no naps, as built, every page), memory and processor time, a
+  busy page naps, a quiet one does not, the pointer and Ctrl wake ahead,
+  a napping tab comes back without loading, a chat, a timer and an
+  upload out of sight go on.
