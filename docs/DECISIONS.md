@@ -1525,3 +1525,14 @@ tabs should be dragged to reorder and should have their sites' icons.
   left in the temporary folder: the command that removes it ran in that
   very folder (a program's current folder cannot be removed); it now runs
   in the Windows folder.
+- Hosting changed before the first release (2026-12-09): this environment
+  may push to `skan4life/skanpro-releases` but is refused GitHub's
+  releases ("not permitted for this session type"). A release is now a
+  folder of that repository, `releases/X.Y.Z/` (SKANPro-Setup.exe and
+  NOTES.md), the feed is `latest.json` at its top, and both are read from
+  GitHub's file server:
+  `https://raw.githubusercontent.com/skan4life/skanpro-releases/main/latest.json`
+  (it keeps an answer up to 5 minutes). The README carries the download
+  link. `tools/pack/publish-release.sh` does it all in one commit. Each
+  release adds about 11 MB to the repository; old ones can be taken out of
+  its history when it grows past a few hundred MB.

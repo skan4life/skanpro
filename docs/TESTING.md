@@ -686,9 +686,11 @@ python3 -I tools/pack/sign-feed.py --key FILE --version X.Y.Z --release OUT \
   ```
   tools/pack/publish-release.sh 0.4.0 SKANPro-Setup.exe KEY_FILE docs/releases/v0.4.0.md
   ```
-  It refuses a version that is not the one built into the program, signs
-  `latest.json`, makes the release as a draft, uploads both files and
-  publishes it as the latest.
+  It refuses a version that is not the one built into the program, and in
+  one commit to `skan4life/skanpro-releases` puts `releases/X.Y.Z/`
+  (SKANPro-Setup.exe, NOTES.md), the signed `latest.json` and the README's
+  download link; then it reads the file back from raw.githubusercontent.com.
+  (GitHub's "releases" are refused to this environment.)
 
 ## Windows build by hand
 ```

@@ -7,7 +7,7 @@ The payload names the version and, for one system, the release's address,
 size and SHA-256 (`crates/skanpro/src/update.rs` reads it):
 
     sign-feed.py --key KEY --version 0.4.0 --release SKANPro-Setup.exe \\
-        --url https://github.com/skan4life/skanpro-releases/releases/download/v0.4.0/SKANPro-Setup.exe \\
+        --url https://raw.githubusercontent.com/skan4life/skanpro-releases/main/releases/0.4.0/SKANPro-Setup.exe \\
         --out latest.json
 
 KEY is a file whose one line that is not a comment is the key's seed, 64

@@ -3,8 +3,10 @@
 //! ready a button in the top bar says so. One press puts it in place and
 //! opens the browser again with its tabs.
 //!
-//! A release is announced by a feed, `latest.json` among the files of the
-//! newest release of the public repository `skan4life/skanpro-releases`:
+//! A release is announced by a feed, `latest.json` at the top of the public
+//! repository `skan4life/skanpro-releases`, served by GitHub's file server
+//! (the releases themselves are files of that repository too,
+//! `tools/pack/publish-release.sh`):
 //!
 //! ```text
 //! {"payload": "<JSON as text>", "signature": "<128 hex digits>"}
@@ -39,7 +41,7 @@ use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 /// Where the newest release is announced.
-pub const FEED: &str = "https://github.com/skan4life/skanpro-releases/releases/latest/download/latest.json";
+pub const FEED: &str = "https://raw.githubusercontent.com/skan4life/skanpro-releases/main/latest.json";
 /// The public half of the key that signs the feed
 /// (`/mnt/project-files/keys/skanpro-update-ed25519.pub`).
 pub const KEY: [u8; 32] = [
