@@ -1974,7 +1974,9 @@ tabs should be dragged to reorder and should have their sites' icons.
   its looks of the last minute (`Busy::KEPT`), and a page's share runs
   from the first look since it went out of sight; quiet pages are looked
   at again together, on one 30-second beat (`Naps::quiet`), so one look
-  serves them all. A smoke check counts the "not yet" answers.
+  serves them all. A smoke check counts the "not yet" answers. Run 41
+  (19a46b7): none, 23 judgements, and the busy tabs napped again after
+  every switch; released as 0.4.6.
 
 ## D-087 Big downloads stay in one piece: Chromium's downloads in parts are not turned on (rejected after measuring, my call; the owner asked for downloads that use the whole line, and to leave what cannot be done right)
 

@@ -1644,6 +1644,17 @@ napped again, and came back awake. Fixed (D-086). The timer counted 50 in
 103 s out of sight, never napped: Chromium's own throttling (13.6) varies
 from run to run, so its check now compares with the round with no naps.
 
+Run 41 (48313626294, commit 19a46b7), with the fault fixed: as built 47 to
+125 ms of processor time in 10 s against 8266 to 8422 with no naps;
+working set 228 to 229 MB against 255 to 259, committed 489 to 490 MB
+against 487 to 489 (no saving there in this run). No `not-yet`, 23
+judgements; tabs 3 and 4 napped again after each switch, and tab 4 came
+back from a nap with no warning in 57 ms (54 with every page napping).
+Coming back otherwise 29 to 43 ms. The timer counted 87 in 103 s out of
+sight, never napped; the round with no naps read the wrong tab (Ctrl+9
+is the last tab, as in Chrome), the one check that failed, since put
+right in the test.
+
 ### 13.6 Chromium's own rule for timers out of sight
 
 - A page out of sight has its timers woken at most once a second, and

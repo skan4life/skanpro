@@ -11,10 +11,21 @@ change as the work it describes. Newest log entry first.
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 seconds that keeps the processor busy naps (the engine freezes its page) and is woken before it is wanted, by the pointer on its tile or Ctrl going down (D-086, since 0.4.6; before, 5 minutes as Chrome does, D-077): with three busy pages among nine tabs out of sight the engine's processor time fell from about 8 s to under 0.2 s in 10 s, coming back 33 to 60 ms with nothing loaded again. Quiet pages stay awake: napping them only pages memory out (RESEARCH.md 13.5). Downloads in parts were measured and not turned on (D-087). The task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Since 0.4.5 YouTube is told of AV1 only where the graphics card decodes it, so that it sends VP9 or H.264, which his card decodes (D-084; on the test machine YouTube sent VP9 to every browser, so its effect is not measured there), and the shell's frames begin on the screen's refresh, up to 500 Hz (D-085: 710 of 710 frames on time against 11 late of 699 by the old timer, RESEARCH.md 12.4). Not started: Mica |
 | M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
-| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.5 is out. macOS: not started |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.6 is out. macOS: not started |
 
 ## Waiting on the owner
 Nothing blocks the work right now.
+- 0.4.6 went out on 2026-12-09 about 15:01 Berlin: run 41's build
+  (19a46b7, 371 of 372 checks; the one failure the test's own readout,
+  Ctrl+9 being the last tab, put right after), `releases/0.4.6/` of the
+  releases repository (commit 1f92c95), the feed read back from GitHub's
+  file server and checked against the key in `update.rs` (sha256
+  15f03a93..., 12 285 793 bytes). A copy: project files `preview/0.4.6/`.
+  It answers his ask of 11:35 (tabs asleep within seconds that come back
+  with no lag, faster downloads; 11:58: leave what cannot be done right):
+  D-086 busy tabs nap after 5 s and wake ahead; D-087 downloads in parts
+  measured and not turned on. His word on how switching tabs feels on his
+  PC is open.
 - 0.4.5 went out on 2026-12-09 about 10:21 Berlin: run 37's build
   (ec59c89, 357 of 357 checks), `releases/0.4.5/` of the releases
   repository (commit 74e0de7), the feed read back from GitHub's file
@@ -429,6 +440,39 @@ trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: tabs that nap at once, 0.4.6)
+- He asked (11:35 Berlin) for tabs out of sight asleep within 5 or 1 s
+  that come back with no lag and nothing loaded again, fast pages and
+  downloads, little processor and memory on 4K video; 11:58: if it
+  cannot be done, leave it rather than get it wrong. What other browsers
+  do and what the engine allows: RESEARCH.md 13.
+- D-086: a tab out of sight 5 s naps (`TrySuspend`) if its page uses 2 %
+  of a processor or more, measured from the first look at the engine's
+  processes since it went out of sight (`tasks::Busy`, a minute of looks
+  kept per process); quiet pages are looked at again together every
+  30 s (`naps.rs`). Woken ahead on the pointer over its tile and on Ctrl
+  going down (the tabs beside the one in front). Never a nap for sound,
+  the mini player, a page loading, our pages, a WebSocket, notifications,
+  an upload of 256 KB or more, a title that changes out of sight
+  (`page.js` posts `live`). `--nap-quiet` lets quiet pages nap, for
+  measuring: it only paged memory out.
+- D-087: Chromium's downloads in parts, tried and measured: 2.7 times
+  faster where each connection is held back, slower where one connection
+  is enough (Chromium reads the whole file back to hash it). Not turned
+  on; smoke section 11 and the test server's `/big` removed.
+- Found on the way: Chromium wakes the timers of a page out of sight once
+  a minute after its first minute (RESEARCH.md 13.6); WebView2 158 does
+  not report WebSockets to `WebResourceRequested`.
+- CI: run 38 (7b33c34) 366 of 374 and run 39 (a29b86d) 372 of 374, the
+  failures the test pages' and checks'; run 40 (fce54c5) 369 of 371 found
+  a real fault (pages judged half a second apart reset each other's time:
+  all "not yet" for good, busy tabs never napped again), fixed in 19a46b7;
+  run 41 (19a46b7) 371 of 372, the failure the test's own readout. Nine
+  tabs out of sight with three busy pages: about 8.3 s of processor time
+  in 10 s with no naps, 0.05 to 0.13 s as built.
+- Released as 0.4.6 (releases repository 1f92c95).
+- Tests: `cargo test --workspace` 350 passed (156 app, 119 core, 38
+  Shield, 37 UI); clippy clean on Linux, Windows and macOS.
 ### 2026-12-09 (sixteenth session, continued: the plan he pasted, 0.4.5)
 - He pasted an English plan in two phases (a shared environment,
   `--js-flags=--max-old-space-size=256`, `--renderer-process-limit=4`,

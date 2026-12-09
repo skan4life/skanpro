@@ -1567,8 +1567,11 @@ SwitchAround "off"
 Check "(naps off: no tab napped)" (@(Lines "tab-frozen").Count -eq 0) "frozen: $((Lines 'tab-frozen') -join '; ')"
 # What the timer counts out of sight with no naps at all: Chromium's own
 # rule for timers out of sight (RESEARCH 13.6), the measure for the round
-# where every page may nap.
-Ctrl "9"
+# where every page may nap. (Ctrl+9 is the last tab, as in Chrome: the
+# timer, the ninth, is Ctrl+8's neighbour.)
+Ctrl "8"
+[void](WaitFor 5 { (Title) -like "Chat *" })
+[Native]::Press([byte[]]@(0x11), 0x09); Start-Sleep -Milliseconds 300
 [void](WaitFor 5 { (TimerTicks) -ge 0 })
 $script:timerOffTicks = TimerTicks
 $script:timerOffOn = [math]::Round(((Get-Date) - $script:timerFrom).TotalSeconds)
