@@ -1848,6 +1848,15 @@ tabs should be dragged to reorder and should have their sites' icons.
   and a test page are told, the machine's own answer about AV1, the codec
   YouTube sent as its Stats for nerds say); the YouTube measurement, now
   at 1080p with processor time per kind of process (RESEARCH 12.4).
+- Measured the same day (RESEARCH 12.4): on GitHub's hosted runner (two
+  cores, no graphics card) YouTube sent VP9 to every browser, Edge too,
+  although the engine plays AV1 there. So "as it does wherever the
+  browser says it plays AV1" above is too strong: YouTube's choice also
+  weighs the machine, and D-084 changes nothing where YouTube would not
+  send AV1 anyway. What it sends to the owner's PC is not measured; his
+  Stats for nerds will say. Not covered: YouTube players embedded in
+  other sites (`page.js` runs in top-level frames only) are told the
+  truth, AV1 too.
 
 ## D-085 The shell's frames begin on the screen's refresh (accepted, my call; the owner asked for 120 to 240 Hz with no delay)
 

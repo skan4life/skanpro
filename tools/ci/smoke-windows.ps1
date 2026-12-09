@@ -1855,6 +1855,7 @@ Check "(the clip plays, with sound)" (WaitFor 15 { ((Title) -like "Mini: playing
 # H.264, which most graphics cards decode.
 $offered = AskPage "*mini.html*" $CodecsOffered
 $hardware = AskPage "*mini.html*" $Av1Hardware
+Say "note: AV1 by the graphics card, as the engine answers a page: '$hardware'"
 Check "another site is told of every codec the engine plays, AV1 too (D-084)" ($offered -eq "av1 true vp9 true h264 true") "told: '$offered'; AV1 by the graphics card: '$hardware'"
 if ($script:youtubeOffered -like "av1 *") {
     $av1There = "$($hardware -like '*power-efficient true*')".ToLower()

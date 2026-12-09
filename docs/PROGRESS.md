@@ -9,12 +9,22 @@ change as the work it describes. Newest log entry first.
 | M0 Research and project documents | done |
 | M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
-| M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 minutes that keeps the processor busy is frozen (D-077, as Chrome does), and the task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Not started: Mica |
+| M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 minutes that keeps the processor busy is frozen (D-077, as Chrome does), and the task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Since 0.4.5 YouTube is told of AV1 only where the graphics card decodes it, so that it sends VP9 or H.264, which his card decodes (D-084; on the test machine YouTube sent VP9 to every browser, so its effect is not measured there), and the shell's frames begin on the screen's refresh, up to 500 Hz (D-085: 710 of 710 frames on time against 11 late of 699 by the old timer, RESEARCH.md 12.4). Not started: Mica |
 | M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
-| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.4 is out. macOS: not started |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.5 is out. macOS: not started |
 
 ## Waiting on the owner
 Nothing blocks the work right now.
+- 0.4.5 went out on 2026-12-09 about 10:21 Berlin: run 37's build
+  (ec59c89, 357 of 357 checks), `releases/0.4.5/` of the releases
+  repository (commit 74e0de7), the feed read back from GitHub's file
+  server and checked against the key in `update.rs` (sha256 ffb72c6c...,
+  12 263 839 bytes). A copy: project files `preview/0.4.5/`. It answers
+  the plan he pasted that morning (RESEARCH.md 12; the report to him is a
+  Claude Doc): D-084 (YouTube's codec) and D-085 (frames on the screen's
+  refresh). Asked of him: Stats for nerds on a YouTube video in SKANPro
+  and in Edge (Codecs: av01 is the processor, vp09 or avc1 the graphics
+  card), which says whether D-084 changes anything on his PC.
 - 0.4.4 (SKANPro's own memory, D-083) went out on 2026-12-09 about 09:00
   Berlin: run 34's build (fe4eaf6, 352 of 352 checks),
   `releases/0.4.4/` of the releases repository, the feed checked from
@@ -388,6 +398,10 @@ Everywhere:
    cut where nothing gets worse (D-083). What is left of ours is Shield's
    lists (about 9.5 MB; they are what blocks) and the program itself.
    Nothing else to cut there without touching the engine or the lists.
+   D-084 (0.4.5) asks YouTube for VP9 or H.264 where the graphics card
+   does not decode AV1; whether YouTube sent AV1 to his PC at all is his
+   Stats for nerds' to say (asked). Not covered: YouTube players embedded
+   in other sites (`page.js` runs in top-level frames only).
 5. Run 24 failed one check once: with SKANFkinAD paused on the test site,
    the page's picture came to `onerror` although its request was never
    sent (no `kept-out` line, nothing in the test server's log). Watch it.
@@ -404,16 +418,46 @@ that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 34 Windows runs used so far (18 to 23 minutes each now,
+CI budget: 37 Windows runs used so far (18 to 29 minutes each now,
 billed double) and 2 macOS runs (the first window spike, a minute each,
 billed tenfold), one memory measurement (`target=measure`, run
-48172337969) and three of a YouTube video (`target=youtube`, about 20
-minutes each: 48248340730 failed to reach its ports, 48249759713 and
-48252980627). The next Windows run should carry a whole batch. Trying the
+48172337969) and five of a YouTube video (`target=youtube`, about 20
+minutes each: 48248340730 failed to reach its ports, 48249759713,
+48252980627, 48263979191 failed to fetch Shield's pack, 48265135219 at
+1080p). The next Windows run should carry a whole batch. Trying the
 trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: the plan he pasted, 0.4.5)
+- He pasted an English plan in two phases (a shared environment,
+  `--js-flags=--max-old-space-size=256`, `--renderer-process-limit=4`,
+  three feature flags, `TrySuspend` on every switch, `EmptyWorkingSet`,
+  adblock-rust; then DirectComposition with wgpu and a second engine)
+  and asked for something new rather than the plan as written. Each point
+  weighed against Chromium's and Microsoft's sources (RESEARCH.md 12.1,
+  12.2): three SKANPro has, two are on by default, one is about disk and
+  power, two would crash or slow pages, `EmptyWorkingSet` was removed
+  from Chromium in 2023, phase 2 adds memory. Report: a Claude Doc in
+  Vietnamese, with what was measured.
+- D-084: on YouTube's hosts `page.js` hides AV1 unless the engine says
+  the graphics card decodes it (`decodingInfo`, `powerEfficient`).
+  Checked in Chromium (`tools/dev/mini-e2e`) and in the Windows smoke
+  test, section 7. On the hosted runner YouTube sent VP9 to every
+  browser, Edge too: no effect to measure there (RESEARCH.md 12.4).
+- D-085: frames begin 0.5 ms after the screen's refresh as DWM reports
+  it (`platform::refresh()`), up to 500 Hz; `--frame-timer` keeps the old
+  pacing; a `beat` trace line per frame. Smoke section 10 compares both:
+  710 of 710 frames on time against 11 late of 699, painting about 2 ms.
+- CI: run 35 stopped at the script check (`"$way:"`, now caught by
+  `check-ps.py`), 36 cancelled (the trace kind `frame` was taken, renamed
+  `beat`), 37 (48265529296, ec59c89) 357 of 357. The YouTube target now
+  makes its own Shield pack (a673c9d); run 48265135219 measured 1080p with
+  processor time and the codec. From run 38 the smoke log also notes the
+  engine's answer about AV1.
+- Released as 0.4.5 (releases repository 74e0de7).
+- Tests: `cargo test --workspace` 333 passed (155 app, 104 core, 38
+  Shield, 36 UI); clippy clean on Linux, Windows and macOS.
 ### 2026-12-09 (sixteenth session, continued: SKANPro's own memory on YouTube, 0.4.4)
 - Measured a YouTube video playing in SKANPro, in the same engine with
   nothing of ours (`crates/skanpro/examples/bare.rs`), in that engine with

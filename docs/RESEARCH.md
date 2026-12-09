@@ -1372,8 +1372,11 @@ Claude Doc; D-084 and D-085 are what was built instead).
   Turing (GTX 16, RTX 20) and Intel UHD 630 decode VP9 and H.264, not AV1.
 - `MediaCapabilities.decodingInfo` answers `supported`, `smooth` and
   `powerEfficient` (https://developer.mozilla.org/en-US/docs/Web/API/MediaCapabilities/decodingInfo).
-  What the engine answers for AV1 on a machine without an AV1 decoder is
-  in the smoke test's log (section 7, "AV1 by the graphics card").
+  On the hosted runner (no graphics card) the engine's answer about AV1
+  was not `powerEfficient` true: YouTube's page there was told `av1 false`
+  and the check that ties the two passed (run 37). The answer itself is
+  noted in the smoke test's log from run 38 on ("AV1 by the graphics
+  card, as the engine answers a page").
 
 ### 12.3 The compositor's timing (D-085)
 
@@ -1387,3 +1390,66 @@ Claude Doc; D-084 and D-085 are what was built instead).
 - winit 0.30 waits with a high-resolution waitable timer
   (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`) when the system has one:
   wakes come late by a fraction of a millisecond, never early.
+
+### 12.4 Measured: frames on the beat, YouTube at 1080p (2026-12-09)
+
+Both on GitHub's hosted Windows runner: Windows Server 2025 Datacenter
+10.0.26100, 2 logical cores (AMD EPYC 7763), 8 GB, "Microsoft Hyper-V
+Video" (no graphics card, no hardware video decoding), a 1024 x 768
+screen at 64 Hz (a refresh lasts 15625 us), WebView2 runtime and Edge
+158.0.4370.45.
+
+Frames (smoke test section 10, run 37 = 48265529296 at ec59c89, the
+commit 0.4.5 was built from; 357 checks passed, 0 failed). A fresh
+profile each, four tabs, the pointer swept along the dock for 5 s; the
+ways alternate (blank, timer, timer, blank) so that the machine's load
+falls on both.
+
+| way | frames | on time (of those after another) | never seen | a refresh showed the frame before again | painting, median / 95th (us) |
+|---|---|---|---|---|---|
+| blank-1 | 360 | 357 of 357 | 0 | 0 | 1908 / 2741 |
+| timer-1 | 357 | 348 of 354 | 0 | 6 | 1599 / 2209 |
+| timer-2 | 348 | 340 of 345 | 0 | 5 | 1666 / 1814 |
+| blank-2 | 356 | 353 of 353 | 0 | 0 | 2263 / 2787 |
+
+- On the beat 710 of 710 frames were on time; by the timer 11 of 699
+  came a refresh late, so the screen showed the frame before twice.
+- Painting the shell at 1000 x 660 takes about 2 ms on this machine,
+  under 2.8 ms for 95 % of the frames. A 240 Hz screen leaves about
+  3.7 ms after `AFTER_BLANK`. No 240 Hz screen could be tried here.
+- Frames on the beat painted 0.3 to 0.6 ms slower than by the timer. Not
+  explained; my guess: they paint just when DWM composes, on two cores.
+
+YouTube (`target=youtube` run 48265135219 at a673c9d, which differs from
+ec59c89 only in the name of a trace line). One video
+(https://www.youtube.com/watch?v=dQw4w9WgXcQ, 25 frames a second) asked
+for at hd1080 and shown at 1920 x 1080, page 1000 x 622, two rounds of
+three samples per browser; medians of the six samples, MB of private
+working set; processor time as percent of one core over each sample's
+10 to 13 s.
+
+| browser | total | renderer | engine main | gpu | program | JS heap used | processor: all / renderers | dropped (round 1, round 2) |
+|---|---|---|---|---|---|---|---|---|
+| SKANPro | 404.9 | 312.1 | 34.2 | 10.6 | 17.6 | 56.6 to 68.3 | 11.5 / 9 | 4, 0 |
+| bare engine | 390.9 | 311.8 | 32.2 | 10.7 | 3.7 | 55.2 to 69.2 | 9 / 7 | 0, 0 |
+| bare + our parts | 385.9 | 307.1 | 33.5 | 10.6 | 3.8 | 55.5 to 76.5 | 7.5 / 6 | 0, 0 |
+| Edge | 412.3 | 295.1 | 57.0 | 11.6 | - | 56.9 to 62.7 | 11.5 / 8 | 0, 1 |
+
+- YouTube sent VP9 to all four, Edge included
+  (`vp09.00.51.08.01.01.01.01.00 (248) / opus (251)`), although the
+  engine plays AV1 there (the smoke test's other site is told `av1
+  true`). So YouTube does not send AV1 wherever a browser says it plays
+  it; on this machine it chose VP9 itself (my guess: two cores and no
+  graphics card). D-084 had nothing to change here, and these numbers
+  cannot show its effect. What YouTube sends to a machine with more
+  cores and a graphics card that lacks AV1 (the owner's) is not
+  measured: his Stats for nerds will say.
+- The renderer is the engine's: SKANPro's equals the bare engine's.
+  SKANPro in all is 14 MB above the bare engine, its own process (17.6
+  against 3.7 MB). Edge's renderer is 17 MB smaller, its main process
+  23 MB larger; Edge in all is 7 MB above SKANPro.
+- Processor: one sample swings between 5 and 19 % on this machine, so the
+  medians (7.5 to 11.5 %) do not tell the four apart. The VP9 here is
+  decoded by the processor (no graphics card), in every browser alike.
+- The JS heap (55 to 77 MB used) is far below the 256 MB cap the pasted
+  plan proposed (12.1).
