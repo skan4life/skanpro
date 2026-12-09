@@ -147,6 +147,7 @@ created the process, elsewhere at `main`.
         key     shell | page    text <n> | edit <key> | command <name>
         frame   size-move       on | off        <left top width height of the window>
         frame   syscommand      <code>  <argument>      (Windows: what the system asked of the window)
+        beat    blank | timer   <refreshes since the frame before, "-" at the start of a run of motion>  <painting, us>  <a refresh, us>     (a frame of the shell, D-085)
         handed-over                     (this start found SKANPro running, gave it its addresses and left)
         handed  <n>                     (the running one: another start handed over n things to open)
         dock    moving | [[x,y,w,h],...]        (the tabs' tiles have somewhere else to go | have come to rest, one rectangle per tab)
@@ -796,6 +797,31 @@ Windows only (the engines of the Mac and Linux do not run them).
   ID WHY`, `theme-off`; the extensions panel's `ext-panel open` line says
   face `theme` when it asks about one.
 
+## Frames on the screen's refresh (D-085), YouTube's codec (D-084)
+
+- The Windows smoke test's section 10 starts the app four times in fresh
+  profiles with four test tabs (`--window-size 1000x660`), twice as it
+  ships and twice with `--frame-timer` (the timer before D-085), in the
+  order blank, timer, timer, blank, and sweeps the pointer along the dock
+  and back for 5 s. From the `beat` lines written during the sweep it
+  notes, per start: frames, how they were paced, how many came one
+  refresh after the one before (on time), in the same refresh (never
+  seen), two or more after (a refresh showed the old frame again), and
+  the painting time (median and 95th percentile). Two checks: the frames
+  of the starts as shipped are all paced by the screen's refresh, and
+  they are on time at least as often as the timer's (2 points of slack).
+  On a hosted machine there is no real screen: what it measures is the
+  pacing against the compositor's beat, not what a monitor shows.
+- Section 7 asks the YouTube video's page and a test page which codecs
+  they are told of (`MediaSource.isTypeSupported` for AV1, VP9, H.264),
+  asks the engine on the test page whether this machine's graphics card
+  decodes AV1 (`decodingInfo` powerEfficient), and reads the codec
+  YouTube sent from its Stats for nerds; checks that the test page is
+  told of AV1, that YouTube is told of AV1 only where the graphics card
+  decodes it, and that its video then came in another codec.
+- In Chromium, the same in seconds: `tools/dev/mini-e2e.sh` (section "the
+  video codec YouTube is offered").
+
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and
@@ -830,6 +856,15 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
 - Numbers to compare are medians of samples, never one sample: a
   renderer playing a video moves by 5 to 10 MB as it buffers, and the
   first sample of a round is often 70 MB higher.
+- From D-084 on the video plays at 1080p (`-Quality hd1080`, the
+  player's own `setPlaybackQualityRange`, asked again before the samples
+  since YouTube may fall back after an advertisement; `-Quality auto`
+  leaves it to YouTube, as in 11.2), and each sample also says the
+  processor time each kind of process took in the 10 s before it (percent
+  of one core; the machine's cores are in the log's head) and the codec
+  YouTube sent (its Stats for nerds). `bare` plays what YouTube picks for
+  the engine as it is (AV1 where the engine plays it); `parts` and
+  `skanpro` carry the page script, so they show D-084.
 
 ## Windows build by hand
 ```
