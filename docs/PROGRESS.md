@@ -10,11 +10,18 @@ change as the work it describes. Newest log entry first.
 | M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 minutes that keeps the processor busy is frozen (D-077, as Chrome does), and the task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892; YouTube's page (its robot check, which the hosted machine got for every browser) 369 against 306 and 345. The owner keeps WebView2 (D-075). Not started: SKANPro's own share on YouTube, Mica |
-| M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082), built and checked on Linux and in Chromium, Windows run 32 next |
-| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.2 is out. macOS: not started |
+| M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.3 is out. macOS: not started |
 
 ## Waiting on the owner
 Nothing blocks the work right now.
+- 0.4.3 (Chrome Web Store themes, D-082) went out on 2026-12-09 07:43
+  Berlin: run 33's build (6c16cb5, 352 of 352 checks),
+  `releases/0.4.3/` of the releases repository (commit 85918ea), the feed
+  checked from GitHub's file server against the key in `update.rs`
+  (sha256 dec8afb7..., 12 256 605 bytes). A copy: project files
+  `preview/0.4.3/`. With it his ask 12 (themes) is done; all 14 asks
+  after preview 3 are out.
 - 0.4.2 (themes, first half: the theme colour on the bars and pages, the
   new tab page's picture) went out on 2026-12-09 06:22 Berlin: run 31's
   build (83617ef, 337 of 337 checks), `releases/0.4.2/` of the releases
@@ -360,8 +367,7 @@ Everywhere:
    the folder he picks, and from the next release on the update button.
    Still open from preview 3: Google sign-in, UniKey, several YouTube
    videos in a row (the notice of interruptions, ads), the mini player.
-2. Themes (his ask 12): D-081 is out as 0.4.2. Chrome Web Store themes
-   (D-082) are built: one Windows run (32) and release 0.4.3. Not built:
+2. Themes (his ask 12): out, D-081 as 0.4.2 and D-082 as 0.4.3. Not built:
    a theme's pictures for the bars themselves (`theme_toolbar`,
    `theme_frame` and the tab pictures are read for their colour only; a
    picture under our top bar would cost a redraw of it on every change).
@@ -386,7 +392,7 @@ that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 32 Windows runs used so far (18 to 23 minutes each now,
+CI budget: 33 Windows runs used so far (18 to 23 minutes each now,
 billed double) and 2 macOS runs (the first window spike, a minute each,
 billed tenfold), one memory measurement (`target=measure`, run
 48172337969). The next Windows run should carry a whole batch. Trying the
@@ -398,6 +404,8 @@ and takes a few minutes; those runs are not counted here.
 - Run 31 (83617ef): 337 of 337, about 21 minutes; the day's picture
   fetched and drawn, drawn at once after a restart without asking the feed
   again, one's own drawn. Released as 0.4.2.
+- Run 33 (6c16cb5): 352 of 352, no engine process failed; released as
+  0.4.3. Run 32's lost engine did not come back.
 - Run 32 (c60d590): 320 passed, 8 failed. Every check of the store theme
   passed (offered, asked, `theme-on` with #E8F0FE and #1A73E8, the top
   bar and the dock read off the screen, the picture at `50% 100%`, kept
