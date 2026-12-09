@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Zoom</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 20px; }
+  .box { width: 360px; height: 50px; margin-top: 20px; background: #d6e4ff; border-radius: 8px; }
+</style>
+<p>This page says in its title how big the browser shows it: how many of the screen's pixels one of its own pixels takes, times 100. At a page size of 100 % on a screen at 100 % that is 100 (D-090).</p>
+<div class="box"></div>
+<script>
+  // devicePixelRatio is the screen's scale times the page's size. A new
+  // size changes the page's width in its own pixels, which is a resize;
+  // the timer is there should an engine not say so.
+  function say() { document.title = 'Zoom ' + Math.round(devicePixelRatio * 100); }
+  say();
+  addEventListener('resize', say);
+  setInterval(say, 250);
+</script>
+</html>

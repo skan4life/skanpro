@@ -122,6 +122,16 @@ pub struct PageState {
     pub blocked: u32,
     /// Shield is on for this page (not disabled, not paused for the site).
     pub shield_on: bool,
+    /// The page is shown at a size other than the default (D-090).
+    pub zoom: Option<ZoomBadge>,
+}
+
+/// A page's size while it is not the default one (D-090).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZoomBadge {
+    pub percent: u32,
+    /// Bigger than the default (the glass shows a plus), or smaller.
+    pub bigger: bool,
 }
 
 /// Something the user asked for through the shell.
@@ -178,6 +188,12 @@ pub enum UiAction {
     /// The pointer came onto the handle of the tucked-away dock, or pressed
     /// it: the dock should come up for a look (D-070).
     DockPeek,
+    /// The page's size in the address bar was pressed: the default size
+    /// again (D-090).
+    ZoomReset,
+    /// The wheel turned over the page's size in the address bar: a step
+    /// bigger or smaller.
+    ZoomStep(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -299,7 +315,12 @@ pub struct Shell {
     hidden: bool,
     /// Something was still animating at the last tick.
     moving: bool,
+    /// The wheel's turn over the page's size, until it makes a notch.
+    zoom_wheel: f32,
 }
+
+/// One notch of a mouse wheel, as the app reports it (logical pixels).
+const WHEEL_NOTCH: f32 = 40.0;
 
 fn pixmap(width: f32, height: f32, scale: f32) -> Pixmap {
     Pixmap::new(((width * scale).round() as u32).max(1), ((height * scale).round() as u32).max(1)).expect("non-zero size")
@@ -341,6 +362,7 @@ impl Shell {
             actions: Vec::new(),
             hidden: false,
             moving: false,
+            zoom_wheel: 0.0,
         }
     }
 
@@ -802,9 +824,18 @@ impl Shell {
 
     pub fn set_page(&mut self, page: PageState) {
         if self.top.page != page {
+            if page.zoom != self.top.zoom_badge() {
+                let zoom = page.zoom.map(|badge| (badge, self.engine.width(&format!("{}%", badge.percent), topbar::ZOOM_TEXT, text::SEMIBOLD, self.scale)));
+                self.top.set_zoom(zoom, self.reduce_motion);
+            }
             self.top.page = page;
             self.top_dirty = true;
         }
+    }
+
+    /// Where the page's size is in the address bar, while it shows (tests).
+    pub fn zoom_badge(&self) -> Option<RectF> {
+        self.top.zoom_badge().map(|_| self.top.rect_of(TopButton::Zoom))
     }
 
     pub fn address_focused(&self) -> bool {
@@ -1072,6 +1103,7 @@ impl Shell {
                                 TopButton::Minimize => UiAction::Minimize,
                                 TopButton::Maximize => UiAction::ToggleMaximize,
                                 TopButton::Close => UiAction::CloseWindow,
+                                TopButton::Zoom => UiAction::ZoomReset,
                             });
                         }
                     }
@@ -1083,9 +1115,25 @@ impl Shell {
                 self.dirty();
             }
             Input::Wheel { dx, dy } => {
-                if self.band(y) == Band::Dock {
-                    self.dock.wheel(dx, dy);
-                    self.dock_dirty = true;
+                match self.band(y) {
+                    Band::Dock => {
+                        self.dock.wheel(dx, dy);
+                        self.dock_dirty = true;
+                    }
+                    // Over the page's size: a step for each notch, as the
+                    // wheel with Ctrl does over the page. A touchpad's
+                    // little moves add up to a notch first.
+                    Band::Top if dy != 0.0 && self.top.button_at(x, y) == Some(TopButton::Zoom) => {
+                        if self.zoom_wheel * dy < 0.0 {
+                            self.zoom_wheel = 0.0;
+                        }
+                        self.zoom_wheel += dy;
+                        if self.zoom_wheel.abs() >= WHEEL_NOTCH {
+                            self.actions.push(UiAction::ZoomStep(self.zoom_wheel > 0.0));
+                            self.zoom_wheel = 0.0;
+                        }
+                    }
+                    _ => {}
                 }
             }
             Input::Key { key, mods } => {

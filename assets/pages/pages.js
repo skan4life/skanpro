@@ -607,6 +607,9 @@
     fill(document.getElementById('language'), state.languages.map(function (l) { return { value: l.id, label: l.name }; }), s.language);
     fill(document.getElementById('search_engine'), state.engines.map(function (e) { return { value: e.id, label: e.name }; }), s.search_engine);
     fill(document.getElementById('discard_after_minutes'), minutes, s.discard_after_minutes);
+    var zoom = state.zoom || { sites: [], defaults: [100] };
+    fill(document.getElementById('zoom_default'), zoom.defaults.map(function (p) { return { value: p, label: p + '%' }; }), s.zoom.default);
+    renderZoomSites(zoom.sites);
 
     document.querySelectorAll('[data-setting]').forEach(function (el) {
       var value = get(s, el.dataset.setting);
@@ -627,6 +630,33 @@
     document.querySelectorAll('.seg').forEach(placeThumb);
     if (state.features.shield && state.shield) renderShield();
   };
+
+  // The sites with a size of their own (D-090), each with its size and a
+  // way to forget it.
+  function renderZoomSites(sites) {
+    var list = document.getElementById('zoom-sites-list');
+    list.textContent = '';
+    sites.forEach(function (entry) {
+      var item = document.createElement('li');
+      var name = document.createElement('span');
+      name.textContent = entry.site + ' ';
+      var size = document.createElement('span');
+      size.className = 'hint';
+      size.textContent = entry.percent + '%';
+      name.append(size);
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn small';
+      button.textContent = t('settings.zoom_forget');
+      button.addEventListener('click', function () {
+        button.disabled = true;
+        post({ t: 'zoom.forget', site: entry.site });
+      });
+      item.append(name, button);
+      list.append(item);
+    });
+    document.getElementById('zoom-sites').hidden = sites.length === 0;
+  }
 
   // The thumb under the chosen part of a segmented control. It slides to
   // a new choice (CSS springs it); the first time it is just put there.

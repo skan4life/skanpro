@@ -1,5 +1,6 @@
-//! The top bar: navigation, the address pill (the chrome's focal point),
-//! the offer to add an extension (on its page in a store, D-079), the
+//! The top bar: navigation, the address pill (the chrome's focal point)
+//! with the page's size in it when that is not the default (D-090), the
+//! offer to add an extension (on its page in a store, D-079), the
 //! update button (once a newer version is ready, D-078), the downloads
 //! button (once something is downloaded), the extensions button, the
 //! Shield counter, the menu button and, on Windows, the caption buttons.
@@ -9,7 +10,7 @@ use crate::field::TextField;
 use crate::icons::{self, Icon};
 use crate::text::{TextEngine, REGULAR, SEMIBOLD};
 use crate::theme::{Rgba, Theme};
-use crate::PageState;
+use crate::{PageState, ZoomBadge};
 use skanpro_core::omnibox;
 use skanpro_core::spring::Spring;
 
@@ -29,6 +30,12 @@ pub const UPDATE_TEXT: f32 = 12.0;
 const UPDATE_PAD: f32 = 12.0;
 /// Room for the tick before the words of an extension that was added.
 const CHECK_ROOM: f32 = 18.0;
+/// The page's size in the address pill (D-090): its words, the glass
+/// before them, the room around them and between it and the pill's edge.
+pub const ZOOM_TEXT: f32 = 11.5;
+const ZOOM_ICON: f32 = 13.0;
+const ZOOM_PAD: f32 = 7.0;
+const ZOOM_INSET: f32 = 4.0;
 
 /// Words on the accent colour: dark on a light accent (Windows' dark
 /// theme), white on a deep one.
@@ -57,9 +64,12 @@ pub enum TopButton {
     Extensions,
     /// "Add to SKANPro", on an extension's page in a store.
     AddExtension,
+    /// The page's size, in the address pill while it is not the default:
+    /// a press puts the default back (D-090).
+    Zoom,
 }
 
-const COUNT: usize = 12;
+const COUNT: usize = 13;
 
 const BUTTONS: [TopButton; COUNT] = [
     TopButton::Back,
@@ -74,6 +84,7 @@ const BUTTONS: [TopButton; COUNT] = [
     TopButton::Minimize,
     TopButton::Maximize,
     TopButton::Close,
+    TopButton::Zoom,
 ];
 
 /// What the offer to add an extension says (D-079).
@@ -157,6 +168,13 @@ pub struct TopBar {
     add_pop: Spring,
     /// How far along the fetching shows, following it smoothly.
     add_fill: Spring,
+    /// The page's size while it is not the default, with the width of its
+    /// words (D-090).
+    zoom: Option<(ZoomBadge, f32)>,
+    /// The last one shown, drawn while it goes.
+    zoom_last: Option<(ZoomBadge, f32)>,
+    /// Its size: it pops in, bounces at each change, shrinks away.
+    zoom_pop: Spring,
 }
 
 impl TopBar {
@@ -192,7 +210,57 @@ impl TopBar {
             add: None,
             add_pop: Spring::bouncy(0.0),
             add_fill: Spring::snappy(0.0),
+            zoom: None,
+            zoom_last: None,
+            zoom_pop: Spring::bouncy(0.0),
         }
+    }
+
+    /// The page's size in the address pill (None: the default size), with
+    /// the width of its words. It pops in, gives a little bounce at every
+    /// change, and shrinks away when the default is back.
+    pub fn set_zoom(&mut self, zoom: Option<(ZoomBadge, f32)>, reduce_motion: bool) {
+        let before = self.zoom.map(|(badge, _)| badge);
+        if before == zoom.map(|(badge, _)| badge) {
+            return;
+        }
+        match (before, zoom) {
+            (None, Some(_)) => self.zoom_pop = Spring { target: 1.0, ..Spring::bouncy(0.3) },
+            (Some(_), Some(_)) => self.zoom_pop = Spring { target: 1.0, velocity: 5.0, ..Spring::bouncy(self.zoom_pop.value.max(0.9)) },
+            (Some(_), None) => self.zoom_pop.set(0.0),
+            (None, None) => {}
+        }
+        if reduce_motion {
+            self.zoom_pop.jump(if zoom.is_some() { 1.0 } else { 0.0 });
+        }
+        if zoom.is_some() {
+            self.zoom_last = zoom;
+        }
+        self.zoom = zoom;
+    }
+
+    /// The page's size as the address pill shows it (tests, the trace).
+    pub fn zoom_badge(&self) -> Option<ZoomBadge> {
+        self.zoom.map(|(badge, _)| badge)
+    }
+
+    /// How much of the page's size shows: 0 gone, 1 there (it overshoots
+    /// while it bounces). Hidden while the person types.
+    fn zoom_shown(&self) -> f32 {
+        if self.focused {
+            0.0
+        } else {
+            self.zoom_pop.value.clamp(0.0, 1.3)
+        }
+    }
+
+    /// Where the page's size sits: at the pill's right end, at its full size.
+    fn zoom_rect(&self) -> RectF {
+        let Some((_, text_w)) = self.zoom.or(self.zoom_last) else { return RectF::default() };
+        let r = self.field_rect();
+        let w = (ZOOM_ICON + 3.0 + text_w + 2.0 * ZOOM_PAD).round();
+        let h = r.h - 2.0 * ZOOM_INSET;
+        RectF::new(r.right() - ZOOM_INSET - w, r.y + ZOOM_INSET, w, h)
     }
 
     /// The offer to add an extension, with the width of its words (None:
@@ -387,15 +455,19 @@ impl TopBar {
         self.field_full
     }
 
-    /// The part of the pill that holds editable text.
+    /// The part of the pill that holds editable text: less the page's size
+    /// at its end, while that shows.
     pub fn text_area(&self) -> RectF {
-        {
         let r = self.field_rect();
-        RectF::new(r.x + FIELD_PAD, r.y, r.w - 2.0 * FIELD_PAD, r.h)
-        }
+        let zoom = self.zoom_shown().min(1.0);
+        let taken = if zoom > 0.0 { (self.zoom_rect().w + ZOOM_INSET - FIELD_PAD + 6.0).max(0.0) * zoom } else { 0.0 };
+        RectF::new(r.x + FIELD_PAD, r.y, (r.w - 2.0 * FIELD_PAD - taken).max(0.0), r.h)
     }
 
     pub fn rect_of(&self, b: TopButton) -> RectF {
+        if b == TopButton::Zoom {
+            return self.zoom_rect();
+        }
         if b == TopButton::Shield {
             // Only the icon and the number are the button, not the whole
             // reserved slot.
@@ -425,6 +497,7 @@ impl TopBar {
             // Ours in every state, so that a press while it fetches does
             // not drag the window (the app has nothing to do then).
             TopButton::AddExtension => self.add.is_some(),
+            TopButton::Zoom => self.zoom.is_some() && !self.focused,
             _ => true,
         }
     }
@@ -469,6 +542,13 @@ impl TopBar {
         }
         if self.update.is_some() {
             moving |= self.up_pop.step(dt);
+        }
+        if self.zoom.is_some() || self.zoom_pop.value > 0.001 {
+            moving |= self.zoom_pop.step(dt);
+            if self.zoom.is_none() && self.zoom_pop.value < 0.02 {
+                self.zoom_pop.jump(0.0);
+                self.zoom_last = None;
+            }
         }
         if let Some((pill, _)) = &self.add {
             moving |= self.add_pop.step(dt);
@@ -729,6 +809,8 @@ impl TopBar {
             self.paint_resting(canvas, engine, theme, area);
         }
 
+        self.paint_zoom(canvas, engine, theme);
+
         // Loading: a short accent segment gliding along the pill's lower edge.
         let a = self.loading.value.clamp(0.0, 1.0);
         if a > 0.02 {
@@ -744,6 +826,34 @@ impl TopBar {
                 canvas.rrect(RectF::new(x0, track.y, x1 - x0, track.h), 1.0, theme.accent.alpha(a));
             }
         }
+    }
+
+    /// The page's size at the address pill's end (D-090): a magnifying glass
+    /// with a plus or a minus, and the percentage, on a soft accent capsule.
+    /// It brightens under the pointer and gives under a press.
+    fn paint_zoom(&self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme) {
+        let pop = self.zoom_shown();
+        let Some((badge, _)) = self.zoom.or(self.zoom_last) else { return };
+        if pop < 0.02 {
+            return;
+        }
+        let b = TopButton::Zoom;
+        let squash = if self.pressed == Some(b) { 0.92 } else { 1.0 };
+        let r = self.zoom_rect().scaled(pop * squash);
+        let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        let fill = theme.accent.alpha(if theme.dark { 0.22 } else { 0.13 } + 0.1 * glow);
+        canvas.rrect(r, r.h / 2.0, fill);
+        let ink = theme.accent.mix(theme.ink, if theme.dark { 0.15 } else { 0.3 });
+        let text_size = ZOOM_TEXT * pop.min(1.0) * squash;
+        if text_size < 4.0 {
+            return;
+        }
+        let label = format!("{}%", badge.percent);
+        let text_w = engine.width(&label, text_size, SEMIBOLD, canvas.scale);
+        let icon = ZOOM_ICON * pop.min(1.0) * squash;
+        let x = r.cx() - (icon + 3.0 + text_w) / 2.0;
+        icons::draw(canvas, if badge.bigger { Icon::ZoomIn } else { Icon::ZoomOut }, RectF::new(x, r.y, icon, r.h), icon, ink);
+        engine.draw(canvas, &label, x + icon + 3.0, r.cy(), text_size, SEMIBOLD, ink, None);
     }
 
     /// The pill while not being edited: site first and strong, the rest

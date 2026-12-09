@@ -262,16 +262,24 @@ impl App {
         );
     }
 
-    /// Open the page that sends the picture to Lens, beside its page, in
-    /// front.
+    /// Send the picture to Lens in a new tab beside its page, in front: the
+    /// browser posts it as the tab's first page (D-091).
     fn lens_open(&mut self, tab: TabId, (mime, bytes): (&'static str, Vec<u8>)) {
         // The page it came from closed meanwhile.
+        let Some(view) = self.ui.as_ref().map(|ui| ui.host.page_size()) else { return };
         if self.tabs.get(tab).is_none() {
             return;
         }
         trace::note(&format!("lens\tready\t{mime}\t{}", bytes.len()));
-        let page = lens::hold(mime, bytes, self.i18n.lang());
-        self.tabs.open_from(tab, &page, "Google Lens", false);
+        let upload = lens::upload(mime, &bytes, self.i18n.lang(), view);
+        let new = self.tabs.open_from(tab, &upload.url, "Google Lens", false);
+        self.first_post = Some((new, upload.post));
         self.show_active();
+        // Handed to the engine with the tab's view, or kept for nobody.
+        if self.first_post.take().is_none() {
+            trace::note(&format!("lens\tsent\t{mime}\t{}", bytes.len()));
+        } else {
+            trace::note("lens-failed\tno view for its tab");
+        }
     }
 }

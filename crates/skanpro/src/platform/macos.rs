@@ -314,6 +314,13 @@ impl Overlay {
 /// (Only WebView2 can be asked to keep a hidden page small.)
 pub fn set_in_front(_webview: &WebView, _front: bool) {}
 
+/// A form the browser posts itself (D-091). Only SKANPro's own page menus
+/// send one (Google Lens), and those are Windows' (D-089); here the address
+/// is only opened.
+pub fn navigate_post(webview: &WebView, url: &str, _post: &crate::web::Post) -> Result<(), String> {
+    webview.load_url(url).map_err(|e| e.to_string())
+}
+
 /// Clear what WebKit keeps of the pages since `since` (Unix seconds; 0:
 /// all time). The store is the one all views share. The type names are
 /// WebKit's constants, whose values are their own names.

@@ -39,6 +39,15 @@ its own.
   button on the right; then the caption buttons on Windows. macOS keeps its
   traffic lights on the left, so the navigation buttons start after an inset.
 - Dock strip: a centred pill that holds one tile per tab and a "+" tile.
+- A page's size (D-090): while it is not the default, a capsule at the
+  right end of the address pill, 4 px in from its edges: a 13 px
+  magnifier (plus when bigger, minus when smaller), 3 px, "110%" in
+  11.5 px semibold, 7 px padding each side. Accent at 22 % (dark) or
+  13 % (light), its ink the accent mixed into the text colour; it glows
+  under the pointer and dips to 92 % under a press. It pops in from 30 %
+  with a spring, bounces on every change, shrinks to nothing at the
+  default (jumps with less motion), and the address's text makes room for
+  it as it grows. Not shown while the address is being typed in.
 
 ## Dock geometry
 | Preset  | strip | pill | tile | active chip max |

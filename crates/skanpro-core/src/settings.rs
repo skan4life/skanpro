@@ -170,6 +170,25 @@ pub struct DownloadSettings {
     pub ask: bool,
 }
 
+/// Page zoom (D-090).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct ZoomSettings {
+    /// The size every page starts at, in percent (one of
+    /// `zoom::DEFAULTS`).
+    pub default: u32,
+    /// A size the person makes on a page is kept for its whole site, in
+    /// every tab and next time, as in Chrome; otherwise it lasts while the
+    /// page is shown.
+    pub per_site: bool,
+}
+
+impl Default for ZoomSettings {
+    fn default() -> Self {
+        Self { default: 100, per_site: true }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -208,6 +227,7 @@ pub struct Settings {
     pub youtube_dislikes: bool,
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
+    pub zoom: ZoomSettings,
 }
 
 impl Default for Settings {
@@ -229,6 +249,7 @@ impl Default for Settings {
             youtube_dislikes: true,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
+            zoom: ZoomSettings::default(),
         }
     }
 }
@@ -291,6 +312,7 @@ impl Settings {
             self.search_engine = Self::default().search_engine;
         }
         self.discard_after_minutes = self.discard_after_minutes.clamp(5, 24 * 60);
+        self.zoom.default = crate::zoom::normal_default(self.zoom.default);
         self.accent = match parse_hex(self.accent.trim()) {
             Some(rgb) => format!("#{rgb:06X}"),
             None => String::new(),
@@ -380,6 +402,23 @@ mod tests {
         assert_eq!(s.search_engine, "google");
         s.set("discard_after_minutes", json!(0)).unwrap();
         assert_eq!(s.discard_after_minutes, 5);
+    }
+
+    #[test]
+    fn the_default_zoom_is_one_the_settings_offer() {
+        let mut s = Settings::default();
+        assert_eq!(s.zoom, ZoomSettings { default: 100, per_site: true });
+        s.set("zoom.default", json!(125)).unwrap();
+        assert_eq!(s.zoom.default, 125);
+        s.set("zoom.default", json!(123)).unwrap();
+        assert_eq!(s.zoom.default, 125, "pulled to the nearest offered");
+        s.set("zoom.default", json!(0)).unwrap();
+        assert_eq!(s.zoom.default, 50);
+        assert!(s.set("zoom.default", json!("big")).is_err());
+        s.set("zoom.per_site", json!(false)).unwrap();
+        assert!(!s.zoom.per_site);
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"large"}"#).unwrap();
+        assert_eq!(older.zoom, ZoomSettings::default(), "a file from before keeps the defaults");
     }
 
     #[test]

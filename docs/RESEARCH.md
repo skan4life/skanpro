@@ -1731,3 +1731,60 @@ right in the test.
 - Not reachable from the cloud container (lens.google.com and google.com
   are refused by its proxy): Lens's real answer is seen only on the
   Windows test machine (picture `29c-lens`) and on the owner's PC.
+
+### 14.3 Run 42: Google refused the form from SKANPro's page (D-091)
+- Windows run 42 (48347256161, 1b346d2): the menu, the picture and its
+  cutting all worked; both posts (a picture and a video's frame) were
+  answered with Google's "403. That's an error. We're sorry, but you do
+  not have access to this page." (picture `29c-lens`). In the same run a
+  search on google.com from the same machine was answered as usual, so
+  the machine's address alone is not the whole story (not proven either
+  way: Lens may treat a cloud address more strictly than Search does).
+- What differed from Chrome's own menu: the form came from a page, so it
+  carried that page's origin (`skanpro://localhost`) and was a form one
+  site sends to another (`Sec-Fetch-Site: cross-site`), with Chrome's own
+  entry point (`ep=ccm`) in the address. Chrome's menu has the browser
+  post it: `CoreTabHelper::SearchWithLens` builds the multipart body and
+  `PostContentToURL` opens it with `OpenURLParams::post_data`, a
+  navigation no page started.
+- WebView2 does the same with
+  [`NavigateWithWebResourceRequest`](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_2#navigatewithwebresourcerequest)
+  and a request from `CreateWebResourceRequest(uri, "POST", body,
+  "Content-Type: ...")`: "Method can only be either GET or POST. Provided
+  post data will only be sent only if the method is POST and the uri
+  scheme is HTTP(S)"; the request's headers replace the runtime's, Cookie
+  excepted.
+- Also seen in run 42: WebView2 runtime 158 names its picture-in-picture
+  line `pictureInPciture` (sic) in `ContextMenuItem.Name`; and for the
+  test page's picture, which is a link, the menu came without the
+  picture's address (`lens asked image` went straight to `lens captured`,
+  no `not-fetched`): the trace now says what the engine reported
+  (`page-menu-target <kind> link <scheme> source <scheme> (has-source|
+  no-source|source-unknown)`).
+
+## 16. A page's size (D-090, 2026-12-09)
+
+### 16.1 WebView2's zoom
+- [`CoreWebView2Controller.ZoomFactor`](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2controller.zoomfactor):
+  the size the host puts lasts across navigations ("the zoom factor is
+  persisted across navigations"); `ZoomFactorChanged` is raised when it
+  changes, by the host or by the person (Ctrl and the wheel, Ctrl+plus,
+  Ctrl+minus, while `IsZoomControlEnabled`); a value out of range is
+  brought into it.
+- A size the person makes applies to the page only and is dropped at the
+  next navigation, back to the host's size; the engine's Ctrl+0 goes to
+  the host's size too, not to 100 %
+  ([WebView2Feedback #3459](https://github.com/MicrosoftEdge/WebView2Feedback/issues/3459)).
+  So a size meant to stay for a site has to be put by the host, and the
+  person's own has to be made the host's before the page changes.
+- Chromium's sizes for the keys and the wheel
+  (`components/zoom/page_zoom_constants.cc`, `kPresetZoomFactors`): 25,
+  33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400,
+  500 %. Chrome keeps a person's size per host (`HostZoomMap`, the port
+  not part of it) and a private window starts from the normal window's
+  sizes without writing any.
+- Not settled here (the Windows run says): whether putting the size the
+  view already shows makes it the view's own without an event; and when
+  the engine's reset at a new page arrives against `ContentLoading`. The
+  trace says each step: `zoom <tab> <percent> person|engine`, `zoom-put`,
+  `zoom-view`, `zoom-asked`.

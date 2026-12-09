@@ -49,6 +49,10 @@ impl DataDirs {
     pub fn downloads(&self) -> PathBuf {
         self.root.join("downloads.json")
     }
+    /// The sizes chosen for sites (D-090).
+    pub fn zoom(&self) -> PathBuf {
+        self.root.join("zoom.json")
+    }
 }
 
 fn default_root() -> PathBuf {

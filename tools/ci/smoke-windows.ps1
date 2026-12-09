@@ -1491,6 +1491,105 @@ Check "... and it goes down again a moment after the pointer has left" (WaitFor 
 StopApp
 $script:folder = $data
 
+# ----- a page's size (D-090) -----
+# Ctrl and the wheel over a page make it bigger, as in every browser. The
+# size then shows in the address bar; the site keeps it from page to page,
+# through a reload and to the next start, while another site keeps its own;
+# pressing the size in the address bar, or Ctrl+0, brings the default back.
+# www\zoom.html says in its title how big the engine shows it (how many of
+# the screen's pixels one of its own takes, times 100), so what is checked
+# is what the page gets, not what the app believes. The app says what the
+# engine reported ("zoom <tab> <percent> person|engine"), what it put on a
+# view ("zoom-put <tab> <percent>", "zoom-view" for a new one) and what was
+# asked of it ("zoom-asked in|out|reset <percent>").
+$script:folder = Join-Path $PWD "ci-data-zoom"
+StartApp "zoom" @("--window-size", "900x620", "$site/zoom.html")
+$zoomBase = [Native]::GetDpiForWindow($script:h) / 96.0 * 100
+# The page's size in percent, by its own title; -1 before it has said.
+function PageSize { if ((Title) -match '^Zoom (\d+) - ') { [int][math]::Round([int]$Matches[1] * 100 / $zoomBase) } else { -1 } }
+function ZoomSaid { "(page at $(PageSize) | engine: $((Lines 'zoom') -join '; ') | put: $((Lines 'zoom-put') -join '; ') | asked: $((Lines 'zoom-asked') -join '; ') | in the bar: $(Part 'zoom') | $(State))" }
+# The page has come to a size and stays at it for a second.
+function SettledAt($percent) { (WaitFor 6 { (PageSize) -eq $percent }) -and -not (WaitFor 1 { (PageSize) -ne $percent }) }
+function NoSizeInBar { WaitFor 3 { $null -eq (Part "zoom") } }
+function Visit($address) { $loads = Loads; Go $address; [void](WaitFor 10 { (Loads) -gt $loads }) }
+function EngineSince($from) { @(Lines "zoom" | Select-Object -Skip $from) -join "; " }
+function CtrlWheel($notches) {
+    Hover 450 300
+    [Native]::Hold($Control); Start-Sleep -Milliseconds 100
+    [Native]::Wheel($notches); Start-Sleep -Milliseconds 400
+    [Native]::Release($Control); Start-Sleep -Milliseconds 300
+}
+function CtrlKey($key) { [Native]::Press([byte[]]@($Control), $key); Start-Sleep -Milliseconds 300 }
+$Plus = 0xBB; $Minus = 0xBD
+Check "(a page that says how big it is shown: at 100 %, with no size in the address bar)" ((SettledAt 100) -and (NoSizeInBar)) (ZoomSaid)
+CtrlWheel 1
+Check "Ctrl and the wheel turned up over the page make it one step bigger: 110 %" (SettledAt 110) (ZoomSaid)
+Check "... the app knows that the person did it" ((Last "zoom") -eq "0 110 person") (ZoomSaid)
+Check "... and the size shows in the address bar" ($null -ne (Part "zoom")) (ZoomSaid)
+Start-Sleep -Milliseconds 400
+Shot "26h-zoom-in-the-bar"
+# The wheel over that size steps it too. The window itself takes the
+# keyboard first, so that the wheel is ours wherever Windows sends it.
+$gap = Gap; Click $gap[0] $gap[1]
+$z = Part "zoom"
+if ($z) { $c = Center $z; Hover $c[0] $c[1]; [Native]::Wheel(1); Start-Sleep -Milliseconds 300 }
+Check "the wheel turned up over the size in the address bar makes the page a step bigger: 125 %" (SettledAt 125) (ZoomSaid)
+[Native]::Wheel(-1); Start-Sleep -Milliseconds 300
+Check "... and turned down, a step smaller again: 110 %" (SettledAt 110) (ZoomSaid)
+$from = @(Lines "zoom").Count
+Visit "$site/zoom.html?2"
+Check "another page of the same site comes at the size the person chose" (SettledAt 110) (ZoomSaid)
+Say "note: what the engine said of the size while the page changed (nothing when it kept the size SKANPro made its own): $(EngineSince $from)"
+$from = @(Lines "zoom").Count
+$loads = Loads; Ctrl "R"; [void](WaitFor 10 { (Loads) -gt $loads })
+Check "... and so does a page loaded again" (SettledAt 110) (ZoomSaid)
+Say "note: what the engine said of the size at the reload: $(EngineSince $from)"
+Visit "$site2/zoom.html"
+Check "a page of another site comes at the default size, with no size in the address bar" ((SettledAt 100) -and (NoSizeInBar)) (ZoomSaid)
+Visit "$site/zoom.html"
+Check "... and back on the first site, its size comes back with it" ((SettledAt 110) -and ($null -ne (Part "zoom"))) (ZoomSaid)
+$z = Part "zoom"
+if ($z) { $c = Center $z; Click $c[0] $c[1] }
+Check "pressing the size in the address bar brings the page back to 100 %" (SettledAt 100) (ZoomSaid)
+Check "... the size leaves the address bar, which does not take the keyboard for it" ((NoSizeInBar) -and ((Last "address") -eq "off")) (ZoomSaid)
+Check "... as the app says" ((Last "zoom-asked") -eq "reset 100") (ZoomSaid)
+ClickPage
+CtrlKey $Plus
+Check "Ctrl and + in the page make it bigger: 110 %" (SettledAt 110) (ZoomSaid)
+CtrlKey $Plus
+Check "... once more: 125 %" (SettledAt 125) (ZoomSaid)
+Ctrl "0"
+Check "Ctrl+0 in the page brings it back to 100 %, and the size leaves the address bar" ((SettledAt 100) -and (NoSizeInBar)) (ZoomSaid)
+# After a change of page the view's own size is the site's (the engine
+# goes back to it under its own Ctrl+0): SKANPro's Ctrl+0 still goes to
+# the default.
+CtrlWheel 1
+Visit "$site/zoom.html?3"
+ClickPage
+CtrlKey $Plus
+Check "(a size the person chose, taken to another page of the site, and one step more: 125 %)" (SettledAt 125) (ZoomSaid)
+Ctrl "0"
+Check "... where Ctrl+0 brings the page to 100 % too, not to the site's size" ((SettledAt 100) -and (NoSizeInBar)) (ZoomSaid)
+CtrlKey $Minus
+Check "Ctrl and - make it smaller: 90 %" (SettledAt 90) (ZoomSaid)
+Start-Sleep -Seconds 3
+$kept = Get-Content (Join-Path $script:folder "zoom.json") -Raw -ErrorAction Ignore
+Check "the site's size is written down a moment later" ($kept -like '*"127.0.0.1"*') "(zoom.json: $kept)"
+StopApp
+# The next start, with a default size of 125 % in the settings.
+Settings '{"zoom":{"default":125}}'
+StartApp "zoom-2" @("--window-size", "900x620", "$site/zoom.html")
+Check "at the next start the site comes at the size kept for it (90 %)" ((SettledAt 90) -and ($null -ne (Part "zoom"))) (ZoomSaid)
+Check "... from the start: its view was made at that size, and never showed 100 %" ((Traced "zoom-view\t\d+\t90") -and -not (Traced "zoom\t\d+\t100\t")) (ZoomSaid)
+Visit "$site2/zoom.html"
+Check "a site with no size of its own comes at the default size of the settings (125 %), and the address bar shows no size for it" ((SettledAt 125) -and (NoSizeInBar)) (ZoomSaid)
+ClickPage
+Ctrl "0"
+Check "... where Ctrl+0 leaves it" (SettledAt 125) (ZoomSaid)
+Shot "26i-zoom-default-125"
+StopApp
+$script:folder = $data
+
 # ----- a page's right-click menu, and Google Lens (D-089) -----
 # A right click on a page puts up SKANPro's own menu too. Its own lines for
 # what was clicked come first (a link into a tab or a private window, a
@@ -1511,11 +1610,17 @@ function PageMenuAt($x, $y) {
 # Where a line is in the menu up, counted from 0 as ClickLine counts; -1
 # when it has none.
 function RowOf($word) { [array]::IndexOf(@((MenuUp) -split ' \| '), $word) }
-function LensSaid { "the app: $((Lines 'lens') -join '; ') | failed: $((Lines 'lens-failed') -join '; ') | tabs: $(Tabs)" }
+# The trace lines of a kind without the kind: what they say.
+function Told($kind) { @(Lines $kind | ForEach-Object { $_.Substring($kind.Length).TrimStart() }) }
+function LensSaid { "the app: $((Told 'lens') -join '; ') | failed: $((Told 'lens-failed') -join '; ') | the engine said the menus were about: $((Told 'page-menu-target') -join '; ') | tabs: $(Tabs)" }
 # The addresses pages began to load at since the $from'th, without what
 # follows a '?' (Google's answer carries a session in it).
-function LoadedSince($from) { @(Lines "load-started" | Select-Object -Skip $from | ForEach-Object { ($_ -split '\?')[0] }) -join ", " }
-function LensUploadsSince($from) { @(Lines "load-started" | Select-Object -Skip $from | Where-Object { $_ -like "https://lens.google.com/v3/upload?ep=ccm*" }).Count }
+function LoadedSince($from) { @(Told "load-started" | Select-Object -Skip $from | ForEach-Object { ($_ -split '\?')[0] }) -join ", " }
+function LensUploadsSince($from) { @(Told "load-started" | Select-Object -Skip $from | Where-Object { $_ -like "https://lens.google.com/v3/upload?*" }).Count }
+# The engine's line for its own picture-in-picture window, by the names
+# the engine gives it (the runtime spells it "pictureInPciture"), or
+# SKANPro's own line for the mini player where the engine has none.
+function PipRow { foreach ($name in "pictureInPciture", "pictureInPicture", "MiniPlayer") { $at = RowOf $name; if ($at -ge 0) { return $at } }; -1 }
 function Started { @(Lines "load-started").Count }
 # Close the tab in front and come back to the first one.
 function BackToFirst($tabs) {
@@ -1554,7 +1659,7 @@ RightClick 580 (130 + $top)
 [void](WaitFor 3 { (MenusPut) -gt $put })
 Start-Sleep -Milliseconds 400
 Check "a right click elsewhere while a page's menu is up puts up the menu for that place in its stead" (((MenuSaid) -like "page: lens | *") -and (((MenusPut) - (MenusGone)) -eq 1) -and (MenuShown 0)) "the app says: '$(MenuSaid)'; menus put up: $(MenusPut), gone: $(MenusGone)"
-Check "... a video's: the frame it shows into Google Lens, and the mini player" ((MenuSaid) -match '^page: lens \| (MiniPlayer|pictureInPicture) \| - \| ') "the app says: '$(MenuSaid)'"
+Check "... a video's: the frame it shows into Google Lens, and the mini player" ((MenuSaid) -match '^page: lens \| (MiniPlayer|pictureInPicture|pictureInPciture) \| - \| ') "the app says: '$(MenuSaid)'"
 $gone = MenusGone
 Press $Esc
 [void](WaitFor 3 { (MenusGone) -gt $gone })
@@ -1567,26 +1672,26 @@ PickLine (RowOf "open-link-tab")
 Check "'Open link in new tab' opens the linked page in a tab behind this one" ((WaitFor 5 { (Tabs) -eq "2 0" }) -and (WaitFor 10 { (LoadedSince $loads) -like "*/long.html*" })) "$(State); loaded since: $(LoadedSince $loads)"
 
 # The picture, into Google Lens: fetched again from its address, made no
-# bigger than Lens needs (this one is 1920 x 1080), and sent by a page of
-# SKANPro's own in a tab beside the page, in front. That page's form takes
-# its place in the tab's history.
+# bigger than Lens needs (this one is 1920 x 1080), and posted by the
+# browser itself as the first page of a tab beside the page, in front, as
+# Chrome's own menu sends it (D-091).
 $lens = @(Lines "lens").Count
 $loads = Started
 $finished = @(Lines "load-finished").Count
 PageMenuAt 200 130
 PickLine (RowOf "lens")
 [void](WaitFor 15 { (LensUploadsSince $loads) -ge 1 })
-$said = @(Lines "lens" | Select-Object -Skip $lens)
-Check "'Search image with Google Lens' takes the picture from its address and hands it to a page of SKANPro's own that sends it" (($said.Count -ge 3) -and ($said[0] -eq "asked image") -and ($said[1] -like "ready image/jpeg *") -and ($said[2] -eq ($said[1] -replace '^ready', 'sent'))) (LensSaid)
+$said = @(Told "lens" | Select-Object -Skip $lens)
+Check "'Search image with Google Lens' takes the picture from its address, and the browser posts it" (($said.Count -ge 3) -and ($said[0] -eq "asked image") -and ($said[1] -like "ready image/jpeg *") -and ($said[2] -eq ($said[1] -replace '^ready', 'sent'))) (LensSaid)
 Check "... in a tab of its own beside the page, in front" (((TabCount) -eq 3) -and ((Tabs) -ne "3 0")) (State)
 Check "... which sends it to Google Lens, as Chrome's right-click menu does" ((LensUploadsSince $loads) -ge 1) "loaded since: $(LoadedSince $loads)"
-$answered = WaitFor 20 { @(Lines "load-finished" | Select-Object -Skip $finished | Where-Object { $_ -like "https://*google.com/*" }).Count -ge 1 }
+$answered = WaitFor 20 { @(Told "load-finished" | Select-Object -Skip $finished | Where-Object { $_ -like "https://*google.com/*" }).Count -ge 1 }
 Start-Sleep -Seconds 2
-Say "note: Google Lens answered: $answered; loaded since: $(LoadedSince $loads); the window says: '$(Title)'"
+Check "... and Google Lens answers with what it found, not with an error" ($answered -and ((Title) -notlike "Error *") -and ((Title) -notlike "*403*")) "the window says: '$(Title)'; what came back: $((Told 'doc-response') -join '; '); loaded since: $(LoadedSince $loads)"
 Shot "29c-lens"
-$nothing = @(Lines "lens" | Where-Object { $_ -eq "nothing-held" }).Count
+$posted = LensUploadsSince 0
 [Native]::Press([byte[]]@($Alt), 0x25); Start-Sleep -Seconds 2
-Check "Back from Lens's answer never comes to the page that sent the picture" (@(Lines "lens" | Where-Object { $_ -eq "nothing-held" }).Count -eq $nothing) "loaded since: $(LoadedSince $loads)"
+Check "Back in Lens's tab never sends the picture a second time" ((LensUploadsSince 0) -eq $posted) "loaded since: $(LoadedSince $loads)"
 BackToFirst 2
 
 # A word, selected with a double click: into a search, and the engine's
@@ -1604,7 +1709,7 @@ Check "... and the page has the keyboard back" (WaitFor 3 $InPage) (State)
 $loads = Started
 PageMenuAt 70 270
 PickLine (RowOf "search-text")
-Check "'Search Google for ...' searches the selected word in a new tab, in front" ((WaitFor 5 { ((TabCount) -eq 3) -and ((Tabs) -ne "3 0") }) -and (WaitFor 10 { @(Lines "load-started" | Select-Object -Skip $loads | Where-Object { $_ -like "https://www.google.com/search?q=morning*" }).Count -ge 1 })) "$(State); loaded since: $(LoadedSince $loads)"
+Check "'Search Google for ...' searches the selected word in a new tab, in front" ((WaitFor 5 { ((TabCount) -eq 3) -and ((Tabs) -ne "3 0") }) -and (WaitFor 10 { @(Told "load-started" | Select-Object -Skip $loads | Where-Object { $_ -like "https://www.google.com/search?q=morning*" }).Count -ge 1 })) "$(State); loaded since: $(LoadedSince $loads)"
 BackToFirst 2
 
 # The frame a video shows, into Google Lens: cut out of a picture of what
@@ -1613,8 +1718,8 @@ $lens = @(Lines "lens").Count
 $loads = Started
 PageMenuAt 580 130
 PickLine (RowOf "lens")
-[void](WaitFor 15 { @(Lines "lens" | Select-Object -Skip $lens | Where-Object { $_ -like "sent *" }).Count -ge 1 })
-$said = @(Lines "lens" | Select-Object -Skip $lens)
+[void](WaitFor 15 { @(Told "lens" | Select-Object -Skip $lens | Where-Object { $_ -like "sent *" }).Count -ge 1 })
+$said = @(Told "lens" | Select-Object -Skip $lens)
 Check "'Search this frame with Google Lens' cuts the video out of a picture of the page, and sends that" (($said.Count -ge 4) -and ($said[0] -eq "asked frame") -and ($said[1] -like "captured *") -and ($said[2] -like "ready image/jpeg *") -and ($said[3] -eq ($said[2] -replace '^ready', 'sent'))) (LensSaid)
 Check "... to Google Lens, in a tab of its own" ((WaitFor 15 { (LensUploadsSince $loads) -ge 1 }) -and ((TabCount) -eq 3)) "$(State); loaded since: $(LoadedSince $loads)"
 BackToFirst 2
@@ -1623,14 +1728,13 @@ BackToFirst 2
 # for it, in SKANPro's words.
 $told = @(Lines "mini-told").Count
 PageMenuAt 580 130
-$row = RowOf "pictureInPicture"
-if ($row -lt 0) { $row = RowOf "MiniPlayer" }
-PickLine $row
+Check "the video's menu has one line for the mini player, not the engine's beside SKANPro's" (@((MenuUp) -split ' \| ' | Where-Object { $_ -in "pictureInPciture", "pictureInPicture", "MiniPlayer" }).Count -eq 1) "the app says: '$(MenuSaid)'"
+PickLine (PipRow)
 Check "'Mini player' puts the video that was clicked into the mini player" ((WaitFor 6 { (@(Lines "mini-told").Count -gt $told) -and ((Last "mini-told") -eq "0 in") }) -and (WaitFor 4 { MiniWindow })) "told: $((Lines 'mini-told') -join '; '); the engine's windows: $(EngineWindows)"
 Shot "29d-page-menu-mini"
 PageMenuAt 580 130
-Check "... and then the video's menu has the engine's ticked line that brings it back" ((RowOf "pictureInPicture") -ge 0) "the app says: '$(MenuSaid)'"
-PickLine (RowOf "pictureInPicture")
+Check "... and then the video's menu has the engine's ticked line that brings it back" (((RowOf "pictureInPciture") -ge 0) -or ((RowOf "pictureInPicture") -ge 0)) "the app says: '$(MenuSaid)'"
+PickLine (PipRow)
 Check "... which does" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not (MiniWindow) })) "told: $((Lines 'mini-told') -join '; '); the engine's windows: $(EngineWindows)"
 NoMenuLeft "after a page's menus"
 StopApp
@@ -1812,13 +1916,14 @@ Check "... and the chat out of sight heard its site all along" (((ChatWait) -ge 
 # The timer: Chromium itself wakes the timers of a page out of sight at
 # most once a second for its first minute out of sight, then once a minute
 # (intensive wake-up throttling; RESEARCH 13.6), and on this machine it
-# also skips some in that first minute (runs 39 and 40: 61 and 50 in about
-# 100 s, never napped). So the count is held to the round with no naps: a
-# page that napped after five seconds would have counted about five.
+# also skips some in that first minute: never napped, it counted 61, 50
+# and 89 in about 100 s with no naps at all (runs 39, 40, 42) and 41 in
+# the round where every page may nap (run 42). A page that napped after
+# five seconds would have counted about five; so 15 is the bar.
 [Native]::Press([byte[]]@(0x11), 0x09); Start-Sleep -Milliseconds 300
 [void](WaitFor 5 { (TimerTicks) -ge 0 })
 $timerOn = [math]::Round(((Get-Date) - $script:timerFrom).TotalSeconds)
-Check "... and the timer out of sight counted as with no naps at all" (($script:timerOffTicks -ge 10) -and ((TimerTicks) -ge [math]::Floor($script:timerOffTicks / 2))) "ticks: $(TimerTicks) in $timerOn s; with no naps: $($script:timerOffTicks) in $($script:timerOffOn) s"
+Check "... and the timer out of sight counted on, as with no naps at all" (($script:timerOffTicks -ge 10) -and ((TimerTicks) -ge 15)) "ticks: $(TimerTicks) in $timerOn s; with no naps: $($script:timerOffTicks) in $($script:timerOffOn) s"
 Ctrl "9"
 Check "... and the file's pieces all went, the page says so" (WaitFor 5 { (Title) -like "Upload 10 *" }) "title '$(Title)'"
 StopApp

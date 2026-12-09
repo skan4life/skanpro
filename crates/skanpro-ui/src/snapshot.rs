@@ -66,7 +66,7 @@ impl Scene {
 }
 
 fn youtube_page() -> PageState {
-    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true }
+    PageState { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), loading: false, can_back: true, can_forward: false, blocked: 12, shield_on: true, zoom: None }
 }
 
 #[test]
@@ -82,11 +82,67 @@ fn snapshot_light() {
 fn snapshot_dark_hidpi() {
     let mut s = scene(1100.0, 300.0, 2.0, true, DockSize::Medium, false);
     s.shell.set_tabs(&sample_tabs(), Some(TabId(1)));
-    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true });
+    s.shell.set_page(PageState { url: "https://vnexpress.net/the-thao/bong-da".into(), loading: true, can_back: true, can_forward: true, blocked: 148, shield_on: true, zoom: None });
     for _ in 0..20 {
         s.shell.tick(1.0 / 60.0);
     }
     s.save("dark-medium-2x");
+}
+
+/// A page shown smaller or bigger than the default: its size at the end of
+/// the address pill (D-090), which a press puts back and the wheel steps.
+#[test]
+fn snapshot_zoom() {
+    for (name, dark, scale, badge) in [
+        ("zoom-out-light", false, 1.0, ZoomBadge { percent: 90, bigger: false }),
+        ("zoom-in-dark-2x", true, 2.0, ZoomBadge { percent: 125, bigger: true }),
+    ] {
+        let mut s = scene(1100.0, 300.0, scale, dark, DockSize::Medium, false);
+        s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        s.shell.set_page(PageState { zoom: Some(badge), ..youtube_page() });
+        s.settle();
+        s.save(&format!("topbar-{name}"));
+    }
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(youtube_page());
+    s.settle();
+    let whole = s.shell.top.text_area();
+    assert_eq!(s.shell.zoom_badge(), None, "nothing at the default size");
+    s.shell.set_page(PageState { zoom: Some(ZoomBadge { percent: 80, bigger: false }), ..youtube_page() });
+    s.settle();
+    let badge = s.shell.zoom_badge().expect("the size shows");
+    let field = s.shell.top.field_rect();
+    assert!(badge.right() <= field.right() && badge.x > field.cx(), "at the pill's end: {badge:?} in {field:?}");
+    assert!(s.shell.top.text_area().right() <= badge.x, "the address keeps clear of it");
+    assert!(s.shell.top.text_area().w < whole.w);
+    // A press puts the default back; the field is not focused by it.
+    let (x, y) = (badge.cx(), badge.cy());
+    s.shell.input(Input::Move { x, y }, &mut MemoryClipboard::default());
+    s.shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut MemoryClipboard::default());
+    s.shell.input(Input::Up { button: Button::Left }, &mut MemoryClipboard::default());
+    assert_eq!(s.shell.take_actions(), vec![UiAction::ZoomReset]);
+    assert!(!s.shell.address_focused());
+    // The wheel: a step for each notch, up is bigger; a touchpad's small
+    // moves add up first.
+    s.shell.input(Input::Wheel { dx: 0.0, dy: 40.0 }, &mut MemoryClipboard::default());
+    s.shell.input(Input::Wheel { dx: 0.0, dy: -40.0 }, &mut MemoryClipboard::default());
+    for _ in 0..3 {
+        s.shell.input(Input::Wheel { dx: 0.0, dy: -10.0 }, &mut MemoryClipboard::default());
+    }
+    assert_eq!(s.shell.take_actions(), vec![UiAction::ZoomStep(true), UiAction::ZoomStep(false)]);
+    s.shell.input(Input::Wheel { dx: 0.0, dy: -10.0 }, &mut MemoryClipboard::default());
+    assert_eq!(s.shell.take_actions(), vec![UiAction::ZoomStep(false)]);
+    // While typing the size steps aside.
+    s.shell.focus_address();
+    s.settle();
+    assert_eq!(s.shell.top.button_at(x, y), None);
+    // The default again: it shrinks away.
+    s.shell.blur_address();
+    s.shell.set_page(youtube_page());
+    s.settle();
+    assert_eq!(s.shell.zoom_badge(), None);
+    assert!((s.shell.top.text_area().w - whole.w).abs() < 0.5);
 }
 
 /// A colour of the person's choosing tints the bars and the dock (D-081).
