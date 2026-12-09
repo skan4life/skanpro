@@ -40,6 +40,7 @@ pub(crate) mod archive;
 pub(crate) mod cookies;
 mod downloads;
 mod extensions;
+mod flyouts;
 mod newtab;
 mod ownmenu;
 mod passwords;
@@ -155,8 +156,10 @@ pub struct App {
     /// The engine's keys of the downloads it still has, to our ids.
     download_keys: HashMap<u64, u64>,
     /// The top bar's downloads button is there (from the first download
-    /// since the window opened).
+    /// since the window opened, or Ctrl+J).
     downloads_shown: bool,
+    /// What the history panel's rows stand for (D-170).
+    history_panel: flyouts::HistoryPanelState,
     /// When the downloads page last heard of progress.
     downloads_told_at: Option<Instant>,
     /// What the downloads page searches for.
@@ -505,6 +508,7 @@ impl App {
             downloads,
             download_keys: HashMap::new(),
             downloads_shown: false,
+            history_panel: Default::default(),
             downloads_told_at: None,
             downloads_query: String::new(),
             retry_tabs: Vec::new(),
@@ -1543,7 +1547,8 @@ impl App {
         let primary = if mac { m.super_key() } else { m.control_key() };
         let chord = Chord { primary, shift: m.shift_key(), alt: m.alt_key(), ctrl: m.control_key() };
         let key = key_of(event);
-        let editing = self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused());
+        // The address bar or the history panel's search box (D-170).
+        let editing = self.ui.as_ref().is_some_and(|ui| ui.shell.typing());
 
         // A menu of ours is up: the arrows walk it, Enter picks, Escape
         // puts it away (D-089).
@@ -1553,6 +1558,13 @@ impl App {
                 self.input(Input::Key { key: edit, mods: Mods { shift: m.shift_key(), primary, word: false } });
                 return;
             }
+        }
+        // A panel opened by a key (Ctrl+J, D-171) has the keyboard: Escape
+        // puts it away and gives the keyboard back to the page.
+        if !editing && key == Some(keys::Key::Escape) && self.ui.as_ref().is_some_and(|ui| ui.shell.panel_has_keyboard()) {
+            self.trace_key("shell", format_args!("panel Escape"));
+            self.input(Input::Key { key: EditKey::Escape, mods: Mods::default() });
+            return;
         }
         if editing {
             if let Some(edit) = edit_key(event, key, chord) {
@@ -1621,8 +1633,8 @@ impl App {
             }
             Command::Settings => self.open_internal("settings"),
             Command::TaskManager => self.open_internal("tasks"),
-            Command::History => self.open_internal("history"),
-            Command::Downloads => self.open_internal("downloads"),
+            Command::History => self.history_flyout(),
+            Command::Downloads => self.downloads_flyout(),
             // The mini player arrives with its milestone.
             Command::MiniPlayer => {
                 let Some(front) = self.tabs.active() else { return };
@@ -1742,6 +1754,8 @@ impl App {
             UiAction::Extensions(part) => self.extensions_part(part),
             UiAction::VideoButton => self.video_button(),
             UiAction::Video(part) => self.video_part(part),
+            UiAction::History { part, middle } => self.history_part(part, middle),
+            UiAction::HistoryQuery(query) => self.history_query(query),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::MenuPick(row) => self.menu_picked(el, row),
             UiAction::CloseWindow => self.quit(el),
@@ -3429,8 +3443,8 @@ impl ApplicationHandler<UserEvent> for App {
                 if focused {
                     // Windows gives the keyboard back to the window itself,
                     // not to the page that had it. A menu of ours keeps it
-                    // while it is up.
-                    if !ui.shell.address_focused() && !ui.shell.menu_open() {
+                    // while it is up, and so does a panel that has it.
+                    if !ui.shell.typing() && !ui.shell.menu_open() && !ui.shell.panel_has_keyboard() {
                         self.give_keyboard();
                     }
                 } else {

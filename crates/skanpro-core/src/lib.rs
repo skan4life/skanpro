@@ -5,6 +5,7 @@
 //! so everything is unit-tested.
 
 pub mod clicks;
+pub mod clock;
 pub mod cookie_fix;
 pub mod csv;
 pub mod dock;

@@ -1645,13 +1645,59 @@ if ($script:vb -and ($script:vb[2] -gt 0)) {
 }
 Remove-Item $videoFile -ErrorAction Ignore
 
-# ----- Chrome's and Edge's keys for the browser's own pages -----
+# ----- Chrome's and Edge's keys for the browser's own pages, as panels (D-170, D-171) -----
+# Ctrl+J and Ctrl+H open small panels beside the top bar, as Edge does, not
+# tabs. They take the keyboard (the history panel's search box has it from
+# the start); Escape, a press on the page or the same key again puts them
+# away, and nothing needs an X.
+function FlyoutSaid($kind) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    try { ($line -split "`t", 4)[3] | ConvertFrom-Json } catch { $null }
+}
+ClickPage
+[void](WaitFor 3 $InPage)
+$opened = @(Lines "downloads-panel").Count
 Ctrl "J"
-Check "Ctrl+J opens the downloads page in a tab, in front, as in Chrome and Edge" (WaitFor 8 { ((Title) -eq "$(Word 'downloads.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
-CloseExtraTab
-[void](WaitFor 5 { (Tabs) -eq "1 0" })
+Check "Ctrl+J opens the downloads panel beside the top bar, not a tab" ((WaitFor 5 { @(Lines "downloads-panel").Count -gt $opened }) -and ((Tabs) -eq "1 0")) "$(State); the app said: '$(Last 'downloads-panel')'"
+Start-Sleep -Milliseconds 600
+Shot "26d-downloads-flyout"
+Check "... with the keyboard, so that Escape reaches it" ((Last "keyboard") -eq "shell") (State)
+Press 0x1B
+Check "... and Escape puts it away, the keyboard back to the page" ((WaitFor 3 { PanelClosed }) -and (WaitFor 3 $InPage)) "$(State); panel: '$(Last 'panel')'"
+$opened = @(Lines "downloads-panel").Count
+Ctrl "J"
+[void](WaitFor 5 { @(Lines "downloads-panel").Count -gt $opened })
+ClickPage
+Check "... and a press on the page puts it away too, without an X" ((WaitFor 3 { PanelClosed }) -and ((Tabs) -eq "1 0")) "$(State); panel: '$(Last 'panel')'"
+[void](WaitFor 3 $InPage)
+$opened = @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count
 Ctrl "H"
-Check "Ctrl+H opens the history page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'history.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+Check "Ctrl+H opens the history panel beside the top bar, not a tab" ((WaitFor 5 { @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count -gt $opened }) -and ((Tabs) -eq "1 0")) "$(State); the app said: '$(Last 'history-panel')'"
+$said = FlyoutSaid "history-panel"
+Check "... with the pages seen so far, and its search box has the keyboard" ($said -and ($said.rows -ge 2) -and $said.parts.field -and ((Last "keyboard") -eq "shell")) "$(State); the app said: '$(Last 'history-panel')'"
+Start-Sleep -Milliseconds 600
+Shot "26e-history-flyout"
+$typed = Keys "shell" "text"
+TypeText "video test"
+Check "typing goes into its search box and narrows the list" ((WaitFor 3 { (Keys "shell" "text") -gt $typed }) -and (WaitFor 3 { $l = Last "history-panel"; $l -like "list *" -and (FlyoutSaid "history-panel").rows -ge 1 })) "$(State); the app said: '$(Last 'history-panel')'"
+Start-Sleep -Milliseconds 400
+Shot "26f-history-search"
+$loads = Loads
+Press 0x0D
+Check "... and Enter opens the first page found in this tab" ((WaitFor 5 { Traced "`thistory-picked`trow0`tleft" }) -and (WaitFor 10 { (Loads) -gt $loads }) -and ((Tabs) -eq "1 0") -and ((Title) -eq "SKANPro video test - SKANPro")) "$(State); picked: $((Lines 'history-picked') -join '; ')"
+Check "... and the panel has gone" (PanelClosed) "panel: '$(Last 'panel')'"
+$opened = @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count
+Ctrl "H"
+[void](WaitFor 5 { @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count -gt $opened })
+Start-Sleep -Milliseconds 500
+$said = FlyoutSaid "history-panel"
+if ($said -and $said.parts.showall) {
+    $c = Center $said.parts.showall; Click $c[0] $c[1]
+    Check "its last line opens the history page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'history.title') - SKANPro") -and ((Tabs) -eq "2 1") }) "$(State); picked: $((Lines 'history-picked') -join '; ')"
+} else {
+    Check "its last line opens the history page in a tab, in front" $false "the panel has no such line: '$(Last 'history-panel')'"
+}
 Start-Sleep -Seconds 1
 Shot "26d-history"
 CloseExtraTab

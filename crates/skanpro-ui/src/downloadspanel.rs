@@ -71,7 +71,12 @@ pub fn ending(name: &str) -> String {
 pub const WIDTH: f32 = 340.0;
 /// Room around the panel for its shadow.
 pub const MARGIN: f32 = 16.0;
-pub const MAX_ROWS: usize = 5;
+/// The newest downloads the panel holds; more than `SHOWN_ROWS` scroll
+/// (D-171: Ctrl+J opens this panel, so it must reach further back than
+/// five).
+pub const MAX_ROWS: usize = 50;
+/// Rows in sight at once, at most (fewer in a short window).
+pub const SHOWN_ROWS: usize = 6;
 const HEAD_H: f32 = 44.0;
 const ROW_H: f32 = 58.0;
 const FOOT_ROW_H: f32 = 38.0;
@@ -85,11 +90,15 @@ pub struct DownloadsPanel {
     pop: Spring,
     /// Each shown row's bar, following its download smoothly, by id.
     bars: Vec<(u64, Spring)>,
+    /// How far the rows are scrolled.
+    scroll: f32,
+    /// How tall the panel may be (from under the top bar to above the dock).
+    room: f32,
 }
 
 impl Default for DownloadsPanel {
     fn default() -> Self {
-        Self { info: DownloadsInfo::default(), open: false, hover: None, pressed: None, pop: Spring::bouncy(0.0), bars: Vec::new() }
+        Self { info: DownloadsInfo::default(), open: false, hover: None, pressed: None, pop: Spring::bouncy(0.0), bars: Vec::new(), scroll: 0.0, room: 1000.0 }
     }
 }
 
@@ -98,8 +107,42 @@ impl DownloadsPanel {
         self.info.rows.len().min(MAX_ROWS)
     }
 
+    /// Rows in sight: as many as there are, up to `SHOWN_ROWS` and what the
+    /// window has room for, at least one.
+    fn shown(&self) -> usize {
+        let fits = ((self.room - Self::fixed_h()) / ROW_H).floor().max(1.0) as usize;
+        self.rows().clamp(1, SHOWN_ROWS.min(fits))
+    }
+
+    fn fixed_h() -> f32 {
+        HEAD_H + 10.0 + 2.0 * FOOT_ROW_H + 8.0
+    }
+
     fn body_h(&self) -> f32 {
-        HEAD_H + self.rows().max(1) as f32 * ROW_H + 10.0 + 2.0 * FOOT_ROW_H + 8.0
+        Self::fixed_h() + self.shown() as f32 * ROW_H
+    }
+
+    /// How tall the panel may be.
+    pub fn set_room(&mut self, room: f32) {
+        self.room = room;
+        self.scroll = self.scroll.min(self.max_scroll());
+    }
+
+    /// The band the rows scroll in.
+    fn list(&self) -> RectF {
+        let p = self.panel();
+        RectF::new(p.x, p.y + HEAD_H, p.w, self.shown() as f32 * ROW_H)
+    }
+
+    fn max_scroll(&self) -> f32 {
+        (self.rows() as f32 * ROW_H - self.list().h).max(0.0)
+    }
+
+    /// The wheel over the panel: true when the rows scrolled.
+    pub fn wheel(&mut self, dy: f32) -> bool {
+        let before = self.scroll;
+        self.scroll = (self.scroll - dy).clamp(0.0, self.max_scroll());
+        self.scroll != before
     }
 
     /// The whole picture's size, shadow included.
@@ -113,6 +156,7 @@ impl DownloadsPanel {
 
     pub fn open_with(&mut self, info: DownloadsInfo, reduce_motion: bool) {
         self.bars.clear();
+        self.scroll = 0.0;
         self.update(info);
         for (_, bar) in &mut self.bars {
             bar.jump(bar.target);
@@ -134,7 +178,7 @@ impl DownloadsPanel {
 
     /// New rows. True when the panel's size changes with them.
     pub fn update(&mut self, info: DownloadsInfo) -> bool {
-        let resize = info.rows.len().clamp(1, MAX_ROWS) != self.rows().max(1);
+        let before = self.shown();
         let mut bars = Vec::new();
         for row in info.rows.iter().take(MAX_ROWS) {
             let target = row.fraction.unwrap_or(0.0);
@@ -144,12 +188,19 @@ impl DownloadsPanel {
         }
         self.bars = bars;
         self.info = info;
-        resize
+        self.scroll = self.scroll.min(self.max_scroll());
+        self.shown() != before
     }
 
     fn row_rect(&self, i: usize) -> RectF {
         let p = self.panel();
-        RectF::new(p.x + 8.0, p.y + HEAD_H + i as f32 * ROW_H, p.w - 16.0, ROW_H)
+        RectF::new(p.x + 8.0, p.y + HEAD_H + i as f32 * ROW_H - self.scroll, p.w - 16.0, ROW_H)
+    }
+
+    /// The row is in sight (at least half of it), so it can be pressed.
+    fn in_sight(&self, r: RectF) -> bool {
+        let l = self.list();
+        r.cy() >= l.y && r.cy() <= l.bottom()
     }
 
     fn foot_rect(&self, i: usize) -> RectF {
@@ -179,6 +230,9 @@ impl DownloadsPanel {
         let mut out = Vec::new();
         for (i, row) in self.info.rows.iter().take(MAX_ROWS).enumerate() {
             let r = self.row_rect(i);
+            if !self.in_sight(r) {
+                continue;
+            }
             for (n, part) in Self::buttons(row).into_iter().enumerate() {
                 out.push((part, Self::button_rect(r, n)));
             }
@@ -238,8 +292,30 @@ impl DownloadsPanel {
             let w = engine.width(&self.info.empty, 13.0, REGULAR, canvas.scale).min(r.w);
             engine.draw(canvas, &self.info.empty, r.cx() - w / 2.0, r.cy(), 13.0, REGULAR, ink(theme.ink3), Some(w + 1.0));
         }
+        let l = self.list();
         for (i, row) in self.info.rows.iter().take(MAX_ROWS).enumerate() {
-            self.paint_row(canvas, engine, theme, row, self.row_rect(i), fade);
+            let r = self.row_rect(i);
+            if r.bottom() >= l.y && r.y <= l.bottom() {
+                self.paint_row(canvas, engine, theme, row, r, fade);
+            }
+        }
+        let max = self.max_scroll();
+        if max > 0.0 {
+            // What scrolled under the head and the foot goes under them,
+            // and a thin bar says how far down the list is.
+            cover(canvas, theme, RectF::new(p.x, p.y, p.w, l.y - p.y), 16.0, true, fade);
+            cover(canvas, theme, RectF::new(p.x, l.bottom(), p.w, p.bottom() - l.bottom()), 16.0, false, fade);
+            canvas.rrect_stroke(p, 16.0, 1.0, theme.hairline.alpha(fade));
+            if self.scroll > 0.5 {
+                canvas.rect(RectF::new(p.x + 12.0, l.y - 0.5, p.w - 24.0, 1.0), ink(theme.hairline));
+            }
+            let track = l.inset(6.0);
+            let content = self.rows() as f32 * ROW_H;
+            let h = (track.h * l.h / content).clamp(24.0, track.h);
+            let y = track.y + (track.h - h) * (self.scroll / max);
+            canvas.rrect(RectF::new(p.right() - 6.0, y, 3.0, h), 1.5, ink(theme.ink3.alpha(0.45)));
+            icons::draw(canvas, Icon::Download, RectF::new(p.x + 14.0, p.y + 10.0, 24.0, 26.0), 17.0, ink(theme.ink));
+            engine.draw(canvas, &self.info.title, p.x + 44.0, p.y + 23.0, 15.0, SEMIBOLD, ink(theme.ink), Some(p.w - 60.0));
         }
 
         let rule_y = self.foot_rect(0).y - 5.0;
@@ -257,6 +333,7 @@ impl DownloadsPanel {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn paint_row(&self, canvas: &mut Canvas, engine: &mut TextEngine, theme: &Theme, row: &DownloadRow, r: RectF, fade: f32) {
         let ink = |c: Rgba| c.alpha(fade);
         let open = DownloadsPart::Open(row.id);
@@ -320,6 +397,16 @@ impl DownloadsPanel {
     }
 }
 
+/// The panel's own ground over a band of it, to hide what has scrolled
+/// under its head (`top`) or its foot.
+fn cover(canvas: &mut Canvas, theme: &Theme, band: RectF, radius: f32, top: bool, fade: f32) {
+    for color in [theme.bg_top.alpha(fade), theme.surface_focus.alpha(0.35 * fade)] {
+        canvas.rrect(band, radius, color);
+        let inner = if top { RectF::new(band.x, band.y + radius, band.w, (band.h - radius).max(0.0)) } else { RectF::new(band.x, band.y, band.w, (band.h - radius).max(0.0)) };
+        canvas.rect(inner, color);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -353,15 +440,23 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_grows_with_its_rows_up_to_five() {
+    fn the_panel_grows_with_its_rows_then_scrolls() {
         let mut panel = DownloadsPanel::default();
         panel.open_with(DownloadsInfo::default(), true);
         let empty = panel.size().1;
-        let rows: Vec<DownloadRow> = (1..=8).map(|id| row(id, RowState::Done)).collect();
+        let rows: Vec<DownloadRow> = (1..=20).map(|id| row(id, RowState::Done)).collect();
         assert!(!panel.update(DownloadsInfo { rows: rows[..1].to_vec(), ..Default::default() }), "one row is as tall as the empty line");
         assert!(panel.update(DownloadsInfo { rows: rows.clone(), ..Default::default() }));
-        assert_eq!(panel.size().1, empty + 4.0 * ROW_H);
-        let shown = panel.parts().iter().filter(|(p, _)| matches!(p, DownloadsPart::Open(_))).count();
-        assert_eq!(shown, MAX_ROWS);
+        assert_eq!(panel.size().1, empty + (SHOWN_ROWS - 1) as f32 * ROW_H);
+        let open = |panel: &DownloadsPanel| panel.parts().iter().filter_map(|(p, _)| if let DownloadsPart::Open(id) = p { Some(*id) } else { None }).collect::<Vec<_>>();
+        assert_eq!(open(&panel).len(), SHOWN_ROWS, "only the rows in sight can be pressed");
+        assert_eq!(open(&panel)[0], 1);
+        // The wheel brings the older ones.
+        assert!(panel.wheel(-10_000.0));
+        assert_eq!(open(&panel).last(), Some(&20));
+        assert!(!panel.wheel(-40.0), "the end stops it");
+        // A short window shows fewer at once.
+        panel.set_room(DownloadsPanel::fixed_h() + 2.5 * ROW_H);
+        assert_eq!(panel.shown(), 2);
     }
 }
