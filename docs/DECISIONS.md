@@ -1440,3 +1440,82 @@ tabs should be dragged to reorder and should have their sites' icons.
   whose worker works 30 ms in every 100 is frozen, a quiet page on another
   site is not, the frozen one comes back without loading and goes on);
   Linux smoke (nothing is frozen).
+
+## D-078 SKANPro installs itself where the person picks, and updates itself with one click (accepted, owner asked)
+
+- The owner (2026-12-09 00:47 to 00:49 Berlin): when he makes a new
+  version, every SKANPro shows that an update is there; one click on the
+  update icon installs it, with no GitHub page, no new tab, nothing done by
+  hand, and no new exe or zip each time. Preview 4 also installs into the
+  drive and folder the person chooses (his ask 13 after preview 3), with
+  all of SKANPro's data there.
+- One file is both the installer and the update: SKANPro-Setup.exe is the
+  program with Shield's data pack behind it (a gzipped tar, its length in
+  8 bytes, the mark `SKANPAK1`; `pack.rs`, `tools/pack/make-setup.py`).
+  Started, a program that carries a pack is the installer; installed, the
+  program carries none. Nothing to unpack first, no second program.
+- The installer (`setup.rs`): a window of SKANPro's own (the engine with a
+  throwaway profile, page `skanpro://localhost/setup`) with the drives, the
+  free space on each, a folder picker and a desktop shortcut tick. The
+  system's drive offers the person's own programs folder
+  (`%LOCALAPPDATA%\Programs\SKANPro`, no administrator needed), any other
+  drive `X:\SKANPro`; a folder picked gets a `SKANPro` folder of its own
+  inside it, unless it is one. It writes the program beside its place and
+  moves it in, unpacks the pack whole or not at all, writes `portable`
+  (D-020's marker: the data stays beside the program) and `data\`, adds
+  Start menu and desktop shortcuts and an entry in Installed apps (HKCU,
+  with its uninstall commands, no publisher). Installing again over a
+  SKANPro keeps its data; over a SKANPro that runs, it is refused.
+  `--install-to FOLDER [--no-desktop-shortcut]` does the same without a
+  window (exit code 1 on failure, 2 for a program without a pack).
+- Removing (`--uninstall`, what Installed apps runs; `--quiet
+  [--remove-data]` without a window): a copy in the temporary folder waits
+  for the program to end, removes only what installing put there (and the
+  data when asked), the folder only if it is then empty, and finally its
+  own folder, which must be one it made in the temporary folder (a test
+  calling the remover in-process once took `target\` with it).
+- Updates (`update.rs`): 20 s after a start and every 6 hours a thread
+  reads a feed, `{"payload": "<json>", "signature": "<Ed25519, hex>"}`, at
+  `https://github.com/skan4life/skanpro-releases/releases/latest/download/latest.json`.
+  The payload names `for: "skanpro-update"`, a version and, for each
+  system, the release's address, size and SHA-256. A signature that does
+  not match the key compiled into the program, a version not newer, a size
+  or digest that differs: nothing is installed (traced `update-failed`).
+  The release is fetched in the background to `update\release.part`,
+  checked, unpacked into `update\next`; then the top bar shows "Cập nhật".
+  One click: the running program is renamed aside (Windows lets a running
+  exe be renamed, not deleted), the new one moved in, Shield's pack
+  swapped, and the new program started with the same arguments and
+  `--after-update --wait-for PID`; the browser closes as on a normal quit,
+  so the session is saved. The new program waits for the old one and for
+  the engine to let go of the profile, finishes (removes what was set
+  aside), and opens every tab again, whatever "restore tabs" says. Any
+  step that fails puts everything back as it was.
+- Updates are on for a SKANPro that keeps its data beside itself
+  (`portable`: an installed one, or a folder like the previews' zips,
+  which can be written to by definition) and off for an incognito window,
+  with `--no-updates`, and for a program that keeps its data in the
+  person's own folder (a developer's build started bare). A feed given
+  with `--update-feed` turns them on for tests; `--update-key` (a test's
+  key) is taken only with a feed on this machine (127.0.0.1), and so are
+  plain http release addresses.
+- Hosting: releases go to the public repository `skan4life/skanpro-releases`
+  (created by the owner 2026-12-09 00:59 Berlin): installers and feeds
+  only, the code stays private. GitHub serves its release files without
+  limits we would reach, and the container can publish there; his
+  Cloudflare account cannot be written to from here (memory notes).
+- The signing key (made 2026-12-09) lives only in the project's files
+  (`keys/`), never in a repository; its public half is in `update.rs`. A
+  lost key means no more updates without a new installer. Once SKANPro has
+  users other than the owner, a release is published only with his
+  go-ahead.
+- Not on macOS yet: there is no installer and no update there (the
+  update's swap and restart are Windows and Linux only).
+- Checks: unit tests (pack, feed, signature, versions, install, removal);
+  `tools/dev/update-linux.sh` (install, update by a click, two tabs back,
+  quiet removal, under Xvfb); `tools/dev/pages-e2e.sh` (the installer's
+  three faces, the update row in settings); the Windows smoke test
+  (section 8: Install pressed in the window, shortcuts, Installed apps,
+  Open, removal from the remover, quiet install into a folder with
+  Vietnamese letters, refusal over a running copy, update by a click, quiet
+  removal).

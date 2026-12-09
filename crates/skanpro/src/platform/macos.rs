@@ -172,6 +172,11 @@ pub fn accent(_dark: bool) -> Option<Rgba> {
     None
 }
 
+/// A view of the installer's own (`setup.rs`): nothing to add here.
+pub fn configure_setup_view(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+    builder
+}
+
 pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup: Option<&NewWindowFeatures>) -> WebViewBuilder<'a> {
     let builder = engine.downloads.configure(builder.with_back_forward_navigation_gestures(true));
     match popup {

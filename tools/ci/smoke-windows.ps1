@@ -1947,9 +1947,13 @@ $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SKANP
 $startLink = Join-Path ([Environment]::GetFolderPath("Programs")) "SKANPro.lnk"
 $desktopLink = Join-Path ([Environment]::GetFolderPath("Desktop")) "SKANPro.lnk"
 function Registered { Get-ItemProperty -Path $uninstallKey -ErrorAction Ignore }
+# (WScript.Shell reads a shortcut in the machine's code page: a target with
+# Vietnamese letters comes back with question marks. The shell's own
+# objects read it whole.)
 function LinkTarget($link) {
     if (-not (Test-Path $link)) { return "" }
-    (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
+    $item = (New-Object -ComObject Shell.Application).Namespace((Split-Path $link -Parent)).ParseName((Split-Path $link -Leaf))
+    if ($item -and $item.IsLink) { "$($item.GetLink.Path)" } else { "" }
 }
 # A button of the installer's page, as the page last said: x, y, width, height.
 function SetupPart($name) {
@@ -1985,7 +1989,7 @@ if (Test-Path $setup) {
     Start-Sleep -Seconds 1
     $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
     Check "... under its Vietnamese title" ((Title) -eq $setupTitle) "title '$(Title)'"
-    Shot "24-setup"
+    Shot "40-setup"
     PressSetup "go"
     Check "a press on Install puts SKANPro into the folder it offers, the person's own programs folder" (WaitFor 60 { Traced "setup-done`tok" }) "$(Lines 'setup-done') $(Lines 'setup-failed')"
     Check "... the program, Shield's pack, and the marker that keeps the data beside it" ((Test-Path $installedThere) -and (Test-Path (Join-Path $default "shield\resources.json")) -and (Test-Path (Join-Path $default "portable")) -and (Test-Path (Join-Path $default "data")))
@@ -1995,28 +1999,32 @@ if (Test-Path $setup) {
     Check "... and an entry in Installed apps, with the command that removes it" ($r -and $r.DisplayName -eq "SKANPro" -and $r.DisplayVersion -and $version.StartsWith($r.DisplayVersion) -and $r.InstallLocation -eq $default -and $r.UninstallString -eq "$(Quoted $installedThere) --uninstall") "name '$($r.DisplayName)', version '$($r.DisplayVersion)' ($version), folder '$($r.InstallLocation)', remover '$($r.UninstallString)'"
     Check "... which names no publisher" ($r -and -not $r.Publisher)
     Start-Sleep -Seconds 1
-    Shot "25-setup-done"
+    Shot "41-setup-done"
     PressSetup "open"
     Check "Open SKANPro starts the browser just installed, and the installer leaves" ((WaitFor 25 { (RunningFrom $default).Count -gt 0 }) -and $script:p.WaitForExit(15000))
     Start-Sleep -Seconds 4
-    Shot "26-installed-first-start"
+    Shot "42-installed-first-start"
     foreach ($q in (RunningFrom $default)) { [void]$q.CloseMainWindow() }
     Check "... which closes when asked" (WaitFor 20 { (RunningFrom $default).Count -eq 0 })
     foreach ($q in (RunningFrom $default)) { Stop-Process -Id $q.Id -Force }
     Start-Sleep -Seconds 2
 
     # Removing it as Installed apps does: with the command it was given.
+    # (Only if it is there: removing nothing proves nothing.)
+    if (-not (Test-Path $installedThere)) { Check "SKANPro's remover (not tried: nothing was installed from the window)" $false }
+    else {
     $script:trace = Join-Path $PWD "out\uninstall-window.txt"
     $script:p = Start-Process -FilePath $installedThere -ArgumentList @("--uninstall", "--trace", $script:trace) -PassThru
     Check "Uninstall in Installed apps shows SKANPro's remover" ((WaitFor 30 { Traced "setup-window`tuninstall" }) -and (WaitFor 20 { $null -ne (SetupPart "remove") }))
     Start-Sleep -Seconds 1
     $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
     PressSetup "remove-data"
-    Shot "27-uninstall"
+    Shot "43-uninstall"
     PressSetup "remove"
     Check "... which, asked to take the data too, takes everything away" (WaitFor 45 { -not (Test-Path $default) }) "left: $(@(Get-ChildItem $default -Recurse -Name -ErrorAction Ignore) -join ', ')"
     Check "... the shortcuts and the entry in Installed apps as well" (WaitFor 5 { -not (Test-Path $startLink) -and -not (Test-Path $desktopLink) -and -not (Registered) })
     Check "... and the copy that did it leaves nothing in the temporary folder" (WaitFor 15 { @(Get-ChildItem $env:TEMP -Directory -Filter "SKANPro-uninstall-*" -ErrorAction Ignore).Count -eq 0 })
+    }
 
     # The same without a window, into a folder with Vietnamese letters and
     # a space in its name; then an update, as every SKANPro will get one:
@@ -2049,7 +2057,7 @@ if (Test-Path $setup) {
     Check "... from the test's feed and nowhere else" ([bool](Select-String -Path "out\served-update.txt" -Pattern "GET /SKANPro-Setup.exe`t200" -Quiet -ErrorAction Ignore))
     Check "... and the update button comes into the top bar" (WaitFor 5 { $null -ne (Part "update") })
     Start-Sleep -Milliseconds 600
-    Shot "28-update-button"
+    Shot "44-update-button"
     $u = Part "update"
     if ($u) { $c = Center $u; Click $c[0] $c[1] }
     Check "a click on it puts the new program in place" (WaitFor 15 { Traced "update-applied`t99.0.0" }) "$(Lines 'update-not-applied')"
@@ -2059,12 +2067,14 @@ if (Test-Path $setup) {
     Check "... finishes the update" (WaitFor 15 { Traced "updated`t" })
     Check "... and opens the same two tabs again" (WaitFor 30 { (TabCount) -eq 2 }) "tabs: $(Tabs)"
     Check "the program in the folder is the new one" ((Get-Item $installed).Length -eq ($sizeBefore + 64)) "$((Get-Item $installed).Length) bytes, was $sizeBefore"
-    Check "... and nothing of the old one is left" (WaitFor 10 { @(Get-ChildItem (Join-Path $target "update") -ErrorAction Ignore).Count -eq 0 }) "left: $(@(Get-ChildItem (Join-Path $target 'update') -Name -ErrorAction Ignore) -join ', ')"
+    # (The new program, given the test's feed too, may be fetching 99.0.0
+    # again by now: what it fetches is not what was left.)
+    Check "... and nothing of the old one is left" (WaitFor 10 { @(Get-ChildItem (Join-Path $target "update") -Name -ErrorAction Ignore | Where-Object { $_ -like "old-*" -or $_ -eq "pending" }).Count -eq 0 }) "in the update folder: $(@(Get-ChildItem (Join-Path $target 'update') -Name -ErrorAction Ignore) -join ', ')"
     Say "note: the update, in the traces: $((@(Get-Content (Join-Path $PWD 'out\installed.txt'), $after -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -match '^(update|waited|updated)' }) -join ' | '))"
     $newer = @(RunningFrom $target)
     if ($newer.Count -gt 0) { $script:p = $newer[0]; $script:h = $script:p.MainWindowHandle }
     Start-Sleep -Seconds 2
-    Shot "29-after-update"
+    Shot "45-after-update"
     foreach ($q in $newer) { [void]$q.CloseMainWindow() }
     Check "... and the new program closes like the old one" (WaitFor 20 { (RunningFrom $target).Count -eq 0 })
     foreach ($q in (RunningFrom $target)) { Stop-Process -Id $q.Id -Force }

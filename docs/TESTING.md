@@ -651,6 +651,45 @@ cost run 13 its measurements on real sites:
 Only REST works for `gh` here (`gh api`); `gh run`, `gh pr` and GraphQL are
 refused.
 
+## Installing, updating, publishing (D-078)
+A release is the program with Shield's pack behind it; on Windows it is
+`SKANPro-Setup.exe`. The workflow makes it beside the program
+(`out/SKANPro-Setup.exe` on `dist-windows`).
+```
+python3 -I tools/pack/make-setup.py PROGRAM SHIELD_DIR OUT [--pad N]
+python3 -I tools/pack/sign-feed.py --new-key FILE      # a test's key; prints its public half
+python3 -I tools/pack/sign-feed.py --key FILE --version X.Y.Z --release OUT \
+    --url URL --os windows|linux --out latest.json
+```
+- `tools/dev/update-linux.sh` (under Xvfb, a minute): installs a debug
+  build with `--install-to`, serves a newer release (`--pad 64`) and a feed
+  signed with a throwaway key on 127.0.0.1:8019, starts the installed
+  program with `--update-feed` and `--update-key`, clicks the top bar's
+  update button where the trace says it is, checks that the new program
+  took over with the same two tabs, then removes it quietly.
+- Windows smoke test, section 8: presses Install in the installer's window
+  (the page reports where its buttons are, trace `setup-parts`), checks the
+  folder, the shortcuts and Installed apps, opens SKANPro from there,
+  removes it from its remover (with its data), installs again without a
+  window into a folder with Vietnamese letters, is refused while that copy
+  runs, updates it by a click and removes it quietly. Pictures 40 to 45.
+- The installer's trace lines: `setup-window install|uninstall`,
+  `setup-page`, `setup-parts {...}`, `setup-done ok|<why>`,
+  `setup-installed`, `setup-removed`. The updater's: `updates-on|off`,
+  `update-ready <v>`, `update-latest`, `update-failed <why>`,
+  `update-applied <v> shield-swapped|shield-later`, `update-not-applied`,
+  and in the new program `waited-for-old <ms>`, `updated <from> <to>`.
+  With `--trace FILE` the new program writes `FILE-after-update`
+  (before the extension).
+- Publishing a release (the key is in the project's files, never in a
+  repository; once others use SKANPro, only with the owner's go-ahead):
+  ```
+  tools/pack/publish-release.sh 0.4.0 SKANPro-Setup.exe KEY_FILE docs/releases/v0.4.0.md
+  ```
+  It refuses a version that is not the one built into the program, signs
+  `latest.json`, makes the release as a draft, uploads both files and
+  publishes it as the latest.
+
 ## Windows build by hand
 ```
 cargo build --release -p skanpro --target x86_64-pc-windows-gnu

@@ -7,7 +7,7 @@
 //! - `caption_buttons()`, `left_inset()`, `accent()` describe the system to
 //!   the shell
 //! - `Engine` (one per browser), `ViewState` (one per view),
-//!   `configure_webview()`, `webview_created()`, `popup_response()`, `stop()`,
+//!   `configure_webview()`, `configure_setup_view()`, `webview_created()`, `popup_response()`, `stop()`,
 //!   `view_closing()` for the web engine; `ViewState::asked()` says what
 //!   stands behind a page's request for a window (`Asked`)
 //! - `add_script()`, `remove_script()` and `ScriptId` for what Shield runs

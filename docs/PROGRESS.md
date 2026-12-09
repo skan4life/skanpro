@@ -9,9 +9,9 @@ change as the work it describes. Newest log entry first.
 | M0 Research and project documents | done |
 | M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
-| M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), and the task manager page shows what each part costs by tab (works on real Windows, run 19: YouTube's renderer: 391 MB private while in front, 30 MB of it in RAM once its tab was hidden). The ladder, the comparison with Edge and Mica are not started |
-| M4 Mini player, downloads, history, favicons, settings polish | mini player wired (D-063): a video playing with sound floats when its tab is left and comes back with it; Alt+P and the main menu toggle it; a switch in the settings. The Windows smoke test drives it on YouTube from run 20 on. Favicons in the dock (D-064). YouTube dislikes back (D-068). Downloads and the history page: not started |
-| M5 Packaging and the two deliverables | not started (the exe has its icon, manifest and version information) |
+| M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 minutes that keeps the processor busy is frozen (D-077, as Chrome does), and the task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892; YouTube's page (its robot check, which the hosted machine got for every browser) 369 against 306 and 345. The owner keeps WebView2 (D-075). Not started: SKANPro's own share on YouTube, Mica |
+| M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068). Not started: extensions (the owner's ask 8), themes (ask 12) |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.0. macOS: not started |
 
 ## Waiting on the owner
 Nothing blocks the work right now.
@@ -328,36 +328,38 @@ Everywhere:
   `cargo fmt` without a `rustfmt.toml` and a commit of its own.
 
 ## Next steps
-1. The owner's word on the second preview: Google sign-in inside the
-   browser and typing Vietnamese with UniKey are his to try. Nothing
-   waits for it.
-2. What is left of "open in a new tab" (D-062 works on real Windows
-   since run 17), each on its own: a tab made from the address alone for
-   a plain link, with priming (D-053), which Shield then watches whole;
-   a line for it in a link's menu. Neither is in the way of M4.
-3. Owner's feedback on preview 2 (D-064 to D-068), done except: extensions
-   from the Chrome Web Store and Edge Add-ons (WebView2 takes unpacked
-   extensions only, `AddBrowserExtension`; a store download is a CRX that
-   SKANPro would have to unpack: after preview 3), and seeing on the
-   owner's PC that YouTube's notice of interruptions stays hidden (D-067)
-   and whether stitched ads reach him. Then preview 3
-   (`SKANPro-ban-thu-3`, the exe's imports listed first, D-055).
-   Then downloads, the history page.
-4. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
-   list above), then one macOS CI run. Nobody on the project has a Mac.
-5. M3: tab sleep ladder, Edge on the same runner for comparison, Mica,
-   the engine's memory.
-6. M5: packaging, and the two builds.
+1. The owner's word on preview 4 (release v0.4.0, D-078): installing into
+   the folder he picks, and from the next release on the update button.
+   Still open from preview 3: Google sign-in, UniKey, several YouTube
+   videos in a row (the notice of interruptions, ads), the mini player.
+2. Extensions (his ask 8): from the Chrome Web Store first. WebView2 takes
+   unpacked extensions only (`AddBrowserExtension`); a store download is a
+   CRX that SKANPro has to unpack and keep. Many extensions must not slow
+   pages down.
+3. Themes (his ask 12). Plan: a picture behind the new tab page, his own
+   or Bing's picture of the day, only when chosen.
+4. RAM on YouTube: SKANPro's own share (Shield, our scripts) against Edge,
+   measured, without touching the player (D-075: only where nothing gets
+   worse).
+5. Run 24 failed one check once: with SKANFkinAD paused on the test site,
+   the page's picture came to `onerror` although its request was never
+   sent (no `kept-out` line, nothing in the test server's log). Watch it.
+6. macOS pass (Shield through `WKContentRuleList` and `WKUserScript`, the
+   menus, the installer and updates), then one macOS CI run. Nobody on
+   the project has a Mac.
+7. Code signing (SmartScreen warns on every new download of an unsigned
+   SKANPro-Setup.exe) needs a certificate, which costs money: his call.
 Worth doing when there is a reason: telling Microsoft about the views
-that are not told of workers (WebView2Feedback); only with the owner's
-word, since it is a message to the outside.
+that are not told of workers (WebView2Feedback), telling uBlock's people
+that their rule against YouTube's wait comes too late (D-061); only with
+the owner's word, since they are messages to the outside.
 
-CI budget: 22 Windows runs used so far (10 to 17 minutes each, billed
-double) and 2 macOS runs (the first window spike, a minute each, billed
-tenfold). The next Windows run should carry a whole batch. Trying the
+CI budget: 25 Windows runs used so far (18 to 23 minutes each now,
+billed double) and 2 macOS runs (the first window spike, a minute each,
+billed tenfold), one memory measurement (`target=measure`, run
+48172337969). The next Windows run should carry a whole batch. Trying the
 trial script on a hosted machine (workflow `pc-script`) builds nothing
-and takes a few minutes; those runs are not counted here (the eleventh
-session used eight of them).
+and takes a few minutes; those runs are not counted here.
 
 ## Log
 ### 2026-12-08 (fourteenth session, a new chat; owner's feedback on preview 2)

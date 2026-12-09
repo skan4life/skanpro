@@ -473,6 +473,12 @@ pub fn accent(dark: bool) -> Option<Rgba> {
     Some(Rgba(color.R, color.G, color.B, 255))
 }
 
+/// A view of the installer's own (`setup.rs`): our pages at the address the
+/// browser's views give them, https://skanpro.localhost/.
+pub fn configure_setup_view(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+    builder.with_https_scheme(true)
+}
+
 pub fn configure_webview<'a>(builder: WebViewBuilder<'a>, engine: &Engine, popup: Option<&NewWindowFeatures>) -> WebViewBuilder<'a> {
     let builder = builder.with_https_scheme(true).with_additional_browser_args(BROWSER_ARGS);
     // A window opened by a page must live where its opener lives, which is

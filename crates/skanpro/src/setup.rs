@@ -31,7 +31,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::window::{Theme as WindowTheme, Window, WindowId};
+use winit::window::{Theme as WindowTheme, Window, WindowButtons, WindowId};
 use wry::{WebContext, WebView, WebViewBuilder};
 
 /// The folder SKANPro goes in when a drive is picked, and the name a
@@ -340,13 +340,17 @@ impl Setup {
             .with_title(title)
             .with_inner_size(LogicalSize::new(size.0, size.1))
             .with_resizable(false)
+            .with_enabled_buttons(WindowButtons::MINIMIZE | WindowButtons::CLOSE)
             .with_visible(false);
         let window = Rc::new(el.create_window(platform::window_attributes(attrs)).map_err(|e| e.to_string())?);
         let dark = window.theme() == Some(WindowTheme::Dark);
         let background = if dark { Theme::dark() } else { Theme::light() }.bg_top;
         let proxy = self.proxy.clone();
         let context = self.context.as_mut().ok_or("no engine profile")?;
-        let view = WebViewBuilder::new_with_web_context(context)
+        // As in the browser's own views: on Windows the engine shows our
+        // pages at https://skanpro.localhost/, the only form of the address
+        // taken as ours there (`omnibox::is_internal`).
+        let view = platform::configure_setup_view(WebViewBuilder::new_with_web_context(context))
             .with_url(omnibox::internal_url("setup"))
             .with_custom_protocol("skanpro".into(), |_id, request| pages::respond(&request))
             .with_background_color((background.0, background.1, background.2, 255))

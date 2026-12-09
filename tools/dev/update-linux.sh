@@ -74,7 +74,8 @@ check "... the browser closes and the new program starts after it" 30 traced "$A
 check "... which finishes the update" 10 traced "$AFTER" '\tupdated\t'
 check "... and opens the same two tabs again" 20 traced "$AFTER" '\ttabs\t2\t'
 check "the program in the folder is the new one" 1 test "$(stat -c %s "$DIR/skanpro")" -eq $(($(stat -c %s target/debug/skanpro) + 64))
-check "... and nothing of the old one is left" 5 bash -c "! ls '$DIR/update' 2>/dev/null | grep -q ."
+# (The new program, given the test's feed too, may be fetching 99.0.0 again.)
+check "... and nothing of the old one is left" 5 bash -c "! ls '$DIR/update' 2>/dev/null | grep -qE '^(old-|pending\$)'"
 echo "      (trace of the update: $(grep -P '\t(update|waited|updated)' "$TRACE" "$AFTER" | cut -f2- | tr '\n' ';'))"
 
 # ----- removing -----
