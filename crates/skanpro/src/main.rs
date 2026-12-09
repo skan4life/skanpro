@@ -94,6 +94,9 @@ pub enum UserEvent {
     Popup(u64, web::PopupEvent),
     /// The new tab page's picture was found, or not (D-081).
     Wallpaper(wallpaper::News),
+    /// Saved passwords: Windows Hello's answer, other browsers found or
+    /// read, where to write the passwords out (D-110, D-111).
+    Passwords(app::PwNews),
     /// Looking for a page's video, and downloading it (D-120).
     Video(video::News),
     /// A search with Google Lens from a tab's page went a step further (D-089).

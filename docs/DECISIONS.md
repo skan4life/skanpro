@@ -2577,3 +2577,125 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Setting `newtab_shortcuts` (on, as before). Off: the window sends no
   sites to the page and the page shows neither tiles nor the line saying
   they will come; the eyes and the search box stay where they were.
+
+## D-110 SKANPro keeps the passwords itself, sealed with a key Windows keeps; it offers them under the field and asks to save after a sign-in (accepted, my call; the owner asked for passwords, keys and security keys, "làm kĩ", smooth, premium, simple and never in the way)
+
+- Where they live: `passwords.vault` in the profile, the whole list sealed
+  with AES-256-GCM (`SKPV1` + a fresh 12-byte nonce each write, written
+  atomically). The 32-byte key is in `passwords.key`, sealed by Windows'
+  DPAPI for the person's account with SKANPro's own extra words
+  ("SKANPro saved passwords (D-110)"), so another account on the PC, a
+  copy of the disk or another program that does not know the words gets
+  nothing. macOS: the key is in the keychain; Linux: a file only the
+  person may read. The key is made at the first save, not before.
+- Not WebView2's own password saving (`IsPasswordAutosaveEnabled`, off
+  by default in the engine and left off): its prompt is the engine's,
+  in the engine's look, its list cannot be read, imported into or shown on
+  a page of ours, and it asks nothing of Windows Hello. Two savers would
+  ask twice. `IsGeneralAutofillEnabled` (addresses, form words) is left as
+  the engine has it.
+- On the page: `assets/scripts/keys.js` runs in the top frame of http(s)
+  pages only. It finds the sign-in fields (a password field, and the name
+  field before it or a lone name step of a two-step sign-in), says where
+  the field is, and when a form is sent says the name and the password
+  once. The app trusts nothing of it: the site is the engine's own address
+  of the page, never what the page says; a frame never gets a list or a
+  fill; a fill goes only to a page whose `location.origin` is the site the
+  password was saved for (checked again in the page, with the setter of
+  the value the script took before the page could change it).
+- In the shell: the list of saved sign-ins hangs under the field (above it
+  when there is no room), drawn by SKANPro in its own window over the page
+  (`skanpro-ui` `keybox.rs`, as the panels), up to 4 rows and "Manage
+  passwords"; a press fills both fields and gives the page the keyboard
+  back. After a sign-in that worked (the password field is gone 1.5 s or
+  4 s later; asked again means it failed, and nothing is offered) a bubble
+  under the top bar asks "Save password for {site}?" with Save, Later and
+  Never; a changed password asks "Update". A press into the page counts as
+  Later. Where SKANPro draws no window over the page (macOS and Linux so
+  far) there is no list and no bubble: the page still works.
+- The engine keeps what was typed into a form's fields and offers it in a
+  list of its own under the field (general autofill, on by default). On a
+  name field that list stood over SKANPro's, and a press there filled the
+  name alone (Windows run 51). So once a page with a sign-in form is read
+  (`pw.here`), a page of a site SKANPro keeps sign-ins for is told so
+  (`known`), and its name fields get `autocomplete="off"`, which Chromium
+  honours for that list (keys.js keeps what the field said before and
+  goes by that). Other fields, and every site SKANPro keeps nothing for,
+  keep the engine's list; general autofill as a whole stays on.
+- Run 58 found two more on Windows, both fixed: the list stood half open
+  and empty when nothing moved on the screen (it is put up by a page's
+  word between two frames, and the shell asked for no more frames; now
+  `Shell::settling` keeps them coming), and after a fill the keyboard
+  going back to the page put the list up again (keys.js now leaves the
+  filled field quiet until it is pressed, the down arrow, or emptied).
+- Filling asks nothing: a person who signs in ten times a day must not be
+  asked ten times. Showing, copying or exporting a password, and removing
+  a passkey, ask Windows Hello first (D-112).
+- Incognito windows fill from the home profile's passwords but never save
+  or change anything, and their passwords page says so.
+- Nothing of it in a trace or a log: the trace has counts and places only
+  (`pw-sent new`, `pw-kept 3`, `pw-box {...}`). The Windows smoke test
+  signs in with a password made for the run and looks for it in every
+  trace and log at the end (section 11).
+- Two settings, both on: "Offer to save passwords" and "Fill in saved
+  passwords" (Settings, Passwords), and a row that opens the page.
+- The page: `skanpro://passwords`, also in the main menu and the list's
+  "Manage passwords": search, each sign-in with its site's icon, show (with
+  Hello), copy name or password, edit, delete with undo, "never saved"
+  sites, Windows' passkeys, import (D-111) and export to a CSV file.
+
+## D-111 No Google sync; passwords and history come in from the browsers on the PC, or from a file (accepted, my call; the owner asked for Google account sync or import from other browsers)
+
+- Google's sync cannot be had: since 15 March 2021 Google lets only
+  Chrome sign in to its sync and other private APIs (Chromium blog,
+  RESEARCH 18.1). Any browser that did so would be breaking Google's terms,
+  and the keys for it are Chrome's. So SKANPro brings in what is on the PC
+  instead, and the page says in one line why there is no Google sign-in.
+- From the browsers on this PC, one profile at a time and only on a press:
+  Edge, Chrome, Cốc Cốc, Brave, Opera, Vivaldi (`Login Data`, `Login Data
+  For Account`, `History`, the key in `Local State` opened with DPAPI) and
+  Firefox (`logins.json` with `key4.db`'s key, `places.sqlite`). Read by
+  SKANPro's own small SQLite reader (`skanpro-core/src/sqlite.rs`,
+  read-only, every number checked) and NSS's ciphers in Rust, on a thread
+  of their own. The page first shows what each has (counts only); a press
+  brings in that profile's passwords and visited pages. A sign-in already
+  here stays unless the one coming in is newer.
+- Chrome 127 and later seal their passwords with a key bound to Chrome
+  itself ("app-bound encryption", `v20`): no other program may open it,
+  and getting round it would mean doing what password stealers do. SKANPro
+  counts those passwords as locked and shows how to save them to a file in
+  Chrome (chrome://password-manager/settings, or passwords.google.com for
+  what is in the Google account), then bring the file in. Each password
+  is judged by its own mark, so a browser that still seals with the DPAPI
+  key (`v10`) comes in directly, and one that starts binding its key as
+  Chrome does is counted as locked the same way. A Firefox profile with a
+  primary password is shown as locked too.
+- From a file: Chrome's, Edge's, Firefox's, Google Password Manager's and
+  most password managers' CSV (url or origin, username, password, note),
+  up to 8 MB, read in the page and handed to the app. Nothing leaves the
+  PC either way.
+- SKANPro has no bookmarks yet, so none come in; history does, so the
+  sites one uses show in the suggestions and on the new tab page at once.
+
+## D-112 Showing a password asks Windows Hello; without Hello it is not shown; passkeys stay Windows' own (accepted, my call)
+
+- Show, copy and export a password, and remove a passkey, ask Windows
+  Hello (PIN, face or finger) over SKANPro's window
+  (`IUserConsentVerifierInterop::RequestVerificationForWindowAsync`); a
+  yes holds for 2 minutes. A shown password goes from the page after 30 s
+  or when the page is hidden.
+- Where Hello is not set up, nothing is shown: the page says so and has a
+  button to Windows' sign-in settings (`ms-settings:signinoptions`). Asking
+  for the Windows password instead was weighed and dropped: anyone at an
+  unlocked PC would have a way in with one more prompt, while a PIN takes
+  a minute to set up once.
+- On macOS and Linux SKANPro does not ask the system yet (no prompt
+  there); the same gate takes Touch ID once the macOS build is worked on.
+- Passkeys and security keys: sites ask for them through WebAuthn, which
+  WebView2 hands to Windows (Windows Hello, a phone, a USB or NFC key), as
+  in Edge. Windows keeps the passkeys, not SKANPro. The passwords page
+  lists the passkeys saved on this PC and can remove one (Windows 11 22H2
+  and later, `WebAuthNGetPlatformCredentialList` /
+  `WebAuthNDeletePlatformCredential`, looked up at run time so the program
+  still starts on older Windows); making one is the site's and Windows'
+  business.

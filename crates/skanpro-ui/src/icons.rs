@@ -30,6 +30,8 @@ pub enum Icon {
     List,
     /// Extensions (D-079): a piece of a jigsaw puzzle, as in Chrome.
     Puzzle,
+    /// Saved passwords (D-110): a key.
+    Key,
     /// A page shown bigger or smaller than the default (D-090): a
     /// magnifying glass with a plus or a minus in it.
     ZoomIn,
@@ -295,6 +297,18 @@ pub fn draw(canvas: &mut Canvas, icon: Icon, rect: RectF, size: f32, color: Rgba
                     canvas.fill(&path, place, color);
                 }
             }
+        }
+        Icon::Key => {
+            // The bow, a ring on the left; the blade to the right, two teeth down.
+            let mut p = PathBuilder::new();
+            arc(&mut p, 5.2, 8.0, 2.7, 0.0, 360.0, true);
+            p.move_to(7.9, 8.0);
+            p.line_to(14.0, 8.0);
+            p.move_to(11.4, 8.0);
+            p.line_to(11.4, 10.2);
+            p.move_to(13.4, 8.0);
+            p.line_to(13.4, 9.6);
+            st(canvas, place, k, color, p, width);
         }
         Icon::Puzzle => {
             // A square with a knob on top and one on the right.

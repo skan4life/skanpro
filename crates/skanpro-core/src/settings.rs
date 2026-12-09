@@ -198,6 +198,23 @@ impl Default for ZoomSettings {
     }
 }
 
+/// Saved passwords (D-110).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct PasswordSettings {
+    /// After a sign-in, offer to save the password (or its new one).
+    pub offer: bool,
+    /// Under a sign-in field, show the accounts saved for the site, one
+    /// press away from being filled in.
+    pub fill: bool,
+}
+
+impl Default for PasswordSettings {
+    fn default() -> Self {
+        Self { offer: true, fill: true }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -262,6 +279,7 @@ pub struct Settings {
     pub youtube_dislikes: bool,
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
+    pub passwords: PasswordSettings,
     pub zoom: ZoomSettings,
 }
 
@@ -291,6 +309,7 @@ impl Default for Settings {
             youtube_dislikes: true,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
+            passwords: PasswordSettings::default(),
             zoom: ZoomSettings::default(),
         }
     }
@@ -593,5 +612,17 @@ mod tests {
         let absolute = if cfg!(windows) { r"E:\Downloads" } else { "/data/downloads" };
         s.set("downloads.folder", json!(absolute)).unwrap();
         assert_eq!(s.downloads.folder, absolute);
+    }
+
+    #[test]
+    fn saved_passwords_are_offered_and_filled_unless_turned_off() {
+        let mut s = Settings::default();
+        assert!(s.passwords.offer && s.passwords.fill);
+        s.set("passwords.offer", json!(false)).unwrap();
+        assert!(!s.passwords.offer && s.passwords.fill);
+        assert!(s.set("passwords.fill", json!("yes")).is_err());
+        // A file from before has none: both on.
+        let old: Settings = serde_json::from_str(r#"{"language":"vi"}"#).unwrap();
+        assert_eq!(old.passwords, PasswordSettings::default());
     }
 }

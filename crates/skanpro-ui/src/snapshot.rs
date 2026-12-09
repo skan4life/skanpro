@@ -1350,7 +1350,6 @@ fn the_video_button_and_its_panel() {
     }
 }
 
-
 /// A round icon of one colour, as a site's might be.
 fn dot_icon(colour: u32) -> Rc<Pixmap> {
     let mut icon = Pixmap::new(32, 32).unwrap();
@@ -1508,4 +1507,116 @@ fn the_pin_in_the_address_bar_pins_the_page() {
     s.shell.input(Input::Move { x: field.cx(), y: field.cy() }, &mut clip);
     s.settle();
     assert!(!s.shell.top.enabled(TopButton::Pin));
+}
+
+/// Saved passwords (D-110): the accounts hang under the sign-in field, go
+/// above it when the page has no room below, follow it, and a press on one
+/// asks for it to be filled in; the bubble after a sign-in has its three
+/// answers. A press that slides off does nothing.
+#[test]
+fn saved_passwords_under_a_field_and_the_save_bubble() {
+    for (name, dark) in [("passwords-light", false), ("passwords-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            theme: Theme::made(dark, None, false),
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 640.0, 2.0);
+        let mut clip = MemoryClipboard::default();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        let settle = |shell: &mut Shell| {
+            for _ in 0..90 {
+                shell.tick(1.0 / 60.0);
+            }
+            shell.paint();
+        };
+        let rows = vec![
+            KeyRow { id: 7, user: "an.nguyen@example.com".into(), detail: "••••••••••".into(), letter: "M".into(), tint: "accounts.google.com".into() },
+            KeyRow { id: 9, user: "duy.le".into(), detail: "••••••••".into(), letter: "D".into(), tint: "github.com".into() },
+            KeyRow { id: 11, user: "Không có tên".into(), detail: "id.vn.example".into(), letter: "•".into(), tint: "id.vn.example".into() },
+        ];
+        let pick = KeyView::Pick { rows: rows.clone(), manage: "Quản lý mật khẩu".into() };
+        let field = RectF::new(400.0, 220.0, 300.0, 40.0);
+        assert!(shell.keys_rect().is_none());
+        shell.show_keys(pick.clone(), field);
+        // Put up by a page's word, between two frames: it asks for more.
+        shell.paint();
+        assert!(shell.settling() && !shell.needs_paint(), "opening, it asks for frames");
+        settle(&mut shell);
+        assert!(!shell.settling(), "at rest, none");
+        assert!(shell.take_keys_fresh());
+        let r = shell.keys_rect().unwrap();
+        assert_eq!(r.x + keybox::MARGIN, field.x, "lined up with the field");
+        assert!(r.y + keybox::MARGIN > field.bottom(), "under it");
+        shell.keys_pixels().save_png(dir.join(format!("{name}-pick.png"))).unwrap();
+
+        // Press the second account, slide off, let go: nothing.
+        let second = |shell: &Shell| {
+            let r = shell.keys_rect().unwrap();
+            (r.x + r.w / 2.0, r.y + keybox::MARGIN + 6.0 + 1.5 * 46.0)
+        };
+        let (x, y) = second(&shell);
+        shell.input(Input::Move { x, y }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        assert!(shell.keys_pressed());
+        for _ in 0..5 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.keys_pixels().save_png(dir.join(format!("{name}-pressed.png"))).unwrap();
+        shell.input(Input::Move { x: 20.0, y: 600.0 }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![]);
+        // Press and let go on it: that account.
+        shell.input(Input::Move { x, y }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::Keys(KeyPart::Row(9))]);
+
+        // A field near the bottom: the list goes above it.
+        let low = RectF::new(400.0, 520.0, 300.0, 40.0);
+        shell.move_keys(low);
+        let r = shell.keys_rect().unwrap();
+        assert!(r.bottom() - keybox::MARGIN < low.y, "above the field");
+        // Scrolled out of the page's view: gone with it.
+        shell.move_keys(RectF::new(400.0, -200.0, 300.0, 40.0));
+        assert!(shell.keys_rect().is_none());
+        shell.hide_keys();
+        settle(&mut shell);
+        assert!(shell.keys_pixels().width() <= 2, "closed, it keeps no picture");
+
+        // After a sign-in: save it?
+        shell.show_keys(
+            KeyView::Save {
+                title: "Lưu mật khẩu cho github.com?".into(),
+                user: "duy.le".into(),
+                dots: "••••••••••".into(),
+                save: "Lưu".into(),
+                later: "Để sau".into(),
+                never: "Không bao giờ".into(),
+            },
+            RectF::new(0.0, 0.0, 0.0, 0.0),
+        );
+        settle(&mut shell);
+        let r = shell.keys_rect().unwrap();
+        assert!(r.right() - keybox::MARGIN <= 1100.0 && r.right() - keybox::MARGIN > 1050.0, "at the right");
+        assert!(r.y + keybox::MARGIN >= topbar::HEIGHT, "under the top bar");
+        shell.keys_pixels().save_png(dir.join(format!("{name}-save.png"))).unwrap();
+        let parts = shell.keys_parts();
+        let names: Vec<&str> = parts.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["save", "later", "never"]);
+        let save = parts[0].1;
+        shell.input(Input::Move { x: save.cx(), y: save.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::Keys(KeyPart::Save)]);
+        // In fullscreen nothing of it shows.
+        shell.set_hidden(true);
+        assert!(shell.keys_rect().is_none());
+    }
 }

@@ -4,6 +4,7 @@ mod extensions;
 mod files;
 mod frame;
 mod install;
+mod secrets;
 mod menu;
 mod overlay;
 mod procs;
@@ -16,6 +17,7 @@ pub use install::{
     add_shortcuts, default_install_folder, delete_when_gone, drives, profile_in_use, register_app, registered_folder, remove_shortcuts, set_registered_version,
     unregister_app,
 };
+pub use secrets::{delete_passkey, load_vault_key, open_hello_settings, passkeys, store_vault_key, verify, SystemKeys};
 pub use menu::popup_menu;
 pub use overlay::Overlay;
 pub use procs::{main_frame_id, wait_for_exit};

@@ -10,3 +10,21 @@ publish.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
+# Saved passwords (D-110): sealed with AES-256-GCM under a key the platform
+# keeps; pure Rust. The public suffix list is the one adblock already
+# builds in, so it adds nothing to the program.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+getrandom = "0.4"
+psl = "2"
+# Reading what other browsers keep (D-111): Chromium's passwords (AES-GCM,
+# AES-CBC on macOS) and Firefox's (NSS: PBKDF2 or SHA-1 PBE, then AES-CBC
+# or triple DES). All RustCrypto, pure Rust; sha2 and base64 are built
+# for the app already.
+aes = "0.9"
+cbc = "0.2"
+des = "0.9"
+hmac = "0.13"
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+sha1 = "0.11"
+sha2 = "0.11"
+base64 = "0.22"

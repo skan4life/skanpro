@@ -481,3 +481,46 @@ pub fn show_in_folder(path: &Path) {
         let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
     }
 }
+
+// ----- saved passwords (D-110) -----
+// Linux is where SKANPro is developed, not shipped: the vault's key lies in
+// a file only its owner may read, which is enough to work on the rest.
+
+pub fn load_vault_key(file: &Path) -> Option<[u8; 32]> {
+    std::fs::read(file).ok()?.try_into().ok()
+}
+
+pub fn store_vault_key(file: &Path, key: &[u8; 32]) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(file).map_err(|e| e.to_string())?;
+    f.write_all(key).map_err(|e| e.to_string())
+}
+
+/// Other browsers' keys on Linux: `v10` needs none; the desktop's keyring
+/// (for `v11`) is not asked.
+pub struct SystemKeys;
+
+impl skanpro_core::import::Keys for SystemKeys {
+    fn unprotect(&self, _blob: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+    fn safe_storage(&self, _service: &str, _account: &str) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+pub fn verify(_window: &Window, _message: &str, done: Box<dyn FnOnce(super::Verified) + std::marker::Send>) {
+    done(super::Verified::Unavailable);
+}
+
+pub fn passkeys() -> Option<Vec<super::Passkey>> {
+    None
+}
+
+pub fn delete_passkey(_id: &str) -> bool {
+    false
+}
+
+/// (Windows Hello is Windows'.)
+pub fn open_hello_settings() {}

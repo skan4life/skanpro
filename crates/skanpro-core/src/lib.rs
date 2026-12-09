@@ -5,10 +5,12 @@
 //! so everything is unit-tested.
 
 pub mod clicks;
+pub mod csv;
 pub mod dock;
 pub mod downloads;
 pub mod history;
 pub mod i18n;
+pub mod import;
 pub mod mini;
 pub mod naps;
 pub mod omnibox;
@@ -18,8 +20,10 @@ pub mod session;
 pub mod settings;
 pub mod site_icons;
 pub mod spring;
+pub mod sqlite;
 pub mod suggest;
 pub mod tabs;
+pub mod vault;
 pub mod zoom;
 
 pub use tabs::TabId;

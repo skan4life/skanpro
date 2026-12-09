@@ -358,10 +358,18 @@ impl View {
 /// untrusted by the receiver.
 const PAGE_SCRIPT: &str = include_str!("../../../assets/scripts/page.js");
 
+/// Saved passwords in a page (D-110): where the sign-in field is, when a
+/// sign-in is sent, and the filling in of the account the person picks in
+/// the browser's own list. Top-level web pages only.
+const KEYS_SCRIPT: &str = include_str!("../../../assets/scripts/keys.js");
+
 /// The page script with the words of its own buttons put in (it has no
 /// other way to the person's language). `labels` is a JSON object.
 pub fn page_script(labels: &serde_json::Value) -> String {
-    PAGE_SCRIPT.replace("/*LABELS*/null", &labels.to_string())
+    let mut script = PAGE_SCRIPT.replace("/*LABELS*/null", &labels.to_string());
+    script.push('\n');
+    script.push_str(KEYS_SCRIPT);
+    script
 }
 
 /// WebKitGTK gives the application no hook for key presses that happen

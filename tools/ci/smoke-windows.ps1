@@ -1148,7 +1148,7 @@ function MainLines($reopen) {
     $mini = Word "menu.mini_player"
     # (Extensions have a line of their own: this window runs them, D-079.)
     # The page can be pinned, and is not (D-093).
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 # Where a line is in the main menu, counted from 0 as ClickLine counts.
 function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
@@ -1284,7 +1284,9 @@ $page = [int](((Tabs) -split " ")[1])
 $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
-Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown 15)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
+# (Its last line, Quit, counted from 0 as the rows are: rules count too.)
+$lastLine = @((MainLines $false) -split ' \| ').Count - 1
+Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown $lastLine)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
 Check "... the line that cannot be picked has no row to press" ($null -eq (MenuRow 2)) "its rows: $(Last 'menu-parts')"
 Check "... and holds the keyboard, as menus do" (((Keyboard) -eq "the window itself") -and ((Last "keyboard") -eq "menu")) (State)
 $b = Part "menu"; $m = MenuBox
@@ -3256,6 +3258,113 @@ if ($blankRows.Count -gt 0 -and $timerRows.Count -gt 0) {
 } else {
     Say "note: frames: too few runs to compare ($($frameRows.Count))"
 }
+
+# ===== 11. Saved passwords (D-110 to D-112) =====
+# A sign-in on a test page, as a person does it: the name, the password,
+# the button (tools\ci\www\login.html, which signs in by itself: the form
+# goes and nothing is sent, so the password reaches no address and no
+# log). SKANPro offers to keep it in a bubble under the top bar; the app
+# says where the bubble's buttons are ("pw-box", places only). "Save" keeps
+# it in passwords.vault, sealed with a key that Windows keeps for this
+# person alone (DPAPI, passwords.key). After a restart the name field
+# offers it in a list under the field, and a press there fills both
+# fields. The passwords page lists it; showing it asks Windows Hello first,
+# which this machine has not got: then nothing is shown and the page says
+# how to set Hello up. The password is made for this run and looked for in
+# every trace and log at the end: it must be in none.
+$script:folder = Join-Path $PWD "ci-data-passwords"
+$script:updates = $false
+$pwName = "anna"
+$pwSecret = "Ci-pw-" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+function BoxSaid {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "pw-box" } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    ($line -split "`t", 3)[2] | ConvertFrom-Json
+}
+function BoxClick($name) {
+    $said = BoxSaid
+    if (-not $said -or -not $said.parts.$name) { Say "note: the passwords box has no part '$name' (the app last said: $(Last 'pw-box'))"; return }
+    $c = Center $said.parts.$name; Click $c[0] $c[1]
+}
+function PwSaid { "the app said: $(@(Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -like 'pw-*' -and ($_ -split "`t")[1] -ne 'pw-box' } | ForEach-Object { (($_ -split "`t") | Select-Object -Skip 1) -join ' ' }) -join '; ')" }
+$pwTyped = "Login: $($pwName.Length) $($pwSecret.Length) - SKANPro"
+StartApp "passwords-1" @("--window-size", "1000x660", "$site/login.html")
+Check "(the sign-in page)" (WaitFor 10 { (Title) -like "Login*" }) (State)
+Start-Sleep -Milliseconds 500
+PageButton 0
+TypeText $pwName
+PageButton 1
+TypeText $pwSecret
+Check "(the name and the password typed in)" (WaitFor 3 { (Title) -eq $pwTyped }) (State)
+PageButton 2
+Check "signing in offers to keep the password, in a bubble under the top bar" (WaitFor 8 { (Last "pw-offer") -eq "save" }) (PwSaid)
+$box = BoxSaid
+Check "... with its three buttons, inside the window under the top bar" ($box -and $box.parts.save -and $box.parts.later -and $box.parts.never -and $box.parts.save[1] -ge 38) "the bubble: $(Last 'pw-box')"
+Start-Sleep -Milliseconds 700
+Shot "pw-1-offer"
+BoxClick "save"
+Check "'Save' keeps it" (WaitFor 5 { (Last "pw-kept") -eq "1" }) (PwSaid)
+$vaultFile = Join-Path $script:folder "passwords.vault"; $keyFile = Join-Path $script:folder "passwords.key"
+Check "... in a file of its own, beside the file of its key" ((Test-Path $vaultFile) -and (Test-Path $keyFile)) "in the profile: $(@(Get-ChildItem $script:folder -Name -ErrorAction Ignore) -join ', ')"
+$pwPlain = ""
+if (Test-Path $vaultFile) { $pwPlain = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($vaultFile)) }
+Check "... where neither the name nor the password can be read" ($pwPlain -and -not $pwPlain.Contains($pwSecret) -and -not $pwPlain.Contains("`"$pwName`"")) "the file: $($pwPlain.Length) bytes"
+$sealedKey = $null
+if (Test-Path $keyFile) { $sealedKey = [System.IO.File]::ReadAllBytes($keyFile) }
+$opened = $null; $bare = $null
+if ($sealedKey) {
+    $opened = [Native]::Unseal($sealedKey, [System.Text.Encoding]::UTF8.GetBytes("SKANPro saved passwords (D-110)"))
+    $bare = [Native]::Unseal($sealedKey, $null)
+}
+Check "... the key sealed by Windows for this person (DPAPI), with SKANPro's own words to it" ($opened -and $opened.Length -eq 32) "the key file: $(if ($sealedKey) { $sealedKey.Length } else { 'none' }) bytes; opened: $(if ($opened) { $opened.Length } else { 'no' })"
+Check "... and Windows does not open it without those words" ($sealedKey -and $null -eq $bare)
+StopApp
+
+# Again, as the next day: the name field offers what was kept.
+StartWatched "passwords-2" 9341 @("--window-size", "1000x660", "$site/login.html")
+Check "(the sign-in page again, after a restart)" (WaitFor 10 { (Title) -like "Login*" }) (State)
+# The engine keeps what was typed into the name field and would offer it
+# in a list of its own, over SKANPro's: the page is told not to, once it
+# is read, for a site SKANPro keeps sign-ins for.
+Check "the page is told that SKANPro keeps a sign-in for its site, before anything is pressed" (WaitFor 5 { Traced "`tpw-known" }) (PwSaid)
+Start-Sleep -Milliseconds 500
+PageButton 0
+Check "the name field offers the kept sign-in, in a list under the field" (WaitFor 5 { (Last "pw-list") -eq "1" }) (PwSaid)
+$box = BoxSaid
+Check "... one row and the way to the passwords page, under the field" ($box -and $box.parts.row0 -and $box.parts.manage -and $box.parts.row0[1] -ge (38 + 20 + 50)) "the list: $(Last 'pw-box')"
+Start-Sleep -Milliseconds 500
+Shot "pw-2-list"
+BoxClick "row0"
+Check "a press on it fills the name and the password" ((WaitFor 5 { Traced "`tpw-filled" }) -and (WaitFor 3 { (Title) -eq $pwTyped })) "$(State); $(PwSaid)"
+Check "... and the page keeps the keyboard" (WaitFor 3 $InPage) (State)
+Start-Sleep -Milliseconds 800
+Check "... with the list gone, not put up again when the keyboard comes back" (@(Lines "pw-list").Count -eq 1) (PwSaid)
+Shot "pw-3-filled"
+
+# The passwords page.
+Go "skanpro://passwords"
+Check "skanpro://passwords opens the passwords page" (WaitFor 10 { (Title) -eq "$(Word 'passwords.title') - SKANPro" }) (State)
+Start-Sleep -Seconds 1
+$rows = AskPage "*localhost/passwords*" "document.querySelectorAll('.pw-row').length + ' ' + document.querySelector('.pw-row .host').textContent + ' ' + document.querySelector('.pw-row .user').textContent + ' ' + document.body.innerHTML.includes('$pwSecret')"
+Check "... which lists the sign-in by its site and name, with no password in the page" ($rows -eq "1 127.0.0.1 $pwName False") "the page: '$rows'"
+Shot "pw-4-page"
+$asked = @(Lines "pw-hello").Count
+[void](AskPage "*localhost/passwords*" "document.querySelector('.pw-row [data-act=reveal]').click()" $true)
+Check "the eye asks Windows Hello before a password is shown" (WaitFor 5 { @(Lines "pw-hello").Count -gt $asked -and (Last "pw-hello") -ne "" }) (PwSaid)
+$answered = WaitFor 20 { (Last "pw-hello") -ne "asked" }
+if (-not $answered) { Shot "pw-5-hello-asks"; Press $Esc }
+Check "... which answers (a machine without Hello: at once)" $answered (PwSaid)
+Say "note: Windows Hello on this machine: $(Last 'pw-hello')"
+if ((Last "pw-hello") -eq "unavailable") {
+    $notice = AskPage "*localhost/passwords*" "document.getElementById('pw-notice').hidden + ' ' + document.getElementById('pw-notice').dataset.kind + ' ' + document.querySelectorAll('.pw-row .secret.open').length"
+    Check "... and without Hello nothing is shown: the page says how to set Hello up" ($notice -eq "False no-hello 0") "the page: '$notice'"
+}
+Start-Sleep -Milliseconds 600
+Shot "pw-5-page-hello"
+StopApp
+$leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $pwSecret -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
+Check "the password is in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$script:folder = $data
 
 # The engine's processes that failed, in every start (the app traces the
 # engine's ProcessFailed): a browser process that went takes every view
