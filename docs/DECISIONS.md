@@ -1786,8 +1786,9 @@ tabs should be dragged to reorder and should have their sites' icons.
   3.7 to 7.5 for a bare host of the same engine, plus about 3 MB in the
   engine's main process. Of the 20 MB: Shield's lists (about 9.5 MB
   live; cutting them would block less, so they stay) and a 2.5 MB picture
-  of the whole window, which on the owner's maximised full-HD window is
-  about 7.9 MB.
+  of the whole window, which on the owner's maximised full-HD window
+  (1920 x 1032) is about 7.6 MB (megabytes of 1024 x 1024 bytes, as Task
+  Manager and the measurements count them).
 - That picture is softbuffer's surface: one bitmap the size of the
   window. Where the dock floats in a window of its own (Windows, D-064),
   the shell draws only the top bar into the main window; the rest of the

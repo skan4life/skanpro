@@ -9,12 +9,22 @@ change as the work it describes. Newest log entry first.
 | M0 Research and project documents | done |
 | M1 Shell and browsing (window, top bar, dock, tabs, internal pages, session) | works on Linux and on real Windows, the three menus (main, tab, shield) and the tabs that open behind a page (D-062) included: 202 of 202 checks passed in run 17; macOS glue compiles but has never run, and has no menus |
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
-| M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 minutes that keeps the processor busy is frozen (D-077, as Chrome does), and the task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892; YouTube's page (its robot check, which the hosted machine got for every browser) 369 against 306 and 345. The owner keeps WebView2 (D-075). Not started: SKANPro's own share on YouTube, Mica |
+| M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 minutes that keeps the processor busy is frozen (D-077, as Chrome does), and the task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Not started: Mica |
 | M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
-| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.3 is out. macOS: not started |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.4 is out. macOS: not started |
 
 ## Waiting on the owner
 Nothing blocks the work right now.
+- 0.4.4 (SKANPro's own memory, D-083) went out on 2026-12-09 about 09:00
+  Berlin: run 34's build (fe4eaf6, 352 of 352 checks),
+  `releases/0.4.4/` of the releases repository, the feed checked from
+  GitHub's file server against the key in `update.rs`. A copy: project
+  files `preview/0.4.4/`. With it the last open part of his 14 asks
+  after preview 3 is done: on a YouTube video SKANPro's renderer is the
+  engine's alone and Edge's, with no frame dropped, SKANPro in all uses
+  less than Edge, and SKANPro's own process went from 20.2 to 17.4 MB on
+  the test machine's window (about 7 MB more on his maximised full-HD
+  window, by its size).
 - 0.4.3 (Chrome Web Store themes, D-082) went out on 2026-12-09 07:43
   Berlin: run 33's build (6c16cb5, 352 of 352 checks),
   `releases/0.4.3/` of the releases repository (commit 85918ea), the feed
@@ -374,9 +384,10 @@ Everywhere:
    picture under our top bar would cost a redraw of it on every change).
 3. Extensions (his ask 8, D-079) are out as 0.4.1. Not built: context
    menus, side panels, an extension's own shortcuts (the card says so).
-4. RAM on YouTube: SKANPro's own share (Shield, our scripts) against Edge,
-   measured, without touching the player (D-075: only where nothing gets
-   worse).
+4. RAM on YouTube: measured (RESEARCH.md 11.2) and SKANPro's own share
+   cut where nothing gets worse (D-083). What is left of ours is Shield's
+   lists (about 9.5 MB; they are what blocks) and the program itself.
+   Nothing else to cut there without touching the engine or the lists.
 5. Run 24 failed one check once: with SKANFkinAD paused on the test site,
    the page's picture came to `onerror` although its request was never
    sent (no `kept-out` line, nothing in the test server's log). Watch it.
@@ -393,14 +404,43 @@ that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 33 Windows runs used so far (18 to 23 minutes each now,
+CI budget: 34 Windows runs used so far (18 to 23 minutes each now,
 billed double) and 2 macOS runs (the first window spike, a minute each,
 billed tenfold), one memory measurement (`target=measure`, run
-48172337969). The next Windows run should carry a whole batch. Trying the
+48172337969) and three of a YouTube video (`target=youtube`, about 20
+minutes each: 48248340730 failed to reach its ports, 48249759713 and
+48252980627). The next Windows run should carry a whole batch. Trying the
 trial script on a hosted machine (workflow `pc-script`) builds nothing
 and takes a few minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (sixteenth session, continued: SKANPro's own memory on YouTube, 0.4.4)
+- Measured a YouTube video playing in SKANPro, in the same engine with
+  nothing of ours (`crates/skanpro/examples/bare.rs`), in that engine with
+  our page script, extensions and a request filter, and in Edge
+  (`build.yml` target `youtube`, `tools/ci/measure-youtube.ps1`,
+  `tools/ci/regions.cs`, `tools/dev/memory-dump.py`; RESEARCH.md 11.2).
+  Run 48249759713 (676b9a6): SKANPro 365.1 MB in all, Edge 372.8, the
+  video's renderer the same in all four (after a collection 287.8 in
+  SKANPro, 291.0 alone, 284.9 in Edge), 854 x 480 and no frame dropped
+  anywhere. SKANPro's own process 20.2 MB: Shield's lists (8.5 MB heap,
+  about 9.5 MB live) and softbuffer's bitmap of the whole window (2.5
+  MB). The "63 to 75 MB over Edge" of section 11 was YouTube's robot
+  page and its timing. The first try (48248340730) reached no port:
+  `Invoke-RestMethod -NoProxy` needs PowerShell 7 (`shell: pwsh`).
+- D-083: where the dock floats the surface is the top bar alone and the
+  system paints the rest in the page's colour (`platform::fill_below`);
+  a closed panel, an empty list of suggestions and a hidden floating
+  window keep no picture (`Shell::dirty` now keeps a pending repaint, so
+  that a panel closed by a press lets its picture go). Measured again
+  (48252980627, fe4eaf6): our process 17.4 MB, the bitmap's region gone,
+  everything else the same (SKANPro 362.1, Edge 379.0, no frame dropped).
+- Run 34 (48252969071, fe4eaf6): 352 of 352, no engine process failed;
+  the windows, the downloads panel and the suggestions look as before in
+  its pictures. Released as 0.4.4.
+- Tests: `cargo test --workspace` 331 passed (153 app, 104 core, 38
+  Shield, 36 UI; the snapshots check that a closed panel and no
+  suggestions keep no picture); clippy clean on Linux, Windows and macOS.
 ### 2026-12-09 (sixteenth session, continued: extensions out, themes)
 - Run 31 (83617ef): 337 of 337, about 21 minutes; the day's picture
   fetched and drawn, drawn at once after a restart without asking the feed

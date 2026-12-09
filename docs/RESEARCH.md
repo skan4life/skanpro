@@ -1270,9 +1270,17 @@ Medians over six samples, private working set (MB):
   engine holds about 9.5 MB live once built, 31 MB at the peak of the
   build, given back) and one of 2.5 MB: softbuffer's bitmap of the whole
   window (1000 x 660 x 4 bytes; `CreateDIBSection` with no file section is
-  private memory). On the owner's maximised full-HD window that bitmap is
-  about 7.9 MB, though only the top bar's 38 rows of it are ever shown
-  where the dock floats (D-083).
+  private memory). On the owner's maximised full-HD window (1920 x 1032)
+  that bitmap is about 7.6 MB, though only the top bar's 38 rows of it
+  are ever shown where the dock floats (D-083). (MB here are 1024 x 1024
+  bytes, as Task Manager counts them.)
+- After D-083 (run 48252980627, fe4eaf6, the same script and video): our
+  process 17.4 MB (median of six, every sample 17.4 to 17.9) against
+  20.2; its regions show the 2.5 MB bitmap gone and 15.8 to 15.9 MB
+  private in the working set against 18.6 to 18.9. Everything else as
+  before: SKANPro 362.1 MB in all, Edge 379.0, the engine alone 345.6,
+  with our parts 348.5; the video's renderer 272.1, 265.2, 270.5 and
+  271.8; 854 x 480 and no frame dropped (0 of 1236 in SKANPro).
 - The engine's own account (`tools/dev/memory-dump.py`): how to read it is
   in TESTING.md. Collected with `Tracing.start` (category
   `disabled-by-default-memory-infra`, `memoryDumpConfig.triggers` empty,
