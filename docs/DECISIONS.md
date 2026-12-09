@@ -1812,3 +1812,71 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Checks: snapshot tests (a closed panel and an empty list of suggestions
   keep no picture), the Windows smoke test, and the YouTube measurement
   again (`build.yml` target `youtube`).
+
+## D-084 YouTube gets the codec the graphics card decodes (accepted, my call; the owner asked for less processor and memory at full quality)
+
+- 2026-12-09 the owner pasted a plan ("a single YouTube tab consumes over
+  400MB", "zero-delay (120-240Hz), minimal-RAM/CPU ... maximum rendering
+  quality") and asked for something new rather than the plan as written
+  (RESEARCH 12 weighs each point of it). The tab's memory is the engine's
+  (RESEARCH 11.2). What is SKANPro's to change is what the engine is asked
+  to do: on his PC (GTX 1650 and UHD 630, neither decodes AV1) YouTube
+  sends AV1, as it does wherever the browser says it plays AV1, and the
+  processor decodes it (dav1d, in the page's renderer): processor time,
+  heat, battery, the decoded frames in the renderer's memory, and at
+  1080p60 dropped frames (RESEARCH 12.2).
+- `assets/scripts/page.js`, on YouTube's hosts only (youtube.com,
+  youtube-nocookie.com, youtubekids.com and their subdomains): asks
+  `navigator.mediaCapabilities.decodingInfo` once about AV1 at 1080p30.
+  Unless the answer is `supported` and `powerEfficient` (a decoder in the
+  graphics card), `MediaSource.isTypeSupported`,
+  `ManagedMediaSource.isTypeSupported`,
+  `HTMLMediaElement.prototype.canPlayType` and `decodingInfo` itself say
+  no to AV1 on that page; until the answer comes (milliseconds) AV1 is
+  hidden. YouTube then sends VP9, or H.264 for a video that has no VP9,
+  which graphics cards of the last ten years decode.
+- Quality: the same resolutions (VP9 up to 4K; H.264 up to 1080p for the
+  few videos without VP9). 8K is usually AV1 only: without an AV1 decoder
+  it stuttered anyway. Cost: for the same picture VP9 needs a higher
+  bitrate than AV1, so a few MB more of video is buffered ahead; the
+  decoded frames move from the renderer to the graphics card.
+- Other sites are told the truth, and where the graphics card decodes AV1
+  (most cards from late 2020 on) YouTube keeps it. No setting: there is
+  nothing to choose between.
+- Checks: `tools/dev/mini-e2e` (Chromium: what YouTube's hosts and other
+  sites are told); the Windows smoke test, section 7 (what YouTube's page
+  and a test page are told, the machine's own answer about AV1, the codec
+  YouTube sent as its Stats for nerds say); the YouTube measurement, now
+  at 1080p with processor time per kind of process (RESEARCH 12.4).
+
+## D-085 The shell's frames begin on the screen's refresh (accepted, my call; the owner asked for 120 to 240 Hz with no delay)
+
+- Before: `about_to_wait` drew when `now >= next_frame` and set
+  `next_frame = now + frame`, `frame` from the monitor's rate kept between
+  50 and 165 Hz. A timer drifts against the screen: each wake comes a
+  little late, so the frames' phase slides through the refresh, and now
+  and then two frames fall in one refresh (one is never shown) or none
+  does (the last one is shown twice): a hitch in the motion. Above 165 Hz
+  the shell ran slower than the screen.
+- Now: `platform::refresh()` gives a moment the screen refreshed and how
+  often it does. On Windows from `DwmGetCompositionTimingInfo(NULL)`
+  (`qpcVBlank`, `qpcRefreshPeriod`, the period checked against
+  `rateRefresh` as Chromium does in `ui/gl/vsync_provider_win.cc`); None
+  elsewhere. A frame stands for the first refresh after now
+  (`next_blank`), the next one begins `AFTER_BLANK` (0.5 ms) after that
+  refresh, which leaves nearly the whole refresh for painting, and `dt` is
+  the time between the refreshes two frames stand for: motion moves by
+  whole refreshes, also when the main thread was busy. 50 to 500 Hz.
+- The compositor's timing is the main screen's (no window may be named
+  since Windows 8.1): where the window's screen refreshes at another rate
+  (more than 2 % apart), the timer at that screen's rate, as before. A
+  move to another screen reads its rate again (`WindowEvent::Moved`).
+- Nothing changes at rest: no wake-ups while nothing moves. Linux and
+  macOS keep the timer (now up to 500 Hz too).
+- `--frame-timer` keeps the old pacing, for measuring. While tracing, a
+  `beat` line a frame: the pacing, how many refreshes after the frame
+  before it it was handed over ("-" at the start of a run of motion), the
+  painting time and the refresh, in microseconds.
+- Checks: a unit test of `next_blank`; the Windows smoke test, section 10:
+  the pointer swept along the dock, each way twice, frames on time, never
+  seen and repeated, painting time (RESEARCH 12.4).

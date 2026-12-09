@@ -99,7 +99,7 @@ function Gap { $r = Part "reload"; $f = Part "field"; @((($r[0] + $r[2] + $f[0])
 function Rect { [Native]::WindowRect($script:h) -join " " }
 # The lines of a trace up to the first page, without the chatter.
 function Startup($file) {
-    $chatter = "top", "tabs", "key", "address", "keyboard", "window-focus", "frame"
+    $chatter = "top", "tabs", "key", "address", "keyboard", "window-focus", "frame", "beat"
     foreach ($line in (Get-Content (Join-Path $PWD "out\$file") -ErrorAction Ignore)) {
         $kind = ($line -split "`t")[1]
         if ($chatter -notcontains $kind) { Say $line }
@@ -2548,12 +2548,13 @@ StopApp
 # the screen's rate paced them, which drifts against the screen. Each way in
 # turn, twice (the timer by --frame-timer), in a fresh profile with four
 # tabs: the pointer swept along the dock and back for a few seconds, so the
-# tiles swell under it. The trace has a line a frame (app.rs trace_frame):
+# tiles swell under it. The trace has a "beat" line a frame (app.rs
+# trace_frame):
 # how many refreshes after the frame before it it was handed over. 1 is on
 # time; 0, a frame no one saw; 2 or more, a refresh that showed the frame
 # before once more.
 function FrameCount($name, $from) {
-    $all = @(Get-Content (Join-Path $PWD "out\$name.txt") -ErrorAction Ignore | Select-Object -Skip $from | Where-Object { ($_ -split "`t")[1] -eq "frame" } | ForEach-Object { ,($_ -split "`t") })
+    $all = @(Get-Content (Join-Path $PWD "out\$name.txt") -ErrorAction Ignore | Select-Object -Skip $from | Where-Object { ($_ -split "`t")[1] -eq "beat" } | ForEach-Object { ,($_ -split "`t") })
     $counted = @($all | Where-Object { $_[3] -ne "-" })
     $paints = @($all | ForEach-Object { [int]$_[4] } | Sort-Object)
     [pscustomobject]@{

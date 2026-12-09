@@ -1287,3 +1287,103 @@ Medians over six samples, private working set (MB):
   `transferMode` `ReportEvents`) and `Tracing.requestMemoryDump`, on the
   browser's DevTools socket (`/json/version`); one process's dump can come
   in several events.
+
+## 12. A plan the owner pasted (2026-12-09), point by point
+
+The owner pasted an English plan in two phases for "a single YouTube tab
+consumes over 400MB" and "zero-delay (120-240Hz), minimal-RAM/CPU" at
+"maximum rendering quality", with his own words: see whether it can be
+done, it is not required, be creative and try something new. What each
+point does, checked against sources and the code (the report to him is a
+Claude Doc; D-084 and D-085 are what was built instead).
+
+### 12.1 Phase 1
+
+- One shared `CoreWebView2Environment`: SKANPro has one per profile
+  (`Engine::environment()`, a OnceCell in `platform/windows/mod.rs`);
+  every tab and every popup (the opener's environment) uses it.
+- `--js-flags=--max-old-space-size=256`: a cap on V8's old generation per
+  isolate. A page at the cap that a collection cannot bring under it ends
+  in V8's out-of-memory crash ("Aw, Snap"). Node.js documents the same
+  flag (https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib).
+  YouTube's heap is far below it (`JSHeapTotalSize` in the YouTube
+  measurement), so it saves nothing there and breaks large web apps.
+- `--renderer-process-limit=4`: a soft limit. "While this can be exceeded
+  (e.g., if Site Isolation is enabled and the user has more open sites
+  than the limit)", and over it Chromium "makes an attempt to start
+  randomly reusing same-site processes"
+  (https://chromium.googlesource.com/chromium/src.git/+/refs/heads/main/docs/process_model_and_site_isolation.md).
+  So with Site Isolation (on by default on desktop) different sites still
+  get processes of their own; only tabs of one site are merged, which then
+  share one main thread (a busy or hung tab takes its siblings along). The
+  pages' own memory does not change.
+- `QuickIntensiveWakeUpThrottling`: the feature is
+  `QuickIntensiveWakeUpThrottlingAfterLoading`, shipped on by default
+  (Intent to Ship, about 1 % median processor time in the background:
+  https://groups.google.com/a/chromium.org/g/blink-dev/c/5SZB2CFFGqE).
+  Background timers, not memory.
+- `CalculateNativeWinOcclusion`: `kCalculateNativeWinOcclusion` is enabled
+  by default on Windows (`ui/base/ui_base_features.cc`). SKANPro also tells
+  the engine itself when a view is hidden, and lowers a hidden view's
+  memory target (D-066).
+- `TurnOffStreamingMediaCachingOnBattery`: Microsoft's 2019 proposal not
+  to write streamed media (requests with a Range header) to the disk cache
+  on battery power: 309 KB/s fewer disk writes and 62 mW in their test;
+  flag `TurnOffStreamingMediaCaching`, off by default. Power and disk, not
+  memory (an in-memory cache was rejected for adding 36 MB of working set)
+  (https://microsoftedge.github.io/MSEdgeExplainers/MediaCacheReduction/explainer.html).
+- `TrySuspend` on every tab switch: SKANPro freezes busy hidden tabs after
+  five minutes, never tabs with sound or in the mini player (D-077);
+  freezing quiet tabs saved nothing and made switching back slower
+  (22-30 ms to 35-48 ms, 11.1). The owner's condition (2026-12-08):
+  switching must not get slower.
+- `EmptyWorkingSet` on frozen renderers ("~400MB down to <30MB"): pages
+  leave the working set for the standby list or the page file, which is
+  what Task Manager's column counts; nothing is freed, and the first
+  touch after the switch back brings them in again by hard faults.
+  Chromium had exactly this and removed it on 2023-03-10 (commit
+  c5ebaaecf4b86ade4957c1870f9e698f6a349c3c, bug 1189677): it had stayed
+  behind a flag that was never enabled, and "trimming the working set is
+  now considered bad for performance on Windows".
+- adblock-rust through `WebResourceRequested`: that is Shield
+  (adblock-rust 0.13.6, every request through the handler, plus cosmetic
+  filters and scriptlets).
+
+### 12.2 Phase 2, and YouTube's codecs
+
+- CompositionController with DirectComposition and wgpu or gpui: answers
+  the "airspace" problem (an app's own drawing cannot go over a hosted
+  view). SKANPro floats its dock and panels over the page in layered
+  windows (D-064), and WebView2 draws pages on the graphics card at the
+  screen's rate itself. A Direct3D 12 or wgpu device costs tens of MB to
+  exist; the shell draws on the processor, only what changed, nothing at
+  rest. What 240 Hz did need in the shell is pacing: D-085.
+- A second engine (libservo) for static pages: the owner kept WebView2 on
+  2026-12-08; Servo measured 451 MB on YouTube's page and drew it wrong
+  (11); two engines in use add up.
+- YouTube and AV1 on graphics cards that do not decode it: a 4K video
+  stutters on an RTX 2070, "Your GPU doesn't have av1 hardware decode, so
+  it's too slow for av1 4k" (https://learn.microsoft.com/en-us/answers/a/7510281,
+  2024-04-17); a Microsoft support answer for frames skipped above 480p
+  in Edge on a Ryzen 5 7520U: "If av01/opus is displayed → hard decode is
+  not active. If it shows vp09.00.51.08.01.000000 → the hard [decode] is
+  working", and h264ify to force H.264
+  (https://learn.microsoft.com/en-us/answers/a/8108826, 2025-03-31).
+  Turing (GTX 16, RTX 20) and Intel UHD 630 decode VP9 and H.264, not AV1.
+- `MediaCapabilities.decodingInfo` answers `supported`, `smooth` and
+  `powerEfficient` (https://developer.mozilla.org/en-US/docs/Web/API/MediaCapabilities/decodingInfo).
+  What the engine answers for AV1 on a machine without an AV1 decoder is
+  in the smoke test's log (section 7, "AV1 by the graphics card").
+
+### 12.3 The compositor's timing (D-085)
+
+- `DwmGetCompositionTimingInfo` takes NULL for the window since Windows
+  8.1 and fills `DWM_TIMING_INFO` (packed): `qpcVBlank` (counter value
+  of a vertical blank), `qpcRefreshPeriod`, `rateRefresh` (a ratio).
+  Chromium (`ui/gl/vsync_provider_win.cc`) uses `qpcVBlank` as the beat's
+  origin and `qpcRefreshPeriod` as its step, falling back to the rate when
+  the period is under 1 ms ("A 29 microsecond interval was seen") or under
+  half of what the rate says.
+- winit 0.30 waits with a high-resolution waitable timer
+  (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`) when the system has one:
+  wakes come late by a fraction of a millisecond, never early.

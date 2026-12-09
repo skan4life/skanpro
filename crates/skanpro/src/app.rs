@@ -1497,7 +1497,7 @@ impl App {
         (now, now + self.frame, false)
     }
 
-    /// One line a frame, while tracing: how it was paced ("blank" or
+    /// One `beat` line a frame, while tracing: how it was paced ("blank" or
     /// "timer"), how many refreshes after the frame before it it was handed
     /// over ("-" for the first of a run of motion), how long painting took
     /// and how long a refresh is, both in microseconds. A smooth run is all
@@ -1506,7 +1506,7 @@ impl App {
     fn trace_frame(&mut self, paced: bool, first: bool, paint: Duration) {
         let pace = if paced { "blank" } else { "timer" };
         let Some((blank, period)) = platform::refresh() else {
-            trace::note(&format!("frame\t{pace}\t-\t{}\t-", paint.as_micros()));
+            trace::note(&format!("beat\t{pace}\t-\t{}\t-", paint.as_micros()));
             return;
         };
         let Some(this) = next_blank(blank, period, Instant::now()).checked_sub(period) else { return };
@@ -1515,7 +1515,7 @@ impl App {
             None => "-".to_string(),
         };
         self.frame_blank = Some(this);
-        trace::note(&format!("frame\t{pace}\t{gap}\t{}\t{}", paint.as_micros(), period.as_micros()));
+        trace::note(&format!("beat\t{pace}\t{gap}\t{}\t{}", paint.as_micros(), period.as_micros()));
     }
 
     fn trace_dock(&mut self) {
