@@ -160,7 +160,7 @@ impl StoreTheme {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct DownloadSettings {
     /// Where downloads are saved: an absolute path, or empty for the
@@ -168,6 +168,15 @@ pub struct DownloadSettings {
     pub folder: String,
     /// Ask where to save each file, as Chrome and Edge can.
     pub ask: bool,
+    /// The small "Download video" button on a video in a page (D-120).
+    /// The top bar's button and the right-click menu stay either way.
+    pub video_button: bool,
+}
+
+impl Default for DownloadSettings {
+    fn default() -> Self {
+        Self { folder: String::new(), ask: false, video_button: true }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -458,6 +467,9 @@ mod tests {
         assert_eq!(s.downloads, DownloadSettings::default());
         s.set("downloads.ask", json!(true)).unwrap();
         assert!(s.downloads.ask);
+        assert!(s.downloads.video_button, "on by default");
+        s.set("downloads.video_button", json!(false)).unwrap();
+        assert!(!s.downloads.video_button);
         s.set("downloads.folder", json!("relative/dir")).unwrap();
         assert_eq!(s.downloads.folder, "");
         let absolute = if cfg!(windows) { r"E:\Downloads" } else { "/data/downloads" };

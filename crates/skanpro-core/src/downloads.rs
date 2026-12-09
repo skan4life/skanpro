@@ -47,6 +47,10 @@ pub struct Download {
     pub started: u64,
     #[serde(default)]
     pub ended: u64,
+    /// A video SKANPro fetched itself, out of a page (D-120): `url` is
+    /// the page's address, where it can be found again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub video: bool,
     /// Bytes a second lately, smoothed; only while it runs.
     #[serde(skip)]
     pub rate: f64,
@@ -124,6 +128,7 @@ impl Downloads {
             reason: String::new(),
             started: now,
             ended: 0,
+            video: false,
             rate: 0.0,
             seen_ms: 0,
         });
@@ -183,6 +188,14 @@ impl Downloads {
         let path = path.to_string_lossy();
         if let Some(d) = self.get_mut(id).filter(|d| d.path != path) {
             d.path = path.into_owned();
+            self.dirty = true;
+        }
+    }
+
+    /// The download is a video SKANPro fetches itself (D-120).
+    pub fn set_video(&mut self, id: u64) {
+        if let Some(d) = self.get_mut(id).filter(|d| !d.video) {
+            d.video = true;
             self.dirty = true;
         }
     }

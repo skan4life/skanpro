@@ -1369,6 +1369,52 @@ if ($script:button -and ($script:button[2] -gt 0)) {
 }
 Remove-Item $saved -ErrorAction Ignore
 
+# ----- downloading a page's video (D-120) -----
+# A page that plays a video, and whose player fetched an HLS playlist
+# (tools/ci/www/video: 320x180 and 160x90, their sound apart): the top
+# bar's video button comes, its panel lists the qualities, largest first,
+# then the sound; the first one is downloaded, its pieces four at a time,
+# and joined into one MP4 file in the Downloads folder.
+function TracedJson($kind) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    try { ($line -split "`t", 3)[2] | ConvertFrom-Json } catch { $null }
+}
+$videoFile = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\SKANPro video test (180p).mp4"
+$videoWork = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\.SKANPro video test (180p).skanpro"
+Remove-Item $videoFile -ErrorAction Ignore
+Remove-Item $videoWork -Recurse -Force -ErrorAction Ignore
+Go "$site/video.html"
+$script:vb = $null
+Check "a page that plays a video gets the video button in the top bar" (WaitFor 15 { $script:vb = Part "video"; $script:vb -and ($script:vb[2] -gt 0) }) "the app said: $((Lines 'video-seen') -join '; '); top bar: '$(Last 'top')'"
+if ($script:vb -and ($script:vb[2] -gt 0)) {
+    Check "... seen in what the page fetched, as the engine tells of it" (Traced "`tvideo-seen`t0`thls") "the app said: $((Lines 'video-seen') -join '; ')"
+    $c = Center $script:vb; Click $c[0] $c[1]
+    Check "a click on it looks at the page and finds the video's qualities" (WaitFor 20 { Traced "`tvideo-found`t\d+`toffers" }) "the app said: $((Lines 'video-look') -join '; ') | $((Lines 'video-scanned') -join '; ') | $((Lines 'video-cookies') -join '; ') | $((Lines 'video-found') -join '; ')"
+    $found = @()
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "video-found" } | Select-Object -Last 1
+    if ($line) { try { $found = @(($line -split "`t", 5)[4] | ConvertFrom-Json) } catch { $found = @() } }
+    $heights = @($found | ForEach-Object { $_[1] }) -join ","
+    Check "... largest first, then the smaller, then the sound alone" (($heights -eq "180,90,0") -and $found[2][5]) "the app found: $line"
+    Start-Sleep -Milliseconds 700
+    Shot "26f-video-panel"
+    $parts = TracedJson "video-panel"
+    if ($parts -and $parts.'pick(0)') {
+        $c = Center $parts.'pick(0)'; Click $c[0] $c[1]
+        Check "picking the first downloads it, beside the other downloads" (WaitFor 30 { (Traced "`tvideo-started`t") -and (Test-Path $videoFile) }) "the app said: $((Lines 'video-picked') -join '; ') | $((Lines 'video-started') -join '; ') | $((Lines 'download-done') -join '; ') | $((Lines 'download-failed') -join '; ') | $((Lines 'video-failed') -join '; ')"
+        Start-Sleep -Milliseconds 500
+        $bytes = if (Test-Path $videoFile) { [System.IO.File]::ReadAllBytes($videoFile) } else { [byte[]]@() }
+        $head = if ($bytes.Length -gt 8) { [System.Text.Encoding]::ASCII.GetString($bytes, 4, 4) } else { "" }
+        $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+        Check "... as one MP4 file, its pictures and its sound in it" (($head -eq "ftyp") -and $text.Contains("moov") -and $text.Contains("avc1") -and $text.Contains("mp4a") -and ($bytes.Length -gt 60000)) "the file: $($bytes.Length) bytes, starting '$head'"
+        Check "... and nothing of the pieces is left beside it" (-not (Test-Path $videoWork)) "left: $videoWork"
+        Shot "26g-video-downloaded"
+    } else {
+        Check "picking the first downloads it, beside the other downloads" $false "the panel has no such row: '$(Last 'video-panel')'"
+    }
+}
+Remove-Item $videoFile -ErrorAction Ignore
+
 # ----- Chrome's and Edge's keys for the browser's own pages -----
 Ctrl "J"
 Check "Ctrl+J opens the downloads page in a tab, in front, as in Chrome and Edge" (WaitFor 8 { ((Title) -eq "$(Word 'downloads.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)

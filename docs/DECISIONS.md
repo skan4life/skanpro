@@ -2000,3 +2000,102 @@ tabs should be dragged to reorder and should have their sites' icons.
   beforehand which it is. The owner (11:58 Berlin): "Nếu không làm được thì
   thôi chứ đừng cố r sai nhé". Not turned on: downloads are as in 0.4.5.
   The measuring section is in the Windows smoke test of commit a29b86d.
+
+## D-120 Video downloads: the qualities the site really has, fetched as the page fetches them, joined into one file untouched (owner's ask 14 of 2026-12-09; how it is built is my call)
+
+- Asked: a small download button on pages with a video, like Cốc Cốc but
+  better; pressing it shows the qualities the video really comes in, up
+  to 4K and the original, never a lowered one; research how sites send
+  video, since many will not let it be taken simply.
+- How a video is found (RESEARCH 14): three ways together. (1) The
+  addresses the engine sees the page and its frames fetch (WebView2's
+  `WebResourceRequested`, which Shield already judges): `.m3u8`, `.mpd`,
+  and video files fetched as media (`skanpro_media::classify`, which
+  looks only at the host and the end of the path), each told once per
+  page (`WebEvent::Media`). (2) When the person asks, `grab.js` in the
+  page: its `<video>` elements (size, length, playing, DRM), what the
+  page fetched (`performance` entries), what it says of its video
+  (`og:video`, schema.org), and playlists or whole manifests written into
+  its scripts. It changes nothing in the page and its answer is not
+  trusted (bounds in `Scan::parse`; the tab's own address counts, not the
+  page's say). (3) The engine's cookies for those addresses
+  (`ICoreWebView2CookieManager::GetCookies`), the page as the referrer and
+  the engine's user agent, so that a server sees what the page's own
+  player would send. Never anything the page could not fetch itself.
+- Qualities: an HLS master playlist gives each variant with its own sound
+  group; DASH gives each picture representation with the best sound (the
+  longest period of a multi-period manifest, as an ad break is short); a
+  single playlist or a file gives itself. Same size and frame rate twice:
+  the one every system plays (H.264, then AV1, VP9, HEVC). Shown largest
+  first, at most eight, then the sound alone (`.m4a`). The largest is
+  marked "Gốc" (original).
+- Downloading (`video/job.rs`): pieces four at a time (what players do
+  and servers are used to) into a hidden folder beside where the file
+  goes (`.<name>.skanpro`); each piece is written beside itself first, so
+  a piece cut short is never taken for a whole one. A plain file is
+  fetched in 8 MB parts, four at a time, where the server sends parts,
+  in one go where it does not. Pause keeps what came; going on, or
+  "Retry" after a failure, fetches only what is missing. Cancel and
+  removing a failed one from the list delete the hidden folder.
+- Joining (`skanpro-media`): SKANPro's own MP4 reader and writer, no
+  ffmpeg (nothing to license, nothing re-encoded): fragmented MP4 (HLS
+  fMP4, DASH), MPEG-TS (H.264 and AAC moved into MP4 boxes), HLS packed
+  audio (ADTS with its ID3 timestamp), become one non-fragmented MP4 with
+  its index at the front, picture and sound placed by their own
+  timestamps (edit list, DASH presentation time offset). A TS of codecs it
+  does not know is kept as `.ts`. Checked with ffprobe: every picture and
+  every frame of sound there, in sync within a frame, decoding cleanly.
+- Where it shows: a button in the top bar (a screen with an arrow, it pops
+  in) while the page in front has played a video or fetched one; its
+  panel ("Tải video") pops open under it like the downloads panel, says
+  it is looking, then lists the rows one after another; a press on a row
+  gives under the finger and downloads it. The download joins the
+  downloads list like the engine's (key above `video::KEY_BASE`), with
+  pause, resume, cancel and retry everywhere (also where the engine's own
+  cannot pause). The integration thread's new right-click menu adds
+  "Tải video" (`Pick::DownloadVideo` → `App::video_button`).
+- The file is named after the page's title and the quality:
+  `Title (1080p).mp4`, in the downloads folder, numbered if taken; where
+  the person asked to be asked (`downloads.ask`), the system's Save box
+  asks first.
+- Not yet elsewhere: macOS and Linux have no windows over the page for
+  panels (`Overlay`), so the button and the button on videos do not show
+  there; cookies are asked of WebView2 only.
+
+## D-121 What is never downloaded: YouTube (owner's choice), DRM and encrypted video (my call)
+
+- YouTube: the owner picked "Không tải YouTube" on a decision card
+  (2026-12-09 17:08 Berlin) over "Vẫn tải YouTube như Cốc Cốc". What he
+  was shown: YouTube's terms forbid downloading unless YouTube offers it;
+  the Hanseatisches OLG Hamburg (5 U 54/23, 21 November 2024) held that
+  YouTube's "rolling cipher" is an effective technical measure (§ 95a
+  UrhG) and that offering software made to get around it is unlawful; he
+  publishes SKANPro from Germany. So on youtube.com, m.youtube.com,
+  music.youtube.com, youtube-nocookie.com and googlevideo.com nothing is
+  looked for: the button is not shown, the button on videos is not shown,
+  and the panel (from the menu) says "SKANPro không tải video YouTube".
+  A YouTube player embedded in another site is not downloaded either.
+- DRM, never: a page whose video holds media keys (EME), a DASH
+  representation with `ContentProtection`, HLS with `SAMPLE-AES` or
+  FairPlay, an MP4 whose samples are encrypted (`encv`, `enca`, `tenc`).
+  The panel says the video is protected and why nothing can be done.
+- HLS encrypted with AES-128 is a key the site hands any player, but
+  given the court's low bar for an "effective" measure it is treated the
+  same: not downloaded.
+- Live broadcasts are not recorded (no end to download); the panel says
+  to try again once the recording is offered.
+
+## D-122 A download button on the video itself, under the mini player's, on by default with a setting (my call, after the owner's standing rule that everything that can be a setting is one)
+
+- page.js puts a second glass pill ("Tải video") at the video's right
+  edge while the pointer is on it, under the mini player's button (that
+  one keeps its place in the middle), or in the middle when it is alone.
+  It bounces in and gives under a press like the mini player's, and
+  keeps still for reduced motion. A press asks the browser to look
+  (`{t:'video', a:'get'}`), only for the tab in front.
+- Not on: small videos (under 240 by 135 on the screen), under 3 s, DRM
+  videos, silent background loops without controls (part of the page's
+  look), YouTube (D-121).
+- Setting `downloads.video_button` ("Nút tải trên video", on): off leaves
+  only the top bar's button. Open pages hear of a change at once
+  (`__skanproVideoButton`).

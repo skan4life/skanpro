@@ -2922,6 +2922,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "skanpro-core",
+ "skanpro-media",
  "skanpro-shield",
  "skanpro-ui",
  "softbuffer",

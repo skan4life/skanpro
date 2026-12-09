@@ -921,3 +921,31 @@ and takes a few minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
+
+### 2026-12-09 Video download thread ("Thêm tải video chất lượng gốc", ask 14)
+- The owner asked for a small download button on pages with a video, the
+  qualities the video really has up to 4K and the original, picked from a
+  menu. Built (D-120): a top bar button while the page in front has a
+  video, its panel of qualities (largest first, the original marked, then
+  the sound alone), a button on the video itself under the mini player's
+  (D-122, setting `downloads.video_button`), and the download in the
+  downloads list with pause, resume, cancel and retry.
+- New crate `skanpro-media`: HLS and DASH read into qualities, and
+  fragmented MP4, MPEG-TS and packed audio joined into one MP4 without
+  re-encoding. App side `crates/skanpro/src/video/` (finding, fetching four
+  pieces at a time, resuming), `app/video.rs`, `assets/scripts/grab.js`,
+  `skanpro-ui/src/videopanel.rs`, `Icon::Video`, `TopButton::Video`.
+- Never downloaded (D-121): YouTube (the owner's choice on a card, 17:08
+  Berlin), DRM, encrypted HLS, live broadcasts; the panel says why.
+- Tested: `cargo test --workspace` (the joining against ffprobe; nine end
+  to end downloads through a local server in `video/served.rs`: HLS fMP4
+  with its sound apart, DASH, TS, a plain MP4 with and without parts,
+  pause and go on, AES-128 refused, a server saying no, the referrer);
+  `tools/dev/mini-e2e.sh` (the button on the video, `grab.js` in
+  Chromium); `tools/dev/pages-e2e.sh` (one known flaky check on the new
+  tab page's eyes, not touched here); UI snapshots `video-*.png`; clippy
+  on Linux, Windows and macOS. Windows smoke: a section with
+  `tools/ci/www/video.html` and a three-second HLS stream in
+  `tools/ci/www/video/`.
+- Not yet: macOS and Linux have no panels over the page, so the button
+  does not show there; cookies are only asked of WebView2.

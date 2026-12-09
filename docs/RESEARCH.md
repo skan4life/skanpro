@@ -1680,3 +1680,93 @@ right in the test.
   out of sight (a cooking timer, a focus timer) read the clock rather than
   count ticks, as they must in Chrome and Edge. SKANPro leaves the rule as
   it is.
+
+## 14. How sites send video, and taking it whole (D-120, D-121, 2026-12-09)
+
+### 14.1 The ways a video reaches a page
+- A plain file (`<video src="clip.mp4">`): MP4, WebM, MOV. The browser
+  asks for parts of it (`Range`); servers that allow parts answer 206 with
+  `Content-Range: bytes a-b/total`. Downloading it is fetching it.
+- HLS (Apple, [RFC 8216](https://www.rfc-editor.org/rfc/rfc8216) and its
+  [second edition draft](https://datatracker.ietf.org/doc/draft-pantos-hls-rfc8216bis/)):
+  a master playlist lists the variants (`#EXT-X-STREAM-INF` with
+  `BANDWIDTH`, `RESOLUTION`, `FRAME-RATE`, `CODECS`, `VIDEO-RANGE`) and
+  their sound or pictures apart (`#EXT-X-MEDIA` groups); each media
+  playlist lists its pieces (`#EXTINF`), in MPEG-TS, in fragmented MP4
+  after an `#EXT-X-MAP` init piece, or as packed audio (ADTS AAC with an
+  ID3 `PRIV` frame `com.apple.streaming.transportStreamTimestamp` that
+  says where it starts). Pieces can be byte ranges of one file
+  (`#EXT-X-BYTERANGE`), marked missing (`#EXT-X-GAP`), or come after a
+  discontinuity with another init piece (inserted ads do this). No
+  `#EXT-X-ENDLIST`: live. `#EXT-X-KEY` with `METHOD=AES-128` encrypts each
+  piece with a key the site hands any player; `SAMPLE-AES` and FairPlay
+  (`KEYFORMAT="com.apple.streamingkeydelivery"`) are DRM.
+- MPEG-DASH (ISO/IEC 23009-1; [DASH-IF guidelines](https://dashif.org/guidelines/)):
+  an XML manifest (MPD) of periods, adaptation sets and representations.
+  Pieces come from `SegmentTemplate` (`$Number$`, `$Time$`, with
+  `%0Nd` widths, a `SegmentTimeline` whose `r="-1"` repeats to the end of
+  the period), `SegmentList`, or one file indexed by `SegmentBase` (the
+  `sidx` box), with `BaseURL` at every level. `presentationTimeOffset`
+  shifts a representation's times. `ContentProtection` marks DRM (Widevine,
+  PlayReady); `type="dynamic"` is live. Several periods are usually an ad
+  break and the programme: the longest is the programme.
+- Media Source Extensions ([MSE](https://www.w3.org/TR/media-source-2/)):
+  the page's own player (hls.js, dash.js, Shaka, Video.js, JW Player...)
+  fetches the pieces above with `fetch`/XHR and feeds them to the
+  `<video>`, whose `src` is then a `blob:` address that says nothing. So
+  the manifest has to be seen on the network or found in the page, never
+  read from the element.
+- Encrypted Media Extensions ([EME](https://www.w3.org/TR/encrypted-media-2/)):
+  `video.mediaKeys` set means the picture is decrypted inside the
+  engine's content decryption module. Netflix, Disney+, Prime Video,
+  Spotify's video, most paid TV. Never taken apart (D-121).
+- YouTube: its own player on MSE, pieces from `googlevideo.com` whose
+  addresses are signed with a cipher that changes with the player
+  ("rolling cipher") and, since 2024 and 2025, need proof-of-origin tokens
+  and its own protocol (SABR) for many formats
+  ([yt-dlp PO token guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide)).
+  [YouTube's terms](https://www.youtube.com/t/terms) forbid downloading
+  unless YouTube shows a way. Hanseatisches OLG Hamburg, 5 U 54/23 of
+  21 November 2024 ([openJur](https://openjur.de/u/2498326.html)): the
+  rolling cipher is an effective technical measure under § 95a UrhG, and
+  a service made to get around it breaks § 95a (3). Cốc Cốc (Vietnam)
+  downloads YouTube on the desktop. The owner chose not to (D-121).
+
+### 14.2 What a downloaded video is made of
+- Fragmented MP4 (ISO/IEC 14496-12): an init piece (`ftyp`, `moov` with
+  each track's `stsd` and `trex` defaults) and pieces of `moof`
+  (`tfhd`, `tfdt` start time, `trun` sizes, durations, composition
+  offsets) and `mdat`. Base offsets may be the `moof` itself
+  (`default-base-is-moof`), or the end of the previous run.
+- MPEG-TS (ISO/IEC 13818-1): 188-byte packets, PAT and PMT name the
+  streams; H.264 comes as Annex B (start codes), AAC as ADTS. In MP4,
+  H.264 needs length-prefixed NAL units and an `avcC` box built from the
+  stream's SPS and PPS (ISO/IEC 14496-15); AAC needs an `esds` with its
+  AudioSpecificConfig, which the ADTS header gives.
+- Joining picture and sound untouched: one MP4 with a sample table per
+  track (`stts`, `ctts`, `stss`, `stsc`, `stsz`, `stco`/`co64`), the
+  pieces' data placed in time order in chunks of at most a second, the
+  `moov` first so that players start at once. A track that starts later
+  than the other gets an empty edit for the gap; the first composition
+  time, a single edit of the source, and DASH's presentation time offset
+  give where each starts. Checked against ffprobe for HLS TS, HLS fMP4
+  with its sound apart, DASH, packed audio, AV1 with Opus
+  (`crates/skanpro-media/tests/join.rs`) and end to end through a local
+  server (`crates/skanpro/src/video/served.rs`).
+- ffmpeg would do the joining, but it is LGPL or GPL, a large library to
+  ship, and SKANPro needs only the copying of boxes; the XML of DASH is
+  read with roxmltree (MIT or Apache-2.0).
+
+### 14.3 WebView2 for this
+- `WebResourceRequested` with `COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL` and
+  every source kind (Shield's, 9.2) tells of the playlists a page's
+  player fetches (context `FETCH` or `XML_HTTP_REQUEST`) and of files
+  played directly (`MEDIA`), in frames too.
+- `ICoreWebView2_2::CookieManager` → `GetCookies(uri)` gives the cookies a
+  request to that address would carry (domain, path, secure), HttpOnly
+  ones too
+  ([docs](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2cookiemanager)).
+  wry's own `cookies_for_url` waits for the answer by pumping messages on
+  the main thread; SKANPro asks without waiting instead.
+- `ExecuteScript` (wry's `evaluate_script_with_callback`) returns the
+  script's value as JSON: `grab.js` returns its findings that way.

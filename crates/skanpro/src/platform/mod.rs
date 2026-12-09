@@ -41,6 +41,9 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
 
+/// Told the engine's cookies, as `(address, "name=value; ...")` (D-120).
+pub type CookiesDone = Box<dyn FnOnce(Vec<(String, String)>)>;
+
 /// A drive SKANPro can be installed on (`setup.rs`).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Drive {

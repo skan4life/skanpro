@@ -146,20 +146,39 @@
   // (This part and the next keep their names in functions of their own: a
   // `var` belongs to the whole script, and the dislike count's `button` once
   // overwrote this one's, so the button never came on YouTube.)
-  var labels = /*LABELS*/null || { open: 'Mini player', back: 'Back to the page' };
-  if (document.pictureInPictureEnabled) (function () {
+  var labels = /*LABELS*/null || { open: 'Mini player', back: 'Back to the page', video: 'Download video', video_on: true, youtube: false };
+  // Beside it, the video download button (D-120): a press asks the browser
+  // to look for the qualities this page's video comes in. Not on a video
+  // under DRM (it cannot be downloaded), nor on YouTube while SKANPro does
+  // not download from there. The browser can turn it off and on again
+  // (the setting) through __skanproVideoButton.
+  (function () {
+    var pip = !!document.pictureInPictureEnabled;
+    var youtube = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtubekids\.com|youtu\.be)$/.test(location.hostname);
+    var videoOn = !!labels.video && labels.video_on !== false && (labels.youtube !== false || !youtube);
     var videos = document.getElementsByTagName('video');
-    var holder = null, button = null, words = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0;
-    var worth = function (v, r) {
-      if (r.width < 240 || r.height < 135 || v.disablePictureInPicture) return false;
+    var holder = null, button = null, words = null, grab = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0, told = false;
+    var big = function (r) { return r.width >= 240 && r.height >= 135; };
+    var worthMini = function (v, r) {
+      if (!pip || !big(r) || v.disablePictureInPicture) return false;
       return document.pictureInPictureElement === v || v.duration >= 30 || v.duration === Infinity;
+    };
+    // A background loop that plays without sound or controls is part of
+    // the page's look, not a video to keep.
+    var worthVideo = function (v, r) {
+      if (!videoOn || !big(r) || v.mediaKeys || !(v.readyState >= 1 || v.currentSrc)) return false;
+      if (v.loop && v.muted && !v.controls) return false;
+      return v.duration >= 3 || v.duration === Infinity;
     };
     var under = function (x, y) {
       for (var i = 0; i < videos.length; i++) {
         var v = videos[i], r = v.getBoundingClientRect();
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && worth(v, r)) return v;
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && (worthMini(v, r) || worthVideo(v, r))) return v;
       }
       return null;
+    };
+    var pill = function (icon) {
+      return '<button type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + icon + '</svg><span></span></button>';
     };
     var build = function () {
       holder = document.createElement('div');
@@ -172,18 +191,27 @@
         'box-shadow:0 6px 20px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.16);opacity:0;transform:translateX(10px) scale(.9);pointer-events:none;' +
         'transition:opacity .16s ease,transform .38s cubic-bezier(.34,1.56,.64,1),background-color .15s ease}' +
         'button.on{opacity:1;transform:none;pointer-events:auto}' +
+        'button.on+button.on{transition-delay:.04s}' +
         'button:hover{background:rgba(16,16,20,.74)}' +
-        'button.on:active{transform:scale(.92);transition-duration:.07s}' +
+        'button.on:active{transform:scale(.92);transition-duration:.07s;transition-delay:0s}' +
         'button:focus-visible{outline:2px solid #5aa2ff;outline-offset:2px}' +
         'svg{width:18px;height:18px;flex:none;display:block}' +
         'span{max-width:0;overflow:hidden;white-space:nowrap;margin-left:0;transition:max-width .36s cubic-bezier(.34,1.56,.64,1),margin-left .36s cubic-bezier(.34,1.56,.64,1)}' +
         'button:hover span,button:focus-visible span{max-width:180px;margin-left:8px}' +
-        '</style><button type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">' +
-        '<rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.3" fill="currentColor" stroke="none"/></svg><span></span></button>';
-      button = root.querySelector('button');
-      words = root.querySelector('span');
+        '@media (prefers-reduced-motion:reduce){button,span{transition-duration:0s!important;transition-delay:0s!important}button{transform:none}}' +
+        '</style>' +
+        pill('<rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.3" fill="currentColor" stroke="none"/>') +
+        pill('<rect x="3" y="3.5" width="18" height="13" rx="2.6"/><path d="M12 6.8v6.2M9.2 10.4l2.8 2.8 2.8-2.8M7 20.5h10"/>');
+      var all = root.querySelectorAll('button');
+      button = all[0];
+      words = button.querySelector('span');
+      grab = all[1];
+      grab.querySelector('span').textContent = labels.video || '';
+      grab.setAttribute('aria-label', labels.video || '');
       var stop = function (e) { e.stopPropagation(); };
-      ['pointerdown', 'mousedown', 'mouseup', 'dblclick'].forEach(function (name) { button.addEventListener(name, stop); });
+      [button, grab].forEach(function (b) {
+        ['pointerdown', 'mousedown', 'mouseup', 'dblclick'].forEach(function (name) { b.addEventListener(name, stop); });
+      });
       button.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -193,38 +221,66 @@
         if (document.pictureInPictureElement === v) document.exitPictureInPicture().then(done, done);
         else v.requestPictureInPicture().then(done, done);
       });
+      grab.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        post({ t: 'video', a: 'get' });
+      });
     };
+    var on = function (b) { return b && b.classList.contains('on') && (function () {
+      var r = b.getBoundingClientRect();
+      return mx >= r.left && mx <= r.right && my >= r.top && my <= r.bottom;
+    })(); };
     var place = function () {
       queued = false;
       var v = under(mx, my);
-      var onButton = button && button.classList.contains('on') && (function () {
-        var b = button.getBoundingClientRect();
-        return mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
-      })();
+      var onButton = on(button) || on(grab);
       if (v) { target = v; leaveAt = 0; } else if (!onButton && target) {
-        // Off the video: the button waits a moment before it goes.
+        // Off the video: the buttons wait a moment before they go.
         if (!leaveAt) leaveAt = Date.now() + 900;
         if (Date.now() >= leaveAt) { target = null; leaveAt = 0; }
         else if (!leaveTimer) leaveTimer = setTimeout(function () { leaveTimer = 0; soon(); }, leaveAt - Date.now() + 20);
       }
       if (!target || document.fullscreenElement || !target.isConnected) {
-        if (button) button.classList.remove('on');
+        if (button) { button.classList.remove('on'); grab.classList.remove('on'); }
         return;
       }
       if (!holder) build();
       if (!holder.isConnected) document.documentElement.appendChild(holder);
       var r = target.getBoundingClientRect();
+      var mini = worthMini(target, r), down = worthVideo(target, r);
+      var right = Math.max(8, innerWidth - r.right + 14) + 'px';
+      // The mini player's button keeps its place at the middle; the
+      // download button goes under it, or there when it is alone.
+      var top = Math.round(r.top + r.height / 2 - 18);
       words.textContent = document.pictureInPictureElement === target ? labels.back : labels.open;
       button.setAttribute('aria-label', words.textContent);
-      button.style.right = Math.max(8, innerWidth - r.right + 14) + 'px';
-      button.style.top = Math.round(r.top + r.height / 2 - 18) + 'px';
-      button.classList.add('on');
+      button.style.right = right;
+      button.style.top = top + 'px';
+      button.classList.toggle('on', mini);
+      grab.style.right = right;
+      grab.style.top = (mini ? top + 44 : top) + 'px';
+      grab.classList.toggle('on', down);
     };
     var soon = function () { if (!queued) { queued = true; requestAnimationFrame(place); } };
     addEventListener('mousemove', function (e) { mx = e.clientX; my = e.clientY; soon(); }, { capture: true, passive: true });
     addEventListener('scroll', function () { if (target) soon(); }, { capture: true, passive: true });
     addEventListener('enterpictureinpicture', function () { if (target) soon(); }, true);
     addEventListener('leavepictureinpicture', function () { if (target) soon(); }, true);
+    // The browser hears once that the page plays a video worth a look, so
+    // that its own video button can show in the top bar.
+    addEventListener('loadedmetadata', function (e) {
+      var v = e.target;
+      if (told || !v || v.tagName !== 'VIDEO' || v.mediaKeys || v.videoWidth < 160) return;
+      if (v.loop && v.muted && !v.controls) return;
+      if (!(v.duration >= 3 || v.duration === Infinity)) return;
+      told = true;
+      post({ t: 'video', a: 'seen' });
+    }, true);
+    window.__skanproVideoButton = function (yes) {
+      videoOn = !!yes && !!labels.video && (labels.youtube !== false || !youtube);
+      if (target) soon();
+    };
   })();
   // YouTube's dislike count, which YouTube itself no longer shows. The
   // browser asks the Return YouTube Dislike service for the video's number

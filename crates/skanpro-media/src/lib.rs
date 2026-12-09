@@ -80,3 +80,72 @@ pub enum Protection {
     /// Still being broadcast: no end to download yet.
     Live,
 }
+
+/// What an address a page asked for looks like, to the browser that
+/// watches for video (the network side: every request passes here, so it
+/// only looks at the end of the path).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    Hls,
+    Dash,
+    /// A whole video file, played by a `<video>` element.
+    File(&'static str),
+    /// YouTube's own video servers: never downloaded unless the owner
+    /// says so (DECISIONS.md D-121).
+    YouTube,
+}
+
+/// `media`: the engine says a `<video>` or `<audio>` element asked.
+pub fn classify(url: &str, media: bool) -> Option<Seen> {
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
+    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = &rest[..host_end];
+    let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
+    let host = host.split(':').next().unwrap_or(host);
+    if is_youtube_host(host) {
+        return Some(Seen::YouTube);
+    }
+    let path = &rest[host_end..];
+    let path = &path[..path.find(['?', '#']).unwrap_or(path.len())];
+    let ends = |ending: &str| path.len() > ending.len() && path[path.len() - ending.len()..].eq_ignore_ascii_case(ending);
+    if ends(".m3u8") {
+        return Some(Seen::Hls);
+    }
+    if ends(".mpd") {
+        return Some(Seen::Dash);
+    }
+    if media {
+        for (ending, name) in [(".mp4", "mp4"), (".m4v", "m4v"), (".webm", "webm"), (".mov", "mov"), (".ogv", "ogv"), (".mkv", "mkv")] {
+            if ends(ending) {
+                return Some(Seen::File(name));
+            }
+        }
+    }
+    None
+}
+
+/// YouTube's sites and its video servers.
+pub fn is_youtube_host(host: &str) -> bool {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    ["youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "youtubekids.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_are_told_apart_by_the_end_of_their_path() {
+        assert_eq!(classify("https://cdn.example.com/v/master.m3u8?token=a.mp4", false), Some(Seen::Hls));
+        assert_eq!(classify("https://cdn.example.com/v/Manifest.MPD", false), Some(Seen::Dash));
+        assert_eq!(classify("https://cdn.example.com/v/clip.mp4#t=10", true), Some(Seen::File("mp4")));
+        // A piece fetched by the page's player is not a whole file.
+        assert_eq!(classify("https://cdn.example.com/v/clip.mp4", false), None);
+        assert_eq!(classify("https://cdn.example.com/v/seg-1.m4s", true), None);
+        assert_eq!(classify("https://rr3---sn-4g5e6nzz.googlevideo.com/videoplayback?itag=22", false), Some(Seen::YouTube));
+        assert_eq!(classify("https://www.youtube.com/watch?v=abc", false), Some(Seen::YouTube));
+        assert_eq!(classify("https://notyoutube.com/a.m3u8", false), Some(Seen::Hls));
+        assert_eq!(classify("ftp://example.com/a.m3u8", false), None);
+        assert_eq!(classify("https://example.com/.mp4", true), Some(Seen::File("mp4")));
+    }
+}

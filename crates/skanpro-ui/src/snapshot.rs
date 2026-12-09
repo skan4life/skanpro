@@ -858,3 +858,111 @@ fn the_extensions_button_panel_and_pill() {
         assert!(shell.extensions_button().is_none() && shell.extensions_open().is_none());
     }
 }
+
+fn video_rows() -> Vec<VideoRow> {
+    let row = |label: &str, badge: &str, detail: &str, best: bool, sound: bool| VideoRow { label: label.into(), badge: badge.into(), detail: detail.into(), best, sound };
+    vec![
+        row("2160p60", "4K", "60 hình/giây · HDR · AV1 · khoảng 1,8 GB", true, false),
+        row("1440p60", "2K", "60 hình/giây · VP9 · khoảng 920 MB", false, false),
+        row("1080p", "Full HD", "30 hình/giây · H.264 · khoảng 410 MB", false, false),
+        row("720p", "HD", "30 hình/giây · H.264 · khoảng 190 MB", false, false),
+        row("480p", "", "H.264 · khoảng 85 MB", false, false),
+        row("Chỉ tiếng", "", "AAC · khoảng 9,6 MB", false, true),
+    ]
+}
+
+fn video_info(state: VideoState) -> VideoInfo {
+    VideoInfo {
+        title: "Tải video".into(),
+        subtitle: "Hà Nội về đêm - thước phim 4K từ trên cao".into(),
+        state,
+        looking: "Đang tìm video trên trang…".into(),
+        best_mark: "Gốc".into(),
+    }
+}
+
+#[test]
+fn the_video_button_and_its_panel() {
+    for (name, dark) in [("video-light", false), ("video-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            theme: Theme::made(dark, None, false),
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 640.0, 2.0);
+        shell.set_page(youtube_page());
+        let mut clip = MemoryClipboard::default();
+        assert!(shell.video_button().is_none(), "no button on a page without a video");
+        assert!(!shell.open_video(video_info(VideoState::Looking)), "nor a panel");
+        shell.set_downloads(DownloadBadge { shown: true, active: 0, fraction: None });
+        shell.set_video_button(true);
+        let button = shell.video_button().unwrap();
+        let downloads = shell.downloads_button().unwrap();
+        assert!(button.right() <= downloads.x, "left of the downloads button");
+        assert!(shell.top.field_rect().right() < button.x, "the pill keeps clear of it");
+        for _ in 0..90 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        shell.top_pixels().save_png(dir.join(format!("{name}-bar.png"))).unwrap();
+        // The button asks for the panel, which looks first.
+        shell.input(Input::Move { x: button.cx(), y: button.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::VideoButton]);
+        assert!(shell.open_video(video_info(VideoState::Looking)));
+        assert!(shell.video_open() && !shell.downloads_open());
+        for _ in 0..40 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-looking.png"))).unwrap();
+        // What was found comes in, row after row.
+        shell.update_video(video_info(VideoState::Offers(video_rows())));
+        for _ in 0..8 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-coming.png"))).unwrap();
+        for _ in 0..90 {
+            shell.tick(1.0 / 60.0);
+        }
+        let parts = shell.panel_parts();
+        assert_eq!(parts.len(), 6, "{parts:?}");
+        let third = parts.iter().find(|(n, _)| n == "pick(2)").unwrap().1;
+        shell.input(Input::Move { x: third.cx(), y: third.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        for _ in 0..20 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-offers.png"))).unwrap();
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::Video(VideoPart::Pick(2))]);
+        // Why nothing can be downloaded.
+        shell.update_video(video_info(VideoState::Message {
+            why: VideoWhy::Protected,
+            headline: "Video này được bảo vệ".into(),
+            detail: "Trang khoá video bằng DRM hoặc mã hoá. SKANPro không phá khoá, nên không tải được.".into(),
+        }));
+        for _ in 0..30 {
+            shell.tick(1.0 / 60.0);
+        }
+        shell.paint();
+        shell.panel_pixels().save_png(dir.join(format!("{name}-protected.png"))).unwrap();
+        assert!(shell.panel_parts().is_empty());
+        // Another panel takes its place; the button going takes the panel.
+        shell.open_downloads(downloads_info());
+        assert!(!shell.video_open());
+        assert!(shell.open_video(video_info(VideoState::Looking)));
+        shell.set_video_button(false);
+        assert!(!shell.video_open() && shell.video_button().is_none());
+    }
+}
+

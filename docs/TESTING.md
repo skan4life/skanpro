@@ -868,6 +868,43 @@ Windows only (the engines of the Mac and Linux do not run them).
   sight is asked to nap once (WebKitGTK refuses), the upload page and the
   timer are kept awake.
 
+## Video downloads (D-120 to D-122)
+
+- `cargo test -p skanpro-media`: manifests (HLS master and media
+  playlists, DASH MPD with templates, lists and base URLs), the offers
+  they make, refusing DRM and encrypted HLS, MPEG-TS and ADTS to MP4,
+  joining a picture track and a sound track into one MP4 untouched.
+- `cargo test -p skanpro video`: the app's side. `video/served.rs` starts
+  a small HTTP server on 127.0.0.1 and downloads from it end to end: HLS
+  in fMP4 with its own sound, DASH, MPEG-TS, a plain MP4 with and without
+  ranges, a pause and going on, encrypted HLS refused, a 403 that fails
+  and keeps what came, the page sent as the referrer. These tests make
+  their streams with `ffmpeg` and check the result with `ffprobe`; with
+  neither on `PATH` they say so and pass without checking.
+- `node tools/dev/mini-e2e/run.mjs`: the button on a video (under the mini
+  player's button, none on short or silent looping videos, none on
+  YouTube, the setting turns it off, a press posts `video/get`) and
+  `assets/scripts/grab.js` on a test page (video tags, `<source>`, meta
+  tags, URLs in scripts, an MPD written in the page, the user agent; the
+  page is left as it was).
+- The panel's pictures: `cargo test -p skanpro-ui snapshot` writes
+  `video-{light,dark}-{bar,looking,coming,offers,protected}.png`.
+- Windows smoke test (`tools/ci/smoke-windows.ps1`, the section after the
+  downloads): `www/video.html` plays `www/video/master.m3u8` (HLS fMP4,
+  320x180 and 160x90 with a separate sound group, 3 s, made with ffmpeg).
+  Checks: the judge saw the playlist (`video-seen ... hls`), the button
+  shows, a click lists 180p, 90p and sound alone (`video-found`,
+  `video-panel`), picking the first row saves
+  `Downloads\SKANPro video test (180p).mp4` with `ftyp`, `moov`, `avc1`
+  and `mp4a` in it and leaves no `.skanpro` work folder. Shots 26f (the
+  panel) and 26g (the downloads page).
+- Trace lines: `video-seen`, `video-look`, `video-scanned`,
+  `video-cookies` (how many, never their values), `video-found`,
+  `video-panel`, `video-picked`, `video-started`, `video-failed`,
+  `video-declined`.
+- Linux and macOS have no panel windows, so the button and the panel are
+  hidden there; the download itself is the same code everywhere.
+
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and

@@ -39,6 +39,7 @@ use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, Window
 mod downloads;
 mod extensions;
 mod updates;
+mod video;
 mod wallpapers;
 
 const DEFAULT_SIZE: (u32, u32) = (1240, 800);
@@ -231,6 +232,15 @@ pub struct App {
     extensions: Option<extensions::Extensions>,
     /// The new tab page's picture (D-081).
     wallpapers: wallpapers::Wallpapers,
+    /// SKANPro's own video downloads (D-120).
+    video: crate::video::Jobs,
+    /// What each tab's page showed of its video.
+    tab_videos: HashMap<TabId, video::TabVideo>,
+    /// The last look at a page for its video, and its number.
+    video_look: Option<video::Look>,
+    video_number: u64,
+    /// The quality picked, until its download starts.
+    video_picked: Option<video::Picked>,
     /// Behind our pages until they paint.
     grounds: Grounds,
 }
@@ -472,6 +482,11 @@ impl App {
             update_news: None,
             extensions,
             wallpapers: Default::default(),
+            video: Default::default(),
+            tab_videos: HashMap::new(),
+            video_look: None,
+            video_number: 0,
+            video_picked: None,
             grounds: Grounds::default(),
         }
     }
@@ -546,7 +561,10 @@ impl App {
         trace::note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
-        let labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
+        let mut labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
+        if let (Some(labels), Value::Object(video)) = (labels.as_object_mut(), self.video_labels(overlay.is_some())) {
+            labels.extend(video);
+        }
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.incognito, self.shield.clone(), &self.args.sound_from, crate::web::page_script(&labels));
         host.set_insets(shell.top_height(), shell.page_bottom());
         host.set_download_rule(self.download_rule());
@@ -892,7 +910,9 @@ impl App {
 
     /// Bring the shell up to date with the tabs.
     fn sync(&mut self) {
+        let video_button = self.video_button_wanted();
         let Some(ui) = &mut self.ui else { return };
+        ui.shell.set_video_button(video_button);
         let views: Vec<TabView> = self
             .tabs
             .tabs()
@@ -936,6 +956,7 @@ impl App {
             }
         }
         self.refresh_add_pill();
+        self.video_follow_tab();
         if trace::on() {
             let tabs = format!("tabs\t{}\tactive\t{}", self.tabs.len(), self.tabs.active_index().map_or(-1, |i| i as i64));
             if tabs != self.traced.1 {
@@ -1190,6 +1211,7 @@ impl App {
         let Some(outcome) = self.tabs.close(id) else { return };
         self.icons.remove(&id);
         self.mini.gone(id);
+        self.video_page_gone(id);
         if self.shown == Some(id) {
             self.shown = None;
         }
@@ -1513,6 +1535,8 @@ impl App {
             UiAction::ExtensionsButton => self.extensions_button(),
             UiAction::AddExtension => self.add_extension_pressed(),
             UiAction::Extensions(part) => self.extensions_part(part),
+            UiAction::VideoButton => self.video_button(),
+            UiAction::Video(part) => self.video_part(part),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::CloseWindow => self.quit(el),
             UiAction::FocusAddress => self.take_keyboard(),
@@ -1857,6 +1881,7 @@ impl App {
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
                 self.mini.gone(id);
+                self.video_page_gone(id);
                 if self.tabs.active() == Some(id) {
                     self.show_dock("load");
                 }
@@ -2010,6 +2035,7 @@ impl App {
             }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
             WebEvent::Ctrl => self.ctrl_down(),
+            WebEvent::Media { url, seen } => self.video_seen(id, url, seen),
             WebEvent::Mini { ask, answer } => {
                 trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
                 if let Some(next) = self.mini.answered(id, ask, &answer, self.tabs.active()) {
@@ -2119,6 +2145,15 @@ impl App {
             }
             // Site icons arrive with the history milestone.
             "icon" => {}
+            // The page plays a video, or its video's own download button was
+            // pressed (page.js, D-120). Hints: the first only shows the top
+            // bar's button, the second only opens its panel, and only for the
+            // page in front.
+            "video" => match text("a").unwrap_or("") {
+                "seen" => self.video_told(id),
+                "get" if self.tabs.active() == Some(id) => self.video_button(),
+                _ => {}
+            },
             // The page opened a line to its site that stays open, or may
             // show notifications (page.js): it must keep hearing what comes,
             // so it does not nap out of sight (D-086). A page that says so
@@ -2524,6 +2559,9 @@ impl App {
         if before.wallpaper != self.settings.wallpaper || before.store_theme != self.settings.store_theme {
             self.apply_wallpaper();
         }
+        if before.downloads.video_button != self.settings.downloads.video_button {
+            self.video_button_setting();
+        }
         if before.shield != self.settings.shield {
             self.shield.apply(&self.settings.shield);
             if let Some(ui) = &self.ui {
@@ -2729,6 +2767,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),
+            UserEvent::Video(news) => self.on_video(news),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
             UserEvent::Popup(number, event) => self.on_popup(number, event),

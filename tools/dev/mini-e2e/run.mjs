@@ -15,6 +15,7 @@ const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const MINI = fs.readFileSync(path.join(root, 'assets/scripts/mini.js'), 'utf8');
 const PAGE = fs.readFileSync(path.join(root, 'assets/scripts/page.js'), 'utf8');
+const GRAB = fs.readFileSync(path.join(root, 'assets/scripts/grab.js'), 'utf8');
 const CLIP = fs.readFileSync(path.join(root, 'tools/ci/www/clip.webm'));
 
 let failures = 0;
@@ -207,14 +208,44 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.page.waitForTimeout(1500);
   check('the button goes a moment after the pointer has left the video', !(await ours(right - 30, middle)));
   check('a press on the button does not reach the page (the video did not pause)', await p.value("!document.getElementById('main').paused"));
+  // The download button (D-120), under the mini player's.
+  check('the page told the browser once that it plays a video', (await p.said()).filter(m => m.t === 'video' && m.a === 'seen').length === 1, await p.said());
+  await p.page.mouse.move((left + right) / 2, middle);
+  await p.page.waitForTimeout(500);
+  check('the download button comes under the mini player\'s', await ours(right - 30, middle + 44));
+  await p.page.mouse.click(right - 30, middle + 44);
+  await p.page.waitForTimeout(300);
+  check('pressing it asks the browser for the qualities', (await p.said()).filter(m => m.t === 'video' && m.a === 'get').length === 1, await p.said());
+  check('... the video plays on and stays in the page', (await p.value("!document.getElementById('main').paused")) && (await p.inWindow()) === '');
+  await p.value('window.__skanproVideoButton(false), true');
+  await p.page.mouse.move((left + right) / 2, middle + 10);
+  await p.page.waitForTimeout(500);
+  check('turned off in the settings, it is gone and the mini player\'s stays', !(await ours(right - 30, middle + 44)) && (await ours(right - 30, middle)));
   await p.close();
 }
 {
+  // A short clip gets no mini player button; the download button (D-120)
+  // takes the middle alone: a press there downloads, it does not open the
+  // mini player.
   const p = await open(video('short', { size: 640 }), { ready: playing(['short']) });
   const r = await p.value("(() => { const r = document.getElementById('short').getBoundingClientRect(); return [r.right, (r.top + r.bottom) / 2]; })()");
   await p.page.mouse.move(r[0] - 200, r[1]);
   await p.page.waitForTimeout(500);
-  check('a short video (a loop, an animation) gets no button', !(await p.value(`document.elementFromPoint(${r[0] - 30}, ${r[1]}) === document.documentElement.lastElementChild`)));
+  const at = (x, y) => p.value(`document.elementFromPoint(${x}, ${y}) === document.documentElement.lastElementChild`);
+  check('a short video (a clip) gets one button, in the middle', (await at(r[0] - 30, r[1])) && !(await at(r[0] - 30, r[1] + 44)));
+  await p.page.mouse.click(r[0] - 30, r[1]);
+  await p.page.waitForTimeout(300);
+  check('... which is the download button, not the mini player\'s', (await p.inWindow()) === '' && (await p.said()).some(m => m.t === 'video' && m.a === 'get'), await p.said());
+  await p.close();
+}
+{
+  // A background loop, silent and without controls, is part of the page.
+  const p = await open(video('loop', { size: 640, muted: true }), { ready: playing(['loop']) });
+  const r = await p.value("(() => { const r = document.getElementById('loop').getBoundingClientRect(); return [r.right, (r.top + r.bottom) / 2]; })()");
+  await p.page.mouse.move(r[0] - 200, r[1]);
+  await p.page.waitForTimeout(500);
+  check('a silent background loop gets no button', !(await p.value(`document.elementFromPoint(${r[0] - 30}, ${r[1]}) === document.documentElement.lastElementChild`)));
+  check('... and is not told of as a video', !(await p.said()).some(m => m.t === 'video'), await p.said());
   await p.close();
 }
 {
@@ -243,6 +274,7 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.page.mouse.click(right - 30, middle);
   await p.page.waitForTimeout(500);
   check('... and pressing it puts the video into the mini player', (await p.inWindow()) === 'main', await p.inWindow());
+  check('no download button on YouTube (the owner\'s choice, D-121)', !(await p.value(`(() => { const el = document.elementFromPoint(${right - 30}, ${middle + 44}); return !!el && el === document.documentElement.lastElementChild; })()`)));
   check('the page asks the browser for the video\'s dislike count', (await p.said()).some(m => m.t === 'dislikes' && m.id === 'dQw4w9WgXcQ'), await p.said());
   await p.value("window.__skanproDislikes('dQw4w9WgXcQ', 1234567), true");
   await p.page.waitForTimeout(100);
@@ -300,6 +332,28 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   const look = await open('<p>a page', { at: 'https://notyoutube.com/' });
   check('a site whose name only ends like YouTube\'s is left alone', JSON.parse(await look.value(probe)).mse === true);
   await look.close();
+}
+
+// ----- what the page script finds of a page's video (D-120) -----
+{
+  const manifest = '<MPD xmlns=\\"urn:mpeg:dash:schema:mpd:2011\\" type=\\"static\\"><Period></Period></MPD>';
+  const body = video('main', { size: 640 }) +
+    '<meta property="og:video" content="https://cdn.site.test/og/clip.mp4">' +
+    '<script>var player = { hls: "https:\\/\\/cdn.site.test\\/v\\/master.m3u8?token=a\\u0026b=1", mpd: "' + manifest.replace(/</g, '\\u003C') + '" };</script>' +
+    '<script>var unrelated = "https://cdn.site.test/app.js";</script>';
+  const p = await open(body, { ready: playing(['main']), at: 'https://site.test/watch/42' });
+  const found = await p.value(GRAB);
+  const urls = Object.fromEntries((found.urls || []).map(u => [u.url, u.how]));
+  check('it names the page and its title', found.page === 'https://site.test/watch/42' && typeof found.title === 'string', found);
+  check('it finds the video element, its size, length and that it plays', found.videos.length === 1 && found.videos[0].w === 192 && found.videos[0].dur > 3 && found.videos[0].playing && !found.videos[0].eme, found.videos);
+  check('... and the file it plays', urls['https://site.test/clip.webm'] === 'video', urls);
+  check('it reads what the page says of its video', urls['https://cdn.site.test/og/clip.mp4'] === 'meta', urls);
+  check('it finds a playlist written into a script, escapes undone', urls['https://cdn.site.test/v/master.m3u8?token=a&b=1'] === 'script', urls);
+  check('... and a whole manifest', found.mpds.length === 1 && found.mpds[0].startsWith('<MPD') && found.mpds[0].includes('type="static"'), found.mpds);
+  check('... and nothing else of the scripts', !('https://cdn.site.test/app.js' in urls), urls);
+  check('it hands over the engine\'s user agent', /Mozilla/.test(found.ua), found.ua);
+  check('it changed nothing in the page', await p.value("!document.getElementById('main').paused && document.querySelectorAll('script').length === 2"));
+  await p.close();
 }
 
 await browser.close();
