@@ -2699,3 +2699,253 @@ tabs should be dragged to reorder and should have their sites' icons.
   `WebAuthNDeletePlatformCredential`, looked up at run time so the program
   still starts on older Windows); making one is the site's and Windows'
   business.
+
+## D-140 Closing SKANPro ends everything, and the tabs of the last time wait behind "Reopen closed tab" (the owner's ask 17 of 2026-12-09; how, my call)
+
+- His words: "nếu tắt thì tắt hết luôn, tại sao mấy tab tôi mở, khi đóng
+  trình duyệt bật lên lại thì nó hiện lại? load rất lâu, nếu tắt thì tắt
+  hết không chạy ngầm làm chậm máy!"
+- The tabs: a start no longer brings back the tabs of the last time. They
+  go onto the stack of closed tabs (the one in front last), so Ctrl+Shift+T
+  and the menu's "Reopen closed tab" bring them back one by one. The switch
+  "Reopen my tabs at startup" (`reopen_tabs`, off) brings the old way back.
+  It is a new name: every saved settings file holds `restore_session: true`
+  (the default until 0.4.6), and a rename leaves that behind, so his
+  setting moves too without a migration step. A start after an update
+  still brings the tabs back (the person did not close anything).
+- The engine: WebView2's browser process outlives the last view for a
+  while, winding down. Closing now hides the window, writes what is open,
+  closes the views and waits (at most 5 s, the window's messages pumped)
+  until that process (`ICoreWebView2::BrowserProcessId`) has ended; only
+  then does SKANPro's own process end. Nothing of SKANPro is left running.
+- A start also waits for the engine of a SKANPro before it (D-144).
+
+## D-141 YouTube's dislike count goes beside the dislike button in sight, and comes back by itself (ask 16; my call)
+
+- His words: "bị lỗi hiện dislike hình như bật youtube lâu, càng lâu càng
+  lag, và lỗi không hiện dislike!"
+- Why it stopped showing: YouTube keeps the pages it has shown in the
+  document, hidden (the watch page of the video before, a short seen on
+  the way), each with a dislike button of its own. The count was written
+  into the first dislike button in the document: once a short had been
+  seen, that was the hidden short's, and the count never showed again
+  until a reload. It was also written only once per answer, so when
+  YouTube made its buttons anew the count was gone, and the class names it
+  copied were the ones YouTube used before 2025.
+- Now (`assets/scripts/page.js`): the button in sight, of the video shown
+  (`ytd-watch-flexy[video-id]`), with today's class names; the count of
+  the video before is cleared at once on the next one; every 1.5 s while
+  the page is in sight the count is put back where YouTube took it away,
+  and a question without an answer is asked again after 8 s, twice at
+  most. The thread that asks the service is started again if it ever
+  ended (`dislikes.rs`). The page says when the count is shown
+  (`dislikes-shown` in the journal).
+- The lag over hours: the page-side checks were measured as noise
+  (content.js's watch, the dislike part); what grew with time was the
+  history written on the app thread after every title change (D-142).
+
+## D-142 Files are written on a thread of their own (ask 16 and 18; my call)
+
+- His words for 16: "bị lỗi hiện dislike hình như bật youtube lâu, càng
+  lâu càng lag, và lỗi không hiện dislike!"
+- What grows with use: the history (up to 5000 pages, about 850 KB of
+  JSON) was written again two seconds after every title change, on the
+  thread that draws the window and hands the engine its requests, with a
+  flush to disk each time (`write_atomic`). Measured here: 1.8 ms median,
+  4.4 ms at most, on Linux; on Windows the flush and the virus scanner
+  make it more, and YouTube changes its title with every video.
+- Now the app thread only makes the bytes (`to_save()`); a writer thread
+  (`skanpro_core::writer`) writes them, the newest version of a file
+  replacing an older one still waiting, and closing waits until all is
+  written. Shield's count goes the same way. The Windows smoke test fills
+  a profile with a full history and reports both parts (`save-handed`,
+  `file-written`).
+
+## D-143 Cookie boxes are answered "accept all", by DuckDuckGo's autoconsent, brought into a page only when it shows a box's mark (ask 9: the owner's choice; how, my call)
+
+- His words: "vẫn còn bắt chấp nhận cookie rất khó chịu!" His choice on a
+  decision card (2026-12-09 16:15 Berlin): "Tự bấm Chấp nhận tất cả", on
+  every site, on by default. Not taken: answering "reject" (my
+  recommendation), leaving the boxes. Kept visible and undoable: the
+  switch "Answer cookie boxes: Accept all" (`shield.accept_cookies`, on)
+  whose hint says that SKANPro agrees in his name to tracking and
+  personalised ads.
+- What answers: DuckDuckGo's autoconsent 18.22.0 (MPL-2.0), which knows
+  about 1,800 kinds of box (1,811 with a way to accept) and what to press
+  in each; it is what DuckDuckGo's browsers ship, including the one on
+  WebView2. It goes into Shield's data pack (`consent/`, made by
+  `tools/shield-pack/consent.mjs` from the npm package, checksum pinned in
+  `AUTOCONSENT_REF`), never into the program. uBlock's cookie lists only
+  hide boxes, which is not what he chose; they stay as they are (off).
+- Measured in Chromium (Playwright) before choosing how: the engine with
+  all its rules in every page cost 10 to 16 ms before the page could start
+  and up to 3 s of the page's thread in 12 s on a page that keeps
+  changing (one look for 916 kinds of box: 34 ms on 2,000 elements, 355
+  ms on 10,000). Not acceptable in every page.
+- So it comes in only where a box is: Shield's own page script already
+  tells the app every id and class the page uses (for the lists' general
+  rules). A box's rule must find certain ids or classes; the app keeps
+  them in a map and looks the page's names up there (nothing more in the
+  page). When one matches, or the site has rules of its own (their address
+  patterns, tried only when a word of them is in the host), the app runs
+  the engine in the page with just those rules (210 KB, about 1 ms of
+  script). On the test page the box was answered 50 ms after.
+- Covered: 779 of the 910 rules for every site (the others look only at
+  attributes, text or script and would need the engine in every page),
+  889 rules for single sites, and the engine's own rules for OneTrust,
+  Cookiebot, consentmanager, TrustArc, Evidon, Klaro and Uniconsent. Not
+  covered yet: boxes that live in a frame of their own (Sourcepoint's,
+  TrustArc's frame); a page where Shield is paused or off.
+- The engine says what it did (`consent.found`, `consent.done`): that goes
+  into the journal and Shield's log only.
+
+## D-144 Task Manager shows SKANPro, not "WebView2 Manager", by never joining an engine that is winding down (ask 13; my call)
+
+- His words: "sao trong task manager mấy ứng dụng hay trình duyệt kia hiện
+  mà của tôi hiện webview vậy? sửa nhé!" His screenshot: "WebView2 Manager
+  (11)" with WebView2's icon, apart from SKANPro.
+- Task Manager groups a process under the program that started it.
+  WebView2 starts one browser process per profile folder and every
+  program that uses that folder joins it. A SKANPro started while the one
+  before is still winding down joins that one's browser process, whose
+  parent has ended: Task Manager then shows the engine as a group of its
+  own, "WebView2 Manager" (the same was reported for other programs on
+  WebView2, e.g. FAForever's client, PR 413).
+- So: closing waits for the engine to end (D-140), and a start waits until
+  the profile's `EBWebView\lockfile` can be removed (the engine of the
+  SKANPro before has let go), at most 5 s, traced as `engine-left-over`.
+  The engine's main process then always has this SKANPro as its parent;
+  the Windows smoke test checks the parent and takes a picture of Task
+  Manager.
+
+## D-145 A page a server refuses for its piled-up cookies is mended by itself: the fewest cookies dropped, sign-ins kept where they can be (ask 4; my call)
+
+- His words (ask 4): data piles up, pages lag and break, and he wants never
+  to have to clear it. What really breaks a page over months is this
+  (RESEARCH 19): the engine keeps up to 180 cookies of up to 4 KB for each
+  site and sends all of them with every request, while servers refuse a
+  Cookie line longer than about 8 KB (nginx's default; Apache 8190 bytes):
+  "400 Bad Request: Request Header Or Cookie Too Large", or 431 (RFC 6585).
+  The page stays broken until that site's cookies go, which every other
+  browser leaves to the person ("clear your cookies").
+- What SKANPro does: when the engine reports that a page came back 400 or
+  431 (`ICoreWebView2NavigationCompletedEventArgs2::HttpStatusCode`), the
+  cookies it sends with that page are looked at
+  (`ICoreWebView2CookieManager::GetCookies`). A Cookie line of 4 KB or less
+  is not why the page was refused: nothing happens. Nor does anything
+  happen for a 400 whose page (its title and first 600 characters) says
+  nothing of cookies or headers while the line is under 8000 bytes: a
+  page refused for another reason (a bad address, say, on Google, whose
+  sign-in cookies are not all `HttpOnly`) must not cost a sign-in. 431,
+  or a page that says "Request Header Or Cookie Too Large" (nginx), "Size
+  of a request header field exceeds server limit" (Apache), "The size of
+  the request headers is too long" (IIS), or a line past 8000 bytes, is
+  enough (Google's own answer to too many cookies says only "malformed or
+  illegal request"). Otherwise the cookies
+  the site's scripts set (not `HttpOnly`: measurement and test cookies,
+  which are what grows) go, biggest first, until the line is 4 KB or less,
+  and the page loads again. Sign-ins usually live in `HttpOnly` cookies,
+  which stay. If the server refuses the page again within a minute, all of
+  that page's cookies go (he may have to sign in to that one site again)
+  and the page loads again. After that the site is left alone for an hour.
+  Logic: `skanpro_core::cookie_fix` (tested); the engine's part:
+  `platform/windows/cookies.rs`; the app's: `app/cookies.rs`. Traced as
+  `refused` and `cookie-fix`.
+- A setting, on: "Mend pages refused for too many cookies"
+  (`fix_big_cookies`), under Privacy, "Looked after by itself", with a hint
+  that says a sign-in may go. (The owner: everything that can be a setting
+  is one, with what on and off do.)
+- Only on Windows: WebKitGTK and WKWebView do not tell wry how the server
+  answered, so there nothing is reported refused.
+- Tested: `tools/ci/serve.py` `/cookies/signin` signs in with an
+  `HttpOnly` cookie and piles up 14 cookies of 700 bytes from the page's
+  script; `/cookies/fat` answers as nginx does. The Windows smoke test
+  checks that the page loads by itself, signed in, with the line at 4 KB
+  or less.
+
+## D-146 The history forgets nothing: pages that fall out of the 5000 at hand go into an archive that is only added to (ask 4; my call)
+
+- Found while answering ask 4: the history kept 5000 pages and silently
+  forgot the stalest tenth whenever it went over. A person who watches
+  YouTube reaches 5000 pages in weeks, so SKANPro was clearing his history
+  for him, which he asked it never to do.
+- Now the 5000 at hand stay as they were (address-bar completion, the new
+  tab page's tiles and the history page's first pages read only them, so
+  nothing there gets slower), and what falls out is added, a JSON line per
+  page, oldest first, to `history-archive.jsonl` beside `history.json`, by
+  the writer thread (D-142), which adds before it writes the history
+  without those pages. The archive is never rewritten except when the
+  person removes a page or clears a time ("Clear browsing data" reaches it
+  too, and what waits for the writer is written first so that nothing
+  cleared comes back).
+- The history page reads the archive only when its search or "More" goes
+  past the pages at hand, on a thread of its own (`app/archive.rs`): an
+  archive of 100 000 pages is about 18 MB, read in 14.5 ms and searched in
+  0.05 to 12 ms (no match at all: the whole file); 300 000 pages, 55 MB:
+  43 ms and up to 35 ms (`examples/history_cost.rs`, release build, this
+  container). A page that is both at hand and in the archive shows once,
+  with its newest visit.
+- Tested: `history::archive` unit tests; the Windows smoke test's live
+  section seeds 5000 pages, so the real sites push 501 into the archive,
+  and the history page's search finds one of them ("number 3").
+
+## D-147 Once everything is written, SKANPro's process ends itself, and a watchdog ends it if a step of the end hangs (ask 17; my call)
+
+- Windows run 52 (48349077456, d21290e): twice of four closes, SKANPro's
+  own process was still there long after its window had closed, though
+  its engine had ended (392 ms) and its files were written: 8 s and more
+  after our close button (the check gave up), and over 30 s after an
+  update's click, so the new program waited 30 s for it and could not
+  remove the old program file. A process left running after close is
+  exactly what the owner asked never to happen.
+- Where it hangs is not yet known, so each step of the end is traced
+  (`ending` shut / loop-exiting / loop-ended / done), and `ending::watch`,
+  started the moment the last file is on disk, ends the process 4 s later
+  if it has not ended (traced `ending forced <the last step reached>`). The
+  last step itself ends the process outright (`TerminateProcess` on
+  Windows; an ordinary exit elsewhere), past anything a library might
+  still wait for as a process unwinds: by then nothing is left unwritten
+  (the trace file is written line by line, unbuffered).
+- Found by those traces (Windows run 55, 48358435062, 283e28a): in 5 of
+  8 ends the last step reached was `shut`, and the watchdog ended the
+  process 4 s later; in another the loop ended 2.4 s after `shut`. Our
+  close button, the window menu and keys act in `about_to_wait`, which
+  winit calls just before it waits for the next message: the loop was
+  told to end there, then waited (nothing was left to send it one), and
+  only checked afterwards. Now `about_to_wait` stops at once when the loop
+  is ending and tells it not to wait (`ControlFlow::Poll`), so the loop
+  ends right away; nothing more of it runs after the last files are
+  written. The watchdog stays for what is not yet known.
+
+## D-148 Sourcepoint's cookie box, which lives in a frame of its own, is answered in that frame (ask 9: the owner's choice; how, my call)
+
+- D-143 left a gap: Sourcepoint, the box of many big sites (most German
+  news sites among them), draws its question in a frame of its own site
+  (`cdn.privacy-mgmt.com`, or a name the site lends it) inside the page.
+  The page itself shows none of the marks the app looks for, and the
+  engine was only ever run in the page itself, so these boxes stayed.
+- autoconsent's own rule "Sourcepoint-frame" knows that frame by its
+  address alone: `/index.html` with a `message_id`, `requestUUID` or
+  `consentUUID`, or `ccpa-notice.sp-prod.net` with a `message_id`.
+  `consent::is_message_frame` asks the same of a frame's address, and only
+  such a frame gets the engine, run in it once its document is there
+  (WebView2's `FrameCreated`, then the frame's `DOMContentLoaded` and
+  `ExecuteScript`). It carries none of the pack's rules: the engine's own
+  rule presses "accept all" (`.sp_choice_type_11`) there. Every other
+  frame costs nothing more than before.
+- Not Sourcepoint's settings ("privacy manager", `/privacy-manager/...`,
+  `ccpa-pm...`): a person opens those to choose for themselves, and
+  pressing "accept all" there would undo what they came to do. The rule
+  itself would press it.
+- The switch `shield.accept_cookies` covers this too, and nothing runs
+  where Shield is off or the page is paused.
+- A frame cannot reach the app, so it says nothing of what it pressed: the
+  trace has `consent-frame <host> <size>` when the engine is sent and
+  `frame-script ran|failed <ms>`, the log nothing.
+- Tried in Chromium (Playwright) on `tools/ci/www/consent-frame.html`, a
+  frame of another address served as Sourcepoint's message by
+  `tools/ci/serve.py`: "accept all" pressed, not "reject" or "settings",
+  370 ms after the page, the engine set up in the frame in 32 ms; without
+  it the box stays. The Windows smoke test does the same in SKANPro, and
+  checks that with the switch off the box stays. Windows only for now (the
+  frames of a page are not reachable in wry on Linux and macOS).

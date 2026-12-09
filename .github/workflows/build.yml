@@ -19,7 +19,9 @@
 # `youtube` builds SKANPro and the engine alone in a window
 # (crates/skanpro/examples/bare.rs) and measures what each, and Edge, takes
 # for one YouTube video playing (tools/ci/measure-youtube.ps1); findings on
-# the branch `dist-youtube`.
+# the branch `dist-youtube`. With `minutes`, SKANPro, the engine alone and
+# Edge each keep one YouTube video playing that long instead (the owner's
+# ask 16).
 name: build
 
 on:
@@ -34,6 +36,10 @@ on:
         description: "measure: seconds each browser is given before it is measured"
         type: string
         default: "45"
+      minutes:
+        description: "youtube: minutes each of SKANPro, the engine alone and Edge keep a YouTube video playing (0: the short measurement)"
+        type: string
+        default: "0"
 
 permissions:
   contents: write
@@ -177,7 +183,7 @@ jobs:
     needs: pack
     if: ${{ !cancelled() && inputs.target == 'youtube' }}
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
@@ -209,7 +215,9 @@ jobs:
       # (PowerShell 7, as the smoke test: Invoke-RestMethod -NoProxy.)
       - name: Measure
         shell: pwsh
-        run: ./tools/ci/measure-youtube.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Rounds 2
+        env:
+          LONG_MINUTES: ${{ inputs.minutes }}
+        run: ./tools/ci/measure-youtube.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Rounds 2 -Long ([int]$env:LONG_MINUTES)
       - name: Publish to dist-youtube
         if: always()
         shell: bash

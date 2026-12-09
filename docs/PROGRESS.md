@@ -516,6 +516,58 @@ and takes a few minutes; those runs are not counted here.
   Shield, 44 UI); clippy clean on Linux, Windows and macOS; pages-e2e
   passed (the eyes' reduced-motion check failed once, a known flake the
   new tab thread fixed); `check-ps.py` clean. Not yet run on Windows.
+### 2026-12-09 (thread "Giữ SKANPro mượt khi dùng lâu": asks 4, 9, 13, 16, 17, 18; branch `claude/project-thread-7pn30v`)
+- 17, closing ends everything (D-140): no tabs of the last time at a start
+  (they wait behind Ctrl+Shift+T; "Reopen my tabs at startup",
+  `reopen_tabs`, off, replaces `restore_session` so his saved `true` does
+  not carry over); closing waits until the engine's browser process has
+  ended. Ctrl+Shift+T after a start brings the tab back (Linux smoke,
+  Windows smoke).
+- 13, Task Manager (D-144): a start waits until the engine of the SKANPro
+  before it has let go of the profile, so the engine is always this
+  SKANPro's child; the Windows smoke test checks the parent process and
+  photographs Task Manager (`11-task-manager.png`).
+- 16, dislikes (D-141): the count goes to the dislike button in sight of
+  the video shown, with today's class names, is put back when YouTube
+  remakes its buttons, cleared on the next video, asked again when no
+  answer came. `tools/dev/mini-e2e.sh` checks all of it.
+- 16 and 18, files (D-142): history, session, site icons, downloads and
+  Shield's count are written by a writer thread; the app thread only makes
+  the bytes. `examples/history_cost.rs` measures the history at its cap.
+- 9, cookie boxes (D-143): DuckDuckGo's autoconsent in Shield's data pack
+  (`consent/`), brought into a page only when the ids and classes Shield's
+  script reports are the marks of a box it knows (779 + 889 rules and its
+  seven code CMPs); switch `shield.accept_cookies`, on, in settings
+  (and in the SKANFkinAD panel, which lists every switch of Shield's
+  settings by itself, settings thread). Sourcepoint's box, in a frame of
+  its own site, is answered in that frame (D-148, Windows only; smoke
+  `consent-frame.html`, shot `15c-cookie-box-in-frame`).
+- 4, data that never needs clearing: what really slows or breaks a
+  long-used profile is in RESEARCH 19 (the engine bounds cookies, cache
+  and site storage itself; what breaks pages is a Cookie line too long
+  for the server; what lagged was our own history, D-142). Built: pages a
+  server refuses with 400/431 for piled-up cookies are mended by
+  themselves, the fewest cookies dropped and sign-ins kept where they can
+  be (D-145, Windows only, switch `fix_big_cookies`, on); the history
+  forgets nothing, pages past the 5000 at hand go to an archive that is
+  only added to and that the history page searches on a thread of its own
+  (D-146). Windows smoke: `/cookies/signin` in section 6, the archive in
+  the live section (shot `27b-history-archive`).
+- Windows run 52 (48349077456, d21290e): 393 passed, 13 failed; 8 are the
+  integration branch's own (run 42 has the same: Lens x4, "Search Google
+  for", the video menu x2, the hidden timer), 1 a colour sample of the
+  dock under a theme (#2068C5 for #1A73E8; passed in run 42). Mine: the
+  process did not end after close twice (D-147: watchdog and outright
+  end), a restart check still expected the old tabs back (now D-140's
+  Ctrl+Shift+T), the next-video check's script had `\"` in a PowerShell
+  string (check-ps.py now catches it). Passed on Windows: cookie boxes
+  (both), dislikes in sight, the engine as SKANPro's child, Task Manager
+  shows SKANPro (shot `11-task-manager`), the writer (history.json took
+  the window up to 120 ms per write before; the window's part is now
+  0.05 ms median, 9 ms most).
+- Still to do in this thread: the long YouTube measurement beside Edge,
+  more of 18.
+
 ### 2026-12-09 (thread "Thêm mật khẩu và nhập từ trình duyệt khác": saved passwords, passkeys, import; ask 3)
 - His ask, verbatim: "Thêm đồng bộ đăng nhập tài khoảng gg hoặc import dữ
   liệu từ trình duyệt khác! có mật khẩu, rồi khoá, key bảo mật kiểu vậy á!

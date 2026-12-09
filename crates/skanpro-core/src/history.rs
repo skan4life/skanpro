@@ -1,6 +1,9 @@
 //! Browsing history: feeds address-bar completion, the new tab page's top
-//! sites and the history page. Small on purpose (a few thousand entries in
-//! one JSON file); it is a convenience, not an archive.
+//! sites and the history page. What is at hand stays small (a few thousand
+//! pages in one JSON file, read at the start, written whole): the pages
+//! that fall out of it go into an archive that is only ever added to, a
+//! line each, and is read only when the history page looks further back
+//! (D-146). Nothing is forgotten unless the person clears it.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -41,6 +44,8 @@ pub struct History {
     /// does not bring them back; only they can (Undo).
     hidden: Vec<String>,
     dirty: bool,
+    /// Pages that fell out since the archive was last given them.
+    retired: Vec<Visit>,
 }
 
 /// The file. Up to preview 3 it was the bare list of visits, which is still
@@ -79,22 +84,30 @@ impl History {
                     .or_else(|| serde_json::from_str::<Vec<Visit>>(&t).ok().map(|visits| Stored { visits, hidden: Vec::new() }))
             })
             .unwrap_or_default();
-        Self { items: stored.visits, hidden: stored.hidden, dirty: false }
+        Self { items: stored.visits, hidden: stored.hidden, dirty: false, retired: Vec::new() }
     }
 
     pub fn save_if_dirty(&mut self, path: &Path) -> std::io::Result<()> {
+        match self.to_save() {
+            Some(bytes) => crate::paths::write_atomic(path, &bytes),
+            None => Ok(()),
+        }
+    }
+
+    /// The file's new content if anything changed since the last time it
+    /// was asked for, for the writer thread (D-142).
+    pub fn to_save(&mut self) -> Option<Vec<u8>> {
         if !self.dirty {
-            return Ok(());
+            return None;
         }
         #[derive(Serialize)]
         struct Out<'a> {
             visits: &'a [Visit],
             hidden: &'a [String],
         }
-        let text = serde_json::to_string(&Out { visits: &self.items, hidden: &self.hidden }).map_err(std::io::Error::other)?;
-        crate::paths::write_atomic(path, text.as_bytes())?;
+        let bytes = serde_json::to_vec(&Out { visits: &self.items, hidden: &self.hidden }).ok()?;
         self.dirty = false;
-        Ok(())
+        Some(bytes)
     }
 
     pub fn len(&self) -> usize {
@@ -120,9 +133,11 @@ impl History {
         }
         self.items.push(Visit { url: url.to_string(), title: title.to_string(), visits: 1, last: now });
         if self.items.len() > CAP {
-            // Forget the stalest tenth in one go rather than one per visit.
+            // The stalest tenth goes to the archive in one go rather than
+            // one page per visit.
             self.items.sort_by_key(|v| std::cmp::Reverse(v.last));
-            self.items.truncate(CAP - CAP / 10);
+            let gone = self.items.split_off(CAP - CAP / 10);
+            self.retired.extend(gone);
         }
     }
 
@@ -204,12 +219,14 @@ impl History {
     pub fn remove(&mut self, url: &str) {
         let before = self.items.len();
         self.items.retain(|v| v.url != url);
+        self.retired.retain(|v| v.url != url);
         self.dirty |= self.items.len() != before;
     }
 
     pub fn clear(&mut self) {
         self.dirty |= !self.items.is_empty();
         self.items.clear();
+        self.retired.clear();
     }
 
     /// Forget the pages visited at or after `since` (Unix seconds; 0 is
@@ -218,7 +235,31 @@ impl History {
     pub fn clear_since(&mut self, since: u64) {
         let before = self.items.len();
         self.items.retain(|v| v.last < since);
+        self.retired.retain(|v| v.last < since);
         self.dirty |= self.items.len() != before;
+    }
+
+    /// What to add to the archive: the pages that fell out since the last
+    /// time, a line each (D-146).
+    pub fn take_retired(&mut self) -> Option<Vec<u8>> {
+        if self.retired.is_empty() {
+            return None;
+        }
+        // Oldest first, as the archive is: it is read from its end.
+        self.retired.sort_by_key(|v| v.last);
+        let mut out = Vec::new();
+        for visit in self.retired.drain(..) {
+            if serde_json::to_writer(&mut out, &visit).is_ok() {
+                out.push(b'\n');
+            }
+        }
+        Some(out)
+    }
+
+    /// The addresses at hand, which the archive's older lines for the same
+    /// pages give way to.
+    pub fn urls(&self) -> std::collections::HashSet<&str> {
+        self.items.iter().map(|v| v.url.as_str()).collect()
     }
 
     /// The sites (`site_of`) of the pages in the history.
@@ -279,6 +320,60 @@ impl History {
     }
 }
 
+/// The archive of pages that fell out of the history (D-146): JSON lines,
+/// oldest first, only ever added to, except when the person clears or
+/// removes something.
+pub mod archive {
+    use super::Visit;
+    use std::collections::HashSet;
+
+    /// The visits in `text` that match `query` (as `History::recent` does),
+    /// newest first, one per page, leaving out the pages in `skip` (they
+    /// are at hand, with a newer visit): `take` of them after the first
+    /// `from`, and whether there are more.
+    pub fn search(text: &str, query: &str, skip: &HashSet<&str>, from: usize, take: usize) -> (Vec<Visit>, bool) {
+        let q = query.trim().to_lowercase();
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut out = Vec::new();
+        let mut matched = 0usize;
+        for line in text.lines().rev() {
+            // Most lines are passed over without being read as JSON.
+            if !q.is_empty() && !line.to_lowercase().contains(&q) {
+                continue;
+            }
+            let Ok(visit) = serde_json::from_str::<Visit>(line) else { continue };
+            if skip.contains(visit.url.as_str()) || !seen.insert(visit.url.clone()) {
+                continue;
+            }
+            if !q.is_empty() && !visit.url.to_lowercase().contains(&q) && !visit.title.to_lowercase().contains(&q) {
+                continue;
+            }
+            matched += 1;
+            if matched <= from {
+                continue;
+            }
+            if out.len() == take {
+                return (out, true);
+            }
+            out.push(visit);
+        }
+        (out, false)
+    }
+
+    /// `text` with only the visits `keep` keeps; lines that do not read
+    /// (cut short by a crash) go too.
+    pub fn keep_only(text: &str, keep: impl Fn(&Visit) -> bool) -> String {
+        let mut out = String::with_capacity(text.len());
+        for line in text.lines() {
+            if serde_json::from_str::<Visit>(line).is_ok_and(|v| keep(&v)) {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,6 +408,57 @@ mod tests {
         assert_eq!(h.sites(), ["old.example".to_string()].into_iter().collect());
         h.clear_since(0);
         assert!(h.is_empty());
+    }
+
+    #[test]
+    fn pages_that_fall_out_go_to_the_archive_and_can_be_found_there() {
+        let mut h = History::default();
+        for i in 0..=CAP {
+            h.record(&format!("https://site{i}.example/page"), &format!("Page {i}"), 1000 + i as u64);
+        }
+        assert_eq!(h.len(), CAP - CAP / 10);
+        let lines = h.take_retired().expect("the stalest tenth");
+        assert!(h.take_retired().is_none(), "given once");
+        let text = String::from_utf8(lines).unwrap();
+        assert_eq!(text.lines().count(), CAP / 10 + 1);
+        // The oldest page is no longer at hand, but in the archive.
+        assert!(h.recent("site0.example", 10).is_empty());
+        let (found, more) = archive::search(&text, "SITE0.example", &h.urls(), 0, 10);
+        assert_eq!(found.iter().map(|v| v.url.as_str()).collect::<Vec<_>>(), ["https://site0.example/page"]);
+        assert!(!more);
+        // Newest first, paged.
+        let (first, more) = archive::search(&text, "", &h.urls(), 0, 3);
+        assert!(more);
+        assert!(first[0].last > first[1].last && first[1].last > first[2].last);
+        let (next, _) = archive::search(&text, "", &h.urls(), 3, 3);
+        assert!(next[0].last < first[2].last);
+    }
+
+    #[test]
+    fn the_archive_gives_way_to_the_page_at_hand_and_shows_a_page_once() {
+        let older = r#"{"url":"https://a.example/","title":"A","visits":1,"last":10}"#;
+        let newer = r#"{"url":"https://a.example/","title":"A again","visits":2,"last":20}"#;
+        let other = r#"{"url":"https://b.example/","title":"B","visits":1,"last":15}"#;
+        let text = format!("{older}\n{other}\n{newer}\n{{\"url\":\"cut");
+        let none = std::collections::HashSet::new();
+        let (found, _) = archive::search(&text, "", &none, 0, 10);
+        assert_eq!(found.iter().map(|v| v.title.as_str()).collect::<Vec<_>>(), ["A again", "B"]);
+        let at_hand: std::collections::HashSet<&str> = ["https://a.example/"].into_iter().collect();
+        let (found, _) = archive::search(&text, "", &at_hand, 0, 10);
+        assert_eq!(found.iter().map(|v| v.title.as_str()).collect::<Vec<_>>(), ["B"]);
+    }
+
+    #[test]
+    fn clearing_reaches_the_archive_and_what_waits_for_it() {
+        let text = "{\"url\":\"https://a.example/\",\"title\":\"A\",\"visits\":1,\"last\":10}\n{\"url\":\"https://b.example/\",\"title\":\"B\",\"visits\":1,\"last\":30}\nbroken\n";
+        assert_eq!(archive::keep_only(text, |v| v.last < 20).lines().count(), 1);
+        assert_eq!(archive::keep_only(text, |v| v.url != "https://a.example/").lines().count(), 1);
+        let mut h = History::default();
+        for i in 0..=CAP {
+            h.record(&format!("https://site{i}.example/"), "", 1000 + i as u64);
+        }
+        h.clear();
+        assert!(h.take_retired().is_none(), "nothing cleared reaches the archive afterwards");
     }
 
     fn sample() -> History {

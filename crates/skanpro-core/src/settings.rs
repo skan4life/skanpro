@@ -48,6 +48,10 @@ pub struct ShieldSettings {
     pub enabled: bool,
     /// The extra YouTube watchdog (skips an ad that slipped past the rules).
     pub youtube_guard: bool,
+    /// Answer cookie boxes with "accept all" (D-143): the owner's choice of
+    /// 2026-12-09, for every site, on by default, and this switch to undo
+    /// it. SKANPro then agrees in the person's name to what the sites ask.
+    pub accept_cookies: bool,
     /// Switches for the groups of filter lists, by group id (Shield's
     /// catalog). A group missing here has its default.
     pub lists: BTreeMap<String, bool>,
@@ -59,7 +63,7 @@ pub struct ShieldSettings {
 
 impl Default for ShieldSettings {
     fn default() -> Self {
-        Self { enabled: true, youtube_guard: true, lists: BTreeMap::new(), allowlist: Vec::new(), diagnostics: true }
+        Self { enabled: true, youtube_guard: true, accept_cookies: true, lists: BTreeMap::new(), allowlist: Vec::new(), diagnostics: true }
     }
 }
 
@@ -258,8 +262,13 @@ pub struct Settings {
     pub pins_always: bool,
     /// Search engine id, see `omnibox::ENGINES`.
     pub search_engine: String,
-    /// Reopen the previous tabs at startup.
-    pub restore_session: bool,
+    /// Bring the tabs of the last time back at the start (they load when
+    /// they are shown). Off by default since the owner asked that closing
+    /// SKANPro end everything (D-140): the next start is one new tab, and
+    /// the tabs of the last time wait behind "Reopen closed tab". A new
+    /// name, so that a file that still holds the old switch
+    /// (`restore_session`, on by default until 0.4.6) does not keep it.
+    pub reopen_tabs: bool,
     /// Put background tabs to sleep to give memory back.
     pub sleep_tabs: bool,
     /// Minutes in the background before a tab's page is discarded.
@@ -277,6 +286,11 @@ pub struct Settings {
     /// service (the owner asked for it; the video's id goes to that
     /// service, which the switch's hint says).
     pub youtube_dislikes: bool,
+    /// When a server turns a page away because the cookies sent with it
+    /// grew too big (400 or 431), drop as few of that site's cookies as
+    /// it takes and load the page again (D-145): the cookies its scripts
+    /// set, biggest first; all of them only if the server still refuses.
+    pub fix_big_cookies: bool,
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
     pub passwords: PasswordSettings,
@@ -301,12 +315,13 @@ impl Default for Settings {
             top_follows_page: true,
             pins_always: false,
             search_engine: "google".into(),
-            restore_session: true,
+            reopen_tabs: false,
             sleep_tabs: true,
             discard_after_minutes: 30,
             mini_on_tab_switch: false,
             mini_button: true,
             youtube_dislikes: true,
+            fix_big_cookies: true,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
             passwords: PasswordSettings::default(),
@@ -425,6 +440,9 @@ mod tests {
         assert!(s.eyes_lively && s.sharp_site_icons);
         // Shortcuts shown unless he turns them off (2026-12-09 18:16).
         assert!(s.newtab_shortcuts);
+        // "nếu tắt thì tắt hết luôn, tại sao mấy tab tôi mở, khi đóng trình
+        // duyệt bật lên lại thì nó hiện lại?" (2026-12-09)
+        assert!(!s.reopen_tabs);
     }
 
     #[test]
@@ -436,6 +454,17 @@ mod tests {
         s.set("sharp_site_icons", json!(false)).unwrap();
         assert!(!s.eyes_lively && !s.sharp_site_icons);
         assert!(s.set("eyes_lively", json!("a bit")).is_err());
+    }
+
+    #[test]
+    fn the_tabs_of_the_last_time_stay_closed_also_for_a_file_with_the_old_switch_on() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small","restore_session":true}"#).unwrap();
+        assert!(!older.reopen_tabs);
+        assert_eq!(older.dock_size, DockSize::Small);
+        let mut s = Settings::default();
+        s.set("reopen_tabs", json!(true)).unwrap();
+        assert!(s.reopen_tabs);
+        assert!(s.set("restore_session", json!(true)).is_err(), "the old name is gone");
     }
 
     #[test]

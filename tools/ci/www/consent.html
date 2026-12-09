@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- Test page for the smoke tests: a cookie box of a kind DuckDuckGo's
+     autoconsent knows (its rule "cookiebot.be"), put in by script a moment
+     after the page, as consent managers do. SKANPro answers it with "accept
+     all" when that is on (D-143); the title says what was pressed. -->
+<meta charset="utf-8">
+<title>Consent: asked</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; }
+  #cbPopupWrap { position: fixed; left: 0; right: 0; bottom: 0; padding: 24px; background: #fff; border-top: 2px solid #446; }
+  #cbPopupWrap button { font-size: 17px; margin-right: 12px; padding: 8px 16px; }
+</style>
+<p style="margin:20px">A page with a cookie box.</p>
+<script>
+  setTimeout(function () {
+    document.body.insertAdjacentHTML('beforeend',
+      '<div id="cbPopupWrap" class="cb-popup--open">Hallo! Cookies? ' +
+      '<button id="cbRefuseTrigger">Only necessary</button><button id="cbAcceptTrigger">Accept all</button></div>');
+    var box = document.getElementById('cbPopupWrap');
+    document.getElementById('cbAcceptTrigger').onclick = function () { document.title = 'Consent: accepted'; box.remove(); };
+    document.getElementById('cbRefuseTrigger').onclick = function () { document.title = 'Consent: refused'; box.remove(); };
+  }, 400);
+</script>

@@ -2,9 +2,10 @@
 //!
 //! Nothing here touches a window or a webview. The app asks three
 //! questions (`engine::Shield`), keeps the lists fresh (`update`), and
-//! writes down what went wrong (`diag`).
+//! writes down what went wrong (`diag`). `consent` answers cookie boxes.
 
 pub mod catalog;
+pub mod consent;
 pub mod diag;
 pub mod engine;
 pub mod page;

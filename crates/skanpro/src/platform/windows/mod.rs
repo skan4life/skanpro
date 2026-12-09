@@ -1,5 +1,6 @@
 //! Windows (WebView2).
 
+mod cookies;
 mod extensions;
 mod files;
 mod frame;
@@ -11,6 +12,7 @@ mod procs;
 mod single;
 mod workers;
 
+pub use cookies::trim_cookies;
 pub use extensions::{add_extension, close_engine_window, enable_extension, engine_windows, list_extensions, remove_extension, watch_popup};
 pub use files::{clear_data, downloads_folder, has_file_dialogs, open_file, pick_folder, save_as, show_in_folder};
 pub use install::{
@@ -20,14 +22,14 @@ pub use install::{
 pub use secrets::{delete_passkey, load_vault_key, open_hello_settings, passkeys, store_vault_key, verify, SystemKeys};
 pub use menu::popup_menu;
 pub use overlay::Overlay;
-pub use procs::{main_frame_id, wait_for_exit};
+pub use procs::{main_frame_id, wait_for_engine, wait_for_exit};
 pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};
 use crate::platform::Asked;
 use crate::trace;
 use crate::waits::Waits;
-use crate::web::{FrameHook, Judge, Send, WebEvent, WorkerHook};
+use crate::web::{FrameHook, FrameScript, Judge, Send, WebEvent, WorkerHook};
 use crate::UserEvent;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use skanpro_core::clicks::{self, MouseButton, Press};
@@ -50,7 +52,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2EnvironmentOptions, ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PROCESS_FAILED_KIND,
+    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2EnvironmentOptions, ICoreWebView2Frame2, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2_4, ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PROCESS_FAILED_KIND,
     COREWEBVIEW2_PROCESS_FAILED_REASON,
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -60,7 +62,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, CoreWebView2CustomSchemeRegistration, CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContainsFullScreenElementChangedEventHandler,
-    CapturePreviewCompletedHandler, ContentLoadingEventHandler, ContextMenuRequestedEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    CapturePreviewCompletedHandler, ContentLoadingEventHandler, ContextMenuRequestedEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler, FrameCreatedEventHandler, FrameDOMContentLoadedEventHandler, FrameNavigationStartingEventHandler, GetFaviconCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, ProcessFailedEventHandler, SetPermissionStateCompletedHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
     WebResourceResponseReceivedEventHandler, WindowCloseRequestedEventHandler, ZoomFactorChangedEventHandler,
 };
@@ -96,6 +98,9 @@ pub struct Engine {
     workers: Rc<workers::Watch>,
     /// How many views have been made.
     views: Cell<u32>,
+    /// The engine's main process, once a view has said which it is (0
+    /// until then): SKANPro waits for it to end when it closes (D-140).
+    browser: Cell<u32>,
     /// The sites that may start sound by themselves, as origins.
     sound: Vec<String>,
     downloads: Rc<files::Downloads>,
@@ -117,6 +122,7 @@ impl Engine {
             incognito,
             workers: workers::Watch::new(worker_stopped),
             views: Cell::new(0),
+            browser: Cell::new(0),
             sound,
             downloads: files::Downloads::new(downloads),
             language: RefCell::new(None),
@@ -150,6 +156,11 @@ impl Engine {
                 None
             }
         }
+    }
+
+    /// The engine's main process, once a view has been made.
+    pub fn browser_pid(&self) -> Option<u32> {
+        Some(self.browser.get()).filter(|pid| *pid != 0)
     }
 
     /// The engine's version (`143.0.3650.75`), once it runs.
@@ -415,6 +426,19 @@ pub fn process_age() -> Option<Duration> {
 
 pub fn init() {}
 
+/// The process ends now, at once: everything is written by then, and
+/// nothing a library might wait for as a process unwinds (its threads
+/// stopped, its libraries told one by one) is to keep SKANPro alive
+/// (`ending`, D-140).
+pub fn end_now() -> ! {
+    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    // SAFETY: this process, ending itself.
+    unsafe {
+        let _ = TerminateProcess(GetCurrentProcess(), 0);
+    }
+    std::process::exit(0)
+}
+
 pub fn pump() {}
 
 pub fn idle_wait() -> Option<Duration> {
@@ -668,6 +692,17 @@ unsafe fn serve_pages(webview: &WebView) -> windows::core::Result<()> {
 pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &Rc<ViewState>, on_frame: FrameHook) {
     let _ = engine.environment.set(webview.environment());
     engine.views.set(engine.views.get() + 1);
+    if engine.browser.get() == 0 {
+        let mut pid = 0u32;
+        if unsafe { webview.controller().CoreWebView2().and_then(|core| core.BrowserProcessId(&mut pid)) }.is_ok() && pid != 0 {
+            engine.browser.set(pid);
+            // Whose child it is says whether Windows counts it as SKANPro's
+            // (an engine left over by a SKANPro that has ended is nobody's).
+            if trace::on() {
+                trace::note(&format!("engine-process\t{pid}\t{}", procs::parent_of(pid).map_or(-1, i64::from)));
+            }
+        }
+    }
     state.number.set(engine.views.get());
     if trace::on() {
         trace::note(&format!("view\t{}", state.number.get()));
@@ -825,6 +860,7 @@ fn kind_of(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> Option<Kind> {
 /// Shield's part, the journeys: where the tab is going, and every frame
 /// that sets off, which is told to `on_frame`.
 unsafe fn follow(webview: &WebView, state: &Rc<ViewState>, on_frame: FrameHook) -> windows::core::Result<()> {
+    let FrameHook { starting: on_frame, loaded } = on_frame;
     unsafe {
         let core = webview.controller().CoreWebView2()?;
         *state.core.borrow_mut() = Some(core.clone());
@@ -922,6 +958,52 @@ unsafe fn follow(webview: &WebView, state: &Rc<ViewState>, on_frame: FrameHook) 
                     frames.push_back(without_fragment(&uri).to_string());
                 }
                 on_frame(&uri);
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        // Each frame of the page itself, once its document is there, may
+        // get script of its own: a cookie box that lives in a frame of its
+        // own site is answered in there (D-148). Its address is the one it
+        // last set off for.
+        let loaded: Rc<FrameScript> = Rc::from(loaded);
+        core.cast::<ICoreWebView2_4>()?.add_FrameCreated(
+            &FrameCreatedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let Ok(frame) = args.Frame()?.cast::<ICoreWebView2Frame2>() else { return Ok(()) };
+                let address = Rc::new(RefCell::new(String::new()));
+                let mut token = 0i64;
+                let heard = address.clone();
+                frame.add_NavigationStarting(
+                    &FrameNavigationStartingEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut uri = PWSTR::null();
+                        args.Uri(&mut uri)?;
+                        *heard.borrow_mut() = take_pwstr(uri);
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                let asking = loaded.clone();
+                frame.add_DOMContentLoaded(
+                    &FrameDOMContentLoadedEventHandler::create(Box::new(move |frame, _| {
+                        let Some(frame) = frame.and_then(|frame| frame.cast::<ICoreWebView2Frame2>().ok()) else { return Ok(()) };
+                        // Nothing of ours stays borrowed while the app is asked.
+                        let url = address.borrow().clone();
+                        let Some(script) = asking(&url) else { return Ok(()) };
+                        let began = Instant::now();
+                        let ran = ExecuteScriptCompletedHandler::create(Box::new(move |result, _| {
+                            if trace::on() {
+                                trace::note(&format!("frame-script\t{}\t{:.1}", if result.is_ok() { "ran" } else { "failed" }, began.elapsed().as_secs_f64() * 1000.0));
+                            }
+                            Ok(())
+                        }));
+                        frame.ExecuteScript(&HSTRING::from(script), &ran)?;
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
                 Ok(())
             })),
             &mut token,
@@ -1167,6 +1249,38 @@ unsafe fn hook(webview: &WebView, send: &Send, state: &Rc<ViewState>) -> windows
                 if !status.WasKeyDown.as_bool() {
                     on_key(WebEvent::Command(command));
                 }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        // A page the server turned away in a way that may mean that the
+        // cookies sent with it grew too big (D-145).
+        let on_refused = send.clone();
+        core.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |core, args| {
+                let (Some(core), Some(args)) = (core, args) else { return Ok(()) };
+                let Ok(args) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() else { return Ok(()) };
+                let mut status = 0i32;
+                args.HttpStatusCode(&mut status)?;
+                if !u16::try_from(status).is_ok_and(skanpro_core::cookie_fix::may_be_too_big) {
+                    return Ok(());
+                }
+                let mut uri = PWSTR::null();
+                core.Source(&mut uri)?;
+                let (url, status) = (take_pwstr(uri), status as u16);
+                // 431 says it itself; a 400 may, in the server's page.
+                if status == 431 {
+                    on_refused(WebEvent::Refused { url, status, said: true });
+                    return Ok(());
+                }
+                let telling = on_refused.clone();
+                let read = ExecuteScriptCompletedHandler::create(Box::new(move |result, text| {
+                    let said = result.is_ok() && skanpro_core::cookie_fix::speaks_of_headers(&text);
+                    telling(WebEvent::Refused { url, status, said });
+                    Ok(())
+                }));
+                core.ExecuteScript(&HSTRING::from("(document.title + ' ' + (document.body ? document.body.innerText.slice(0, 600) : ''))"), &read)?;
                 Ok(())
             })),
             &mut token,

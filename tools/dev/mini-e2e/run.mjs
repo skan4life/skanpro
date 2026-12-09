@@ -307,6 +307,45 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.close();
 }
 
+// The dislike count goes to the button in sight (D-141). YouTube keeps
+// pages it has shown in the document, hidden, each with a dislike button: a
+// short seen on the way comes first in the document, and the count once went
+// there and never showed again.
+{
+  const hiddenShort = '<ytd-shorts hidden style="display:none"><ytd-reel-video-renderer is-active><dislike-button-view-model><button class="yt-spec-button-shape-next yt-spec-button-shape-next--icon-button">x</button></dislike-button-view-model></ytd-reel-video-renderer></ytd-shorts>';
+  // Today's names of YouTube's button parts, and the like button's words
+  // beside the dislike button, as the shape to copy.
+  const watch = '<ytd-watch-flexy video-id="dQw4w9WgXcQ"><ytd-watch-metadata><segmented-like-dislike-button-view-model><like-button-view-model><button class="ytSpecButtonShapeNextHost"><div class="ytSpecButtonShapeNextButtonTextContent">9K</div></button></like-button-view-model>' +
+    '<dislike-button-view-model><button id="dis" class="ytSpecButtonShapeNextHost ytSpecButtonShapeNextIconButton"><svg width="20" height="20"></svg></button></dislike-button-view-model></segmented-like-dislike-button-view-model></ytd-watch-metadata></ytd-watch-flexy>';
+  const p = await open(hiddenShort + watch, { ready: 'true', at: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  await p.value("window.__skanproDislikes('dQw4w9WgXcQ', 4321), true");
+  await p.page.waitForTimeout(100);
+  const inSight = "Array.from(document.querySelectorAll('[data-skanpro=dislikes]')).filter(e => e.getClientRects().length).map(e => e.textContent).join('|')";
+  check('the dislike count goes beside the dislike button in sight, not a hidden short\'s', (await p.value(inSight)) === '4.3K' && (await p.value("document.querySelector('ytd-shorts button').textContent")) === 'x', [await p.value(inSight), await p.value("document.querySelector('ytd-shorts').innerHTML")]);
+  check('... in a place shaped like the like button\'s words, with today\'s names', await p.value("(() => { const b = document.getElementById('dis'), el = b.querySelector('[data-skanpro=dislikes]'); return el.className === 'ytSpecButtonShapeNextButtonTextContent' && b.classList.contains('ytSpecButtonShapeNextIconLeading') && !b.classList.contains('ytSpecButtonShapeNextIconButton'); })()"), await p.value("document.getElementById('dis').outerHTML"));
+  check('... and tells the browser it is shown', (await p.said()).some(m => m.t === 'dislikes.shown' && m.id === 'dQw4w9WgXcQ'), await p.said());
+  // YouTube makes its buttons anew: the count comes back by itself.
+  await p.value("document.querySelector('[data-skanpro=dislikes]').remove(), true");
+  await p.page.waitForTimeout(1800);
+  check('when YouTube takes it away, the count is back within two seconds', (await p.value(inSight)) === '4.3K', await p.value("document.getElementById('dis').outerHTML"));
+  // A video of another page in sight is not this video's.
+  await p.value("document.querySelector('ytd-watch-flexy').setAttribute('video-id', 'aaaaaaaaaaa'), document.querySelector('[data-skanpro=dislikes]').remove(), true");
+  await p.page.waitForTimeout(1800);
+  check('... but not beside the button of another video', (await p.value(inSight)) === '', await p.value(inSight));
+  // The next video in the same page (YouTube keeps the watch page and its
+  // buttons): the count of the video before goes at once, the new one is
+  // asked for.
+  await p.value("document.querySelector('ytd-watch-flexy').setAttribute('video-id', 'dQw4w9WgXcQ'), true");
+  await p.page.waitForTimeout(1800);
+  const before = await p.value(inSight);
+  await p.value("history.pushState({}, '', '/watch?v=bbbbbbbbbbb'), document.querySelector('ytd-watch-flexy').setAttribute('video-id', 'bbbbbbbbbbb'), dispatchEvent(new Event('yt-navigate-finish')), true");
+  check('the next video in the same page: the count of the one before goes at once', before === '4.3K' && (await p.value(inSight)) === '', [before, await p.value(inSight)]);
+  check('... and the next one\'s is asked for', (await p.said()).some(m => m.t === 'dislikes' && m.id === 'bbbbbbbbbbb'), await p.said());
+  await p.value("window.__skanproDislikes('bbbbbbbbbbb', 77), true");
+  check('... and shown when it comes', (await p.value(inSight)) === '77', await p.value(inSight));
+  await p.close();
+}
+
 // ----- what pages tell the browser about the dock (D-070) -----
 {
   const p = await open(`<div style="height:4000px">long</div><input id="chat" style="position:fixed;bottom:12px;left:20px;width:400px">`, { ready: 'true' });

@@ -39,8 +39,12 @@ impl Session {
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let text = serde_json::to_string(self).map_err(std::io::Error::other)?;
-        crate::paths::write_atomic(path, text.as_bytes())
+        crate::paths::write_atomic(path, &self.bytes())
+    }
+
+    /// The file's content.
+    pub fn bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).unwrap_or_default()
     }
 }
 

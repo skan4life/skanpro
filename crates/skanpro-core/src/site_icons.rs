@@ -66,13 +66,21 @@ impl SiteIcons {
     }
 
     pub fn save_if_dirty(&mut self, path: &Path) -> std::io::Result<()> {
-        if !self.dirty {
-            return Ok(());
+        match self.to_save() {
+            Some(bytes) => crate::paths::write_atomic(path, &bytes),
+            None => Ok(()),
         }
-        let text = serde_json::to_string(&self.map).map_err(std::io::Error::other)?;
-        crate::paths::write_atomic(path, text.as_bytes())?;
+    }
+
+    /// The file's new content if anything changed since the last time it
+    /// was asked for, for the writer thread (D-142).
+    pub fn to_save(&mut self) -> Option<Vec<u8>> {
+        if !self.dirty {
+            return None;
+        }
+        let bytes = serde_json::to_vec(&self.map).ok()?;
         self.dirty = false;
-        Ok(())
+        Some(bytes)
     }
 
     /// A site showed this icon. Seeing the same icon again only refreshes

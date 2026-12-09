@@ -85,6 +85,11 @@ pub enum WebEvent {
     /// own menu (D-089), until `TabHost::finish_menu`.
     #[cfg_attr(not(windows), allow(dead_code))]
     Menu(Box<crate::menus::PageMenu>),
+    /// The server answered the page with 400 or 431, which may mean that
+    /// the cookies sent with it grew too big (D-145). `url` is the page's;
+    /// `said`: the answer itself speaks of headers or cookies.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Refused { url: String, status: u16, said: bool },
 }
 
 /// What happens in an extension's window (D-079).
@@ -181,9 +186,18 @@ pub type Send = Rc<dyn Fn(WebEvent)>;
 /// to no view).
 pub type Judge = Box<dyn Fn(&str, Kind, Option<&str>) -> Verdict>;
 
-/// Told that a frame inside a view's page is setting off for an address,
-/// where the engine says so.
-pub type FrameHook = Box<dyn Fn(&str)>;
+/// Told of the frames inside a view's page, where the engine says so:
+/// `starting`, that one is setting off for an address; `loaded`, that the
+/// document at an address is there in one, and the answer is script to run
+/// in that frame, if any.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct FrameHook {
+    pub starting: Box<dyn Fn(&str)>,
+    pub loaded: Box<FrameScript>,
+}
+
+/// Given a frame's address, the script to run in it, if any.
+pub type FrameScript = dyn Fn(&str) -> Option<String>;
 
 /// Told of a service worker that hung while starting and was stopped for
 /// it: the address of its script, and for how long it had been starting.
@@ -557,10 +571,23 @@ impl Maker {
                 verdict
             }
         });
-        let on_frame: FrameHook = Box::new({
-            let (shield, shared) = (self.shield.clone(), shared.clone());
-            move |url| shared.heading_for(&shield, url, Some(false))
-        });
+        let on_frame = FrameHook {
+            starting: Box::new({
+                let (shield, shared) = (self.shield.clone(), shared.clone());
+                move |url| shared.heading_for(&shield, url, Some(false))
+            }),
+            // A cookie box in a frame of its own (D-148).
+            loaded: Box::new({
+                let (shield, shared) = (self.shield.clone(), shared.clone());
+                move |url| {
+                    let script = shield.frame_consent(&shared.shield, url)?;
+                    if trace::on() {
+                        trace::note(&format!("consent-frame\t{}\t{}", host_of(url).unwrap_or_default(), script.len()));
+                    }
+                    Some(script)
+                }
+            }),
+        };
         platform::webview_created(&webview, &self.engine, &send, &shared.platform, on_frame);
         let mut view = View { webview, shared, judge: None };
         match start {
@@ -693,6 +720,11 @@ impl TabHost {
         }
     }
 
+    /// The engine's main process, where it is one of its own (Windows).
+    pub fn engine_pid(&self) -> Option<u32> {
+        self.maker.engine.browser_pid()
+    }
+
     /// The engine's version, once it runs.
     pub fn engine_version(&self) -> Option<String> {
         self.maker.engine.version()
@@ -813,6 +845,14 @@ impl TabHost {
 
     /// What a tab's page shows now, as a PNG in its view's pixels; empty
     /// when it cannot be had (D-089).
+    /// Drop the cookies of a tab's page that `step` calls for (D-145).
+    pub fn trim_cookies(&self, id: TabId, url: &str, step: skanpro_core::cookie_fix::Step, said: bool, done: Box<dyn FnOnce(Option<skanpro_core::cookie_fix::Trimmed>)>) {
+        match self.views.get(&id) {
+            Some(view) => platform::trim_cookies(&view.webview, url, step, said, done),
+            None => done(None),
+        }
+    }
+
     pub fn capture(&self, id: TabId, done: Box<dyn FnOnce(Vec<u8>)>) {
         match self.views.get(&id) {
             Some(view) => platform::capture(&view.webview, done),

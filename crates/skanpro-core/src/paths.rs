@@ -35,6 +35,11 @@ impl DataDirs {
     pub fn history(&self) -> PathBuf {
         self.root.join("history.json")
     }
+    /// The pages that fell out of the history, kept for the history page
+    /// (D-146).
+    pub fn history_archive(&self) -> PathBuf {
+        self.root.join("history-archive.jsonl")
+    }
     /// The engine's own profile (cookies, cache, site storage).
     pub fn webview(&self) -> PathBuf {
         self.root.join("webview")

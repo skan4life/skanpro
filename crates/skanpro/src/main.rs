@@ -7,6 +7,7 @@ mod app;
 mod bigicon;
 mod dislikes;
 mod download;
+mod ending;
 mod ext;
 mod incognito;
 mod instance;
@@ -75,6 +76,12 @@ pub enum UserEvent {
     SavedAs(u64, Option<PathBuf>),
     /// The engine is done clearing its data, and whether it could.
     Cleared(bool),
+    /// The engine dropped a refused page's cookies, or could not say which
+    /// it sends (D-145).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    CookiesTrimmed(TabId, app::cookies::Asked, Option<skanpro_core::cookie_fix::Trimmed>),
+    /// The history page's search, looked up in the archive too (D-146).
+    HistoryFound(TabId, app::archive::Found),
     /// Finished downloads whose files are no longer where they were saved
     /// (looked for away from the main thread: a disk may be asleep).
     Missing(Vec<u64>),
@@ -269,6 +276,10 @@ impl Args {
     }
 }
 
+/// How long a start waits at most for the engine of the SKANPro before it
+/// to end (D-144).
+const ENGINE_LEFT_WAIT: Duration = Duration::from_secs(5);
+
 fn main() {
     // Time is counted from when the system started the program, where it
     // says when that was; otherwise from here.
@@ -337,13 +348,14 @@ fn main() {
         let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
         let mut app = app::App::new(args, dirs.clone(), event_loop.create_proxy());
         let result = event_loop.run_app(&mut app);
+        ending::reached(ending::LOOP_ENDED);
         drop(app);
         incognito::remove(&dirs.root);
         if let Err(error) = result {
             eprintln!("skanpro: {error}");
             std::process::exit(1);
         }
-        return;
+        ending::now();
     }
     // One SKANPro per profile. If another one has this profile, it takes
     // what this start was asked to open, and this start is over.
@@ -360,6 +372,12 @@ fn main() {
         trace::note("handed-over");
         return;
     }
+    // The engine of the SKANPro that had this profile until a moment ago
+    // may still be on its way out (D-144).
+    let waited = update::wait_for_engine(&dirs.webview(), ENGINE_LEFT_WAIT);
+    if waited >= Duration::from_millis(50) {
+        trace::note(&format!("engine-left-over\t{}", waited.as_millis()));
+    }
     // What an update left to do, before Shield reads its pack.
     if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)) {
         if let Some(from) = update::finish(&dir) {
@@ -371,10 +389,14 @@ fn main() {
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
     platform::listen(&name, event_loop.create_proxy());
     let mut app = app::App::new(args, dirs, event_loop.create_proxy());
-    if let Err(error) = event_loop.run_app(&mut app) {
+    let result = event_loop.run_app(&mut app);
+    ending::reached(ending::LOOP_ENDED);
+    drop(app);
+    if let Err(error) = result {
         eprintln!("skanpro: {error}");
         std::process::exit(1);
     }
+    ending::now();
 }
 
 #[cfg(test)]

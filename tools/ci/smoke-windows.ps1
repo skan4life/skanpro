@@ -148,7 +148,10 @@ function Near($colour, $want, $by) {
 }
 # The top bar's empty stretch, and the dock's pill just left of the first tab.
 function BarColour { $gap = Gap; ColourAt $gap[0] 30 }
-function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; ColourAt ($t[0] - 2) ($t[1] + $t[3] / 2) }
+# The dock's pill between the last tab and the new tab button: left of the
+# first tab lies the shadow of that tab when it is the one in front (runs 52
+# and 55, where it was the only one).
+function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; $g = $script:tiles[-1].Groups; ColourAt ([double]$g[1].Value + [double]$g[3].Value + 8) ($t[1] + $t[3] / 2) }
 function DoubleClick($x, $y) {
     Hover $x $y
     foreach ($i in 1..2) { [Native]::Down(); Start-Sleep -Milliseconds 40; [Native]::Up(); Start-Sleep -Milliseconds 60 }
@@ -223,6 +226,14 @@ function Lines($kind) {
 }
 # How many pages have finished loading since the app started.
 function Loads { @(Lines "load-finished").Count }
+# The engine's processes that serve a profile: their command lines name
+# its folder. The main one is the one without a --type.
+function EngineOf($folder) {
+    $mark = [regex]::Escape($folder)
+    @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction Ignore | Where-Object { $_.CommandLine -and $_.CommandLine -match $mark })
+}
+function EngineMain($folder) { @(EngineOf $folder | Where-Object { $_.CommandLine -notmatch '--type=' }) }
+function EngineSaid($folder) { (@(EngineOf $folder) | ForEach-Object { "$($_.ProcessId) (parent $($_.ParentProcessId)$(if ($_.CommandLine -notmatch '--type=') { ', main' }))" }) -join ', ' }
 
 # ----- Shield -----
 # tools\ci\www\shield.html says in its title what Shield did to it, one
@@ -325,6 +336,7 @@ $up = WaitFor 15 { Served "$site/opener.html" }
 Check "the test pages are served" $up
 Check "... on the addresses of the other test sites too" ((Served "$site2/shield.html") -and (Served "$site3/shield.html") -and (Served "$site4/shield.html") -and (Served "$site5/shield.html") -and (Served "$site6/shield.html") -and (Served "$site7/shield.html"))
 Check "Shield's data pack is beside the program" (Test-Path "out\shield\resources.json")
+Check "... with what answers cookie boxes (D-143)" ((Test-Path "out\shield\consent\engine.js") -and (Test-Path "out\shield\consent\rules.json") -and (Test-Path "out\shield\consent\LICENSE"))
 # Asking before the server was up has left errors behind that are none.
 $Error.Clear()
 # Nothing else on the screen: what shows around our window is the desktop.
@@ -624,21 +636,46 @@ $last = Rect
 Shot "10-before-close"
 Memory "memory, one small page open:"
 $close = Center (Part "close")
+$engineBefore = EngineSaid $script:folder
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
 Click $close[0] $close[1]
 Check "our close button closes the browser" (WaitFor 8 { $script:p.HasExited }) (State)
+$closing = $clock.ElapsedMilliseconds
+$leftAfter = EngineSaid $script:folder
 if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
+# Closing ends everything (D-140): by the time SKANPro's own process has
+# gone, so have the engine's, and nothing of it runs on.
+Check "... and when it has gone, none of its engine's processes is left" ($leftAfter -eq "") "left: $leftAfter; before the close: $engineBefore; the app said: $((Lines 'engine-ended') -join '; ')"
+Say "note: the close took $closing ms to the end of SKANPro's process, by this script's clock (it looks every 200 ms); the app said: $((Lines 'engine-ended') -join '; ')"
 
-# ===== 2. A second start: everything comes back, plus a page from the command line =====
+# ===== 2. A second start, straight after: one new tab, plus a page from the command line =====
 Launch "trace2" @("https://example.com")
 Check "starts again" (WaitFor 20 { Traced "window-shown" })
 Check "the address on the command line loads" (WaitFor 40 { Traced "load-finished`thttps://example.com" })
 Start-Sleep -Seconds 2
 $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
 Check "the window is where it was, and as big" ((Rect) -eq $last) "was $last, is $(Rect)"
-Check "the tab came back, with the new one next to it" ((Tabs) -eq "2 1") (State)
+# The tabs of the last time do not come back by themselves (D-140)...
+Check "the tab of the last time stays closed: only the page asked for is open" ((Tabs) -eq "1 0") (State)
+# ... and the engine is this SKANPro's own: Windows' Task Manager counts an
+# engine under the program that started it, and one left over from the
+# SKANPro before is nobody's ("WebView2 Manager").
+$main = @(EngineMain $script:folder)
+Check "... and the engine is this SKANPro's own: its main process was started by this one" (($main.Count -eq 1) -and ($main[0].ParentProcessId -eq $script:p.Id)) "SKANPro $($script:p.Id); engine: $(EngineSaid $script:folder); the app said: $((Lines 'engine-process') -join '; ') / $((Lines 'engine-left-over') -join '; ')"
 Note "second start"
 Shot "11-second-start"
-Memory "memory, example.com + one tab asleep:"
+Memory "memory, example.com only:"
+# What Windows' Task Manager makes of it, for a person to look at.
+$tm = Start-Process taskmgr -PassThru -ErrorAction Ignore
+Start-Sleep -Seconds 5
+Shot "11-task-manager"
+if ($tm) { Stop-Process -Id $tm.Id -Force -ErrorAction Ignore }
+Start-Sleep -Seconds 1
+# The tab of the last time waits behind "Reopen closed tab".
+ClickPage
+Ctrl "L"
+[Native]::Press([byte[]]@(0x11, 0x10), [byte][char]'T'); Start-Sleep -Milliseconds 300
+Check "... and Ctrl+Shift+T brings it back" (WaitFor 5 { (TabCount) -eq 2 }) (State)
 Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction Ignore | ForEach-Object { Say "WebView2 runtime $($_.pv)" }
 ClickPage
 $gap = Gap
@@ -664,10 +701,15 @@ if (-not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force }
 # ===== 4. Keys that arrive all at once, and Alt on its own =====
 # Macro keys, on-screen keyboards and password managers hand Windows a whole
 # chord or a whole word in one go.
+# (The SKANPro before was ended by force a moment ago: its engine may still
+# be on its way out, and this start waits for it, D-144.)
+$leftOver = EngineSaid $script:folder
 Launch "trace4" @("--window-size", "900x620", "$site/opener.html")
 [void](WaitFor 30 { Traced "load-finished`t$site/opener.html" })
 Start-Sleep -Seconds 2
 $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+$main = @(EngineMain $script:folder)
+Check "after a SKANPro ended by force, the next one still gets an engine of its own" (($main.Count -eq 1) -and ($main[0].ParentProcessId -eq $script:p.Id)) "left over at the start: $leftOver; SKANPro $($script:p.Id); engine: $(EngineSaid $script:folder); the app said: $((Lines 'engine-left-over') -join '; ')"
 $gap = Gap; Click $gap[0] $gap[1]
 ClickPage
 [void](WaitFor 3 { & $InPage })
@@ -797,7 +839,15 @@ $close = Center (Part "close")
 Click $close[0] $close[1]
 Launch "again-next" @("--window-size", "900x620")
 Check "a start right after the browser was closed is a browser again" (WaitFor 25 { Traced "window-shown" })
-Check "... with the tabs that were open" (WaitFor 10 { (Tabs) -like "4 *" }) (State)
+# Closing ended everything (D-140): the start is one new tab, and the four
+# tabs of the last time wait behind "Reopen closed tab".
+Check "... with one new tab, the tabs of the last time put away" (WaitFor 10 { (Tabs) -like "1 *" }) (State)
+# The window is a new one (the clicks went to the old one's place before).
+$script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+ClickPage
+Ctrl "L"
+[Native]::Press([byte[]]@(0x11, 0x10), [byte][char]'T'); Start-Sleep -Milliseconds 300
+Check "... which Ctrl+Shift+T brings back" (WaitFor 5 { (TabCount) -eq 2 }) (State)
 Say "--- that start, by the app's clock (ms) ---"
 Startup "again-next.txt"
 StopApp
@@ -928,6 +978,33 @@ Check "nothing was let go before the engine had confirmed its script" (-not (Tra
 Say "note: the engine confirmed scripts after (ms): $((Lines 'shield-script-ready') -join ', '); what waited for that: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 Say "note: scripts sent after a page: $((Lines 'shield-script-late') -join '; ')"
 Say "note: what workers asked for: $((Lines 'worker-request') -join '; ')"
+# A cookie box of a kind the consent engine knows, put in by the page's
+# script a moment after it loads: answered "accept all" for the person, as
+# he chose (D-143), and only the rule of that box brought into the page.
+$before = @(Lines "consent-engine").Count
+Go "$site2/consent.html"
+Check "a cookie box is answered with 'accept all' by itself" (WaitFor 10 { (Title) -eq "Consent: accepted - SKANPro" }) "$(State); the app: engine $((Lines 'consent-engine') -join '; '), found $((Lines 'consent-found') -join '; '), done $((Lines 'consent-done') -join '; ')"
+Check "... by the rule of that box alone, and the page said so" ((@(Lines "consent-engine").Count -eq $before + 1) -and ((Last "consent-engine") -like "1 *") -and (Traced "consent-done`tcookiebot.be`tok")) "engine: $((Lines 'consent-engine') -join '; '); done: $((Lines 'consent-done') -join '; ')"
+Shot "15b-cookie-box-answered"
+# A page without a box gets nothing of it.
+$before = @(Lines "consent-engine").Count
+ShieldVisit "$site3/shield.html"
+Check "... and a page without one does not get the engine" (@(Lines "consent-engine").Count -eq $before) "engine: $((Lines 'consent-engine') -join '; ')"
+# A box that lives in a frame of another site, as Sourcepoint's does on
+# many big news sites: nothing in the page shows its marks, so the app
+# knows the frame by its address and answers the box in there (D-148).
+$before = @(Lines "consent-frame").Count
+Go "$site2/consent-frame.html"
+Check "a cookie box in a frame of another site (Sourcepoint's) is answered with 'accept all' too" (WaitFor 12 { (Title) -eq "Consent frame: accepted - SKANPro" }) "$(State); frames: $((Lines 'consent-frame') -join '; '); ran: $((Lines 'frame-script') -join '; ')"
+Check "... with the engine brought into that frame alone" ((@(Lines "consent-frame").Count -eq $before + 1) -and ((Last "consent-frame") -like "127.0.0.5 *") -and ((Last "frame-script") -like "ran *")) "frames: $((Lines 'consent-frame') -join '; '); ran: $((Lines 'frame-script') -join '; ')"
+Shot "15c-cookie-box-in-frame"
+# A site whose own script piles up cookies until its server turns the page
+# away, as nginx does past 8 KB (tools\ci\serve.py): SKANPro drops the
+# biggest of the cookies the script set, loads the page again, and the
+# sign-in (a cookie only the server sees) stays (D-145).
+Go "$site4/cookies/signin"
+Check "a page refused for its piled-up cookies loads again by itself" (WaitFor 15 { (Title) -eq "Cookies: fine, signed in - SKANPro" }) "$(State); refused: $((Lines 'refused') -join '; '); trimmed: $((Lines 'cookie-fix') -join '; ')"
+Check "... with as few cookies dropped as it took, the sign-in kept" (((Lines 'refused') -contains "refused 400 says why") -and ((Last "cookie-fix") -match '^1 \d+ (\d+) ([1-9]\d*) 0$') -and ([int]$Matches[1] -le 4096)) "refused: $((Lines 'refused') -join '; '); trimmed: $((Lines 'cookie-fix') -join '; ')"
 StopApp
 
 # A tab's very first journey that ends somewhere else than it set off for.
@@ -1010,7 +1087,7 @@ StopApp
 # Paused on a site: nothing is done to its pages, their frames and their
 # workers. As a frame of some other site's page it is filtered like the rest
 # of that page.
-Settings '{"shield":{"allowlist":["127.0.0.2"]}}'
+Settings '{"shield":{"allowlist":["127.0.0.2"],"accept_cookies":false}}'
 StartApp "shield2" @("--window-size", "900x620", "$site2/shield.html")
 [void](WaitFor 40 $ShieldSaid)
 Check "a paused site is left alone, its frames and its workers too" (ShieldIs $Untouched) (State)
@@ -1025,6 +1102,13 @@ ShieldVisit "$site4/shield.html"
 Say "note: with a site paused, a third site: $(Title)"
 ShieldVisit "$site3/shield.html"
 Say "note: ... and the second site again: $(Title)"
+# With the switch off (set above), the box stays for the person.
+Go "$site3/consent.html"
+Start-Sleep -Seconds 4
+Check "with 'Answer cookie boxes' off, the box stays unanswered" ((Title) -eq "Consent: asked - SKANPro" -and @(Lines "consent-engine").Count -eq 0) "$(State); engine: $((Lines 'consent-engine') -join '; ')"
+Go "$site3/consent-frame.html"
+Start-Sleep -Seconds 3
+Check "... and so does a box in a frame" ((Title) -eq "Consent frame: asked - SKANPro" -and @(Lines "consent-frame").Count -eq 0) "$(State); frames: $((Lines 'consent-frame') -join '; ')"
 Say "note: what workers asked for in this run: $((Lines 'worker-request') -join '; ')"
 Say "note: scripts in this run: confirmed after (ms) $((Lines 'shield-script-ready') -join ', '); waited: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 StopApp
@@ -2160,7 +2244,7 @@ $script:folder = $data
 $script:folder = Join-Path $PWD "ci-data-wallpaper"
 New-Item -ItemType Directory -Force $script:folder | Out-Null
 function PictureSaid { "the app said: $(@((Lines 'wallpaper-on') + (Lines 'wallpaper-daily') + (Lines 'wallpaper-failed') + (Lines 'wallpaper-shown') + (Lines 'wallpaper-none') + (Lines 'wallpaper-drawn')) -join '; ')" }
-Settings '{"wallpaper":"daily","restore_session":false}'
+Settings '{"wallpaper":"daily","reopen_tabs":false}'
 StartApp "wallpaper" @("--window-size", "1100x700", "--wallpaper-feed", "$site/wallpaper/feed")
 Check "the day's picture is fetched once it is chosen" (WaitFor 15 { Traced "`twallpaper-daily`t20261208`t57834$" }) (PictureSaid)
 Check "... and the new tab page draws it, served through the engine's own scheme" (WaitFor 10 { Traced "`twallpaper-drawn`t1920$" }) (PictureSaid)
@@ -2173,7 +2257,7 @@ Start-Sleep -Seconds 5
 Check "... and the feed is not asked again so soon" (-not (Traced "`twallpaper-(daily|same|failed)`t")) (PictureSaid)
 StopApp
 Copy-Item "tools\ci\www\wallpaper.jpg" (Join-Path $script:folder "wallpaper\own.jpg")
-Settings '{"wallpaper":"own","restore_session":false}'
+Settings '{"wallpaper":"own","reopen_tabs":false}'
 StartApp "wallpaper-own" @("--window-size", "1100x700")
 Check "one's own picture is drawn on the new tab page" (WaitFor 15 { Traced "`twallpaper-drawn`t1920$" }) (PictureSaid)
 StopApp
@@ -2186,6 +2270,16 @@ $script:folder = $data
 # and the notes are for reading.
 $script:folder = Join-Path $PWD "ci-data-live"
 $script:updates = $true
+# A history as full as SKANPro keeps one (5000 pages): what writing it costs
+# on a real Windows, and that the window no longer waits for it (D-142).
+New-Item -ItemType Directory -Force $script:folder | Out-Null
+$full = [System.Text.StringBuilder]::new('{"visits":[')
+for ($i = 0; $i -lt 5000; $i++) {
+    if ($i) { [void]$full.Append(',') }
+    [void]$full.Append("{""url"":""https://www.example$($i % 400).com/some/path/to/article-${i}?ref=front"",""title"":""An article title of a typical length, number $i - Example site"",""visits"":1,""last"":$(1700000000 + $i)}")
+}
+[void]$full.Append('],"hidden":[]}')
+[System.IO.File]::WriteAllText((Join-Path $script:folder "history.json"), $full.ToString())
 function Visit($address, $name, $seconds) {
     $before = Loads
     Go $address
@@ -2425,11 +2519,25 @@ Start-Sleep -Seconds 4
 Shot "21-youtube-after-click"
 Say "note: the video page in the end: title '$(Title)', blocked '$(Last 'blocked')', advertisements that slipped $(@(Lines 'shield-slip').Count), videos that stayed held back $(@(Lines 'shield-wait').Count); the engine's word on sound: $((Lines 'audible') -join '; ')"
 # The count is written into the element SKANPro marks on the dislike button
-# (YouTube keeps other, hidden dislike buttons in the page too).
-$shown = AskPage $Video "(document.querySelector('[data-skanpro=dislikes]') || {}).textContent || ''" $false
-Say "note: the dislike count (Return YouTube Dislike): answered '$(Last 'dislikes-answer')', failed '$(Last 'dislikes-failed')'; beside the dislike button: '$shown'"
+# in sight (YouTube keeps other, hidden dislike buttons in the page too:
+# D-141).
+$CountInSight = "Array.from(document.querySelectorAll('[data-skanpro=dislikes]')).filter(function (e) { return e.getClientRects().length > 0 && e.textContent; }).map(function (e) { return e.textContent; }).join('|')"
+$CountLike = '^[0-9][0-9.,]*\s?[KMBkmb]?$|^[0-9][0-9.,]*\s?\S{1,4}$'
+$shown = AskPage $Video $CountInSight $false
+Say "note: the dislike count (Return YouTube Dislike): answered '$(Last 'dislikes-answer')', failed '$(Last 'dislikes-failed')'; beside the dislike button in sight: '$shown'"
 if ((Last 'dislikes-answer') -and (Title) -like "* - YouTube - SKANPro") {
-    Check "the dislike count is shown beside the dislike button" ($shown -match '^[0-9][0-9.,]*\s?[KMBkmb]?$|^[0-9][0-9.,]*\s?\S{1,4}$') "beside the button: '$shown'"
+    Check "the dislike count is shown beside the dislike button in sight, once" ($shown -match $CountLike) "beside the button: '$shown'"
+    Check "... and the page says so" (@(Lines "dislikes-shown").Count -ge 1) "shown: $(@(Lines 'dislikes-shown').Count)"
+    # The next video, reached the way a person does (YouTube's own way, no
+    # new page): the count of the video before must go, the new one come.
+    $answers = @(Lines "dislikes-answer").Count
+    $next = AskPage $Video "(function () { var a = Array.from(document.querySelectorAll('a[href*=watch]')).filter(function (e) { return e.getClientRects().length > 0 && e.href.indexOf('/watch?v=') >= 0 && e.href.indexOf(new URLSearchParams(location.search).get('v')) < 0; })[0]; if (!a) return 'none'; a.click(); return a.getAttribute('href'); })()" $true
+    Start-Sleep -Seconds 10
+    $shownNext = AskPage $Video $CountInSight $false
+    Say "note: the next video ($next): answers $answers -> $(@(Lines 'dislikes-answer').Count), title '$(Title)', beside the dislike button in sight: '$shownNext'"
+    if (($next -ne "none") -and (@(Lines "dislikes-answer").Count -gt $answers) -and (Title) -like "* - YouTube - SKANPro") {
+        Check "the next video, opened from the page, shows its own count beside the button in sight" ($shownNext -match $CountLike) "beside the button: '$shownNext'"
+    }
 }
 Memory "memory, a YouTube video page:"
 # What YouTube is told of the codecs (D-084), judged below beside what
@@ -2587,7 +2695,29 @@ Check "the lists are looked after over the network" (WaitFor 60 { Traced "shield
 Check "... and all of them arrive" (Traced "shield-checked`t\d+`t0`$") "shield-checked (new, failed): $((Lines 'shield-checked') -join '; ')"
 Say "note: engines built in this run: $((Lines 'shield-ready') -join '; ')"
 Say "note: scripts on the real sites: given $((Lines 'shield-script') -join '; '); confirmed after (ms) $((Lines 'shield-script-ready') -join ', '); waited: $(@(Lines 'held').Count); let go: $((Lines 'released') -join '; '); requests of workers seen: $(@(Lines 'worker-request').Count)"
+# What saving cost (D-142): the window's part (making the bytes) beside the
+# writer's (the disk), which the window used to wait for, with the history
+# at 5000 pages.
+$handed = @(Lines "save-handed" | ForEach-Object { [double](($_ -split " ")[-1]) } | Sort-Object)
+$histories = @(Lines "file-written" | Where-Object { $_ -like "file-written history.json *" } | ForEach-Object { [double](($_ -split " ")[3]) } | Sort-Object)
+$failedWrites = @(Lines "file-written" | Where-Object { $_ -like "* failed" })
+if ($handed.Count) { Say "note: saves $($handed.Count); the window's part (ms): median $($handed[[int]($handed.Count / 2)]), most $($handed[-1])" }
+if ($histories.Count) { Say "note: history.json written $($histories.Count) times by the writer, (ms): median $($histories[[int]($histories.Count / 2)]), most $($histories[-1]); this is what the window waited for before" }
+Check "the writer wrote every file it was given" ($failedWrites.Count -eq 0) "failed: $($failedWrites -join '; ')"
+Check "... and the full history is still there" ((Get-Item (Join-Path $script:folder "history.json")).Length -gt 500000) "history.json: $((Get-Item (Join-Path $script:folder 'history.json')).Length) bytes"
+# The real sites pushed the oldest tenth of the 5000 seeded pages out of the
+# history at hand, into its archive, which is only added to (D-146). The
+# history page's search still finds them ("number 3" is one), looked up
+# away from the window.
+Go "skanpro://history"
+[void](WaitFor 10 { (AskPage "skanpro://*history*" "document.readyState") -eq "complete" })
+$asked = AskPage "skanpro://*history*" "(function () { var box = document.getElementById('history-q'); box.value = 'number 3 - Example'; box.dispatchEvent(new Event('input')); return 'asked'; })()"
+$FoundOld = { (AskPage "skanpro://*history*" "document.querySelectorAll('#history-days a[href*=`"article-3?ref`"]').length") -eq "1" }
+Check "a page that fell out of the full history is found by the history page's search" (WaitFor 10 $FoundOld) "asked: $asked; looked up in the archive (pages, ms): $((Lines 'history-archive') -join '; ')"
+Shot "27b-history-archive"
 StopApp
+$archive = @(Get-Content (Join-Path $script:folder "history-archive.jsonl") -ErrorAction Ignore)
+Check "... and it is in the archive, the oldest first, with the rest of that tenth" (($archive.Count -ge 500) -and ($archive[0] -like '*article-0`?ref=front*')) "archive: $($archive.Count) lines; the first: $(if ($archive.Count) { $archive[0] })"
 $shieldLog = Join-Path $script:folder "shield\log.jsonl"
 if (Test-Path $shieldLog) {
     Say "--- Shield's own log after the real sites (last 40 lines) ---"

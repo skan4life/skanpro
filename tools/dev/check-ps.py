@@ -5,7 +5,7 @@ under tools/ci are written here and run elsewhere.
 
     python3 tools/dev/check-ps.py tools/pc/try-on-pc.ps1 [more.ps1 ...]
 
-Five things, each of which has cost a run before:
+Six things, each of which has cost a run before:
 - brackets and quotes balance;
 - the file is plain ASCII (Windows PowerShell 5.1 reads a script without
   a mark at its start in the computer's own code page);
@@ -19,6 +19,8 @@ Five things, each of which has cost a run before:
 - "$name:" inside a double-quoted string, which PowerShell reads as a
   variable of the drive or scope "name" (and refuses the script when a
   space follows): ${name}: is meant;
+- \" inside a double-quoted string, which ends the string there (the
+  backtick is PowerShell's escape);
 - the JavaScript a script carries for pages (a here-string that begins
   with "(function") parses, as far as `node --check` can say; and if a
   file note-taker.js lies beside the script, the script's $NoteTaker is
@@ -334,6 +336,13 @@ def study(path):
     for m in re.finditer(r'(?<!`)\$([A-Za-z_][A-Za-z0-9_]*):', quoted):
         if m.group(1).lower() not in {'script', 'global', 'local', 'private', 'using', 'env', 'variable', 'function', 'alias'}:
             said.append((True, f"line {line_of(text, m.start())}: \"${m.group(1)}:\" in a double-quoted string names a drive or scope; write ${{{m.group(1)}}}:"))
+
+    # \" in a double-quoted string is no escape in PowerShell (the backtick
+    # is): the quote ends the string and what follows is read as code. Run
+    # 52 lost a check to one in a page's script (a selector's quotes).
+    for i in range(1, len(text) - 1):
+        if text[i] == '"' and text[i - 1] == '\\' and kind[i - 1] == 'd' and (text[i + 1].isalnum() or text[i + 1] in "/]'.=?"):
+            said.append((True, f"line {line_of(text, i)}: \\\" ends the double-quoted string there; PowerShell escapes a quote with a backtick (`\")"))
 
     # The JavaScript it carries.
     carried = {m.group(1): m.group(2) for m in re.finditer(r"^\$([A-Za-z_][A-Za-z0-9_]*) = @'\r?\n(.*?)\r?\n'@", text, re.S | re.M)}

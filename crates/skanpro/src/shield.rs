@@ -160,9 +160,20 @@ impl Worker {
         let (sources, missing) = self.store.sources(&catalog::in_use(&self.lists));
         let lists = sources.len();
         let resources = self.store.resources();
-        let shield = Shield::build(sources, resources.as_deref(), Target::current());
+        let mut shield = Shield::build(sources, resources.as_deref(), Target::current());
         for problem in &shield.problems {
             self.log.note("build", "", problem);
+        }
+        // What answers cookie boxes travels with the engine (D-143).
+        match self.store.consent().map(|(engine, rules)| skanpro_shield::consent::Consent::load(engine, &rules)) {
+            Some(Ok(consent)) => {
+                if !consent.code_mismatch.is_empty() {
+                    self.log.note("build", "", &format!("the cookie-box engine's own rules changed: {}", consent.code_mismatch.join(" ")));
+                }
+                shield.consent = Some(consent);
+            }
+            Some(Err(e)) => self.log.note("build", "", &e),
+            None => self.log.note("build", "", "no cookie-box engine in the data pack: cookie boxes are not answered"),
         }
         if self.first_check.is_none() {
             // Lists that are not here at all cannot wait.
@@ -291,6 +302,9 @@ pub struct ViewShield<Id> {
     /// The runtime's generation when `scripts` was last brought up to date.
     generation: Cell<u64>,
     clock: Cell<u64>,
+    /// The document shown was looked at for cookie boxes of one site
+    /// (`Some(false)`), or got the engine that answers them (`Some(true)`).
+    consent: Cell<Option<bool>>,
 }
 
 impl<Id> Default for ViewShield<Id> {
@@ -302,6 +316,7 @@ impl<Id> Default for ViewShield<Id> {
             scripts: RefCell::new(Vec::new()),
             generation: Cell::new(0),
             clock: Cell::new(0),
+            consent: Cell::new(None),
         }
     }
 }
@@ -311,6 +326,7 @@ impl<Id> ViewShield<Id> {
     pub fn committed(&self, url: &str) {
         *self.document.borrow_mut() = Document { url: url.to_string(), host: web_host(url).unwrap_or_default() };
         self.blocked.set(0);
+        self.consent.set(None);
     }
 
     /// Something was just blocked: should the app be told? Once per look
@@ -345,6 +361,8 @@ pub struct Runtime {
     news: Cell<Option<Adopted>>,
     on: Cell<bool>,
     guard: Cell<bool>,
+    /// Cookie boxes are answered (D-143).
+    accept_cookies: Cell<bool>,
     paused: RefCell<Vec<String>>,
     /// Goes up whenever what pages get may have changed: another engine,
     /// other settings. What a view registered under an older number is
@@ -402,6 +420,7 @@ impl Runtime {
             news: Cell::new(None),
             on: Cell::new(settings.enabled),
             guard: Cell::new(settings.youtube_guard),
+            accept_cookies: Cell::new(settings.accept_cookies),
             paused: RefCell::new(settings.allowlist.iter().map(|host| site_of(host)).filter(|host| !host.is_empty()).collect()),
             generation: Cell::new(1),
             patience: Cell::new(None),
@@ -477,6 +496,7 @@ impl Runtime {
         let changed = self.on.get() != settings.enabled || self.guard.get() != settings.youtube_guard || *self.paused.borrow() != paused;
         self.on.set(settings.enabled);
         self.guard.set(settings.youtube_guard);
+        self.accept_cookies.set(settings.accept_cookies);
         *self.paused.borrow_mut() = paused;
         self.log.set_on(settings.diagnostics);
         self.checked.set(None);
@@ -659,6 +679,58 @@ impl Runtime {
         hide_script(&engine.generic(classes, ids, &entry.exceptions))
     }
 
+    /// The page in `view` said which classes and ids it uses (as for
+    /// `seen`): if they are the marks of a cookie box that the consent
+    /// engine knows, or the site has rules of its own, the answer is script
+    /// that runs the engine with those rules (D-143). Once per document.
+    pub fn consent<Id>(&self, view: &ViewShield<Id>, source: &str, classes: &[String], ids: &[String]) -> Option<(String, usize)> {
+        if !self.accept_cookies.get() || view.consent.get() == Some(true) {
+            return None;
+        }
+        self.reporter(view, source)?;
+        let engine = self.engine()?;
+        let consent = engine.consent.as_ref()?;
+        let mut found = consent.found(ids, classes);
+        if view.consent.replace(Some(false)).is_none() {
+            found.extend(consent.for_site(&view.document.borrow().url));
+        }
+        if found.is_empty() {
+            return None;
+        }
+        view.consent.set(Some(true));
+        Some((consent.script(&found), found.len()))
+    }
+
+    /// A frame inside the page in `view` has the document at `url`: if it
+    /// is a cookie box that lives in a frame of its own (Sourcepoint's),
+    /// the answer is script that answers it there (D-148). The frame's
+    /// address is all there is to go by: such a box shows no marks in the
+    /// page.
+    pub fn frame_consent<Id>(&self, view: &ViewShield<Id>, url: &str) -> Option<String> {
+        if !self.accept_cookies.get() || !self.on.get() || !skanpro_shield::consent::is_message_frame(url) {
+            return None;
+        }
+        {
+            let document = view.document.borrow();
+            if document.host.is_empty() || self.paused(&document.host) {
+                return None;
+            }
+        }
+        let engine = self.engine()?;
+        Some(engine.consent.as_ref()?.frame_script().to_string())
+    }
+
+    /// The consent engine in the page in `view` says that it saw a box
+    /// (`done` false) or answered one (`done` true, `ok` whether that
+    /// worked). Words from a page: they go into the log only.
+    pub fn consent_said<Id>(&self, view: &ViewShield<Id>, source: &str, cmp: &str, done: bool, ok: bool) {
+        let Some(host) = self.reporter(view, source) else { return };
+        if done && self.page_may_note() {
+            let cmp: String = cmp.chars().filter(|c| !c.is_control()).take(100).collect();
+            self.log.note("consent", &host, &format!("{cmp}: {}", if ok { "accepted" } else { "could not be answered" }));
+        }
+    }
+
     /// May a page cause another note in the log?
     fn page_may_note(&self) -> bool {
         let minute = now_secs() / 60;
@@ -741,6 +813,12 @@ impl Runtime {
     #[cfg(test)]
     fn unsaved(&self) -> bool {
         self.unsaved.get()
+    }
+
+    /// The count's file and content if it changed since it was last saved,
+    /// for the writer thread (D-142).
+    pub fn to_save(&self) -> Option<(std::path::PathBuf, Vec<u8>)> {
+        self.unsaved.replace(false).then(|| self.store.stats_file(&self.stats.get()))
     }
 
     pub fn save(&self) {

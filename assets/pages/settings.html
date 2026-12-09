@@ -167,9 +167,9 @@
           <label class="name" for="language" data-i18n="settings.language"></label>
           <select id="language" data-setting="language"></select>
         </div>
-        <label class="row" data-info="settings.restore_session">
-          <span class="name" data-i18n="settings.restore_session"></span>
-          <input class="switch" type="checkbox" role="switch" data-setting="restore_session">
+        <label class="row" data-info="settings.reopen_tabs">
+          <span class="name" data-i18n="settings.reopen_tabs"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="reopen_tabs">
         </label>
         <!-- Pinned shortcuts in the top bar (D-093): kept out like a
              bookmarks bar, or out of sight until the pointer comes; and the
@@ -245,6 +245,10 @@
           <span class="name" data-i18n="settings.shield.group.vietnamese"></span>
           <input class="switch" type="checkbox" role="switch" data-group="vietnamese">
         </label>
+        <label class="row" data-info="settings.shield.accept_cookies">
+          <span class="name" data-i18n="settings.shield.accept_cookies"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="shield.accept_cookies">
+        </label>
         <label class="row" data-info="settings.shield.group.youtube-cookies">
           <span class="name" data-i18n="settings.shield.group.youtube-cookies"></span>
           <input class="switch" type="checkbox" role="switch" data-group="youtube-cookies">
@@ -309,6 +313,13 @@
             <button type="button" class="btn primary" id="clear-go" data-i18n="settings.privacy.clear.button"></button>
           </div>
         </div>
+      </div>
+      <h3 data-i18n="settings.privacy.upkeep"></h3>
+      <div class="group">
+        <label class="row" data-info="settings.privacy.fix_cookies">
+          <span class="name" data-i18n="settings.privacy.fix_cookies"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="fix_big_cookies">
+        </label>
       </div>
     </section>
 

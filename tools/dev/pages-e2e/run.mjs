@@ -47,9 +47,9 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, dock_tuck: true, reduce_motion: reduce,
     eyes_lively: lively, sharp_site_icons: true, newtab_shortcuts: shortcuts,
-    search_engine: 'google', restore_session: true, pins_always: false, sleep_tabs: true, discard_after_minutes: 30,
-    mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true,
-    shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
+    search_engine: 'google', reopen_tabs: false, pins_always: false, sleep_tabs: true, discard_after_minutes: 30,
+    mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
+    shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
     passwords: { offer: true, fill: true },
     zoom: { default: 100, per_site: true },
@@ -633,6 +633,29 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(out, 'settings-light.png') });
 
+  // The tabs of the last time (D-140) and cookie boxes (D-143), each with
+  // its dot saying what on and off do.
+  const dotSays = async (row, words) => {
+    await row.locator('.dot').click();
+    const says = await page.locator('#bubble').isVisible() && (await page.locator('#bubble').textContent()).includes(words);
+    await row.locator('.dot').click();
+    return says;
+  };
+  const reopen = page.locator('label.row[data-info="settings.reopen_tabs"]');
+  await reopen.scrollIntoViewIfNeeded();
+  check('settings: "Reopen my tabs at startup" is there, off, and its dot names Ctrl+Shift+T', !(await reopen.locator('.switch').isChecked()) && await dotSays(reopen, 'Ctrl+Shift+T'));
+  await page.screenshot({ path: path.join(out, 'settings-tabs.png') });
+  const cookies = page.locator('label.row[data-info="settings.shield.accept_cookies"]');
+  await cookies.scrollIntoViewIfNeeded();
+  check('settings: "Answer cookie boxes" is there, on, and its dot says it agrees for the person', (await cookies.locator('.switch').isChecked()) && await dotSays(cookies, 'quảng cáo'));
+  await cookies.click();
+  check('settings: ... and turning it off asks for that', (await said()).some(m => m.t === 'settings.set' && m.key === 'shield.accept_cookies' && m.value === false));
+  await page.screenshot({ path: path.join(out, 'settings-cookies.png') });
+  // Pages refused for piled-up cookies (D-145).
+  const mend = page.locator('label.row[data-info="settings.privacy.fix_cookies"]');
+  await mend.scrollIntoViewIfNeeded();
+  check('settings: "Mend pages refused for too many cookies" is there, on, and its dot says a sign-in may go', (await mend.locator('.switch').isChecked()) && await dotSays(mend, 'đăng nhập lại'));
+  await page.screenshot({ path: path.join(out, 'settings-fix-cookies.png') });
   // How big pages are shown (D-090).
   await page.locator('#appearance').scrollIntoViewIfNeeded();
   await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-zoom.png') });

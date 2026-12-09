@@ -36,6 +36,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key as LogicalKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Fullscreen, Theme as WindowTheme, Window, WindowId};
 
+pub(crate) mod archive;
+pub(crate) mod cookies;
 mod downloads;
 mod extensions;
 mod newtab;
@@ -56,6 +58,13 @@ const SAVE_DELAY: Duration = Duration::from_secs(2);
 /// Shield's count of what it blocked moves all the time; it is written at
 /// most this often.
 const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
+/// How long a closing SKANPro waits at most for its engine to end (D-140).
+/// Something that will not let go (a download, a page) can hold the engine
+/// longer; SKANPro goes anyway then.
+const ENGINE_END_WAIT: Duration = Duration::from_secs(5);
+/// Once everything is written, the process ends within this, whatever
+/// might hang on the way out (`ending`).
+const ENDING_WAIT: Duration = Duration::from_secs(4);
 /// Class and id names a page may report in one message.
 const MAX_NAMES: usize = 4000;
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
@@ -224,6 +233,12 @@ pub struct App {
     /// The new tab page's search box and the sites' big icons (D-130, D-131).
     newtab: newtab::NewTab,
     dislikes: crate::dislikes::Dislikes,
+    /// Writes the session, history, site icons, downloads and Shield's
+    /// count on a thread of its own (D-142).
+    writer: skanpro_core::writer::Writer,
+    /// Sites whose cookies were trimmed because a server refused them, the
+    /// step taken and when (D-145).
+    cookie_fixes: HashMap<String, (skanpro_core::cookie_fix::Step, Instant)>,
     /// Which tabs out of sight nap or sleep, and when (D-086).
     naps: Naps,
     /// How busy the pages out of sight keep the processor: a page naps
@@ -534,6 +549,13 @@ impl App {
             tops: HashMap::new(),
             asker: crate::suggest::Asker::new(proxy.clone()),
             dislikes: crate::dislikes::Dislikes::new(proxy.clone()),
+            writer: skanpro_core::writer::Writer::new(Box::new(|path, bytes, took, failed| {
+                if trace::on() {
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    trace::note(&format!("file-written\t{name}\t{bytes}\t{:.1}\t{}", took.as_secs_f64() * 1000.0, if failed.is_some() { "failed" } else { "ok" }));
+                }
+            })),
+            cookie_fixes: HashMap::new(),
             naps: Naps::new(freeze_after),
             busy: crate::tasks::Busy::new(),
             nap_quiet,
@@ -654,9 +676,12 @@ impl App {
         self.apply_wallpaper();
 
         // After an update the tabs come back whatever the setting says: the
-        // person only pressed the update button.
-        if self.settings.restore_session || self.args.after_update {
-            for t in session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url)) {
+        // person only pressed the update button. Otherwise closing SKANPro
+        // ended them (D-140): they wait behind "Reopen closed tab", the one
+        // that was in front first, and nothing of them loads.
+        let last_time = session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url));
+        if self.settings.reopen_tabs || self.args.after_update {
+            for t in last_time {
                 let id = self.tabs.open(&t.url, &t.title, Placement::End, false);
                 // Restored tabs load when they are first shown.
                 if let Some(tab) = self.tabs.get_mut(id) {
@@ -665,6 +690,16 @@ impl App {
             }
             if let Some(id) = self.tabs.tabs().get(session.active).or(self.tabs.tabs().last()).map(|t| t.id) {
                 self.tabs.activate(id);
+            }
+        } else {
+            let mut waiting: Vec<_> = last_time.enumerate().collect();
+            // The tab in front last goes last, so that it comes back first.
+            if let Some(at) = waiting.iter().position(|(index, _)| *index == session.active) {
+                let front = waiting.remove(at);
+                waiting.push(front);
+            }
+            for (index, t) in waiting {
+                self.tabs.remember_closed(&t.url, &t.title, index);
             }
         }
         for input in std::mem::take(&mut self.args.open) {
@@ -1101,17 +1136,26 @@ impl App {
             active: self.tabs.active_index().unwrap_or(0),
             window: self.geometry,
         };
-        if let Err(e) = session.save(&self.dirs.session()) {
-            eprintln!("skanpro: could not save the session: {e}");
+        // What is written is made here; the writing, which waits for the
+        // disk, is done by the writer's thread (D-142).
+        let began = Instant::now();
+        self.writer.write(self.dirs.session(), session.bytes());
+        // What fell out of the history goes into its archive before the
+        // history is written without it (D-146).
+        if let Some(lines) = self.history.take_retired() {
+            self.writer.append(self.dirs.history_archive(), lines);
         }
-        if let Err(e) = self.history.save_if_dirty(&self.dirs.history()) {
-            eprintln!("skanpro: could not save the history: {e}");
+        if let Some(bytes) = self.history.to_save() {
+            self.writer.write(self.dirs.history(), bytes);
         }
-        if let Err(e) = self.site_icons.save_if_dirty(&self.dirs.site_icons()) {
-            eprintln!("skanpro: could not save the site icons: {e}");
+        if let Some(bytes) = self.site_icons.to_save() {
+            self.writer.write(self.dirs.site_icons(), bytes);
         }
-        if let Err(e) = self.downloads.save_if_dirty(&self.dirs.downloads()) {
-            eprintln!("skanpro: could not save the downloads list: {e}");
+        if let Some(bytes) = self.downloads.to_save() {
+            self.writer.write(self.dirs.downloads(), bytes);
+        }
+        if trace::on() {
+            trace::note(&format!("save-handed\t{:.2}", began.elapsed().as_secs_f64() * 1000.0));
         }
     }
 
@@ -1120,17 +1164,36 @@ impl App {
         el.exit();
     }
 
-    /// The window goes, and what was open is written down.
+    /// The window goes, and what was open is written down. Then SKANPro
+    /// waits for the engine to end, out of sight (D-140): closing SKANPro
+    /// ends everything of it, and a SKANPro started right after gets an
+    /// engine of its own instead of the one still winding down (Windows'
+    /// Task Manager then names that one "WebView2 Manager", not SKANPro).
     fn shut(&mut self) {
-        if self.ui.is_some() {
-            // Whoever starts SKANPro from now on gets a new one.
-            platform::stop_listening();
-            self.save();
-            self.save_zoom();
-            self.save_pins();
-            self.shield.stop();
-            self.ui = None;
+        let Some(ui) = &self.ui else { return };
+        // Whoever starts SKANPro from now on gets a new one.
+        platform::stop_listening();
+        ui.window.set_visible(false);
+        let engine = ui.host.engine_pid();
+        self.save();
+        self.save_zoom();
+        self.save_pins();
+        self.shield.stop();
+        // The views close, and with the last one the engine winds down.
+        self.ui = None;
+        if let Some(pid) = engine {
+            let began = Instant::now();
+            let ended = platform::wait_for_engine(pid, ENGINE_END_WAIT);
+            trace::note(&format!("engine-ended\t{}\t{:.0}", if ended { "yes" } else { "not yet" }, began.elapsed().as_secs_f64() * 1000.0));
         }
+        // The files handed to the writer were written meanwhile; what is
+        // left is waited for here.
+        if !self.writer.flush(ENGINE_END_WAIT) {
+            eprintln!("skanpro: the last files were not written in time");
+        }
+        // Nothing is left to do: nothing may keep the process now.
+        crate::ending::reached(crate::ending::SHUT);
+        crate::ending::watch(ENDING_WAIT);
     }
 
     // ----- tabs -----
@@ -2446,6 +2509,7 @@ impl App {
             WebEvent::Ctrl => self.ctrl_down(),
             WebEvent::Media { url, seen } => self.video_seen(id, url, seen),
             WebEvent::Menu(menu) => self.page_menu(id, *menu),
+            WebEvent::Refused { url, status, said } => self.refused(id, url, status, said),
             WebEvent::Mini { ask, answer } => {
                 trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
                 if let Some(next) = self.mini.answered(id, ask, &answer, self.tabs.active()) {
@@ -2600,6 +2664,14 @@ impl App {
             // The icons the page names: its site's big one is looked for
             // when due (D-131).
             "icon" => self.page_icons(id, source, &message),
+            // The count is beside the button in sight (for the tests: the
+            // journal says so, with the tab and not the video).
+            "dislikes.shown" => {
+                let from_youtube = omnibox::host(source).is_some_and(|h| h == "youtube.com" || h.ends_with(".youtube.com"));
+                if from_youtube {
+                    trace::note(&format!("dislikes-shown\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+                }
+            }
             // The page plays a video, or its video's own download button was
             // pressed (page.js, D-120). Hints: the first only shows the top
             // bar's button, the second only opens its panel, and only for the
@@ -2648,6 +2720,12 @@ impl App {
                         if let Some(script) = answer {
                             ui.host.eval(id, &script);
                         }
+                        // The same names may be the marks of a cookie box
+                        // (D-143).
+                        if let Some((script, rules)) = self.shield.consent(view, source, &classes, &ids) {
+                            trace::note(&format!("consent-engine\t{rules}\t{}", script.len()));
+                            ui.host.eval(id, &script);
+                        }
                     }
                     "shield.slip" => {
                         let what = text("what").unwrap_or("");
@@ -2655,6 +2733,20 @@ impl App {
                         trace::note(if what == "youtube-wait" { "shield-wait" } else { "shield-slip" });
                     }
                     _ => self.shield.page_error(view, source, text("what").unwrap_or("")),
+                }
+            }
+            // The cookie-box engine in a page (D-143): a box in sight, or
+            // answered. For the log and the journal only.
+            "consent.found" | "consent.done" => {
+                let Some(ui) = &self.ui else { return };
+                let Some(view) = ui.host.shield(id) else { return };
+                let done = text("t") == Some("consent.done");
+                let ok = message.get("ok").and_then(Value::as_bool).unwrap_or(false);
+                let cmp = text("cmp").unwrap_or("");
+                self.shield.consent_said(view, source, cmp, done, ok);
+                if trace::on() {
+                    let cmp: String = cmp.chars().filter(|c| c.is_ascii_graphic()).take(60).collect();
+                    trace::note(&format!("{}\t{cmp}\t{}", if done { "consent-done" } else { "consent-found" }, if done { if ok { "ok" } else { "failed" } } else { "" }));
                 }
             }
             // A key the page in front had the first say on and left alone
@@ -2786,15 +2878,15 @@ impl App {
                     // The history page asks for what matches its search box,
                     // or for the next visits further down.
                     "history.search" => {
-                        let Some(ui) = &self.ui else { return };
                         let query: String = text("q").unwrap_or("").chars().take(200).collect();
-                        let offset = message.get("offset").and_then(Value::as_u64).map_or(0, |n| (n as usize).min(skanpro_core::history::CAP));
-                        let data = self.history_view(ui.shell.theme(), &query, offset);
-                        ui.host.eval(id, &format!("if (location.protocol === 'skanpro:') window.__skanproHistory && window.__skanproHistory({data});"));
+                        let offset = message.get("offset").and_then(Value::as_u64).map_or(0, |n| (n as usize).min(10_000_000));
+                        self.history_search(id, query, offset);
                     }
                     "history.remove" => {
                         if let Some(url) = text("url") {
                             self.history.remove(url);
+                            let url = url.to_string();
+                            self.edit_history_archive(move |visit| visit.url != url);
                             self.touch();
                         }
                     }
@@ -2944,12 +3036,19 @@ impl App {
     /// the icon of each site among them, once.
     fn history_view(&self, theme: &Theme, query: &str, offset: usize) -> Value {
         let found = self.history.recent(query, offset + HISTORY_PAGE + 1);
-        let more = found.len() > offset + HISTORY_PAGE;
+        // Further back is the archive's (D-146), which the page reaches
+        // through "more".
+        let more = found.len() > offset + HISTORY_PAGE || self.dirs.history_archive().exists();
+        let visits: Vec<&skanpro_core::history::Visit> = found.into_iter().skip(offset).take(HISTORY_PAGE).collect();
+        self.history_page(theme, query, offset, &visits, more)
+    }
+
+    /// What the history page is sent: `visits`, and the icon of each site
+    /// among them, once.
+    fn history_page(&self, theme: &Theme, query: &str, offset: usize, visits: &[&skanpro_core::history::Visit], more: bool) -> Value {
         let mut icons = serde_json::Map::new();
-        let items: Vec<Value> = found
-            .into_iter()
-            .skip(offset)
-            .take(HISTORY_PAGE)
+        let items: Vec<Value> = visits
+            .iter()
             .map(|visit| {
                 let site = skanpro_core::history::site_of(&visit.url).unwrap_or_default();
                 if !icons.contains_key(&site) {
@@ -3245,6 +3344,8 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::SavedAs(key, path) => self.saved_as(key, path),
             UserEvent::FolderPicked(path) => self.folder_picked(path),
             UserEvent::Cleared(ok) => self.cleared(ok),
+            UserEvent::CookiesTrimmed(id, asked, account) => self.cookies_trimmed(id, asked, account),
+            UserEvent::HistoryFound(id, found) => self.history_found(id, found),
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),
@@ -3460,6 +3561,15 @@ impl ApplicationHandler<UserEvent> for App {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         platform::pump();
         self.drain_actions(el);
+        // Closing was asked for just now (D-147): nothing more is done, and
+        // the loop must not wait for one more message before it ends. Asked
+        // for here, the loop would wait next with nothing left to wake it
+        // (Windows run 55: the process ended 2.4 s later, or only by the
+        // watchdog).
+        if el.exiting() {
+            el.set_control_flow(ControlFlow::Poll);
+            return;
+        }
         self.menu_gone();
         self.trace_address();
         let now = Instant::now();
@@ -3531,7 +3641,9 @@ impl ApplicationHandler<UserEvent> for App {
         if let Some(at) = self.count_save_at {
             if now >= at {
                 self.count_save_at = None;
-                self.shield.save();
+                if let Some((path, bytes)) = self.shield.to_save() {
+                    self.writer.write(path, bytes);
+                }
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
@@ -3558,6 +3670,7 @@ impl ApplicationHandler<UserEvent> for App {
 
     fn exiting(&mut self, _el: &ActiveEventLoop) {
         self.shut();
+        crate::ending::reached(crate::ending::LOOP_EXITING);
     }
 }
 

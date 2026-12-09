@@ -460,12 +460,22 @@ pub fn finish(dir: &Path) -> Option<String> {
 pub fn wait_until_gone(pid: u32, webview: &Path, most: Duration) -> Duration {
     let start = Instant::now();
     crate::platform::wait_for_exit(pid, most);
+    wait_for_engine(webview, most.saturating_sub(start.elapsed()));
+    start.elapsed()
+}
+
+/// Waits, at most `most`, until no engine holds the profile's web folder
+/// `webview` any more: one of a SKANPro that has just ended may still be
+/// winding down. A SKANPro that starts meanwhile would be handed that
+/// engine, which is then nobody's child (D-144). How long it waited.
+pub fn wait_for_engine(webview: &Path, most: Duration) -> Duration {
+    let start = Instant::now();
     // The engine keeps this file open while it runs, and the system deletes
     // it when the engine lets go (Chromium's ProcessSingleton). If nobody
     // holds it, deleting it does no harm: the engine makes a new one.
     let lock = webview.join("EBWebView").join("lockfile");
     while lock.exists() && std::fs::remove_file(&lock).is_err() && start.elapsed() < most {
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(50));
     }
     start.elapsed()
 }

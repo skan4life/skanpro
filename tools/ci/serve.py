@@ -20,7 +20,12 @@ of its picture of the day and that picture would be (www/wallpaper.jpg).
 /socket is a WebSocket that stays open, as a chat's does, and sends a
 short message every second (www/chat.html listens to it). A POST to
 /upload is a piece of a file a page sends (www/upload.html): read, counted
-in the answer, not kept.
+in the answer, not kept. /cookies/signin signs a visitor in (a cookie only
+the server sees) and has the page pile up cookies of its own until they
+are too big, as sites' measurement scripts do; /cookies/fat then answers
+as nginx does by default when the Cookie line is longer than 8 KB (400,
+"Request Header Or Cookie Too Large"), and otherwise says in its title
+whether the visitor is still signed in (D-145).
 
 With LOG, every request that arrives is written to that file, a line each:
 the time (milliseconds since 1970, the clock that Date.now() reads on a
@@ -60,6 +65,53 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         "": "application/octet-stream",
     }
 
+    def cookies(self, path):
+        sent = self.headers.get("Cookie", "")
+        cookie = "Set-Cookie"
+        if path == "/cookies/signin":
+            # Fourteen cookies of 700 bytes from the page's own script: a
+            # Cookie line of about 10 KB, more than nginx takes.
+            body = (
+                "<!doctype html><title>Cookies: signing in</title><script>"
+                "for (var i = 0; i < 14; i++) document.cookie = '_ab_' + i + '=' + 'x'.repeat(700) + '; path=/; max-age=3600';"
+                "setTimeout(function () { location.href = '/cookies/fat'; }, 100);"
+                "</script>"
+            ).encode()
+            self.send_response(200)
+            self.send_header(cookie, "signin=yes; Path=/; HttpOnly; Max-Age=3600")
+        elif len(sent) > 8 * 1024:
+            body = b"<html><head><title>400 Request Header Or Cookie Too Large</title></head><body><center><h1>400 Bad Request</h1></center><center>Request Header Or Cookie Too Large</center><hr><center>nginx</center></body></html>"
+            self.send_response(400)
+        else:
+            signed = "signed in" if "signin=yes" in sent else "signed out"
+            body = ("<!doctype html><title>Cookies: fine, %s</title><p>%d bytes of cookies" % (signed, len(sent))).encode()
+            self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def sp_message(self):
+        # Sourcepoint's first question about cookies, as it looks inside its
+        # frame (www/consent-frame.html): its buttons carry the classes
+        # that say which choice they are; pressing one tells the page.
+        body = (
+            "<!doctype html><meta charset=utf-8><title>SP message</title>"
+            "<style>body{font:16px sans-serif;margin:16px}button{font-size:16px;margin-right:10px;padding:8px 14px}</style>"
+            "<div class=message-container><p>We and our partners use cookies.</p>"
+            "<button class='message-component message-button sp_choice_type_12' data-choice=12>Settings</button>"
+            "<button class='message-component message-button sp_choice_type_13' data-choice=13>Reject all</button>"
+            "<button class='message-component message-button sp_choice_type_11' data-choice=11>Accept all</button></div>"
+            "<script>var said={11:'accepted',12:'settings',13:'rejected'};"
+            "document.querySelectorAll('button').forEach(function(b){b.onclick=function(){parent.postMessage('sp:'+said[b.dataset.choice],'*');};});</script>"
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         # A piece of a file a page sends (www/upload.html): read and
         # counted, nothing kept.
@@ -83,6 +135,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parts = urllib.parse.urlsplit(self.path)
+        if parts.path in ("/cookies/signin", "/cookies/fat"):
+            self.cookies(parts.path)
+            return
+        if parts.path == "/index.html" and "message_id" in urllib.parse.parse_qs(parts.query):
+            self.sp_message()
+            return
         if parts.path == "/socket" and self.headers.get("Upgrade", "").lower() == "websocket":
             self.socket_ticks()
             return

@@ -323,51 +323,104 @@
   // browser asks the Return YouTube Dislike service for the video's number
   // (if the person has not turned that off) and hands it back through
   // __skanproDislikes; this part only names the video and writes the number
-  // beside the dislike button.
+  // beside the dislike button, and keeps it there.
+  // YouTube keeps the pages it has shown in the document, hidden: the watch
+  // page of the video before, a short seen on the way, each with a dislike
+  // button of its own. The number goes to the one in sight, of this video
+  // (D-141: written into the first one found, it went to a hidden short's
+  // once a short had been seen, and stopped showing for good).
   if (/(^|\.)youtube\.com$/.test(location.hostname)) (function () {
-    var shown = '';
+    var TEXT = '.yt-spec-button-shape-next__button-text-content, .ytSpecButtonShapeNextButtonTextContent';
+    var LABEL = '.yt-spec-button-shape-with-label__label, [class*="ButtonShapeWithLabelLabel"]';
     var video = function () {
       var id = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : (location.pathname.match(/^\/shorts\/([\w-]{11})/) || [])[1];
       return id && /^[\w-]{11}$/.test(id) ? id : '';
     };
-    var button = function () {
-      return document.querySelector('ytd-watch-metadata dislike-button-view-model button, #top-level-buttons-computed dislike-button-view-model button, ytd-reel-video-renderer[is-active] dislike-button-view-model button');
-    };
-    var box = function (b, make) {
-      var el = b.querySelector('[data-skanpro=dislikes]') || b.querySelector('.yt-spec-button-shape-next__button-text-content');
-      if (!el && make) {
-        el = document.createElement('div');
-        el.className = 'yt-spec-button-shape-next__button-text-content';
-        b.appendChild(el);
-        b.classList.remove('yt-spec-button-shape-next--icon-button');
-        b.classList.add('yt-spec-button-shape-next--icon-leading');
+    var inSight = function (el) { return el.isConnected && el.getClientRects().length > 0; };
+    var button = function (id) {
+      var shorts = location.pathname.indexOf('/shorts/') === 0;
+      var found = document.querySelectorAll(shorts
+        ? 'ytd-reel-video-renderer[is-active] dislike-button-view-model button, reel-action-bar-view-model dislike-button-view-model button'
+        : 'ytd-watch-metadata dislike-button-view-model button, #top-level-buttons-computed dislike-button-view-model button, #segmented-dislike-button button');
+      for (var i = 0; i < found.length; i++) {
+        var b = found[i];
+        if (!inSight(b)) continue;
+        var page = b.closest('ytd-watch-flexy, ytd-watch-grid');
+        var of = page && page.getAttribute('video-id');
+        if (!of || of === id) return b;
       }
-      if (el) el.setAttribute('data-skanpro', 'dislikes');
+      return null;
+    };
+    // Where the number goes: the button's own words if it has a place for
+    // them (a short's dislike has its word under the icon), else a place made
+    // like the like button's, with the names YouTube gives it today.
+    var box = function (b) {
+      var el = b.querySelector('[data-skanpro=dislikes]');
+      if (el) return el;
+      var view = b.closest('dislike-button-view-model') || b;
+      var label = view.querySelector(LABEL);
+      if (label) el = label.querySelector('span') || label;
+      el = el || b.querySelector(TEXT);
+      if (!el) {
+        var group = view.parentElement && view.parentElement.closest('segmented-like-dislike-button-view-model, ytd-segmented-like-dislike-button-renderer, #top-level-buttons-computed');
+        var like = group && group.querySelector('like-button-view-model ' + TEXT.split(', ').join(', like-button-view-model '));
+        el = document.createElement('div');
+        el.className = like ? like.className : 'yt-spec-button-shape-next__button-text-content';
+        b.appendChild(el);
+        [['ytSpecButtonShapeNextIconButton', 'ytSpecButtonShapeNextIconLeading'], ['yt-spec-button-shape-next--icon-button', 'yt-spec-button-shape-next--icon-leading']].some(function (names) {
+          if (!b.classList.contains(names[0])) return false;
+          b.classList.remove(names[0]);
+          b.classList.add(names[1]);
+          return true;
+        }) || b.classList.add('yt-spec-button-shape-next--icon-leading');
+      }
+      el.setAttribute('data-skanpro', 'dislikes');
       return el;
     };
-    var ask = function () {
-      var id = video();
-      if (!id || id === shown) return;
-      shown = id;
-      var b = button(), el = b && box(b, false);
-      if (el && el.getAttribute('data-skanpro') === 'dislikes') el.textContent = '';
-      post({ t: 'dislikes', id: id });
-    };
-    addEventListener('yt-navigate-finish', ask);
-    addEventListener('DOMContentLoaded', ask);
     var compact = function (n) {
       try { return new Intl.NumberFormat(document.documentElement.lang || undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n); } catch (e) { return String(n); }
     };
+    // The video asked for, when and how often; the number given for it.
+    var asked = '', askedAt = 0, tries = 0, known = null, told = '';
+    var ask = function () {
+      var id = video();
+      if (!id || id === asked) return;
+      asked = id; askedAt = Date.now(); tries = 1; known = null;
+      // The number of the video before goes, also where YouTube keeps its
+      // buttons for the next video: no old count beside a new video.
+      document.querySelectorAll('[data-skanpro=dislikes]').forEach(function (el) { el.textContent = ''; });
+      post({ t: 'dislikes', id: id });
+    };
+    var put = function () {
+      var id = video();
+      if (!known || known.id !== id) return;
+      var b = button(id);
+      if (!b) return;
+      var el = box(b), text = compact(known.n);
+      if (el.textContent !== text) el.textContent = text;
+      if (told !== id) { told = id; post({ t: 'dislikes.shown', id: id }); }
+    };
+    addEventListener('yt-navigate-finish', ask);
+    addEventListener('DOMContentLoaded', ask);
     window.__skanproDislikes = function (id, n) {
       if (id !== video() || typeof n !== 'number' || !(n >= 0)) return;
-      var tries = 0;
-      (function put() {
-        if (id !== video()) return;
-        var b = button();
-        if (!b) { if (++tries < 60) setTimeout(put, 250); return; }
-        box(b, true).textContent = compact(n);
-      })();
+      known = { id: id, n: n };
+      put();
     };
+    // Every second and a half while the page is in sight: the number back
+    // where YouTube took it away (it makes its buttons anew now and then), a
+    // video that came without the event asked for, and an answer that did
+    // not come asked for again, twice at most. A few lookups of a handful of
+    // elements: nothing while the page is out of sight or not a video.
+    setInterval(function () {
+      if (document.visibilityState !== 'visible' || !video()) return;
+      if (video() !== asked) { ask(); return; }
+      if (known) { put(); return; }
+      if (tries < 3 && Date.now() - askedAt > 8000) {
+        tries++; askedAt = Date.now();
+        post({ t: 'dislikes', id: asked });
+      }
+    }, 1500);
   })();
   // The colour at the top of the page (D-092): the browser's top bar takes
   // it as its ground, so that the page seems to run up to the window's

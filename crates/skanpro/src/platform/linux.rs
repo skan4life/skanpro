@@ -55,6 +55,12 @@ impl Engine {
         done(crate::tasks::own_process().into_iter().collect());
     }
 
+    /// The engine's processes here are SKANPro's own children and end
+    /// with it: none to wait for.
+    pub fn browser_pid(&self) -> Option<u32> {
+        None
+    }
+
     /// (Only asked where extensions run.)
     pub fn version(&self) -> Option<String> {
         None
@@ -106,6 +112,12 @@ pub fn process_age() -> Option<Duration> {
     None
 }
 
+/// The engine here has no main process of its own to wait for when
+/// SKANPro closes (D-140): it lives in SKANPro's.
+pub fn wait_for_engine(_pid: u32, _most: Duration) -> bool {
+    true
+}
+
 /// Waits, at most `most`, for the process `pid` to end (D-078). One that
 /// has ended but whose parent has not yet heard of it counts as ended.
 pub fn wait_for_exit(pid: u32, most: Duration) {
@@ -125,6 +137,11 @@ pub fn claim_profile(_name: &str, _open: &[String]) -> bool {
 pub fn listen(_name: &str, _proxy: EventLoopProxy<UserEvent>) {}
 
 pub fn stop_listening() {}
+
+/// The process ends now, as an ordinary exit.
+pub fn end_now() -> ! {
+    std::process::exit(0)
+}
 
 pub fn init() {
     gtk::init().expect("GTK is required on Linux");
@@ -452,6 +469,13 @@ pub fn cookies(_webview: &WebView, _urls: Vec<String>, done: crate::platform::Co
 }
 
 /// Freezing a hidden page (D-075): WebKitGTK has no such call; the page goes on as it is.
+/// The engine here does not say how the server answered a page, so no
+/// page is ever reported refused and nothing is trimmed (D-145).
+#[allow(dead_code)]
+pub fn trim_cookies(_webview: &WebView, _url: &str, _step: skanpro_core::cookie_fix::Step, _said: bool, done: Box<dyn FnOnce(Option<skanpro_core::cookie_fix::Trimmed>)>) {
+    done(None);
+}
+
 pub fn freeze(_webview: &WebView, done: Box<dyn FnOnce(bool)>) {
     done(false);
 }

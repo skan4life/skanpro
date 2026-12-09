@@ -272,7 +272,14 @@ restart
 check "restarts" 15 grep -qs "window-shown" "$TRACE"
 check "the size comes back" 5 test "$(size)" = "900 600"
 check "the place comes back" 5 grep -q '"x":60,"y":50' "$DATA/profile/session.json"
-check "the tab comes back" 10 title_is "Opener: timer returned null - SKANPro"
+# The tabs of the last time do not come back by themselves (D-140): one new
+# tab, and the one before waits behind Ctrl+Shift+T.
+check "the tab of the last time stays closed" 10 tabs_are "1 0"
+sleep 1; over_bar; xdotool key ctrl+shift+t
+check "... and Ctrl+Shift+T brings it back" 10 title_is "Opener: timer returned null - SKANPro"
+# What follows counts on the tabs of each start being there at the next,
+# as a person who turned "Reopen my tabs at startup" on has them.
+setting reopen_tabs true
 
 # ----- Shield, as far as it goes on Linux: what it does inside pages. -----
 # (WebKitGTK does not show us what a page loads, so nothing is kept from
@@ -298,6 +305,15 @@ check "... and a page reached by a link" 20 shield_is "$FILTERED"
 SITEA="http://a.shield.localhost:$PORT"
 go "$SITEA/shield.html"
 check "a page on a named host is filtered" 20 shield_is "$FILTERED"
+# A cookie box of a kind the consent engine knows: answered "accept all" by
+# itself (D-143), with only that box's rule brought into the page.
+if [ -f target/shield-pack/consent/engine.js ]; then
+  go "$SITE2/consent.html"
+  check "a cookie box is answered with 'accept all' by itself" 10 title_is "Consent: accepted - SKANPro"
+  check "... by the rule of that box alone" 3 grep -qsP "\tconsent-engine\t1\t\d+$" "$TRACE"
+else
+  echo "note: the data pack in target/shield-pack has no consent/ (it is older than D-143): tools/shield-pack/build.sh target/shield-pack"
+fi
 go "$SITEA/shield-opener.html"
 check "the page with the ways to shield.html loads there" 10 title_is "Shield opener - SKANPro"
 page_button 2
@@ -322,7 +338,7 @@ check "... while other sites are filtered" 20 shield_is "${FILTERED% frame=*}"
 # is the last of them.
 read -r count page < <(tabs)
 open_menu 1 $(part menu)
-check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Mật khẩu | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
 pick Down Return
 check "... and its first line opens a tab" 5 tabs_are "$((count + 1)) $count"
 open_menu 3 $(tab_at "$page")
@@ -341,7 +357,7 @@ check "(the second tab's menu)" 3 menu_like '^tab 1: '
 pick Down Down Down Return
 check "Close tab closes the tab that was clicked" 5 tabs_are "1 0"
 open_menu 1 $(part menu)
-check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Mật khẩu | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
 pick Down Down Down Return
 check "... and does" 5 tabs_are "2 1"
 over_bar; xdotool key ctrl+w
@@ -406,7 +422,7 @@ check "a timer counting in its title out of sight is kept awake" 10 grep -qP "\t
 # restart the kept one shows at once, and the feed is not asked again so
 # soon (every six hours).
 setting wallpaper '"daily"'
-setting restore_session false
+setting reopen_tabs false
 restart --wallpaper-feed "$SITE/wallpaper/feed"
 check "the day's picture is fetched once it is chosen" 15 grep -qP '\twallpaper-daily\t20261208\t57834$' "$TRACE"
 check "... and the new tab page draws it" 10 grep -qP '\twallpaper-drawn\t1920$' "$TRACE"
