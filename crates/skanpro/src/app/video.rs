@@ -153,7 +153,7 @@ impl App {
         }
         let Some(ui) = &self.ui else { return };
         let proxy = self.proxy.clone();
-        ui.host.ask_page(
+        ui.host.look_in_page(
             id,
             video::GRAB_SCRIPT,
             Box::new(move |json| {

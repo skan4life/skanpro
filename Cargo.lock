@@ -2904,7 +2904,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skanpro"
-version = "0.4.6"
+version = "0.4.7"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -2939,7 +2939,7 @@ dependencies = [
 
 [[package]]
 name = "skanpro-core"
-version = "0.4.6"
+version = "0.4.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -2948,7 +2948,7 @@ dependencies = [
 
 [[package]]
 name = "skanpro-media"
-version = "0.4.6"
+version = "0.4.7"
 dependencies = [
  "roxmltree",
  "url",
@@ -2956,7 +2956,7 @@ dependencies = [
 
 [[package]]
 name = "skanpro-shield"
-version = "0.4.6"
+version = "0.4.7"
 dependencies = [
  "adblock",
  "base64 0.22.1",
@@ -2970,7 +2970,7 @@ dependencies = [
 
 [[package]]
 name = "skanpro-ui"
-version = "0.4.6"
+version = "0.4.7"
 dependencies = [
  "cosmic-text",
  "image",

@@ -949,6 +949,43 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   the engine as it is (AV1 where the engine plays it); `parts` and
   `skanpro` carry the page script, so they show D-084.
 
+## SKANPro's own menus and Google Lens (D-089)
+- Unit tests: `menus` (what each menu holds, a page's menu with SKANPro's
+  lines first, the mini player line standing for the engine's "Picture
+  in picture", the trace's outline without the page's words), `lens`
+  (a held picture served once, sizes, `data:` addresses, the cut out of a
+  picture of the page), `pages` (the Lens page's policy). Snapshots
+  `menu-light*.png` and `menu-dark-hidpi*.png` (the menu up and in the
+  middle of its spring): look at them.
+- `lens::tests::the_sending_page_is_written_out_for_the_pages_test` writes
+  the Lens page as the app serves it, its policy and its picture into
+  `target/lens/`; `tools/dev/pages-e2e.sh` then sends it in Chromium,
+  offline, Lens's answer (a redirect into google.com) played by the test:
+  the form's address and fields, the picture's bytes in the part
+  `encoded_image`, the redirect let through, the page gone from the
+  history, Back to the page before. Run `cargo test` first.
+- The Windows smoke test, section 6b: the main and tab menus drawn over
+  the page where the trace's `menu-parts` say, picked with the mouse and
+  with the keys; then `www/menu.html` (a picture that is a link, a word, a
+  video) in a profile of its own: a page's menu where it was clicked, with
+  the keyboard and given back, Escape, another right click in its stead,
+  the link into a tab behind, Lens for the picture (from its address)
+  and for the video's frame (cut out of a picture of the page), Back not
+  coming to the sending page, Copy, a search for the word, the mini player
+  for the video and back. Pictures `29b-page-menu`, `29c-lens` (Google's
+  answer on the test machine), `29d-page-menu-mini`.
+- Trace lines: `menu NAME OUTLINE` (a page's: `open-link-tab`,
+  `open-link-incognito`, `lens`, `search-text`, `MiniPlayer`, `more`, `up`
+  and the engine's names, `(...)` for a line that cannot be picked, `-`
+  for a rule), `menu-parts {rowN: [x,y,w,h]}`, `menu-closed ROW|-1`,
+  `page-menu-done COMMAND|-`, `keyboard menu`, and for Lens `lens asked
+  image|frame`, `lens not-fetched`, `lens captured BYTES`, `lens ready
+  TYPE BYTES`, `lens sent TYPE BYTES`, `lens nothing-held`, `lens-failed
+  WHY`.
+- The mini player's window is found as the engine's window that stays on
+  top (`[Native]::OnTop`): its title is in the engine's language since
+  D-088.
+
 ## Windows build by hand
 ```
 cargo build --release -p skanpro --target x86_64-pc-windows-gnu

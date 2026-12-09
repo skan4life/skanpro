@@ -10,6 +10,7 @@ pub mod downloadspanel;
 pub mod extpanel;
 pub mod field;
 pub mod icons;
+pub mod menu;
 pub mod shieldpanel;
 pub mod suggestbox;
 pub mod text;
@@ -21,6 +22,7 @@ pub use canvas::RectF;
 pub use dockbar::TabView;
 pub use downloadspanel::{DownloadRow, DownloadsInfo, DownloadsPart, RowState};
 pub use extpanel::{ExtInfo, ExtPart, ExtRow};
+pub use menu::{MenuAnchor, MenuRow};
 pub use shieldpanel::{PanelPart, ShieldInfo};
 pub use topbar::{AddPill, DownloadBadge, PillState};
 pub use suggestbox::SuggestRow;
@@ -34,6 +36,7 @@ use dockbar::Dock;
 use downloadspanel::DownloadsPanel;
 use extpanel::ExtPanel;
 use field::FieldEvent;
+use menu::{MenuKey, PopMenu};
 use shieldpanel::ShieldPanel;
 use suggestbox::SuggestBox;
 use skanpro_core::dock::DockMetrics;
@@ -172,6 +175,8 @@ pub enum UiAction {
     ToggleMaximize,
     CloseWindow,
     DragWindow,
+    /// A row of the open menu was chosen (by its number); the menu is gone.
+    MenuPick(usize),
     /// The address bar took focus: the app must take the keyboard from the page.
     FocusAddress,
     /// The address bar let go: give the keyboard back to the page.
@@ -244,6 +249,16 @@ enum Which {
     Downloads,
     Extensions,
     Video,
+    /// One of SKANPro's menus (D-089).
+    Menu,
+}
+
+/// The top bar button a menu hangs under: a press on it while the menu is
+/// open only closes the menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuButton {
+    Main,
+    Shield,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -277,6 +292,9 @@ pub struct Shell {
     video_panel: videopanel::VideoPanel,
     /// The extensions panel, the same.
     ext_panel: ExtPanel,
+    /// The open menu, the same (D-089).
+    menu: PopMenu,
+    menu_button: Option<MenuButton>,
     panel_px: Pixmap,
     panel_fresh: bool,
     panel_dirty: bool,
@@ -320,6 +338,8 @@ impl Shell {
             dl_panel: DownloadsPanel::default(),
             video_panel: videopanel::VideoPanel::default(),
             ext_panel: ExtPanel::default(),
+            menu: PopMenu::default(),
+            menu_button: None,
             panel_px: pixmap(1.0, 1.0, 1.0),
             panel_fresh: false,
             panel_dirty: false,
@@ -431,6 +451,25 @@ impl Shell {
         self.reduce_motion = on;
     }
 
+    /// Open a menu (D-089) at `anchor`, in the window over the page where
+    /// the panels go. `button`: the top bar button it hangs under.
+    pub fn open_menu(&mut self, rows: Vec<MenuRow>, anchor: MenuAnchor, button: Option<MenuButton>) {
+        self.panel.close();
+        self.dl_panel.close();
+        self.ext_panel.close();
+        self.video_panel.close();
+        self.menu.open(rows, anchor, (self.width, self.height), &mut self.engine, self.scale, self.reduce_motion);
+        self.menu_button = button;
+        let (w, h) = self.menu.size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+    }
+
+    /// A menu is open (D-089).
+    pub fn menu_open(&self) -> bool {
+        self.menu.open
+    }
+
     /// Open SKANFkinAD's panel under the shield button (only where the
     /// dock floats: the panel needs a window over the page like it).
     pub fn open_panel(&mut self, info: ShieldInfo) {
@@ -438,6 +477,7 @@ impl Shell {
             return;
         }
         self.blur_address();
+        self.menu.close();
         self.dl_panel.close();
         self.ext_panel.close();
         self.video_panel.close();
@@ -454,6 +494,7 @@ impl Shell {
             return false;
         }
         self.blur_address();
+        self.menu.close();
         self.panel.close();
         self.ext_panel.close();
         self.video_panel.close();
@@ -501,6 +542,7 @@ impl Shell {
             return false;
         }
         self.blur_address();
+        self.menu.close();
         self.panel.close();
         self.dl_panel.close();
         self.ext_panel.close();
@@ -533,6 +575,7 @@ impl Shell {
             return false;
         }
         self.blur_address();
+        self.menu.close();
         self.panel.close();
         self.dl_panel.close();
         self.video_panel.close();
@@ -652,7 +695,9 @@ impl Shell {
     }
 
     fn which(&self) -> Option<Which> {
-        if self.dl_panel.open {
+        if self.menu.open {
+            Some(Which::Menu)
+        } else if self.dl_panel.open {
             Some(Which::Downloads)
         } else if self.video_panel.open {
             Some(Which::Video)
@@ -667,6 +712,7 @@ impl Shell {
 
     fn panel_size(&self) -> (f32, f32) {
         match self.which() {
+            Some(Which::Menu) => self.menu.size(),
             Some(Which::Downloads) => self.dl_panel.size(),
             Some(Which::Extensions) => self.ext_panel.size(),
             Some(Which::Video) => self.video_panel.size(),
@@ -694,6 +740,7 @@ impl Shell {
             self.dl_panel.close();
             self.ext_panel.close();
             self.video_panel.close();
+            self.menu.close();
             self.panel_dirty = true;
         }
     }
@@ -720,6 +767,9 @@ impl Shell {
         if !self.panel_open() || self.hidden {
             return None;
         }
+        if self.menu.open {
+            return Some(self.menu.rect());
+        }
         let button = self.top.rect_of(Self::panel_button(self.which()));
         let (w, h) = self.panel_size();
         // Both panels leave the same room for their shadows.
@@ -740,6 +790,7 @@ impl Shell {
         let Some(r) = self.panel_rect() else { return Vec::new() };
         let named = |parts: Vec<(String, RectF)>| -> Vec<(String, RectF)> { parts.into_iter().map(|(name, rect)| (name, rect.offset(r.x, r.y))).collect() };
         match self.which() {
+            Some(Which::Menu) => named(self.menu.parts().into_iter().map(|(row, rect)| (format!("row{row}"), rect)).collect()),
             Some(Which::Downloads) => named(self.dl_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
             Some(Which::Extensions) => named(self.ext_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
             Some(Which::Video) => named(self.video_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
@@ -749,6 +800,7 @@ impl Shell {
 
     fn in_panel(&self, x: f32, y: f32) -> bool {
         let inner = match self.which() {
+            Some(Which::Menu) => self.menu.panel(),
             Some(Which::Downloads) => self.dl_panel.panel(),
             Some(Which::Extensions) => self.ext_panel.panel(),
             Some(Which::Video) => self.video_panel.panel(),
@@ -761,10 +813,22 @@ impl Shell {
     /// goes on to do what it does there (except on the shield button,
     /// whose press would only open the panel again).
     fn close_panel_for(&mut self, band: Band) -> bool {
-        let own = Self::panel_button(self.which());
+        let own = match self.which() {
+            Some(Which::Menu) => self.menu_button.map(|button| match button {
+                MenuButton::Main => TopButton::Menu,
+                MenuButton::Shield => TopButton::Shield,
+            }),
+            which => Some(Self::panel_button(which)),
+        };
         self.close_panel();
         let (x, y) = self.pointer;
-        band == Band::Top && self.top.button_at(x, y) == Some(own)
+        band == Band::Top && own.is_some() && self.top.button_at(x, y) == own
+    }
+
+    /// The menu's row at a point of the window.
+    fn menu_row_at(&self, x: f32, y: f32) -> Option<usize> {
+        let r = self.panel_rect().filter(|_| self.menu.open)?;
+        self.menu.row_at(x - r.x, y - r.y)
     }
 
     fn panel_part_at(&self, x: f32, y: f32) -> Option<PanelPart> {
@@ -973,6 +1037,14 @@ impl Shell {
                     self.video_panel.hover = part;
                     self.panel_dirty = true;
                 }
+                if self.menu.open {
+                    // Off the rows the highlight stays where the keys or the
+                    // pointer left it, as in other menus.
+                    if let Some(row) = self.menu_row_at(x, y) {
+                        self.menu.hover_row(Some(row));
+                        self.panel_dirty = true;
+                    }
+                }
             }
             Input::Leave => {
                 if self.suggest.hover.take().is_some() {
@@ -983,6 +1055,14 @@ impl Shell {
                 self.dirty();
             }
             Input::Down { button, clicks, shift } => match self.band(y) {
+                Band::Panel if self.menu.open => {
+                    if button != Button::Middle {
+                        // A menu's row takes a press of either button, as
+                        // Windows' menus do.
+                        self.menu.press(self.menu_row_at(x, y));
+                        self.panel_dirty = true;
+                    }
+                }
                 Band::Panel => {
                     if button == Button::Left {
                         self.panel.pressed = self.panel_part_at(x, y);
@@ -1032,6 +1112,10 @@ impl Shell {
                 Band::Page => {}
             },
             Input::Up { button } => {
+                if self.menu.open && self.menu.pressed.is_some() && button != Button::Middle {
+                    self.menu.release(self.menu_row_at(x, y));
+                    self.panel_dirty = true;
+                }
                 if let (Button::Left, Some(part)) = (button, self.panel.pressed.take()) {
                     if self.panel_part_at(x, y) == Some(part) {
                         self.actions.push(UiAction::Panel(part));
@@ -1091,6 +1175,13 @@ impl Shell {
                 }
             }
             Input::Key { key, mods } => {
+                if self.menu.open {
+                    if self.menu.key(key) == MenuKey::Dismiss {
+                        self.close_panel();
+                    }
+                    self.panel_dirty = true;
+                    return;
+                }
                 if self.top.focused {
                     let rows = self.suggest.rows.len();
                     let key = match key {
@@ -1170,10 +1261,19 @@ impl Shell {
         let motion_dt = if self.moving { dt } else { 0.0 };
         let top = self.top.tick(motion_dt);
         let dock = self.dock.tick(motion_dt);
-        let panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion))
+        let mut panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion))
             | (self.dl_panel.open && self.dl_panel.tick(motion_dt, self.reduce_motion))
             | (self.ext_panel.open && self.ext_panel.tick(motion_dt, self.reduce_motion))
             | (self.video_panel.open && self.video_panel.tick(motion_dt, self.reduce_motion));
+        if self.menu.open {
+            // (A menu's first frame counts: its blink is timed.)
+            let (moving, picked) = self.menu.tick(if self.moving { dt } else { dt.min(1.0 / 60.0) }, self.reduce_motion);
+            panel |= moving;
+            if let Some(row) = picked {
+                self.actions.push(UiAction::MenuPick(row));
+                self.panel_dirty = true;
+            }
+        }
         self.panel_dirty |= panel;
         self.top_dirty |= top;
         self.dock_dirty |= dock;
@@ -1213,6 +1313,7 @@ impl Shell {
             } else {
                 let mut canvas = Canvas::new(&mut self.panel_px, self.scale);
                 match which {
+                    Some(Which::Menu) => self.menu.paint(&mut canvas, &mut self.engine, &self.theme),
                     Some(Which::Downloads) => self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme),
                     Some(Which::Extensions) => self.ext_panel.paint(&mut canvas, &mut self.engine, &self.theme),
                     Some(Which::Video) => self.video_panel.paint(&mut canvas, &mut self.engine, &self.theme),

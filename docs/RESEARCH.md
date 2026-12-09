@@ -1681,9 +1681,60 @@ right in the test.
   count ticks, as they must in Chrome and Edge. SKANPro leaves the rule as
   it is.
 
-## 14. How sites send video, and taking it whole (D-120, D-121, 2026-12-09)
+## 14. A page's right-click menu and Google Lens (D-089, 2026-12-09)
 
-### 14.1 The ways a video reaches a page
+### 14.1 WebView2's context menu
+- `ICoreWebView2_11::add_ContextMenuRequested` hands over the menu the
+  engine would show: its items (`ICoreWebView2ContextMenuItem`: a number,
+  a name, its label with `&` key marks, its shortcut, enabled, checked,
+  kind, children), the target (`ICoreWebView2ContextMenuTarget`: kind
+  page, image, selected text, audio, video; the link, the source of the
+  picture or video, the selection, whether it is editable), and where
+  (`Location`, in the view's pixels). With `Handled` set and a deferral
+  taken, nothing shows until the deferral is completed, after
+  `SelectedCommandId` if a line was picked
+  ([Customize context menus](https://learn.microsoft.com/microsoft-edge/webview2/how-to/context-menus)).
+- An item's `Name` is its English label in lower camel case ("Save as"
+  is `saveAs`); extensions' items are `extension`, custom ones `custom`,
+  spell checking `spellCheck`
+  ([CoreWebView2ContextMenuItem](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2contextmenuitem)).
+  So the engine's "Picture in picture" is `pictureInPicture`.
+- The labels are in the engine's language (D-088), so SKANPro shows the
+  engine's lines in Vietnamese without a word list of its own.
+
+### 14.2 Google Lens from a browser
+- Chrome's new tab page sends a picture to Lens with a form
+  ([lens_form.ts](https://chromium.googlesource.com/chromium/src/+/lkgr/chrome/browser/resources/new_tab_page/lens_form.ts),
+  [lens_form.html](https://chromium.googlesource.com/chromium/src/+/lkgr-android-internal/chrome/browser/resources/new_tab_page/lens_form.html)):
+  a POST, `multipart/form-data`, the file in the field `encoded_image`, to
+  `https://lens.google.com/v3/upload` with `ep` (the entry point: `ccm`
+  for the context menu, `cntpubb` for that page), `re=df`, `s=4`, `hl`
+  (the language), `st` (the time in ms), and `vpw`/`vph` (how big the
+  answer will be shown). Its other form, a GET with `url=`, is the upload
+  by address.
+- Google asked Mozilla to drop the upload by address and keep the upload
+  by bytes; Firefox 155 did
+  ([bug 2056669](https://bugzilla.mozilla.org/show_bug.cgi?id=2056669)).
+- Lens's answer may come as a redirect into google.com, where its results
+  are shown now (not seen from here: the cloud container cannot reach
+  Google; the Windows run will say). Chromium holds a redirect after a
+  form's POST to the sending page's `form-action` as well: the browser side checks it again with `is_redirect`
+  ([form_submission_throttle.cc](https://chromium.googlesource.com/chromium/src/+/67.0.3392.0/content/browser/frame_host/form_submission_throttle.cc)).
+  Seen in pages-e2e: with `form-action https://lens.google.com` the
+  redirect was stopped ("Sending form data to '...upload...' violates the
+  following Content Security Policy directive"); with google.com named
+  as well, it went through.
+- A form sent while its page is still being read replaces that page's
+  history entry (the HTML standard's form submission: the document "has
+  not yet completely loaded"); seen in Chromium by pages-e2e, history one
+  longer than before the sending page, Back to the page before it.
+- Not reachable from the cloud container (lens.google.com and google.com
+  are refused by its proxy): Lens's real answer is seen only on the
+  Windows test machine (picture `29c-lens`) and on the owner's PC.
+
+## 15. How sites send video, and taking it whole (D-120, D-121, 2026-12-09)
+
+### 15.1 The ways a video reaches a page
 - A plain file (`<video src="clip.mp4">`): MP4, WebM, MOV. The browser
   asks for parts of it (`Range`); servers that allow parts answer 206 with
   `Content-Range: bytes a-b/total`. Downloading it is fetching it.
@@ -1732,7 +1783,7 @@ right in the test.
   a service made to get around it breaks § 95a (3). Cốc Cốc (Vietnam)
   downloads YouTube on the desktop. The owner chose not to (D-121).
 
-### 14.2 What a downloaded video is made of
+### 15.2 What a downloaded video is made of
 - Fragmented MP4 (ISO/IEC 14496-12): an init piece (`ftyp`, `moov` with
   each track's `stsd` and `trex` defaults) and pieces of `moof`
   (`tfhd`, `tfdt` start time, `trun` sizes, durations, composition
@@ -1757,7 +1808,7 @@ right in the test.
   ship, and SKANPro needs only the copying of boxes; the XML of DASH is
   read with roxmltree (MIT or Apache-2.0).
 
-### 14.3 WebView2 for this
+### 15.3 WebView2 for this
 - `WebResourceRequested` with `COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL` and
   every source kind (Shield's, 9.2) tells of the playlists a page's
   player fetches (context `FETCH` or `XML_HTTP_REQUEST`) and of files

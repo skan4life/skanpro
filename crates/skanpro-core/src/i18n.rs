@@ -14,6 +14,16 @@ fn parse(text: &str) -> BTreeMap<String, String> {
     serde_json::from_str(text).expect("locale files are checked by the test suite")
 }
 
+/// The language tag (BCP 47) the web engine is given for one of our
+/// languages: its own words (menus, dialogs, the PDF viewer) come in it, and
+/// sites are told it is the one preferred (D-088).
+pub fn engine_tag(lang: &str) -> &'static str {
+    match lang {
+        "en" => "en-US",
+        _ => "vi-VN",
+    }
+}
+
 pub struct I18n {
     lang: String,
     current: BTreeMap<String, String>,
@@ -88,6 +98,14 @@ mod tests {
         assert_eq!(vi.t("tab.new"), "Thẻ mới");
         assert_eq!(I18n::new("en").t("tab.new"), "New tab");
         assert_eq!(vi.t("no.such.key"), "no.such.key");
+    }
+
+    #[test]
+    fn the_engine_speaks_the_language_chosen_here() {
+        assert_eq!(engine_tag("vi"), "vi-VN");
+        assert_eq!(engine_tag("en"), "en-US");
+        // An unknown code is Vietnamese, as for the catalogs.
+        assert_eq!(engine_tag("tlh"), "vi-VN");
     }
 
     #[test]
