@@ -261,7 +261,7 @@
     // The player by its id, the others from a list the engine keeps: a
     // look costs a few microseconds. Asking the whole page for the classes
     // took 0.5 to 0.7 ms on a watch page, three times a second (RESEARCH
-    // 17.1).
+    // 19.1).
     var players = document.getElementsByClassName('html5-video-player');
     var showing = function () {
       var main = document.getElementById('movie_player');

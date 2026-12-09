@@ -2084,7 +2084,7 @@ lags and pages break, so they have to be cleared. What the engine (WebView2
 - What else SKANPro keeps is bounded: site icons 96 sites, downloads list
   300, Shield's own log 256 KB.
 
-### 17.1 YouTube kept open 20 minutes (ask 16, 2026-12-09)
+### 19.1 YouTube kept open 20 minutes (ask 16, 2026-12-09)
 
 GitHub's Windows runner (as in 12.4), `target=youtube minutes=20`, one
 video each at hd1080, a sample a minute.
@@ -2115,7 +2115,28 @@ video each at hd1080, a sample a minute.
   30 s unless DevTools is attached to it (my guess: what WebView2 does to
   see a worker's requests, `worker-request` in the trace, keeps it alive;
   not checked).
-- Next (needs a Windows run): measure-youtube.ps1 now profiles the page
-  (`Profiler`, 30 s, read with tools/dev/profile-top.py) and lists the
-  engine's workers with `attached` and `runningStatus`; `browsers=
-  skanpro,parts,bare` separates Shield from the rest of SKANPro.
+- Run 48385168823 at 2cf14b7 (8 minutes each; skanpro, parts = the bare
+  engine with SKANPro's page script, extensions and every request passed
+  through the program, but no Shield; bare). Processor, minutes 4 to 8:
+  SKANPro 5-6 % of a core (renderer 4), parts 2-3 (1-2), bare 2-3 (2).
+  So the extra is Shield's. The page's main thread over 30 s
+  (`Profiler`, tools/dev/profile-top.py): SKANPro busy 1239 ms (4.1 %),
+  parts 730, bare 791. Of SKANPro's extra:
+  - uBlock Origin's own YouTube rules: eight
+    `trusted-edit-inbound-object, JSON.stringify, 0, ...` filters in
+    quick-fixes (they make YouTube's requests ask for playback without
+    ads), each a Proxy on JSON.stringify that clones the argument
+    (`structuredClone`) and runs its query: 103 ms, and the collector
+    106 ms against 10-14. uBlock Origin in Chrome pays the same; kept,
+    since they are what keeps the ads away.
+  - Shield's own watch on the player, a `querySelector` with a class-only
+    part three times a second: 71 ms (0.5-0.7 ms a look); the toast lookup
+    every 5 s: 14 ms. Made cheap (aa4fee3): 0.003 ms a look in Chromium on
+    15000 elements, 0.19 ms right after a class changed somewhere.
+  - The dislike count's look every 1.5 s (page.js): 14 ms.
+  - The engine's own work outside script ("(program)"): 839 ms against
+    621-678; not broken down.
+- `Target.getTargets`: YouTube's service worker is `attached=True` in
+  SKANPro and in parts (both see the workers' requests), `False` in bare;
+  `runningStatus` running in SKANPro after 8 minutes. So seeing a worker's
+  requests keeps it running (34 MB of worker heap in 19.1's run).

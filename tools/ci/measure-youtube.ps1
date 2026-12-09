@@ -313,7 +313,7 @@ function Workers($port) {
             }
         } else { $said += "targets: $answer" }
     } catch { $said += "targets: $($_.Exception.Message)"; $Error.RemoveAt(0) }
-    $url = PageSocket $port
+    $url = (Targets $port | Where-Object { $_.type -eq "page" } | Select-Object -First 1).webSocketDebuggerUrl
     if ($url) {
         $socket = $null
         try {
@@ -711,6 +711,14 @@ function Run($browser, $round, $port) {
     if ($Long -gt 0 -and $ProfileSeconds -gt 0) {
         Say "  where the page's processor time went: $(Profile $port $ProfileSeconds (Join-Path $PWD "out\$browser-$round-profile.json"))"
         Say "  the engine's workers: $(Workers $port)"
+        # Leaving the site: does its service worker stop, as the engine
+        # stops one that has had nothing to do for 30 s, and its memory go?
+        $page = Targets $port | Where-Object { $_.type -eq "page" -and $_.url -like "*youtube.com*" } | Select-Object -First 1
+        if ($page) { [void](Cdp $page.webSocketDebuggerUrl @(@{ method = "Page.navigate"; params = @{ url = "about:blank" } })) }
+        Start-Sleep -Seconds 60
+        $sizes = Sizes
+        $left = @(Family $launched.Id $folder | ForEach-Object { "$(Kind $_.CommandLine) $([math]::Round($sizes[[int]$_.ProcessId][0] / 1MB, 1))" })
+        Say "  60 s after leaving YouTube for a blank page: $($left.Count) processes ($($left -join ', ') MB); the engine's workers: $(Workers $port)"
     }
     Say "  after it: $(Ask $port $VideoState)"
     Say "  the engine's pages: $(@(Targets $port | ForEach-Object { "$($_.type) $($_.url)" }) -join '; ')"
