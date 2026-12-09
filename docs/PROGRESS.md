@@ -1082,6 +1082,14 @@ and takes a few minutes; those runs are not counted here.
   one was lost in the switch. Now timed to 60 ms by a stopwatch, inside
   the view's 90 ms, and the app writes `newtab-hold` when it takes the
   keyboard (RESEARCH 17.2). The address bar variant passed.
+- Windows run 48368381984 (6bfc637, the integration branch merged): 439
+  passed, 6 failed: 5 page menu / Google Lens and 1 zoom (Ctrl+0), the
+  integration branch's; and mine, again the test's timing: the 60 ms
+  spin in PowerShell took 514 ms (a busy 2-core runner leaves a spinning
+  thread behind for whole time slices), so the letters came after the
+  hand-over and went straight to the box (3 of 3, none lost). native.cs
+  `BurstThen` now times the two bursts itself, sleeping in 1 ms ticks at
+  the highest priority.
 - Tests, after merging the integration branch at 1b346d2: `cargo test
   --workspace` 385 passed (175 app, 129 core, 38 Shield, 43 UI); clippy
   clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh` 260 of 260

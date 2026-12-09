@@ -1945,6 +1945,15 @@ right in the test.
   event itself would be sooner, but that event holds the engine's
   thread while it runs, and moving focus sends that same thread a
   message: not tried.
+- Run 48368381984: a 60 ms spin in PowerShell (`while` on a Stopwatch)
+  let the letters go 514 ms after Ctrl+T, while the app made the view
+  (134 ms) and the engine started its page: on a busy 2-core machine a
+  thread that spins uses up its time slice and waits behind the others
+  for whole slices, where one that sleeps is woken with a boost. So the
+  test's helper (`BurstThen` in native.cs) sleeps in 1 ms ticks
+  (`timeBeginPeriod(1)`) at the highest thread priority. The window for
+  the letters to be held is wide: the app held the keyboard 10 ms after
+  the command and handed it to the box 340 ms after it.
 - Focus and keys reach the page from the window by two roads (the
   window's script call and the engine's input), whose order is not
   promised: so the box puts the text from the address bar before any key
