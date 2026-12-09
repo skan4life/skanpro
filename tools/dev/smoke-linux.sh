@@ -436,5 +436,28 @@ go "http://localhost:$PORT/icons.html"
 check "a site's big icon is fetched and kept, 64 px square" 10 grep -qP '\tsite-icon\t64x64$' "$TRACE"
 setting wallpaper '"off"'
 
+# A pinned shortcut of the site in front presses the page's own link to it
+# (D-200): www/spa.html changes pages itself, as YouTube does, and counts
+# in its title the times its document was loaded. Without such a link the
+# address is loaded as before.
+press_pin0() { over_bar; sleep 0.8; local at; at=$(part pin0) || return; read -r px py <<<"$at"; click "$px" "$py"; }
+go "$SITE/spa.html"
+check "(a site that changes pages itself)" 10 title_begins "SPA: home"
+over_page; xdotool key ctrl+d
+check "(pinned)" 3 grep -qsP '\tpin\tadded\t0\t1$' "$TRACE"
+go "$SITE/spa.html?p=two"
+check "(its second page)" 10 title_begins "SPA: two"
+spa_loads=$(title | sed -n 's/.*(loads \([0-9]*\)).*/\1/p'); finished=$(grep -c load-finished "$TRACE")
+press_pin0
+check "a pin of the site in front presses the page's own link to it" 5 grep -qsP '\tpin-link\ttaken$' "$TRACE"
+check "... and the site shows the pinned page without loading its document again" 5 title_begins "SPA: home (loads $spa_loads)"
+check "... nor does the app load it after all" 5 bash -c "grep -qsP '\tpin-link\tshown$' '$TRACE' && [ \$(grep -c load-finished '$TRACE') -eq $finished ]"
+go "$SITE/bf-b.html"
+check "(a page of the same site with no link to the pinned one)" 10 title_begins "Back and forward: B"
+press_pin0
+check "a pin whose page has no link to it loads its address, as before" 10 bash -c "grep -qsP '\tpin-link\tnone$' '$TRACE' && grep -qsP '\tload-finished\t$SITE/spa.html$' '$TRACE'"
+over_page; xdotool key ctrl+d
+check "(unpinned)" 3 grep -qsP '\tpin\tremoved\t0\t0$' "$TRACE"
+
 echo "$fails failed. Trace and log are in $DATA"
 exit "$fails"

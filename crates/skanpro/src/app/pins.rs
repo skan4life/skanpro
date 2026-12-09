@@ -150,7 +150,7 @@ impl App {
                 self.touch();
             }
             Some(id) => {
-                self.load(id, url);
+                self.pin_here(id, url);
                 self.give_keyboard();
             }
             None => {

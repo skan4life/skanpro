@@ -1866,6 +1866,36 @@ Check "the pin is written down" ($kept -like "*long.html*") "(pins.json: $kept)"
 ClickPage
 Ctrl "D"
 Check "Ctrl+D on a pinned page takes its pin away" (WaitFor 3 { (Last "pin") -eq "removed 0 0" }) (PinsSaid)
+# A pin of the site in front goes through the page's own link to it
+# (D-200): www/spa.html changes pages itself, as YouTube does, and its
+# title counts the times its document was loaded. The app says "pin-link
+# taken" (the page took the click), "followed" (a plain link: the engine
+# goes there) or "none" (no such link: the address is loaded as before),
+# then "shown" or "late" (the page did not move: loaded after all); never
+# an address.
+function PressPin0 {
+    $gap = Gap; Hover $gap[0] $gap[1]
+    [void](WaitFor 3 { PinsOut })
+    $chip = Part "pin0"
+    if ($chip) { $c = Center $chip; Click $c[0] $c[1] }
+}
+Visit "$site/spa.html"
+ClickPage
+Ctrl "D"
+[void](WaitFor 3 { (Last "pin") -eq "added 0 1" })
+Visit "$site/spa.html?p=two"
+$spaLoads = if ((Title) -match 'loads ([0-9]+)') { $Matches[1] } else { "?" }
+$loads = Loads
+PressPin0
+Check "a pin of the site in front presses the page's own link to it (D-200)" (WaitFor 5 { (Last "pin-link") -eq "taken" }) (PinsSaid)
+Check "... and the site shows the pinned page without loading its document again" ((WaitFor 5 { (Title) -like "SPA: home (loads $spaLoads)*" }) -and ((Loads) -eq $loads)) "title '$(Title)', pages loaded since: $((Loads) - $loads) | $(PinsSaid)"
+Check "... nor does the app load it after all" ((WaitFor 5 { (Last "pin-link") -eq "shown" }) -and ((Loads) -eq $loads)) "the app: $((Lines 'pin-link') -join '; '); pages loaded since: $((Loads) - $loads)"
+Visit "$site/bf-b.html"
+PressPin0
+Check "a pin of the site in front whose page has no link to it loads its address, as before" ((WaitFor 5 { (Last "pin-link") -eq "none" }) -and (WaitFor 10 { (Last "load-finished") -like "*/spa.html" })) "the app: $((Lines 'pin-link') -join '; ') | $(PinsSaid)"
+ClickPage
+Ctrl "D"
+[void](WaitFor 3 { (Last "pin") -eq "removed 0 0" })
 StopApp
 $script:folder = $data
 
