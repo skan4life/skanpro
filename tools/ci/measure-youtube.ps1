@@ -20,8 +20,12 @@
 # memory-infra dump (out\<browser>-<round>-dump.jsonl, read with
 # tools/dev/memory-dump.py), first as it is, then after a collection.
 #
-# Never fails the job. Writes out\youtube.log (a table at the end),
-# out\youtube.csv (a row per process per sample) and a picture per window.
+# Also where the program's own memory is, and the video renderer's, by
+# kind (tools/ci/regions.cs).
+#
+# Runs in PowerShell 7 (build.yml). Never fails the job. Writes
+# out\youtube.log (a table at the end), out\youtube.csv (a row per process
+# per sample) and a picture per window.
 param(
     [string]$Program = "target\release\skanpro.exe",
     [string]$Bare = "target\release\examples\bare.exe",
@@ -38,6 +42,7 @@ Set-Content -Path $log -Value "" -Encoding utf8
 Set-Content -Path $csv -Value "browser,round,sample,process,pid,kind,private_ws_mb,ws_mb" -Encoding utf8
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Path (Join-Path $PSScriptRoot "native.cs")
+Add-Type -Path (Join-Path $PSScriptRoot "regions.cs")
 function Say($text) { Add-Content -Path $log -Value $text -Encoding utf8; Write-Host $text }
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
@@ -430,6 +435,12 @@ function Run($browser, $round, $port) {
         }
         if ($s -lt 3) { Start-Sleep -Seconds 10 }
     }
+    # Where the program's own memory is, and the video renderer's, by kind.
+    $family = Family $launched.Id $folder
+    $sizes = Sizes
+    $renderer = $family | Where-Object { (Kind $_.CommandLine) -eq "renderer" } | Sort-Object { $sizes[[int]$_.ProcessId][0] } -Descending | Select-Object -First 1
+    if ($browser -ne "edge") { Say "  the program, by kind: $([Regions]::Of([int]$launched.Id))" }
+    if ($renderer) { Say "  the video's renderer, by kind: $([Regions]::Of([int]$renderer.ProcessId))" }
     Say "  the engine's own account: $(Dump $port (Join-Path $PWD "out\$browser-$round-dump.jsonl"))"
     Say "  after it: $(Ask $port $VideoState)"
     Say "  the engine's pages: $(@(Targets $port | ForEach-Object { "$($_.type) $($_.url)" }) -join '; ')"

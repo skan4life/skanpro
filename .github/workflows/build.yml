@@ -190,8 +190,9 @@ jobs:
           mkdir -p out
           git archive FETCH_HEAD shield | tar -x -C target/release
           ls target/release/shield | head
+      # (PowerShell 7, as the smoke test: Invoke-RestMethod -NoProxy.)
       - name: Measure
-        shell: powershell
+        shell: pwsh
         run: ./tools/ci/measure-youtube.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Rounds 2
       - name: Publish to dist-youtube
         if: always()
