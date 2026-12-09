@@ -249,6 +249,17 @@ pub fn remove_script(_state: &ViewState, _id: ScriptId) {}
 
 pub fn view_closing(_engine: &Engine, _state: &ViewState) {}
 
+/// (Only WebView2 hands its right-click menu over, D-089.)
+pub fn finish_menu(_state: &ViewState, _serial: Option<u64>, _command: Option<i32>) {}
+
+/// The engine's own right-click menus stay (D-089 is Windows' for now).
+pub fn take_page_menus(_on: bool) {}
+
+/// (Only WebView2's menu asks for a picture of the page, D-089.)
+pub fn capture(_webview: &WebView, done: Box<dyn FnOnce(Vec<u8>)>) {
+    done(Vec::new());
+}
+
 /// Hand a view made for `window.open` to the engine.
 pub fn popup_response(webview: &WebView) -> NewWindowResponse {
     NewWindowResponse::Create { webview: webview.webview().into_super() }

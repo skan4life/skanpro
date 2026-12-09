@@ -2017,3 +2017,56 @@ tabs should be dragged to reorder and should have their sites' icons.
 - The language is fixed when the engine starts: a change in settings
   reaches the engine's dialogs at the next start. SKANPro's own words, and
   its own right-click menu (D-089), change at once.
+
+## D-089 SKANPro draws its menus itself, a page's right-click menu too, with Google Lens in it (accepted, my call; the owner asked for a right-click menu of SKANPro's own, in Vietnamese, that bounces, and for search by image)
+
+- His asks 1 and 12 of 2026-12-09 (16:04 Berlin): a right-click menu of
+  SKANPro's own with the pressable, bouncy feel he calls SKANPro's mark;
+  "search by image" with Google Lens on pictures and videos, in that menu.
+- All of SKANPro's menus (the main one, a tab's, the shield's, a page's)
+  are drawn by the shell (`skanpro-ui` `PopMenu`) in the layered window
+  over the page that the panels use (D-064). A menu springs out of the
+  point or the button that opened it, a row dips under the press and
+  blinks when it is picked, a submenu takes the menu's place with a line
+  back at its top. Up, Down, Enter and Escape work as in a system menu:
+  the menu has the keyboard while it is up, and the page gets it back if
+  it had it (before the engine runs what was picked, so Paste lands at
+  the page's caret). Where the shell has no window over the page (the
+  dock does not float), the system's menus stay, and pages keep the
+  engine's own menu.
+- A page's menu: the engine's request (WebView2 `ContextMenuRequested`)
+  is taken, with a deferral. SKANPro's lines for what was clicked come
+  first: the link into a tab behind (or into a private window), the
+  picture or the frame a video shows into Google Lens, the mini player
+  for a video, the selected words into a search with the search engine
+  of the settings. Then the engine's own lines, in its words (D-088) and
+  its order, its submenus opening in place. A picked line of the
+  engine's goes back to it by its number (`SelectedCommandId`): Copy,
+  Save image as, Inspect stay the engine's own. Every request gets a
+  number, so a menu that ends late never answers a newer one. Left out:
+  the engine's "Open link in new window" (our line opens a tab). Its
+  "Picture in picture" is SKANPro's "Mini player" line instead, and does
+  the engine's command, which takes the video that was clicked.
+- Google Lens takes the picture's bytes (Google had Firefox drop the
+  upload by address: Mozilla bug 2056669). The picture is fetched again
+  from its address (http or https, without the page's cookies, 10 s, at
+  most 20 MB) or read from its `data:` address; otherwise it is cut out
+  of a picture of the page where the page says the picture or video is,
+  or the whole view. It goes no bigger than 1600 px on its longest side
+  (JPEG at 90, PNG where it has see-through parts), as Chrome's own menu
+  sends it: a POST of the form field `encoded_image` to
+  `lens.google.com/v3/upload?ep=ccm&re=df&s=4&hl=..&st=..&vpw=..&vph=..`.
+- The form is in a page of SKANPro's own at an address nobody else is
+  told (`skanpro://localhost/lens/<token>`), served once, in a tab beside
+  the page, in front. Its script sends the form while the page is still
+  being read, so the form's page takes its place in the tab's history:
+  Back never comes to it (checked in Chromium by pages-e2e). Asked again,
+  it sends nothing and makes way for a new tab page. Its policy lets a
+  form go to google.com only. Chromium holds the redirects of a form's
+  answer to `form-action` too, and Lens's answer may be one into
+  google.com: a policy naming lens.google.com alone stopped such an
+  answer (seen in pages-e2e before the first Windows run).
+- Privacy: the trace says of a page's menu only what kinds of lines it
+  had and the engine's names for its own (`copy`, `saveImageAs`), never
+  the page's link, words or picture. A picture goes to Google only when
+  the person picks the line.
