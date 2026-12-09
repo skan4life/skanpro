@@ -80,12 +80,27 @@ ours has to float over the page.
   says so), Pause Shield on this site or the way back, a rule, Open Shield
   (the settings at Shield's part). On the browser's own pages only the last
   line.
+Where the dock floats (Windows), the shield button opens SKANFkinAD's
+panel instead of its menu: the count and the switch for this site, then
+two lines that turn the panel to its settings and to its log, with a back
+arrow; only the settings' last line opens the settings page (D-102).
 A line that cannot be picked now stays in its place, greyed (nothing to
 reopen, no other tabs to close): menus that change their length make the
 hand miss. A menu hangs 4 px from what opened it: the button's menus under
 the button with their right edges in line, a tab's menu above the tab with
 their left edges in line. A click on a menu's own button closes it.
 macOS has no menus yet.
+
+## Settings
+One centred column of groups beside a side list of the parts (a row of
+icons under 860 px), a search at the top, and one memorable thing: a small
+SKANPro at the top of Appearance that shows the theme, colour, new tab
+picture and dock as they are chosen (D-100). Every setting has an info dot
+after its name (D-101): pressed, it says what the setting is, what on does
+and what off does, the current one ringed. A new row needs `data-info`
+with its key, a `.name`, its control, and the words `<key>.on`,
+`<key>.off` (and `<key>.hint` when it needs a sentence of what it is) in
+both languages. Long choices open a menu of ours, never the system's.
 
 ## Motion
 All motion is a damped spring integrated per frame; nothing uses fixed-time

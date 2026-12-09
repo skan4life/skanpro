@@ -208,7 +208,9 @@
       if (!running) { running = true; requestAnimationFrame(step); }
     }
     function look(x, y) {
-      if (reduced()) return;
+      // Not before the app has said whether less motion is wanted: the
+      // engine moves the pointer by itself when the page first lays out.
+      if (!state || reduced()) return;
       var r = svg.getBoundingClientRect();
       var dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * 0.44);
       var d = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -617,6 +619,9 @@
       }
     });
     document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
+    // How long before a sleeping tab lets go means nothing while tabs never sleep.
+    document.getElementById('discard_after_minutes').disabled = !s.sleep_tabs;
+    document.getElementById('discard-row').classList.toggle('dim', !s.sleep_tabs);
     document.getElementById('version').textContent = t('settings.about.version', { v: state.version });
     renderUpdate();
     document.getElementById('downloads-folder').textContent = state.downloads_folder || '';
@@ -626,6 +631,11 @@
     renderShortcuts();
     document.querySelectorAll('.seg').forEach(placeThumb);
     if (state.features.shield && state.shield) renderShield();
+    document.querySelectorAll('select').forEach(pick);
+    renderDots();
+    renderPreview();
+    find();
+    if (bubbleFor) showBubble(bubbleFor, bubblePinned, true);
   };
 
   // The thumb under the chosen part of a segmented control. It slides to
@@ -657,7 +667,7 @@
   }
   function renderStoreTheme() {
     var theme = storeTheme();
-    document.getElementById('store-theme-hint').textContent = theme ? t('settings.store_theme.on', { name: theme.name }) : t('settings.store_theme.hint');
+    document.getElementById('store-theme-hint').textContent = theme ? t('settings.store_theme.now', { name: theme.name }) : '';
     document.getElementById('store-theme-remove').hidden = !theme;
     document.getElementById('wallpaper-theme-choice').hidden = !(theme && theme.picture);
   }
@@ -706,7 +716,6 @@
   function renderWallpaper() {
     var mode = state.settings.wallpaper;
     var w = state.wallpaper;
-    document.getElementById('wallpaper-hint').textContent = t('settings.wallpaper.hint.' + mode);
     var row = document.getElementById('wallpaper-row');
     row.hidden = mode === 'off' || !state.features.wallpaper;
     var preview = document.getElementById('wallpaper-preview');
@@ -783,6 +792,422 @@
     reader.readAsDataURL(file);
   }
 
+  // ----- The dot (i) of each row: what the setting does (D-100) -----
+  // A row names its key in data-info. Its dot shows the key's ".hint" (what
+  // it is), then for a switch what on (".on") and off (".off") do, or for
+  // a choice what each one (".<choice>.info") does; the one in force is
+  // ringed. A row whose strings say nothing gets no dot.
+  var DOT = '<svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="1.9" r="1.2"/><rect x="4.15" y="4" width="1.7" height="5.2" rx=".85"/></svg>';
+  var bubbleFor = null, bubblePinned = false, bubbleTimer = 0, hoverTimer = 0;
+
+  function has(key) {
+    return !!(state && state.strings[key]);
+  }
+
+  function infoOf(row) {
+    var key = row.dataset.info;
+    var info = { what: has(key + '.hint') ? t(key + '.hint') : '', cases: [] };
+    if (row.dataset.infoOptions) {
+      var chosen = row.querySelector('input:checked');
+      row.dataset.infoOptions.split(' ').forEach(function (choice) {
+        var input = row.querySelector('input[value="' + choice + '"]');
+        if (!has(key + '.' + choice + '.info') || (input && input.closest('[hidden]'))) return;
+        info.cases.push({ tag: t(key + '.' + choice), text: t(key + '.' + choice + '.info'), now: !!chosen && chosen.value === choice });
+      });
+    } else {
+      var box = row.querySelector('input[type="checkbox"]');
+      if (has(key + '.on')) info.cases.push({ tag: t('settings.info.on'), on: true, text: t(key + '.on'), now: !!box && box.checked });
+      if (has(key + '.off')) info.cases.push({ tag: t('settings.info.off'), text: t(key + '.off'), now: !!box && !box.checked });
+    }
+    return info;
+  }
+
+  function renderDots() {
+    document.querySelectorAll('[data-info]').forEach(function (row) {
+      var dot = row.querySelector('.dot');
+      if (!dot) {
+        var name = row.querySelector('.name');
+        if (!name) return;
+        var label = document.createElement('span');
+        label.className = 'label';
+        name.replaceWith(label);
+        label.append(name);
+        // Not a <button>: inside a row's <label> the first button would
+        // become what the label works, in place of the switch.
+        dot = document.createElement('span');
+        dot.setAttribute('role', 'button');
+        dot.tabIndex = 0;
+        dot.className = 'dot';
+        dot.innerHTML = DOT;
+        dot.setAttribute('aria-expanded', 'false');
+        label.append(dot);
+      }
+      var info = infoOf(row);
+      dot.hidden = !info.what && info.cases.length === 0;
+      dot.setAttribute('aria-label', t('settings.info', { name: row.querySelector('.name').textContent }));
+    });
+  }
+
+  function showBubble(dot, pinned, again) {
+    var row = dot.closest('[data-info]');
+    var bubble = document.getElementById('bubble');
+    if (!row || row.closest('[hidden]') || dot.hidden) { hideBubble(); return; }
+    var info = infoOf(row);
+    bubble.textContent = '';
+    if (info.what) {
+      var p = document.createElement('p');
+      p.textContent = info.what;
+      bubble.append(p);
+    }
+    info.cases.forEach(function (c) {
+      var line = document.createElement('div');
+      line.className = 'case';
+      var tag = document.createElement('span');
+      tag.className = 'tag' + (c.on ? ' on' : '') + (c.now ? ' now' : '');
+      tag.textContent = c.tag;
+      var text = document.createElement('span');
+      text.textContent = c.text;
+      line.append(tag, text);
+      bubble.append(line);
+    });
+    if (bubbleFor && bubbleFor !== dot) bubbleFor.setAttribute('aria-expanded', 'false');
+    bubbleFor = dot;
+    bubblePinned = pinned;
+    dot.setAttribute('aria-expanded', 'true');
+    dot.setAttribute('aria-describedby', 'bubble');
+    bubble.hidden = false;
+    if (!again) {
+      bubble.style.animation = 'none';
+      void bubble.offsetWidth;
+      bubble.style.animation = '';
+    }
+    // Under the dot, its left edge a little before it; above, where there
+    // is no room below.
+    var r = dot.getBoundingClientRect();
+    var w = bubble.offsetWidth, h = bubble.offsetHeight;
+    var left = Math.max(12, Math.min(r.left - 14, innerWidth - w - 12));
+    var below = r.bottom + 8 + h <= innerHeight - 12;
+    var top = below ? r.bottom + 8 : Math.max(12, r.top - 8 - h);
+    bubble.style.left = left + 'px';
+    bubble.style.top = top + 'px';
+    bubble.style.setProperty('--ox', (r.left + r.width / 2 - left) + 'px');
+    bubble.style.setProperty('--oy', below ? '0px' : h + 'px');
+  }
+
+  function hideBubble() {
+    clearTimeout(bubbleTimer);
+    clearTimeout(hoverTimer);
+    var bubble = document.getElementById('bubble');
+    if (bubble) bubble.hidden = true;
+    if (bubbleFor) {
+      bubbleFor.setAttribute('aria-expanded', 'false');
+      bubbleFor.removeAttribute('aria-describedby');
+    }
+    bubbleFor = null;
+    bubblePinned = false;
+  }
+
+  // A press pins the words open (another press, Esc, or a press elsewhere
+  // puts them away); the pointer resting on the dot shows them while it
+  // stays on the dot or the words; the keyboard shows them on focus.
+  function bindDots() {
+    var bubble = document.getElementById('bubble');
+    var later = function () {
+      clearTimeout(bubbleTimer);
+      bubbleTimer = setTimeout(function () { if (!bubblePinned) hideBubble(); }, 180);
+    };
+    document.addEventListener('click', function (e) {
+      var dot = e.target.closest && e.target.closest('.dot');
+      if (!dot) return;
+      // The dot sits in the row's label: its press is not the switch's.
+      e.preventDefault();
+      e.stopPropagation();
+      clearTimeout(hoverTimer);
+      if (bubbleFor === dot && bubblePinned) hideBubble();
+      else showBubble(dot, true, bubbleFor === dot);
+    }, true);
+    document.addEventListener('pointerover', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      var dot = e.target.closest && e.target.closest('.dot');
+      if (dot) {
+        clearTimeout(bubbleTimer);
+        if (bubbleFor === dot) return;
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(function () { if (!bubblePinned || !bubbleFor) showBubble(dot, false); }, bubbleFor ? 60 : 320);
+      } else if (e.target.closest && e.target.closest('#bubble')) {
+        clearTimeout(bubbleTimer);
+      }
+    });
+    document.addEventListener('pointerout', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      var from = e.target.closest && e.target.closest('.dot, #bubble');
+      if (!from) return;
+      var to = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.dot, #bubble');
+      if (to === from) return;
+      clearTimeout(hoverTimer);
+      if (bubbleFor && !bubblePinned) later();
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (bubbleFor && !(e.target.closest && e.target.closest('.dot, #bubble'))) hideBubble();
+    }, true);
+    document.addEventListener('focusin', function (e) {
+      if (e.target.classList && e.target.classList.contains('dot') && e.target.matches(':focus-visible')) showBubble(e.target, false);
+    });
+    document.addEventListener('focusout', function (e) {
+      if (e.target === bubbleFor && !bubblePinned) later();
+    });
+    addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && bubbleFor) {
+        var dot = bubbleFor;
+        hideBubble();
+        dot.focus();
+        e.preventDefault();
+      } else if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('dot')) {
+        e.preventDefault();
+        if (bubbleFor === e.target && bubblePinned) hideBubble();
+        else showBubble(e.target, true, bubbleFor === e.target);
+      }
+    });
+    // The words go along with their dot, and go when it leaves the window.
+    addEventListener('scroll', function () {
+      if (!bubbleFor) return;
+      var r = bubbleFor.getBoundingClientRect();
+      if (r.bottom < 70 || r.top > innerHeight) hideBubble();
+      else showBubble(bubbleFor, bubblePinned, true);
+    }, { passive: true });
+    addEventListener('resize', function () { if (bubbleFor) hideBubble(); });
+    bubble.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  }
+
+  // ----- Searching the settings -----
+  // Letters are compared without their marks, so "giam chuyen dong" finds
+  // "Giảm chuyển động". A row matches by its name, what it shows, or what
+  // its dot says; a part's name brings all of the part.
+  function fold(text) {
+    return String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+  }
+
+  function rowWords(row) {
+    var words = row.textContent;
+    if (row.dataset.info) {
+      var info = infoOf(row);
+      words += ' ' + info.what + ' ' + info.cases.map(function (c) { return c.tag + ' ' + c.text; }).join(' ');
+    }
+    return fold(words);
+  }
+
+  function find() {
+    var box = document.getElementById('find');
+    var raw = box.value.trim();
+    var q = fold(raw);
+    if (q) root.dataset.finding = '1'; else delete root.dataset.finding;
+    var any = false;
+    document.querySelectorAll('.part').forEach(function (part) {
+      var whole = !!q && fold(part.querySelector('h2').textContent).indexOf(q) >= 0;
+      var some = false;
+      part.querySelectorAll('.row').forEach(function (row) {
+        var hit = !q || whole || rowWords(row).indexOf(q) >= 0;
+        row.classList.toggle('miss', !hit);
+        if (hit && !row.hidden && !row.closest('[hidden]')) some = true;
+      });
+      part.querySelectorAll('.group').forEach(function (group) {
+        var empty = !!q && !Array.prototype.some.call(group.querySelectorAll('.row'), function (row) { return !row.classList.contains('miss') && !row.hidden; });
+        group.classList.toggle('miss', empty);
+        var head = group.previousElementSibling;
+        if (head && head.tagName === 'H3') head.classList.toggle('miss', empty);
+      });
+      part.classList.toggle('miss', !!q && !some);
+      var link = document.querySelector('.side .nav[href="#' + part.id + '"]');
+      if (link) link.classList.toggle('miss', !!q && !some);
+      if (some && !part.hidden) any = true;
+    });
+    var nothing = document.getElementById('nothing');
+    nothing.hidden = !q || any;
+    nothing.textContent = t('settings.find.none', { q: raw });
+  }
+
+  function bindFind() {
+    var box = document.getElementById('find');
+    box.addEventListener('input', function () {
+      hideBubble();
+      find();
+      scrollTo(0, 0);
+    });
+    box.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && box.value) {
+        box.value = '';
+        find();
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    });
+  }
+
+  // ----- A choice from a list -----
+  // The select stays (hidden) and keeps the value; a button of ours shows
+  // it and opens a menu of ours. Choosing sends the select's change, so
+  // everything that listens to the select goes on as before.
+  var CHEVRON = '<svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>';
+  var TICK = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.4l2.6 2.6L11 4.5"/></svg>';
+  var menu = null;
+
+  function pick(select) {
+    var button = document.getElementById(select.id + '-pick');
+    if (!button) {
+      select.classList.add('native');
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pick';
+      button.id = select.id + '-pick';
+      button.setAttribute('aria-haspopup', 'listbox');
+      button.setAttribute('aria-expanded', 'false');
+      button.innerHTML = '<span></span>' + CHEVRON;
+      select.after(button);
+      var label = document.querySelector('label[for="' + select.id + '"]');
+      if (label) label.htmlFor = button.id;
+      button.addEventListener('click', function () {
+        if (menu && menu.owner === select) closeMenu();
+        else openMenu(select, button);
+      });
+      button.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          openMenu(select, button);
+        }
+      });
+      select.addEventListener('change', function () { pick(select); });
+    }
+    var chosen = select.options[select.selectedIndex];
+    button.firstChild.textContent = chosen ? chosen.textContent : '';
+    button.disabled = select.disabled;
+  }
+
+  function closeMenu() {
+    if (!menu) return;
+    menu.button.setAttribute('aria-expanded', 'false');
+    menu.remove();
+    menu = null;
+  }
+
+  function openMenu(select, button) {
+    closeMenu();
+    hideBubble();
+    var list = document.createElement('div');
+    list.className = 'menu';
+    list.setAttribute('role', 'listbox');
+    list.tabIndex = -1;
+    list.owner = select;
+    list.button = button;
+    var items = [];
+    var active = Math.max(0, select.selectedIndex);
+    var light = function (i) {
+      active = i;
+      items.forEach(function (item, n) { item.classList.toggle('active', n === i); });
+      list.setAttribute('aria-activedescendant', items[i].id);
+      items[i].scrollIntoView({ block: 'nearest' });
+    };
+    var choose = function (i) {
+      if (i !== select.selectedIndex) {
+        select.selectedIndex = i;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      pick(select);
+      closeMenu();
+      button.focus();
+    };
+    Array.prototype.forEach.call(select.options, function (option, i) {
+      var item = document.createElement('div');
+      item.className = 'option';
+      item.id = select.id + '-option-' + i;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(i === select.selectedIndex));
+      item.innerHTML = TICK;
+      var words = document.createElement('span');
+      words.textContent = option.textContent;
+      item.append(words);
+      item.addEventListener('pointermove', function () { if (active !== i) light(i); });
+      item.addEventListener('click', function () { choose(i); });
+      list.append(item);
+      items.push(item);
+    });
+    list.addEventListener('keydown', function (e) {
+      var next = { ArrowDown: active + 1, ArrowUp: active - 1, Home: 0, End: items.length - 1 }[e.key];
+      if (next !== undefined) {
+        e.preventDefault();
+        light(Math.max(0, Math.min(items.length - 1, next)));
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        choose(active);
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+        button.focus();
+      }
+    });
+    document.body.append(list);
+    menu = list;
+    button.setAttribute('aria-expanded', 'true');
+    list.style.minWidth = button.getBoundingClientRect().width + 'px';
+    placeMenu(true);
+    light(active);
+    list.focus({ preventScroll: true });
+  }
+
+  // Under the button, right edges in line; above it where there is no
+  // room. It goes along when the page scrolls, and goes with the button.
+  function placeMenu(first) {
+    var r = menu.button.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) { closeMenu(); return; }
+    var w = menu.offsetWidth, h = menu.offsetHeight;
+    var left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
+    var below = first ? r.bottom + 6 + h <= innerHeight - 12 : !menu.classList.contains('up');
+    menu.classList.toggle('up', !below);
+    menu.style.left = left + 'px';
+    menu.style.top = (below ? r.bottom + 6 : r.top - 6 - h) + 'px';
+  }
+
+  function bindMenus() {
+    document.addEventListener('pointerdown', function (e) {
+      if (menu && !menu.contains(e.target) && e.target !== menu.button && !menu.button.contains(e.target)) closeMenu();
+    }, true);
+    addEventListener('resize', closeMenu);
+    addEventListener('scroll', function () { if (menu) placeMenu(false); }, { passive: true });
+  }
+
+  // ----- The small SKANPro at the top of Appearance -----
+  // The dock's size and compactness, the new tab page's picture; the
+  // colours come with the page's own. A press on a tab makes it the one in
+  // front, as in the real dock.
+  function renderPreview() {
+    var preview = document.getElementById('preview');
+    var s = state.settings;
+    preview.dataset.dock = s.dock_size;
+    if (s.dock_compact) preview.dataset.compact = '1'; else delete preview.dataset.compact;
+    var w = state.wallpaper;
+    var url = s.wallpaper !== 'off' && w && w.url ? w.url : '';
+    var picture = document.getElementById('pv-picture');
+    if (picture.dataset.url !== url) {
+      picture.dataset.url = url;
+      delete preview.dataset.picture;
+      if (url) {
+        picture.onload = function () { if (picture.dataset.url === url) preview.dataset.picture = '1'; };
+        picture.src = url;
+      } else {
+        picture.removeAttribute('src');
+      }
+    }
+  }
+
+  function bindPreview() {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.pv-tab'));
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        tabs.forEach(function (other) { other.classList.toggle('on', other === tab); });
+      });
+    });
+  }
+
   // What the keys do, as in Chrome and Edge (keys.rs). Shown, not set.
   var SHORTCUTS = [
     ['new_tab', 'Ctrl+T', '⌘T'], ['new_incognito', 'Ctrl+Shift+N', '⌘⇧N'], ['reopen', 'Ctrl+Shift+T', '⌘⇧T'],
@@ -835,11 +1260,19 @@
     };
     var light = function (id) {
       var first = !lit;
+      var was = lit;
       links.forEach(function (a) {
         if (a.getAttribute('href') === '#' + id) { a.setAttribute('aria-current', 'true'); lit = a; } else a.removeAttribute('aria-current');
       });
       place(first);
+      // The icon of the part that came into sight hops once.
+      if (!first && lit !== was) {
+        lit.classList.remove('hop');
+        void lit.offsetWidth;
+        lit.classList.add('hop');
+      }
     };
+    links.forEach(function (a) { a.addEventListener('animationend', function () { a.classList.remove('hop'); }); });
     addEventListener('resize', function () { place(true); });
     var seen = {};
     var watcher = new IntersectionObserver(function (entries) {
@@ -1006,6 +1439,10 @@
       e.target.value = '';
     });
     bindSide();
+    bindDots();
+    bindFind();
+    bindMenus();
+    bindPreview();
     document.addEventListener('change', function (e) {
       var el = e.target;
       if (el.dataset.group) {

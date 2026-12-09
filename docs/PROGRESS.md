@@ -921,3 +921,25 @@ and takes a few minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
+### 2026-12-09 (settings thread: SKANFkinAD's settings in its panel, the settings page made again, info dots; asks 7, 8, 15)
+- Branch `claude/project-thread-2p8mco`, from d1b2027. For the integration
+  thread to merge, check on Windows and release.
+- The settings page made again (D-100): side list and one column, a search
+  that ignores Vietnamese marks, a small SKANPro at the top of Appearance
+  that changes with the theme, colour, picture and dock, menus of ours for
+  long choices, a pressed feel on every control.
+- An info dot after every setting (D-101): what it is, what on does, what
+  off does, the current one ringed. Every switch has `.on` and `.off`
+  words in en and vi.
+- SKANFkinAD's panel holds its settings and its log (D-102): the panel's
+  two lines turn it to them; only its last line opens the page. Snapshots
+  `panel-settings-*`, `panel-log-*`, `panel-settings-short*`.
+- Two new settings (D-103): `dock_tuck` and `mini_button`, both on.
+- The new tab page's eyes no longer follow the pointer before the page is
+  booted (`look()` waits for `state`): the engine's own pointer move at the
+  first layout made the reduced-motion check flaky.
+- Windows smoke test: the panel section walks the new faces (31 to 31d).
+- Tests: `cargo test --workspace` passed (156 app, 120 core, 38 Shield, 38
+  UI); clippy clean on Linux, Windows and macOS; `tools/dev/pages-e2e.sh`
+  all passed three times in a row; `tools/dev/mini-e2e.sh` 0 failed;
+  `tools/dev/smoke-linux.sh` 90 of 90.

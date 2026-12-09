@@ -24,7 +24,7 @@ use skanpro_core::settings::{Settings, StoreTheme, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
-use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, Rgba, Shell, ShellOptions, ShieldInfo, SuggestRow, TabView, Theme, UiAction};
+use skanpro_ui::{Button, CursorKind, EditKey, Input, Mods, MoreFonts, PageState, PanelPart, PanelView, Rgba, Shell, ShellOptions, ShieldInfo, ShieldLogLine, ShieldRefresh, ShieldSwitch, SuggestRow, TabView, Theme, UiAction};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
@@ -148,6 +148,10 @@ pub struct App {
     /// A look for them is under way.
     looking_for_missing: bool,
     shield: Rc<Runtime>,
+    /// Newer filter lists were asked for, and have not come yet; and
+    /// whether the last ask failed (SKANFkinAD's panel says so).
+    shield_refreshing: bool,
+    shield_refresh_failed: bool,
     tabs: TabStrip,
     ui: Option<Ui>,
     clipboard: SystemClipboard,
@@ -248,6 +252,13 @@ const MENU_GAP: f32 = 4.0;
 
 fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// What a page is told about the mini player's button on its videos
+/// (page.js asks once per document, and hears again when the setting
+/// changes).
+fn mini_button_answer(on: bool) -> String {
+    format!("window.__skanproMiniButton && window.__skanproMiniButton({on});")
 }
 
 fn is_new_tab(url: &str) -> bool {
@@ -429,6 +440,8 @@ impl App {
             downloads_missing: HashSet::new(),
             looking_for_missing: false,
             shield,
+            shield_refreshing: false,
+            shield_refresh_failed: false,
             tabs: TabStrip::new(),
             ui: None,
             clipboard: SystemClipboard::default(),
@@ -1018,7 +1031,7 @@ impl App {
     /// window's edge and leaves a handle. Not over the new tab page, where
     /// nothing lies under it, nor while a page fills the screen.
     fn tuck_dock(&mut self, why: &str) {
-        if self.fullscreen.is_some() || self.tabs.active_tab().is_none_or(|t| is_new_tab(&t.url)) {
+        if !self.settings.dock_tuck || self.fullscreen.is_some() || self.tabs.active_tab().is_none_or(|t| is_new_tab(&t.url)) {
             return;
         }
         self.dock_peek = false;
@@ -1488,25 +1501,7 @@ impl App {
                 self.trace_panel();
             }
             UiAction::ShieldMenu => self.show_menu(el, Menu::Shield),
-            UiAction::Panel(part) => {
-                trace::note(&format!("panel-picked\t{}", format!("{part:?}").to_lowercase()));
-                match part {
-                    skanpro_ui::PanelPart::Toggle => {
-                        if let Some((site, paused)) = self.shield_site() {
-                            self.set_paused(&site, !paused);
-                        }
-                        let info = self.shield_info();
-                        if let Some(ui) = &mut self.ui {
-                            ui.shell.update_panel(info);
-                        }
-                        self.trace_panel();
-                    }
-                    skanpro_ui::PanelPart::Settings | skanpro_ui::PanelPart::Log => {
-                        self.close_panel();
-                        self.open_shield();
-                    }
-                }
-            }
+            UiAction::Panel(part) => self.shield_panel_part(part),
             UiAction::DownloadsButton => self.downloads_button(),
             UiAction::Update => self.apply_update(el),
             UiAction::Downloads(part) => self.downloads_part(part),
@@ -1716,7 +1711,8 @@ impl App {
         Some((site, !self.shield.active_on(&page.url)))
     }
 
-    /// What SKANFkinAD's panel says about the page in front.
+    /// What SKANFkinAD's panel says about the page in front, and its
+    /// settings (D-102), worded as on the settings page.
     fn shield_info(&self) -> ShieldInfo {
         let t = &self.i18n;
         let group = |n: u64| {
@@ -1740,6 +1736,44 @@ impl App {
             Some((_, true)) => (t.t("panel.off_title").to_string(), t.t("panel.off").to_string()),
             None => (t.tf("panel.blocked", &[("n", "0")]), String::new()),
         };
+        let words = |key: &str| {
+            let said = t.t(key);
+            if said == key { String::new() } else { said.to_string() }
+        };
+        let switch = |id: &str, key: &str, on: bool| ShieldSwitch {
+            id: id.to_string(),
+            name: t.t(key).to_string(),
+            on,
+            hint: words(&format!("{key}.hint")),
+            on_words: t.t(&format!("{key}.on")).to_string(),
+            off_words: t.t(&format!("{key}.off")).to_string(),
+        };
+        let s = &self.settings.shield;
+        // While the blocker is off, only its own switch (as on the page).
+        let mut switches = vec![switch("enabled", "settings.shield.enabled", s.enabled)];
+        let mut lists = Vec::new();
+        let mut refresh = None;
+        if s.enabled {
+            switches.push(switch("youtube_guard", "settings.shield.youtube", s.youtube_guard));
+            lists = catalog::GROUPS.iter().map(|g| switch(&format!("group:{}", g.id), &format!("settings.shield.group.{}", g.id), catalog::group_on(g.id, &s.lists))).collect();
+            let checked = self.shield.checked(s);
+            let state = if self.shield_refreshing {
+                t.t("settings.shield.updating").to_string()
+            } else if self.shield_refresh_failed {
+                t.t("panel.check_failed").to_string()
+            } else if checked > 0 {
+                t.tf("panel.checked", &[("when", &self.ago(checked))])
+            } else {
+                t.t("panel.never_checked").to_string()
+            };
+            refresh = Some(ShieldRefresh {
+                name: t.t("settings.shield.refresh").to_string(),
+                state,
+                button: t.t("panel.update").to_string(),
+                busy: self.shield_refreshing,
+                hint: t.t("settings.shield.refresh.hint").to_string(),
+            });
+        }
         ShieldInfo {
             title: "SKANFkinAD".to_string(),
             site: site.map(|(site, _)| site),
@@ -1749,7 +1783,119 @@ impl App {
             state,
             settings: t.t("panel.settings").to_string(),
             log: t.t("panel.log").to_string(),
+            switches,
+            lists_title: t.t("settings.shield.lists").to_string(),
+            lists,
+            refresh,
+            more: t.t("panel.more").to_string(),
+            on_word: t.t("settings.info.on").to_string(),
+            off_word: t.t("settings.info.off").to_string(),
+            log_switch: switch("diagnostics", "settings.shield.diagnostics", s.diagnostics),
+            log_empty: t.t("settings.shield.log.empty").to_string(),
+            log_clear: t.t("settings.shield.log.clear").to_string(),
         }
+    }
+
+    /// How long ago `at` (Unix seconds) was, in words: "5 minutes ago".
+    fn ago(&self, at: u64) -> String {
+        let t = &self.i18n;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let secs = now.saturating_sub(at);
+        match secs {
+            0..=59 => t.t("panel.ago.now").to_string(),
+            60..=3599 => t.tf("panel.ago.minutes", &[("n", &(secs / 60).to_string())]),
+            3600..=86_399 => t.tf("panel.ago.hours", &[("n", &(secs / 3600).to_string())]),
+            _ => t.tf("panel.ago.days", &[("n", &(secs / 86_400).to_string())]),
+        }
+    }
+
+    /// The newest lines of SKANFkinAD's log, for its panel.
+    fn shield_log_lines(&self) -> Vec<ShieldLogLine> {
+        const SHOWN: usize = 12;
+        self.shield
+            .recent_log(SHOWN)
+            .into_iter()
+            .map(|entry| {
+                let key = format!("shield.log.{}", entry.kind);
+                let kind = self.i18n.t(&key);
+                let kind = if kind == key { entry.kind.clone() } else { kind.to_string() };
+                let what = if entry.host.is_empty() { kind } else { format!("{kind} ({})", entry.host) };
+                ShieldLogLine { what, when: self.ago(entry.at) }
+            })
+            .collect()
+    }
+
+    /// A press in SKANFkinAD's panel. Another face or an info dot the
+    /// panel has shown by itself; the rest changes what it says.
+    fn shield_panel_part(&mut self, part: PanelPart) {
+        trace::note(&format!("panel-picked\t{}", format!("{part:?}").to_lowercase()));
+        match part {
+            PanelPart::Toggle => {
+                if let Some((site, paused)) = self.shield_site() {
+                    self.set_paused(&site, !paused);
+                }
+            }
+            PanelPart::Switch(i) => {
+                if let Some(s) = self.shield_info().switch_at(i).cloned() {
+                    self.shield_switch(&s.id, !s.on);
+                }
+            }
+            PanelPart::Refresh => self.refresh_shield(),
+            PanelPart::Log => {
+                let lines = self.shield_log_lines();
+                if let Some(ui) = &mut self.ui {
+                    ui.shell.set_panel_log(lines);
+                }
+            }
+            PanelPart::ClearLog => {
+                self.shield.clear_log();
+                if let Some(ui) = &mut self.ui {
+                    ui.shell.set_panel_log(Vec::new());
+                }
+                self.boot_pages();
+            }
+            PanelPart::More => {
+                self.close_panel();
+                self.open_shield();
+                return;
+            }
+            PanelPart::Settings | PanelPart::Back | PanelPart::Info(_) | PanelPart::RefreshInfo => {}
+        }
+        let info = self.shield_info();
+        if let Some(ui) = &mut self.ui {
+            ui.shell.update_panel(info);
+        }
+        self.trace_panel();
+    }
+
+    /// One of SKANFkinAD's settings, from its panel: as on the settings
+    /// page, which shows the change at once.
+    fn shield_switch(&mut self, id: &str, on: bool) {
+        match id {
+            "enabled" | "youtube_guard" | "diagnostics" => self.change_setting(&format!("shield.{id}"), Value::Bool(on)),
+            _ => {
+                if let Some(group) = id.strip_prefix("group:") {
+                    self.set_shield_group(group, on);
+                }
+            }
+        }
+    }
+
+    /// A group of filter lists on or off.
+    fn set_shield_group(&mut self, group: &str, on: bool) {
+        if catalog::GROUPS.iter().any(|g| g.id == group) {
+            let before = self.settings.clone();
+            self.settings.shield.lists.insert(group.to_string(), on);
+            self.settings_changed(&before);
+        }
+        self.boot_pages();
+    }
+
+    /// Look for newer filter lists now; the panel says so until they come.
+    fn refresh_shield(&mut self) {
+        self.shield_refreshing = true;
+        self.shield_refresh_failed = false;
+        self.shield.refresh();
     }
 
     fn close_panel(&mut self) {
@@ -1778,7 +1924,11 @@ impl App {
         }
         let info = self.shield_info();
         let parts: serde_json::Map<String, Value> = ui.shell.panel_parts().into_iter().map(|(name, r)| (name, json!([r.x, r.y, r.w, r.h]))).collect();
-        let said = json!({ "site": info.site, "blocked": info.blocked, "on": info.on, "state": info.state, "parts": parts });
+        let (view, explain) = ui.shell.shield_view().unwrap_or((PanelView::Main, None));
+        // Every setting in the panel, by its place (the parts `switch(i)`).
+        let switches: Vec<Value> = (0..).map_while(|i| info.switch_at(i)).map(|s| json!([s.id, s.on])).collect();
+        let explain = explain.map(|part| format!("{part:?}").to_lowercase());
+        let said = json!({ "site": info.site, "blocked": info.blocked, "on": info.on, "state": info.state, "view": format!("{view:?}").to_lowercase(), "explain": explain, "switches": switches, "refresh": info.refresh.map(|r| r.state), "parts": parts });
         trace::note(&format!("panel\topen\t{said}"));
     }
 
@@ -2030,10 +2180,23 @@ impl App {
                     ui.host.sweep_shield();
                 }
             }
-            News::Checked { changed, failed } => trace::note(&format!("shield-checked\t{changed}\t{failed}")),
+            News::Checked { changed, failed } => {
+                trace::note(&format!("shield-checked\t{changed}\t{failed}"));
+                self.shield.forget_checked();
+                if std::mem::take(&mut self.shield_refreshing) {
+                    self.shield_refresh_failed = failed > 0 && changed == 0;
+                }
+            }
         }
-        // The settings page shows how fresh the lists are.
+        // The settings page and SKANFkinAD's panel show how fresh the lists are.
         self.boot_pages();
+        if self.ui.as_ref().is_some_and(|ui| ui.shell.shield_panel_open()) {
+            let info = self.shield_info();
+            if let Some(ui) = &mut self.ui {
+                ui.shell.update_panel(info);
+            }
+            self.trace_panel();
+        }
     }
 
     /// Pause Shield on a site, or end the pause. The site's open pages are
@@ -2102,6 +2265,13 @@ impl App {
                 "peek" => self.peek_dock("edge"),
                 _ => {}
             },
+            // A page with a video worth the mini player's button asks
+            // whether to show it (the setting may change while it is open).
+            "mini.button" => {
+                if let Some(ui) = &self.ui {
+                    ui.host.eval(id, &mini_button_answer(self.settings.mini_button));
+                }
+            }
             // A YouTube page names the video it shows: it gets the dislike
             // count. Only from YouTube itself and only a real video id.
             "dislikes" => {
@@ -2244,14 +2414,15 @@ impl App {
                     // A group of filter lists on or off.
                     "shield.group" => {
                         let on = message.get("on").and_then(Value::as_bool);
-                        if let (Some(group), Some(on)) = (text("id").filter(|id| catalog::GROUPS.iter().any(|g| g.id == *id)), on) {
-                            let before = self.settings.clone();
-                            self.settings.shield.lists.insert(group.to_string(), on);
-                            self.settings_changed(&before);
+                        match (text("id"), on) {
+                            (Some(group), Some(on)) => {
+                                let group = group.to_string();
+                                self.set_shield_group(&group, on);
+                            }
+                            _ => self.boot_pages(),
                         }
-                        self.boot_pages();
                     }
-                    "shield.update" => self.shield.refresh(),
+                    "shield.update" => self.refresh_shield(),
                     "update.look" => self.look_for_update(),
                     "update.apply" => self.apply_update(el),
                     // The task manager page asks every two seconds while it is shown.
@@ -2423,7 +2594,7 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store() },
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store(), "dock_floats": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) },
             "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "downloads_folder": self.download_rule().folder().to_string_lossy(),
             "sites": if self.incognito { Vec::new() } else { self.sites(theme) },
@@ -2523,6 +2694,18 @@ impl App {
         }
         if before.wallpaper != self.settings.wallpaper || before.store_theme != self.settings.store_theme {
             self.apply_wallpaper();
+        }
+        if before.dock_tuck && !self.settings.dock_tuck {
+            self.show_dock("setting");
+        }
+        if before.mini_button != self.settings.mini_button {
+            // Pages that have asked already hear the new answer (D-100).
+            if let Some(ui) = &self.ui {
+                let script = mini_button_answer(self.settings.mini_button);
+                for id in ui.host.ids() {
+                    ui.host.eval(id, &script);
+                }
+            }
         }
         if before.shield != self.settings.shield {
             self.shield.apply(&self.settings.shield);

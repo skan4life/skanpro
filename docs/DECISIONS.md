@@ -2000,3 +2000,93 @@ tabs should be dragged to reorder and should have their sites' icons.
   beforehand which it is. The owner (11:58 Berlin): "Nếu không làm được thì
   thôi chứ đừng cố r sai nhé". Not turned on: downloads are as in 0.4.5.
   The measuring section is in the Windows smoke test of commit a29b86d.
+
+## D-100 The settings page made again: one column, a search, a small SKANPro that changes as you choose (accepted, my call; the owner asked for settings that are "sáng tạo mà đẹp, mà có cảm giác", ask 8 of 2026-12-09)
+
+- Layout: a side list of the parts (Appearance, Browsing, Video,
+  SKANFkinAD, Privacy, Downloads, Performance, Shortcuts, About) beside one
+  centred column of groups; under 860 px the list becomes a row of icons
+  over the column. A search field stays at the top while the parts go by
+  under it: it hides every row that does not match, the words of the
+  setting and of its explanation, without Vietnamese marks ("giam chuyen
+  dong" finds "Giảm chuyển động"), and says so when nothing matches.
+- The one memorable thing: at the top of Appearance a small SKANPro window
+  (top bar, the new tab page with the owner's logo, the dock with four
+  tabs) that takes the theme, the colour, the new tab picture, the dock's
+  size and compactness as they are chosen. Its tabs can be pressed. The
+  rest stays quiet: rows of name, info dot and control.
+- Choices with more than three options (search engine, language, sleep
+  after, clear-from) open a menu of ours in the page's look instead of the
+  system's drop-down, which on Windows ignored the theme. Keys work as in
+  a list box (arrows, Home, End, Enter or Space, Esc). The real `select`
+  stays in the page for the value and for screen readers.
+- Pressable everywhere (the owner's standing rule of 2026-12-09): a row
+  that toggles a switch squashes its knob while held; buttons, segments,
+  swatches and the menu's options scale down on press and spring back;
+  "Reduce motion" stills all of it.
+- Rows that other threads add keep working: `data-info`, a `.name`, and
+  the control; nothing else is needed.
+
+## D-101 Every setting has an info dot that says what on and off do (accepted, my call; ask 15 of 2026-12-09: "ở mỗi setting nhớ để chấm thang hay cái gì đó gọn tiện dễ nhìn, để giải thích tắt bật có tác dụng gì")
+
+- A small round "i" after each setting's name. Pressed (not hovered: a
+  hover bubble jumps out while the pointer only passes), it opens a bubble
+  with what the setting is (`<key>.hint`, when there is one) and two
+  lines, "Bật" with what on does (`<key>.on`) and "Tắt" with what off does
+  (`<key>.off`); the line that is true now is ringed. A choice of several
+  says what each choice does (`<key>.<choice>.info`). A second press, Esc
+  or a press elsewhere closes it; it follows the page when it scrolls.
+- The dot is a `span` with `role="button"`, not a `button`: inside a
+  `label` the first labelable element becomes the label's control, and a
+  press on the row would open the bubble instead of turning the switch.
+- The same dot, drawn natively, stands after every setting in
+  SKANFkinAD's panel (D-102); there the words open in a box under the row.
+- Every switch on the page has its `.on` and `.off` words in both
+  languages; `pages::every_switch_of_the_shield_has_a_row_in_settings`
+  checks that each group of lists has its row, its dot and its words.
+
+## D-102 SKANFkinAD's settings and its log live in its panel (accepted, my call; ask 7 of 2026-12-09: "cứ mỗi lần nhấn cài đặt là vô trang cài đặt của web rất phiền")
+
+- The panel under the shield button keeps its first face (the count, the
+  switch for this site). Its two lines now turn the panel, with a short
+  slide, to:
+  - Settings: blocking on everywhere, the extra protection on YouTube, the
+    seven groups of filter lists, and the lists' freshness with a button
+    that fetches newer ones now ("Kiểm tra 12 phút trước"; while fetching
+    the button waits; a failure says so). Each with its info dot (D-101).
+    Its last line, "Mở trong trang Cài đặt", opens the page for what the
+    panel leaves out (the sites it is paused on).
+  - Log: the switch that keeps the log, the twelve newest lines in words
+    ("Quảng cáo lọt qua trên YouTube (youtube.com)", "5 phút trước"), and
+    "Xoá nhật ký".
+  A back arrow returns to the first face; the panel always opens on it.
+- The two inner faces are 320 px wide (the first stays 280). When the
+  window is short the panel stops above the dock and its middle scrolls
+  with the wheel under a fixed header and foot.
+- A switch in the panel changes the setting exactly as the page does (the
+  same `change_setting` and group code), so an open settings page shows
+  the change at once. While blocking is off only its own switch shows, as
+  on the page.
+- When the lists were last checked is read from Shield's state file once
+  and kept until news or other settings (`Runtime::checked`): the panel
+  asks for it on every refresh of the chrome.
+- Trace: `panel open {...}` now also says `view`, `explain`, `switches`
+  (`[id, on]` by place, the parts `switch(i)` and `info(i)`) and
+  `refresh`. The Windows smoke test walks the faces, a dot, the log's
+  switch off and on (settings.json follows), and the page's line.
+
+## D-103 Two behaviours become settings: the dock stepping aside, the mini player's button (accepted, my call; ask 15: "cái nào setting được thì cứ để trong phần setting nhé")
+
+- "Dock tự ẩn khi gõ hoặc cuộn" (`dock_tuck`, on): D-070's tuck while
+  typing or scrolling down. Off, the dock stays where it is, as the owner
+  first chose on 2026-12-08 15:44; turning it off shows a tucked dock at
+  once. Only where the dock floats (Windows).
+- "Nút thu nhỏ trên video" (`mini_button`, on): D-071's button over a
+  playing video. A page asks once whether to show it (`mini.button`), and
+  a change reaches every open page at once.
+- Both default on, so nothing changes for anyone until they choose; an
+  older settings file keeps both on (test
+  `a_file_from_before_the_two_new_switches_keeps_both_on`).
+- Not made settings, after looking: things that are fixed by the owner's
+  own choices (the dock at the bottom, Google first, Vietnamese first) or
+  that only a test needs.

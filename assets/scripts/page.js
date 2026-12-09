@@ -150,6 +150,15 @@
   if (document.pictureInPictureEnabled) (function () {
     var videos = document.getElementsByTagName('video');
     var holder = null, button = null, words = null, target = null, mx = -1, my = -1, queued = false, leaveAt = 0, leaveTimer = 0;
+    // Whether the person wants the button (a setting, D-100): asked of the
+    // browser the first time there is a video for it, told again when it
+    // changes. Until the answer, no button.
+    var allowed = null, asked = false;
+    window.__skanproMiniButton = function (on) {
+      allowed = on === true;
+      if (!allowed && button) button.classList.remove('on');
+      else soon();
+    };
     var worth = function (v, r) {
       if (r.width < 240 || r.height < 135 || v.disablePictureInPicture) return false;
       return document.pictureInPictureElement === v || v.duration >= 30 || v.duration === Infinity;
@@ -207,8 +216,9 @@
         if (Date.now() >= leaveAt) { target = null; leaveAt = 0; }
         else if (!leaveTimer) leaveTimer = setTimeout(function () { leaveTimer = 0; soon(); }, leaveAt - Date.now() + 20);
       }
-      if (!target || document.fullscreenElement || !target.isConnected) {
+      if (!target || document.fullscreenElement || !target.isConnected || allowed !== true) {
         if (button) button.classList.remove('on');
+        if (target && allowed === null && !asked) { asked = true; post({ t: 'mini.button' }); }
         return;
       }
       if (!holder) build();

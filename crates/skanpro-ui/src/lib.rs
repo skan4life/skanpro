@@ -20,7 +20,7 @@ pub use canvas::RectF;
 pub use dockbar::TabView;
 pub use downloadspanel::{DownloadRow, DownloadsInfo, DownloadsPart, RowState};
 pub use extpanel::{ExtInfo, ExtPart, ExtRow};
-pub use shieldpanel::{PanelPart, ShieldInfo};
+pub use shieldpanel::{PanelPart, PanelView, ShieldInfo, ShieldLogLine, ShieldRefresh, ShieldSwitch};
 pub use topbar::{AddPill, DownloadBadge, PillState};
 pub use suggestbox::SuggestRow;
 pub use text::MoreFonts;
@@ -334,6 +334,7 @@ impl Shell {
         self.top_px = pixmap(width, topbar::HEIGHT, scale);
         self.dock_px = pixmap(width, self.dock.height(), scale);
         self.suggest_px = self.suggest_picture();
+        self.panel.set_room(self.panel_room());
         self.panel_px = if self.panel_open() {
             let (w, h) = self.panel_size();
             pixmap(w, h, scale)
@@ -431,7 +432,8 @@ impl Shell {
         self.blur_address();
         self.dl_panel.close();
         self.ext_panel.close();
-        self.panel.open_with(info, self.reduce_motion);
+        self.panel.set_room(self.panel_room());
+        self.panel.open_with(info, &mut self.engine, self.reduce_motion);
         let (w, h) = self.panel_size();
         self.panel_px = pixmap(w, h, self.scale);
         self.panel_dirty = true;
@@ -543,6 +545,35 @@ impl Shell {
         self.panel.open
     }
 
+    /// Which face SKANFkinAD's panel shows, while it is open, and which
+    /// info dot in it is open.
+    pub fn shield_view(&self) -> Option<(PanelView, Option<PanelPart>)> {
+        self.panel.open.then(|| (self.panel.view(), self.panel.explained()))
+    }
+
+    /// The lines of SKANFkinAD's log, for its panel's log face.
+    pub fn set_panel_log(&mut self, lines: Vec<ShieldLogLine>) {
+        if self.panel.open {
+            self.panel.set_log(lines, &mut self.engine);
+            self.panel_dirty = true;
+        }
+    }
+
+    /// How tall a panel may be: from under the top bar to above the dock.
+    fn panel_room(&self) -> f32 {
+        self.height - (topbar::HEIGHT + 2.0) - self.dock.height() - 10.0
+    }
+
+    /// The panel's picture takes the panel's size again (it changes with
+    /// what the panel shows).
+    fn fit_panel_px(&mut self) {
+        let (w, h) = self.panel_size();
+        let (pw, ph) = (((w * self.scale).round() as u32).max(1), ((h * self.scale).round() as u32).max(1));
+        if self.panel_px.width() != pw || self.panel_px.height() != ph {
+            self.panel_px = pixmap(w, h, self.scale);
+        }
+    }
+
     /// What the downloads button shows.
     pub fn set_downloads(&mut self, badge: DownloadBadge) {
         if badge == self.top.downloads {
@@ -615,12 +646,7 @@ impl Shell {
     /// New numbers for the open panel (it keeps its place and its size).
     pub fn update_panel(&mut self, info: ShieldInfo) {
         if self.panel.open && info != self.panel.info {
-            let resize = info.site.is_some() != self.panel.info.site.is_some();
-            self.panel.update(info);
-            if resize {
-                let (w, h) = self.panel.size();
-                self.panel_px = pixmap(w, h, self.scale);
-            }
+            self.panel.update(info, &mut self.engine);
             self.panel_dirty = true;
         }
     }
@@ -957,6 +983,9 @@ impl Shell {
             Input::Up { button } => {
                 if let (Button::Left, Some(part)) = (button, self.panel.pressed.take()) {
                     if self.panel_part_at(x, y) == Some(part) {
+                        // Another face or an info dot: the panel itself.
+                        self.panel.go(part, &mut self.engine, self.reduce_motion);
+                        self.panel.hover = self.panel_part_at(x, y);
                         self.actions.push(UiAction::Panel(part));
                     }
                     self.panel_dirty = true;
@@ -1001,6 +1030,10 @@ impl Shell {
                 self.dirty();
             }
             Input::Wheel { dx, dy } => {
+                if self.band(y) == Band::Panel && self.panel.open && self.panel.wheel(dy) {
+                    self.panel.hover = self.panel_part_at(x, y);
+                    self.panel_dirty = true;
+                }
                 if self.band(y) == Band::Dock {
                     self.dock.wheel(dx, dy);
                     self.dock_dirty = true;
@@ -1126,6 +1159,7 @@ impl Shell {
                 // Closed: its picture goes (it comes back when one opens).
                 self.panel_px = pixmap(1.0, 1.0, 1.0);
             } else {
+                self.fit_panel_px();
                 let mut canvas = Canvas::new(&mut self.panel_px, self.scale);
                 match which {
                     Some(Which::Downloads) => self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme),

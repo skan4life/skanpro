@@ -45,9 +45,9 @@ const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 't
 // Settings as serde writes them (crates/skanpro-core/src/settings.rs).
 function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null } = {}) {
   return {
-    language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
+    language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, dock_tuck: true, reduce_motion: reduce,
     search_engine: 'google', restore_session: true, sleep_tabs: true, discard_after_minutes: 30,
-    mini_on_tab_switch: false, youtube_dislikes: true,
+    mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true,
     shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
   };
@@ -68,7 +68,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     settings: settings({ lang, reduce, accent, wallpaper: mode, store_theme: store }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
-    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito },
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, dock_floats: true },
     platform: 'windows',
     downloads_folder: 'C:\\Users\\An\\Downloads',
     sites,
@@ -379,7 +379,13 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.locator('#privacy').scrollIntoViewIfNeeded();
   await page.locator('[data-clear="history"]').uncheck();
   await page.locator('[data-clear="cookies"]').check();
-  await page.selectOption('#clear-range', '86400');
+  // The list is SKANPro's own menu (D-100): it opens under its button and
+  // the choice goes into the select behind it.
+  await page.click('#clear-range-pick');
+  check('settings: a list opens as a menu of ours, the current choice ticked', await page.locator('.menu').isVisible() && (await page.locator('.menu .option[aria-selected="true"]').textContent()) === STRINGS.vi['settings.privacy.range.all']);
+  await page.screenshot({ path: path.join(out, 'settings-menu.png') });
+  await page.locator('.menu .option', { hasText: STRINGS.vi['settings.privacy.range.day'] }).click();
+  check('settings: a choice closes it and shows on the button', !(await page.locator('.menu').count()) && (await page.locator('#clear-range-pick').textContent()) === STRINGS.vi['settings.privacy.range.day']);
   await page.click('#clear-go');
   const asked = (await said()).find(m => m.t === 'privacy.clear');
   check('settings: clearing names what and from when', asked && asked.since === 86400 && asked.kinds.history === false && asked.kinds.cookies === true && asked.kinds.cache === true && asked.kinds.downloads === false, asked);
@@ -399,6 +405,83 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   });
   check('settings: the plate in the list springs to the part in sight', plate.lit !== '#appearance' && plate.off < 1, plate);
   check('settings: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// The dots (D-100): every setting says what it does.
+{
+  const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
+  const rows = await page.evaluate(() => Array.from(document.querySelectorAll('[data-info]')).filter(r => !r.closest('[hidden]')).map(r => ({ key: r.dataset.info, dot: !!r.querySelector('.dot:not([hidden])') })));
+  check('dots: every setting shown has its dot', rows.length >= 30 && rows.every(r => r.dot), rows.filter(r => !r.dot));
+  const switches = await page.evaluate(() => Array.from(document.querySelectorAll('label.row[data-info]')).filter(r => r.querySelector('.switch')).map(r => r.dataset.info));
+  check('dots: every switch says what on and what off do, in both languages', switches.length >= 18 && switches.every(k => STRINGS.vi[k + '.on'] && STRINGS.vi[k + '.off'] && STRINGS.en[k + '.on'] && STRINGS.en[k + '.off']), switches.filter(k => !(STRINGS.vi[k + '.on'] && STRINGS.vi[k + '.off'] && STRINGS.en[k + '.on'] && STRINGS.en[k + '.off'])));
+  const motion = page.locator('label.row[data-info="settings.reduce_motion"]');
+  await motion.locator('.dot').click();
+  const bubble = page.locator('#bubble');
+  check('dots: a press shows what on and off do, off ringed (it is off)', await bubble.isVisible() && (await bubble.locator('.case').count()) === 2 && (await bubble.locator('.tag.now').textContent()) === STRINGS.vi['settings.info.off'] && (await bubble.textContent()).includes(STRINGS.vi['settings.reduce_motion.on']));
+  check('... and does not turn the switch', !(await motion.locator('.switch').isChecked()) && !(await said()).some(m => m.t === 'settings.set' && m.key === 'reduce_motion'));
+  await page.locator('label.row[data-info="settings.reduce_motion"] .dot').screenshot({ path: path.join(out, 'settings-dot.png') });
+  await page.screenshot({ path: path.join(out, 'settings-bubble.png') });
+  await motion.locator('.dot').click();
+  check('dots: a second press puts it away', !(await bubble.isVisible()));
+  await page.locator('label.row[data-info="settings.dock_compact"] .dot').click();
+  await page.mouse.click(5, 700);
+  check('dots: so does a press elsewhere', !(await bubble.isVisible()));
+  await page.locator('label.row[data-info="settings.dock_compact"] .dot').hover();
+  await page.waitForTimeout(600);
+  check('dots: the pointer resting on a dot shows it too', await bubble.isVisible());
+  await page.mouse.move(600, 20);
+  await page.waitForTimeout(400);
+  check('... and it goes with the pointer', !(await bubble.isVisible()));
+  await page.locator('label.row[data-info="settings.dock_compact"] .dot').focus();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  check('dots: from the keyboard, the words come with the focus', await bubble.isVisible());
+  await page.keyboard.press('Escape');
+  check('... and Esc puts them away', !(await bubble.isVisible()));
+
+  // Searching.
+  await page.fill('#find', 'giam chuyen dong');
+  check('find: words without their marks find the setting', await motion.isVisible() && !(await page.locator('label.row[data-info="settings.dock_compact"]').isVisible()) && !(await page.locator('#preview').isVisible()));
+  check('... and parts with nothing found go, from the list beside as well', !(await page.locator('#shield').isVisible()) && (await page.locator('.side .nav[href="#shield"]').getAttribute('class')).includes('miss'));
+  await page.fill('#find', 'Bing');
+  check('find: what a dot says is searched as well', await page.locator('[data-info="settings.wallpaper"]').isVisible() && await page.locator('[data-info="settings.search_engine"]').isVisible());
+  await page.screenshot({ path: path.join(out, 'settings-find.png') });
+  await page.fill('#find', 'zzzz');
+  check('find: nothing found says so', await page.locator('#nothing').isVisible() && (await page.locator('#nothing').textContent()).includes('zzzz'));
+  await page.locator('#find').press('Escape');
+  check('find: Esc empties it and everything comes back', (await page.inputValue('#find')) === '' && await page.locator('#preview').isVisible() && await page.locator('#shield').isVisible());
+
+  // A list from the keyboard.
+  await page.locator('#search_engine-pick').focus();
+  await page.keyboard.press('ArrowDown');
+  check('menus: the arrow key opens the list', await page.locator('.menu').isVisible());
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  check('menus: and Enter chooses', (await said()).some(m => m.t === 'settings.set' && m.key === 'search_engine' && m.value === 'bing'), { said: (await said()).filter(m => m.t === 'settings.set'), menu: await page.locator('.menu').count(), focus: await page.evaluate(() => document.activeElement.className + '#' + document.activeElement.id) });
+
+  // The small SKANPro.
+  check('preview: the dock is the size chosen', (await page.locator('#preview').getAttribute('data-dock')) === 'medium');
+  await page.locator('.pv-tab').first().click();
+  check('preview: a press on a tab brings it in front, as in the dock', (await page.locator('.pv-tab').first().getAttribute('class')).includes('on'));
+  const big = boot({ page: 'settings' });
+  big.settings.dock_size = 'large';
+  big.settings.dock_compact = true;
+  await page.evaluate(d => window.__skanproBoot(d), big);
+  check('preview: it follows the dock size and compactness', (await page.locator('#preview').getAttribute('data-dock')) === 'large' && (await page.locator('#preview').getAttribute('data-compact')) === '1');
+  await page.locator('#preview').screenshot({ path: path.join(out, 'settings-preview-large-compact.png') });
+
+  // The two new switches.
+  await page.locator('label.row[data-info="settings.dock_tuck"]').click();
+  check('new: "Tuck the dock away" can be turned off', (await said()).some(m => m.t === 'settings.set' && m.key === 'dock_tuck' && m.value === false), { said: (await said()).filter(m => m.t === 'settings.set'), visible: await page.locator('label.row[data-info="settings.dock_tuck"]').isVisible() });
+  await page.locator('label.row[data-info="settings.mini_button"]').click();
+  check('new: and so can the mini player\'s button', (await said()).some(m => m.t === 'settings.set' && m.key === 'mini_button' && m.value === false));
+  const off = boot({ page: 'settings' });
+  off.settings.sleep_tabs = false;
+  await page.evaluate(d => window.__skanproBoot(d), off);
+  check('settings: with tab sleep off, when to let a tab go is greyed', await page.locator('#discard_after_minutes-pick').isDisabled());
+  check('dots: no errors in the page', errors.length === 0, errors);
   await close();
 }
 
@@ -429,7 +512,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   // The app keeps it and boots the page again.
   await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'own', wallpaper: OWN, own: true }));
   await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
-  check('settings: then it shows, small, with a way to change it', await page.locator('#wallpaper-choose').isVisible() && (await page.locator('#wallpaper-hint').textContent()) === STRINGS.vi['settings.wallpaper.hint.own']);
+  check('settings: then it shows, small, with a way to change it', await page.locator('#wallpaper-choose').isVisible() && await page.locator('#wallpaper-preview').isVisible());
   await page.waitForTimeout(600);
   await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-wallpaper-own.png') });
   // The day's picture: a word about Bing, and who took today's.
@@ -437,7 +520,9 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: "Picture of the day" is asked for', (await said()).some(m => m.t === 'settings.set' && m.key === 'wallpaper' && m.value === 'daily'));
   await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'daily', wallpaper: null, own: true }));
   check('settings: until it comes, it says it is on its way', (await page.locator('#wallpaper-note').textContent()) === STRINGS.vi['settings.wallpaper.waiting'] && !(await page.locator('#wallpaper-choose').isVisible()));
-  check('settings: and says Bing is asked', (await page.locator('#wallpaper-hint').textContent()).includes('Bing'));
+  await page.locator('[data-info="settings.wallpaper"] .dot').click();
+  check('settings: its dot says Bing is asked, and rings the choice in force', (await page.locator('#bubble').textContent()).includes('Bing') && (await page.locator('#bubble .tag.now').textContent()) === STRINGS.vi['settings.wallpaper.daily']);
+  await page.keyboard.press('Escape');
   await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'daily', wallpaper: DAILY, own: true }));
   await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
   check('settings: then who took it', (await page.locator('#wallpaper-note').textContent()).startsWith('Snow-covered forest'));
@@ -460,7 +545,10 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
 // A theme from the Chrome Web Store in the settings (D-082).
 {
   const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
-  check('store theme: without one, the row says where to find one', await page.locator('#store-theme-row').isVisible() && (await page.locator('#store-theme-hint').textContent()) === STRINGS.vi['settings.store_theme.hint']);
+  check('store theme: without one, the row offers to find one, and its dot says how', await page.locator('#store-theme-row').isVisible() && await page.locator('#store-theme-find').isVisible() && (await page.locator('#store-theme-hint').textContent()) === '');
+  await page.locator('#store-theme-row .dot').click();
+  check('... (the dot)', (await page.locator('#bubble').textContent()) === STRINGS.vi['settings.store_theme.hint']);
+  await page.keyboard.press('Escape');
   check('store theme: and has nothing to take off', !(await page.locator('#store-theme-remove').isVisible()) && !(await page.locator('#wallpaper-theme-choice').isVisible()));
   await page.click('#store-theme-find');
   check('store theme: "Find themes" asks the app to open the store\'s themes', (await said()).some(m => m.t === 'ext.themes'));
@@ -468,7 +556,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'theme', wallpaper: THEME, store: STORE }));
   check('store theme: the one in use is named', (await page.locator('#store-theme-hint').textContent()).includes('“SKANPro Test Theme”'));
   check('store theme: no theme colour is marked while it gives the colours', (await page.locator('#accent .swatch[aria-checked="true"]').count()) === 0);
-  check('store theme: its picture is a choice for the new tab page, and the chosen one', await page.locator('#wallpaper-theme-choice').isVisible() && (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'theme' && (await page.locator('#wallpaper-hint').textContent()) === STRINGS.vi['settings.wallpaper.hint.theme']);
+  check('store theme: its picture is a choice for the new tab page, and the chosen one', await page.locator('#wallpaper-theme-choice').isVisible() && (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'theme');
   await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
   check('store theme: shown small, with no way to change it there', !(await page.locator('#wallpaper-choose').isVisible()));
   await page.waitForTimeout(600);

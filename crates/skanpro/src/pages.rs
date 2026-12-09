@@ -145,8 +145,11 @@ mod tests {
         for group in &skanpro_shield::catalog::GROUPS {
             let id = group.id;
             assert!(page.contains(&format!(r#"data-group="{id}""#)), "no switch for `{id}`");
-            for key in [format!("settings.shield.group.{id}"), format!("settings.shield.group.{id}.hint")] {
-                assert!(page.contains(&format!(r#"data-i18n="{key}""#)), "the page does not show `{key}`");
+            let name = format!("settings.shield.group.{id}");
+            assert!(page.contains(&format!(r#"data-i18n="{name}""#)), "the page does not show `{name}`");
+            // Its info dot (D-101) says what it is, what on does and what off does.
+            assert!(page.contains(&format!(r#"data-info="{name}""#)), "no info dot for `{name}`");
+            for key in [name.clone(), format!("{name}.hint"), format!("{name}.on"), format!("{name}.off")] {
                 for lang in ["en", "vi"] {
                     assert_ne!(skanpro_core::i18n::I18n::new(lang).t(&key), key, "no words for `{key}` in {lang}");
                 }
