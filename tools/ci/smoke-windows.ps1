@@ -782,7 +782,13 @@ $close = Center (Part "close")
 Click $close[0] $close[1]
 Launch "again-next" @("--window-size", "900x620")
 Check "a start right after the browser was closed is a browser again" (WaitFor 25 { Traced "window-shown" })
-Check "... with the tabs that were open" (WaitFor 10 { (Tabs) -like "4 *" }) (State)
+# Closing ended everything (D-140): the start is one new tab, and the four
+# tabs of the last time wait behind "Reopen closed tab".
+Check "... with one new tab, the tabs of the last time put away" (WaitFor 10 { (Tabs) -like "1 *" }) (State)
+ClickPage
+Ctrl "L"
+[Native]::Press([byte[]]@(0x11, 0x10), [byte][char]'T'); Start-Sleep -Milliseconds 300
+Check "... which Ctrl+Shift+T brings back" (WaitFor 5 { (TabCount) -eq 2 }) (State)
 Say "--- that start, by the app's clock (ms) ---"
 Startup "again-next.txt"
 StopApp
@@ -2182,7 +2188,7 @@ if ((Last 'dislikes-answer') -and (Title) -like "* - YouTube - SKANPro") {
     # The next video, reached the way a person does (YouTube's own way, no
     # new page): the count of the video before must go, the new one come.
     $answers = @(Lines "dislikes-answer").Count
-    $next = AskPage $Video "(function () { var a = Array.from(document.querySelectorAll('a[href*=\"/watch?v=\"]')).filter(function (e) { return e.getClientRects().length > 0 && e.href.indexOf(new URLSearchParams(location.search).get('v')) < 0; })[0]; if (!a) return 'none'; a.click(); return a.getAttribute('href'); })()" $true
+    $next = AskPage $Video "(function () { var a = Array.from(document.querySelectorAll('a[href*=watch]')).filter(function (e) { return e.getClientRects().length > 0 && e.href.indexOf('/watch?v=') >= 0 && e.href.indexOf(new URLSearchParams(location.search).get('v')) < 0; })[0]; if (!a) return 'none'; a.click(); return a.getAttribute('href'); })()" $true
     Start-Sleep -Seconds 10
     $shownNext = AskPage $Video $CountInSight $false
     Say "note: the next video ($next): answers $answers -> $(@(Lines 'dislikes-answer').Count), title '$(Title)', beside the dislike button in sight: '$shownNext'"

@@ -6,6 +6,7 @@
 mod app;
 mod dislikes;
 mod download;
+mod ending;
 mod ext;
 mod incognito;
 mod instance;
@@ -337,13 +338,14 @@ fn main() {
         let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
         let mut app = app::App::new(args, dirs.clone(), event_loop.create_proxy());
         let result = event_loop.run_app(&mut app);
+        ending::reached(ending::LOOP_ENDED);
         drop(app);
         incognito::remove(&dirs.root);
         if let Err(error) = result {
             eprintln!("skanpro: {error}");
             std::process::exit(1);
         }
-        return;
+        ending::now();
     }
     // One SKANPro per profile. If another one has this profile, it takes
     // what this start was asked to open, and this start is over.
@@ -377,10 +379,14 @@ fn main() {
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("the event loop starts");
     platform::listen(&name, event_loop.create_proxy());
     let mut app = app::App::new(args, dirs, event_loop.create_proxy());
-    if let Err(error) = event_loop.run_app(&mut app) {
+    let result = event_loop.run_app(&mut app);
+    ending::reached(ending::LOOP_ENDED);
+    drop(app);
+    if let Err(error) = result {
         eprintln!("skanpro: {error}");
         std::process::exit(1);
     }
+    ending::now();
 }
 
 #[cfg(test)]

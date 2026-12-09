@@ -55,6 +55,9 @@ const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
 /// Something that will not let go (a download, a page) can hold the engine
 /// longer; SKANPro goes anyway then.
 const ENGINE_END_WAIT: Duration = Duration::from_secs(5);
+/// Once everything is written, the process ends within this, whatever
+/// might hang on the way out (`ending`).
+const ENDING_WAIT: Duration = Duration::from_secs(4);
 /// Class and id names a page may report in one message.
 const MAX_NAMES: usize = 4000;
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
@@ -1060,6 +1063,9 @@ impl App {
         if !self.writer.flush(ENGINE_END_WAIT) {
             eprintln!("skanpro: the last files were not written in time");
         }
+        // Nothing is left to do: nothing may keep the process now.
+        crate::ending::reached(crate::ending::SHUT);
+        crate::ending::watch(ENDING_WAIT);
     }
 
     // ----- tabs -----
@@ -3208,6 +3214,7 @@ impl ApplicationHandler<UserEvent> for App {
 
     fn exiting(&mut self, _el: &ActiveEventLoop) {
         self.shut();
+        crate::ending::reached(crate::ending::LOOP_EXITING);
     }
 }
 

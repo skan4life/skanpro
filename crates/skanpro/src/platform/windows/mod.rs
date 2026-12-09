@@ -416,6 +416,19 @@ pub fn process_age() -> Option<Duration> {
 
 pub fn init() {}
 
+/// The process ends now, at once: everything is written by then, and
+/// nothing a library might wait for as a process unwinds (its threads
+/// stopped, its libraries told one by one) is to keep SKANPro alive
+/// (`ending`, D-140).
+pub fn end_now() -> ! {
+    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    // SAFETY: this process, ending itself.
+    unsafe {
+        let _ = TerminateProcess(GetCurrentProcess(), 0);
+    }
+    std::process::exit(0)
+}
+
 pub fn pump() {}
 
 pub fn idle_wait() -> Option<Duration> {

@@ -977,5 +977,17 @@ and takes a few minutes; those runs are not counted here.
   only added to and that the history page searches on a thread of its own
   (D-146). Windows smoke: `/cookies/signin` in section 6, the archive in
   the live section (shot `27b-history-archive`).
+- Windows run 52 (48349077456, d21290e): 393 passed, 13 failed; 8 are the
+  integration branch's own (run 42 has the same: Lens x4, "Search Google
+  for", the video menu x2, the hidden timer), 1 a colour sample of the
+  dock under a theme (#2068C5 for #1A73E8; passed in run 42). Mine: the
+  process did not end after close twice (D-147: watchdog and outright
+  end), a restart check still expected the old tabs back (now D-140's
+  Ctrl+Shift+T), the next-video check's script had `\"` in a PowerShell
+  string (check-ps.py now catches it). Passed on Windows: cookie boxes
+  (both), dislikes in sight, the engine as SKANPro's child, Task Manager
+  shows SKANPro (shot `11-task-manager`), the writer (history.json took
+  the window up to 120 ms per write before; the window's part is now
+  0.05 ms median, 9 ms most).
 - Still to do in this thread: the long YouTube measurement beside Edge,
   more of 18.

@@ -120,6 +120,11 @@ pub fn listen(_name: &str, _proxy: EventLoopProxy<UserEvent>) {}
 
 pub fn stop_listening() {}
 
+/// The process ends now, as an ordinary exit.
+pub fn end_now() -> ! {
+    std::process::exit(0)
+}
+
 pub fn init() {}
 
 pub fn pump() {}

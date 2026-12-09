@@ -2250,3 +2250,21 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Tested: `history::archive` unit tests; the Windows smoke test's live
   section seeds 5000 pages, so the real sites push 501 into the archive,
   and the history page's search finds one of them ("number 3").
+
+## D-147 Once everything is written, SKANPro's process ends itself, and a watchdog ends it if a step of the end hangs (ask 17; my call)
+
+- Windows run 52 (48349077456, d21290e): twice of four closes, SKANPro's
+  own process was still there long after its window had closed, though
+  its engine had ended (392 ms) and its files were written: 8 s and more
+  after our close button (the check gave up), and over 30 s after an
+  update's click, so the new program waited 30 s for it and could not
+  remove the old program file. A process left running after close is
+  exactly what the owner asked never to happen.
+- Where it hangs is not yet known, so each step of the end is traced
+  (`ending` shut / loop-exiting / loop-ended / done), and `ending::watch`,
+  started the moment the last file is on disk, ends the process 4 s later
+  if it has not ended (traced `ending forced <the last step reached>`). The
+  last step itself ends the process outright (`TerminateProcess` on
+  Windows; an ordinary exit elsewhere), past anything a library might
+  still wait for as a process unwinds: by then nothing is left unwritten
+  (the trace file is written line by line, unbuffered).
