@@ -9,13 +9,18 @@
 #            Shield: extensions on, the page script, every request past
 #            the program
 #   edge     Microsoft Edge, the same engine as a browser of its own
+# The video plays at the quality given (-Quality, YouTube's name for it:
+# hd1080 by default, as on a full-HD screen; "auto" leaves it to YouTube).
 # For each, once the video has played a while, three samples ten seconds
 # apart of:
 #   - every process's private working set (what Task Manager shows), by kind;
+#   - the processor time each kind of process took in the ten seconds before
+#     (percent of one core);
 #   - the page's own numbers, from the engine (Performance.getMetrics: the
 #     page's JavaScript heap, its nodes, documents and frames);
-#   - the video: where it is, its size, YouTube's quality, the frames shown
-#     and dropped, the seconds buffered ahead;
+#   - the video: where it is, its size, YouTube's quality, the codec it is
+#     sent in (AV1, VP9 or H.264: D-084), the frames shown and dropped, the
+#     seconds buffered ahead;
 # then the engine's own account of where each process's memory goes: a
 # memory-infra dump (out\<browser>-<round>-dump.jsonl, read with
 # tools/dev/memory-dump.py), first as it is, then after a collection.
@@ -32,7 +37,8 @@ param(
     [string]$PageScript = "assets\scripts\page.js",
     [string]$Video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     [int]$Rounds = 2,
-    [int]$Warm = 25
+    [int]$Warm = 25,
+    [string]$Quality = "hd1080"
 )
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
@@ -61,7 +67,7 @@ foreach ($key in @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F30
     $pv = (Get-ItemProperty -Path $key -ErrorAction Ignore).pv
     if ($pv) { Say "webview2 runtime: $pv"; break }
 }
-Say "video: $Video"
+Say "video: $Video, at the quality $Quality; processor: $([Environment]::ProcessorCount) logical cores"
 
 # ----- processes -----
 # Every process of one browser: the one started, what runs below it, and
@@ -93,6 +99,14 @@ function Kind($line) {
     }
     if ($line -match '(msedge|msedgewebview2)\.exe') { return "main" }
     "program"
+}
+# The processor time every process has taken so far, in seconds.
+function CpuTimes {
+    $times = @{}
+    foreach ($one in @(Get-Process -ErrorAction Ignore)) {
+        try { $times[[int]$one.Id] = $one.TotalProcessorTime.TotalSeconds } catch { $Error.RemoveAt(0) }
+    }
+    $times
 }
 # Private working set and working set of every process, in bytes.
 function Sizes {
@@ -241,12 +255,15 @@ $VideoState = @'
   try { quality = p && p.getPlaybackQuality ? p.getPlaybackQuality() : ''; } catch (e) {}
   var error = document.querySelector('#movie_player .ytp-error');
   var has = function (name) { return !!(p && p.classList.contains(name)); };
+  var codec = '';
+  try { codec = (p && p.getStatsForNerds && p.getStatsForNerds().codecs) || ''; } catch (e) {}
   return JSON.stringify({
     time: v ? Math.round(v.currentTime * 10) / 10 : -1,
     paused: v ? v.paused : true,
     muted: v ? v.muted : true,
     size: v ? v.videoWidth + 'x' + v.videoHeight : '',
     quality: quality,
+    codec: codec,
     ahead: Math.round(ahead * 10) / 10,
     frames: q ? q.totalVideoFrames : -1,
     dropped: q ? q.droppedVideoFrames : -1,
@@ -278,6 +295,17 @@ $SkipAd = @'
 })()
 '@
 $Viewport = "innerWidth + 'x' + innerHeight"
+# The quality asked for, as YouTube's own menu would set it.
+$ForceQuality = @'
+(function (q) {
+  var p = document.querySelector('#movie_player');
+  if (!p || !p.setPlaybackQualityRange) return 'no player to ask';
+  var offered = (p.getAvailableQualityLevels && p.getAvailableQualityLevels()) || [];
+  if (offered.indexOf(q) < 0) return 'not offered (offered: ' + offered.join(' ') + ')';
+  p.setPlaybackQualityRange(q, q);
+  return 'asked for ' + q + ' (offered: ' + offered.join(' ') + ')';
+})
+'@
 
 # ----- windows -----
 function MainWindow($rootId, $folder) {
@@ -400,15 +428,34 @@ function Run($browser, $round, $port) {
         $true
     }
     Say "  no advertisement in the way: $clear"
-    Start-Sleep -Seconds $Warm
+    if ($Quality -ne "auto") {
+        Say "  quality: $(Ask $port "$ForceQuality('$Quality')" $true)"
+    }
+    Start-Sleep -Seconds ([math]::Max(0, $Warm - 10))
+    if ($Quality -ne "auto") {
+        # YouTube may go back to its own choice after an advertisement.
+        [void](Ask $port "$ForceQuality('$Quality')" $true)
+    }
+    $cpuBefore = CpuTimes; $cpuAt = Get-Date
+    Start-Sleep -Seconds 10
     for ($s = 1; $s -le 3; $s++) {
         $family = Family $launched.Id $folder
         $sizes = Sizes
+        $cpuNow = CpuTimes; $cpuSpan = ((Get-Date) - $cpuAt).TotalSeconds
+        $cpu = @{ all = 0.0; renderer = 0.0; "gpu-process" = 0.0; main = 0.0; program = 0.0; other = 0.0 }
         $sum = 0.0; $count = 0; $renderers = @(); $own = 0.0; $main = 0.0; $gpu = 0.0
         foreach ($one in $family) {
-            $size = $sizes[[int]$one.ProcessId]
-            if (-not $size) { continue }
             $kind = Kind $one.CommandLine
+            $id = [int]$one.ProcessId
+            if ($cpuNow.ContainsKey($id) -and $cpuSpan -gt 0) {
+                $was = 0.0
+                if ($cpuBefore.ContainsKey($id)) { $was = $cpuBefore[$id] }
+                $share = 100.0 * ($cpuNow[$id] - $was) / $cpuSpan
+                $cpu.all += $share
+                if ($cpu.ContainsKey($kind)) { $cpu[$kind] += $share } else { $cpu.other += $share }
+            }
+            $size = $sizes[$id]
+            if (-not $size) { continue }
             $mb = [math]::Round($size[0] / 1MB, 1); $ws = [math]::Round($size[1] / 1MB, 1)
             $sum += $size[0]; $count++
             switch ($kind) {
@@ -419,17 +466,21 @@ function Run($browser, $round, $port) {
             }
             Add-Content -Path $csv -Value ("{0},{1},{2},{3},{4},{5},{6},{7}" -f $browser, $round, $s, $one.Name, $one.ProcessId, $kind, $mb, $ws) -Encoding utf8
         }
+        $cpuBefore = $cpuNow; $cpuAt = Get-Date
         $page = ($renderers | Measure-Object -Maximum).Maximum
         $state = Ask $port $VideoState
         $metrics = Metrics $port
         Say ("  sample {0}: {1:n1} MB in {2} processes; the video's renderer {3} MB (renderers: {4}); engine main {5} MB; gpu {6} MB; the program itself {7} MB" -f $s, ($sum / 1MB), $count, $page, ($renderers -join ", "), $main, $gpu, $own)
+        Say ("    processor, percent of one core over the last {0:n1} s: all {1:n0}; renderers {2:n0}; gpu {3:n0}; engine main {4:n0}; the program itself {5:n0}; the rest {6:n0}" -f $cpuSpan, $cpu.all, $cpu.renderer, $cpu["gpu-process"], $cpu.main, $cpu.program, $cpu.other)
         Say "    video: $state"
         Say "    page: $metrics"
         $parsed = $null
         if ($state.StartsWith("{")) { $parsed = $state | ConvertFrom-Json }
         $script:rows += [pscustomobject]@{
             Browser = $browser; Round = $round; Sample = $s; Total = [math]::Round($sum / 1MB, 1); Renderer = $page; Main = $main; Gpu = $gpu; Program = $own
+            Cpu = [math]::Round($cpu.all); CpuRenderer = [math]::Round($cpu.renderer); CpuGpu = [math]::Round($cpu["gpu-process"])
             Processes = $count; Quality = $(if ($parsed) { $parsed.quality } else { "" }); Size = $(if ($parsed) { $parsed.size } else { "" })
+            Codec = $(if ($parsed -and $parsed.codec) { ("$($parsed.codec)" -split '[ .]')[0] } else { "" })
             Frames = $(if ($parsed) { $parsed.frames } else { -1 }); Dropped = $(if ($parsed) { $parsed.dropped } else { -1 }); Error = $(if ($parsed) { $parsed.error } else { "no answer" })
             Heap = $(if ($metrics -match 'JSHeapTotalSize=([0-9.,]+)MB') { $Matches[1] } else { "" })
         }
@@ -486,7 +537,9 @@ $summary = foreach ($group in ($script:rows | Group-Object Browser)) {
         Total = & $median ($group.Group | ForEach-Object { $_.Total }); Renderer = & $median ($group.Group | ForEach-Object { $_.Renderer })
         Main = & $median ($group.Group | ForEach-Object { $_.Main }); Gpu = & $median ($group.Group | ForEach-Object { $_.Gpu }); Program = & $median ($group.Group | ForEach-Object { $_.Program })
         Heap = & $median ($group.Group | ForEach-Object { $_.Heap })
+        Cpu = & $median ($group.Group | ForEach-Object { $_.Cpu }); CpuRenderer = & $median ($group.Group | ForEach-Object { $_.CpuRenderer }); CpuGpu = & $median ($group.Group | ForEach-Object { $_.CpuGpu })
         Qualities = (@($group.Group | ForEach-Object { $_.Quality } | Select-Object -Unique) -join "/")
+        Codecs = (@($group.Group | ForEach-Object { $_.Codec } | Where-Object { $_ } | Select-Object -Unique) -join "/")
         Dropped = "$($last.Dropped) of $($last.Frames)"
     }
 }

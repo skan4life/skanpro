@@ -172,10 +172,17 @@ pub struct App {
     click: Option<Click>,
     cursor: CursorKind,
     title: String,
-    /// Frame pacing: see `about_to_wait`.
+    /// Frame pacing (D-085, see `frame_times`): the moment the last frame
+    /// stands for, when the next is due, and one refresh of the screen the
+    /// window is on (from its rate; the timer's step where the compositor
+    /// gives no timing).
     last_tick: Instant,
     next_frame: Instant,
     frame: Duration,
+    /// The screen the window was last seen on, to notice a move to another.
+    screen: Option<winit::monitor::MonitorHandle>,
+    /// For the trace: the refresh the last frame was handed over in.
+    frame_blank: Option<Instant>,
     moving: bool,
     save_at: Option<Instant>,
     /// When Shield's count is due to be written.
@@ -446,6 +453,8 @@ impl App {
             last_tick: now,
             next_frame: now,
             frame: Duration::from_micros(16_667),
+            screen: None,
+            frame_blank: None,
             moving: false,
             save_at: None,
             count_save_at: None,
@@ -525,9 +534,7 @@ impl App {
         platform::window_created(&window, &self.proxy);
         platform::place(&window, LogicalSize::new(f64::from(size.0), f64::from(size.1)), position);
         trace::note("window-created");
-        if let Some(hz) = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
-            self.frame = Duration::from_secs_f64(1000.0 / f64::from(hz.clamp(50_000, 165_000)));
-        }
+        self.screen_seen(window.current_monitor());
 
         let scale = window.scale_factor();
         let size = window.inner_size().to_logical::<f32>(scale);
@@ -1459,6 +1466,58 @@ impl App {
     /// from the moment they have somewhere else to go. Whoever reads this to
     /// point at a tab must know both: a place that is gone the next moment
     /// is no use, and neither is one that has stopped being true unsaid.
+    /// The window is on `screen` now: a frame is one of its refreshes, kept
+    /// between 50 Hz (some remote sessions say 1) and 500 Hz.
+    fn screen_seen(&mut self, screen: Option<winit::monitor::MonitorHandle>) {
+        if let Some(hz) = screen.as_ref().and_then(|m| m.refresh_rate_millihertz()) {
+            self.frame = Duration::from_secs_f64(1000.0 / f64::from(hz.clamp(50_000, 500_000)));
+        }
+        self.screen = screen;
+    }
+
+    /// When the frame made now will be on the screen, when the next one is
+    /// due, and whether the screen's own timing said so (D-085).
+    ///
+    /// A frame begun just after a refresh is handed over well before the
+    /// next one, so every refresh gets exactly one new frame and motion
+    /// moves by whole refreshes. A timer drifts against the screen instead:
+    /// now and then a refresh shows the same frame twice, or a frame is
+    /// never shown. The compositor speaks for the main screen only, so on
+    /// a screen with another rate, and with `--frame-timer`, the timer as
+    /// before.
+    fn frame_times(&self, now: Instant) -> (Instant, Instant, bool) {
+        if !self.args.frame_timer {
+            if let Some((blank, period)) = platform::refresh() {
+                if period.abs_diff(self.frame) * 50 <= self.frame {
+                    let shown = next_blank(blank, period, now);
+                    return (shown, shown + AFTER_BLANK, true);
+                }
+            }
+        }
+        (now, now + self.frame, false)
+    }
+
+    /// One line a frame, while tracing: how it was paced ("blank" or
+    /// "timer"), how many refreshes after the frame before it it was handed
+    /// over ("-" for the first of a run of motion), how long painting took
+    /// and how long a refresh is, both in microseconds. A smooth run is all
+    /// 1s; a 0 is a frame no one saw, a 2 a refresh that showed the frame
+    /// before once more.
+    fn trace_frame(&mut self, paced: bool, first: bool, paint: Duration) {
+        let pace = if paced { "blank" } else { "timer" };
+        let Some((blank, period)) = platform::refresh() else {
+            trace::note(&format!("frame\t{pace}\t-\t{}\t-", paint.as_micros()));
+            return;
+        };
+        let Some(this) = next_blank(blank, period, Instant::now()).checked_sub(period) else { return };
+        let gap = match self.frame_blank.filter(|_| !first) {
+            Some(before) => format!("{}", (this.saturating_duration_since(before).as_secs_f64() / period.as_secs_f64()).round() as u64),
+            None => "-".to_string(),
+        };
+        self.frame_blank = Some(this);
+        trace::note(&format!("frame\t{pace}\t{gap}\t{}\t{}", paint.as_micros(), period.as_micros()));
+    }
+
     fn trace_dock(&mut self) {
         if !trace::on() {
             return;
@@ -2620,7 +2679,13 @@ impl ApplicationHandler<UserEvent> for App {
                 }
                 self.on_resize();
             }
-            WindowEvent::Moved(_) => self.remember_geometry(),
+            WindowEvent::Moved(_) => {
+                let screen = ui.window.current_monitor();
+                self.remember_geometry();
+                if screen != self.screen {
+                    self.screen_seen(screen);
+                }
+            }
             WindowEvent::ThemeChanged(theme) => {
                 if self.settings.theme == ThemeMode::System {
                     self.set_dark(theme == WindowTheme::Dark);
@@ -2760,15 +2825,21 @@ impl ApplicationHandler<UserEvent> for App {
         let now = Instant::now();
         let mut deadline = None;
         if self.ui.is_some() && now >= self.next_frame {
-            let dt = now.duration_since(self.last_tick).as_secs_f32();
-            self.last_tick = now;
-            self.next_frame = now + self.frame;
+            let (shown, next, paced) = self.frame_times(now);
+            let dt = shown.saturating_duration_since(self.last_tick).as_secs_f32();
+            self.last_tick = shown;
+            self.next_frame = next;
+            let first = !self.moving;
             if let Some(ui) = &mut self.ui {
                 self.moving = ui.shell.tick(dt);
             }
             self.trace_dock();
+            let painting = Instant::now();
             self.paint(false);
             self.place_ime();
+            if trace::on() {
+                self.trace_frame(paced, first, painting.elapsed());
+            }
         }
         if let Some(ui) = &self.ui {
             deadline = if self.moving || ui.shell.needs_paint() {
@@ -2835,9 +2906,54 @@ impl ApplicationHandler<UserEvent> for App {
     }
 }
 
+/// How long after a refresh the next frame is begun (D-085): past the
+/// refresh for certain (the timer wakes a little late, never early), with
+/// nearly the whole refresh left for painting.
+const AFTER_BLANK: Duration = Duration::from_micros(500);
+
+/// The first refresh after `now`, when the screen refreshes every `period`
+/// from `blank` (which may lie before `now` or after it).
+fn next_blank(blank: Instant, period: Duration, now: Instant) -> Instant {
+    let step = period.as_nanos().max(1);
+    let wait = if now >= blank {
+        step - (now - blank).as_nanos() % step
+    } else {
+        match (blank - now).as_nanos() % step {
+            0 => step,
+            ahead => ahead,
+        }
+    };
+    now + Duration::from_nanos(u64::try_from(wait).unwrap_or(u64::MAX))
+}
+
 #[cfg(test)]
 mod tests {
     use winit::keyboard::KeyCode;
+
+    /// Frames are begun on the screen's beat (D-085): the refresh after
+    /// now, wherever on the beat the compositor's last word lies.
+    #[test]
+    fn the_next_refresh_is_on_the_screens_beat() {
+        use std::time::{Duration, Instant};
+        let ms = Duration::from_millis;
+        let t0 = Instant::now();
+        let period = ms(10);
+        // A refresh told of before now, a few refreshes back.
+        assert_eq!(super::next_blank(t0, period, t0 + ms(25)), t0 + ms(30));
+        // Now is a refresh itself: the next one.
+        assert_eq!(super::next_blank(t0, period, t0 + ms(30)), t0 + ms(40));
+        assert_eq!(super::next_blank(t0, period, t0), t0 + ms(10));
+        // A refresh told of ahead of now (the compositor's next).
+        assert_eq!(super::next_blank(t0 + ms(50), period, t0 + ms(25)), t0 + ms(30));
+        assert_eq!(super::next_blank(t0 + ms(50), period, t0 + ms(30)), t0 + ms(40));
+        // Just after a refresh, the whole refresh is left.
+        let just_after = t0 + ms(20) + super::AFTER_BLANK;
+        assert_eq!(super::next_blank(t0, period, just_after), t0 + ms(30));
+        // At 240 Hz, as at 60.
+        let fast = Duration::from_nanos(4_166_667);
+        let shown = super::next_blank(t0, fast, t0 + ms(9));
+        assert_eq!(shown, t0 + fast * 3);
+    }
 
     /// A tab of one of our own pages is called by the page's name in the
     /// person's language, never by the word in its address.

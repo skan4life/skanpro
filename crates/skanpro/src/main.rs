@@ -169,6 +169,10 @@ pub struct Args {
     /// (`http://127.0.0.1:PORT/...`), in place of Bing's own (D-081). For
     /// tests.
     pub wallpaper_feed: Option<String>,
+    /// Pace the shell's frames with a timer at the screen's rate, as before
+    /// D-085, even where the system says when the screen refreshes. For
+    /// measurements, which compare the two.
+    pub frame_timer: bool,
     /// The options as given, for starting the next version the same way
     /// (`update.rs`): all but what to open and what concerns this start
     /// alone.
@@ -229,6 +233,7 @@ impl Args {
                 "--uninstall-finish" => out.uninstall_finish = Some(value.clone().into()),
                 "--extension-store" => out.extension_store = Some(value.clone()),
                 "--wallpaper-feed" => out.wallpaper_feed = Some(value.clone()),
+                "--frame-timer" => out.frame_timer = true,
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
                 _ => {
                     out.open.push(arg);
@@ -398,6 +403,14 @@ mod tests {
         let args = parse(&["--update-feed", "http://127.0.0.1:9/latest.json", "--update-key", "ab"]).unwrap();
         assert_eq!(args.kept, ["--update-feed", "http://127.0.0.1:9/latest.json", "--update-key", "ab"]);
         assert!(parse(&["--wait-for", "me"]).is_err());
+    }
+
+    #[test]
+    fn frames_can_be_paced_by_the_old_timer_for_measuring() {
+        assert!(!parse(&[]).unwrap().frame_timer);
+        let args = parse(&["--frame-timer", "--trace", "t.txt"]).unwrap();
+        assert!(args.frame_timer);
+        assert_eq!(args.kept, ["--frame-timer", "--trace", "t.txt"]);
     }
 
     #[test]

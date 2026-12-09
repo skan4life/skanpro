@@ -228,4 +228,35 @@
       })();
     };
   })();
+  // Video that the graphics card plays (D-084). YouTube sends AV1 wherever
+  // the engine can play it, also where only the processor can decode it:
+  // the video then costs a processor's work and memory, and drops frames at
+  // 1080p60 or 4K. Unless the engine says it decodes AV1 in hardware,
+  // YouTube is told that AV1 is not there and picks VP9 at the same size
+  // and frame rate (graphics cards decode VP9 since 2016). Until the engine
+  // answers, a few milliseconds, AV1 counts as not decoded in hardware.
+  if (/(^|\.)(youtube\.com|youtube-nocookie\.com|youtubekids\.com)$/.test(location.hostname)) (function () {
+    var hide = true;
+    var av1 = function (type) { return typeof type === 'string' && /\bav0?1\b/i.test(type); };
+    var caps = navigator.mediaCapabilities;
+    var info = caps && caps.decodingInfo;
+    if (typeof info === 'function') {
+      info.call(caps, { type: 'media-source', video: { contentType: 'video/mp4; codecs="av01.0.08M.08"', width: 1920, height: 1080, bitrate: 2500000, framerate: 30 } })
+        .then(function (r) { hide = !(r && r.supported && r.powerEfficient); }, function () {});
+      caps.decodingInfo = function (config) {
+        if (hide && config && config.video && av1(config.video.contentType)) {
+          return Promise.resolve({ supported: false, smooth: false, powerEfficient: false, configuration: config });
+        }
+        return info.apply(this, arguments);
+      };
+    }
+    var wrap = function (owner, name, no) {
+      var original = owner && owner[name];
+      if (typeof original !== 'function') return;
+      owner[name] = function (type) { return hide && av1(type) ? no : original.apply(this, arguments); };
+    };
+    wrap(window.MediaSource, 'isTypeSupported', false);
+    wrap(window.ManagedMediaSource, 'isTypeSupported', false);
+    wrap(window.HTMLMediaElement && HTMLMediaElement.prototype, 'canPlayType', '');
+  })();
 })();

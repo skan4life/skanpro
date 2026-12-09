@@ -266,6 +266,12 @@ pub fn focus_went_to_page(_window: &Window) -> bool {
 /// covers the whole window.
 pub fn fill_below(_window: &Window, _top: u32, _colour: u32) {}
 
+/// When the screen refreshes, where the system says (Windows): here a
+/// timer at the screen's rate paces the frames.
+pub fn refresh() -> Option<(std::time::Instant, Duration)> {
+    None
+}
+
 /// The dock floats over the page only on Windows so far; here it keeps its
 /// strip under the page, and there is never an overlay window.
 pub enum Overlay {}

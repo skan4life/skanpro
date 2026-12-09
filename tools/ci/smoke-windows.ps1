@@ -1659,6 +1659,8 @@ $VideoState = @'
   var v = (p && p.querySelector('video')) || document.querySelector('video');
   var q = v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
   var has = function (name) { return !!(p && p.classList.contains(name)); };
+  var codec = '';
+  try { codec = (p && p.getStatsForNerds && p.getStatsForNerds().codecs) || ''; } catch (e) {}
   return JSON.stringify({
     now: Math.round(performance.now()),
     time: v ? Math.round(v.currentTime * 10) / 10 : -1,
@@ -1670,8 +1672,25 @@ $VideoState = @'
     frames: q ? q.totalVideoFrames : -1,
     dropped: q ? q.droppedVideoFrames : -1,
     mini: !!document.pictureInPictureElement,
-    hidden: document.hidden
+    hidden: document.hidden,
+    codec: codec
   });
+})()
+'@
+# Which codecs a page is told the engine plays (D-084 tells YouTube's
+# pages that AV1 is not to be had where no graphics card decodes it).
+$CodecsOffered = @'
+(function () {
+  var t = function (type) { return !!(window.MediaSource && MediaSource.isTypeSupported(type)); };
+  return 'av1 ' + t('video/mp4; codecs="av01.0.08M.08"') + ' vp9 ' + t('video/webm; codecs="vp9"') + ' h264 ' + t('video/mp4; codecs="avc1.640028"');
+})()
+'@
+# Whether this machine's graphics card decodes AV1, as the engine says.
+$Av1Hardware = @'
+(function () {
+  if (!navigator.mediaCapabilities) return 'not asked';
+  return navigator.mediaCapabilities.decodingInfo({ type: 'media-source', video: { contentType: 'video/mp4; codecs="av01.0.08M.08"', width: 1920, height: 1080, bitrate: 2500000, framerate: 30 } })
+    .then(function (r) { return 'supported ' + r.supported + ', smooth ' + r.smooth + ', power-efficient ' + r.powerEfficient; }, function (e) { return 'failed: ' + e.name; });
 })()
 '@
 # Start the video if it waits for a click.
@@ -1723,6 +1742,8 @@ function VideoNote($what) {
     }
     $times = { param($field) @($rows | Where-Object { $_.$field }).Count }
     $last = $rows | Select-Object -Last 1
+    $script:videoCodec = "$(@($rows | Where-Object { $_.codec } | Select-Object -Last 1).codec)"
+    Say "note: ${what}: the codec it came in, as YouTube's Stats for nerds say: '$($script:videoCodec)'"
     Say "note: ${what}: the video itself began to play $began; of $($rows.Count) answers, an advertisement was showing in $(& $times 'ad'), the player was waiting for data in $(& $times 'waiting'), YouTube's notice against ad blockers stood in $(& $times 'wall'), the player showed an error in $(& $times 'error'); frames shown by the end $($last.frames), dropped $($last.dropped)"
     $series = @($rows | ForEach-Object { "{0:0.0}:{1}{2}{3}{4}" -f ($_.now / 1000), $_.time, $(if ($_.ad) { "A" } else { "" }), $(if ($_.waiting) { "w" } else { "" }), $(if ($_.paused) { "p" } else { "" }) }) -join " "
     Say "note: ... answer by answer (seconds since the page began:seconds into the video; A an advertisement, w waiting for data, p halted): $series"
@@ -1767,6 +1788,11 @@ if ((Last 'dislikes-answer') -and (Title) -like "* - YouTube - SKANPro") {
     Check "the dislike count is shown beside the dislike button" ($shown -match '^[0-9][0-9.,]*\s?[KMBkmb]?$|^[0-9][0-9.,]*\s?\S{1,4}$') "beside the button: '$shown'"
 }
 Memory "memory, a YouTube video page:"
+# What YouTube is told of the codecs (D-084), judged below beside what
+# another site is told on this same machine.
+$script:youtubeOffered = ""
+if ((Title) -like "* - YouTube - SKANPro") { $script:youtubeOffered = AskPage $Video $CodecsOffered }
+Say "note: the codecs YouTube's page is told the engine has: '$($script:youtubeOffered)'"
 
 # ----- the task manager -----
 # Shift+Esc, as in Chrome and Edge, opens a page that says what each of the
@@ -1824,6 +1850,21 @@ Say "note: ... and asked to close: $(AskPage $Video $MiniOff $true) (tabs: $(Tab
 CloseExtraTabs
 Go "$site5/mini.html"
 Check "(the clip plays, with sound)" (WaitFor 15 { ((Title) -like "Mini: playing*") -and ((Last "audible") -eq "0 on") }) "title '$(Title)', audible: $((Lines 'audible') -join '; ')"
+# The codecs (D-084): every other site is told the truth; YouTube is told
+# of AV1 only where the graphics card decodes it, and then sends VP9 or
+# H.264, which most graphics cards decode.
+$offered = AskPage "*mini.html*" $CodecsOffered
+$hardware = AskPage "*mini.html*" $Av1Hardware
+Check "another site is told of every codec the engine plays, AV1 too (D-084)" ($offered -eq "av1 true vp9 true h264 true") "told: '$offered'; AV1 by the graphics card: '$hardware'"
+if ($script:youtubeOffered -like "av1 *") {
+    $av1There = "$($hardware -like '*power-efficient true*')".ToLower()
+    Check "... YouTube is told of AV1 only where the graphics card decodes it" ($script:youtubeOffered -eq "av1 $av1There vp9 true h264 true") "YouTube was told: '$($script:youtubeOffered)'; AV1 by the graphics card: '$hardware'"
+    if ($script:videoCodec) {
+        Check "... and sent its video in another codec" (($av1There -eq "true") -or ($script:videoCodec -notlike "av01*")) "the codec: '$($script:videoCodec)'"
+    }
+} else {
+    Say "note: YouTube's page could not be asked which codecs it is told of: '$($script:youtubeOffered)'"
+}
 function MiniSaid { "the app: $((Lines 'mini') -join '; ') | asked: $((Lines 'mini-ask') -join '; ') | told: $((Lines 'mini-told') -join '; ') | audible: $(Last 'audible') | windows: $(EngineWindows) | tabs: $(Tabs)" }
 # How tall the top bar is, as last drawn: where the page starts.
 function TopHeight {
@@ -2500,6 +2541,79 @@ Check "... the top bar has its own colour again" ((Near $bar $barBefore 6) -and 
 Check "... and the theme's picture goes" (WaitFor 5 { -not (Test-Path (Join-Path $script:folder "wallpaper\theme")) }) "left: $(@(Get-ChildItem (Join-Path $script:folder 'wallpaper') -Name -ErrorAction Ignore) -join ', ')"
 Shot "65-theme-removed"
 StopApp
+
+# ===== 10. Frames on the screen's beat (D-085) =====
+# The shell (top bar, dock, panels) begins each frame just after the screen
+# refreshes, so every refresh shows one new frame; before D-085 a timer at
+# the screen's rate paced them, which drifts against the screen. Each way in
+# turn, twice (the timer by --frame-timer), in a fresh profile with four
+# tabs: the pointer swept along the dock and back for a few seconds, so the
+# tiles swell under it. The trace has a line a frame (app.rs trace_frame):
+# how many refreshes after the frame before it it was handed over. 1 is on
+# time; 0, a frame no one saw; 2 or more, a refresh that showed the frame
+# before once more.
+function FrameCount($name, $from) {
+    $all = @(Get-Content (Join-Path $PWD "out\$name.txt") -ErrorAction Ignore | Select-Object -Skip $from | Where-Object { ($_ -split "`t")[1] -eq "frame" } | ForEach-Object { ,($_ -split "`t") })
+    $counted = @($all | Where-Object { $_[3] -ne "-" })
+    $paints = @($all | ForEach-Object { [int]$_[4] } | Sort-Object)
+    [pscustomobject]@{
+        Way = $name; Frames = $all.Count; Counted = $counted.Count
+        OnTime = @($counted | Where-Object { $_[3] -eq "1" }).Count
+        Unseen = @($counted | Where-Object { $_[3] -eq "0" }).Count
+        Late = @($counted | Where-Object { [int]$_[3] -ge 2 }).Count
+        PaintMedian = $(if ($paints.Count) { $paints[[int][math]::Floor($paints.Count / 2)] } else { -1 })
+        Paint95 = $(if ($paints.Count) { $paints[[int][math]::Floor(($paints.Count - 1) * 0.95)] } else { -1 })
+        Paces = (@($all | ForEach-Object { $_[2] } | Group-Object | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ", ")
+        Refresh = "$(@($all | Where-Object { $_[5] -and $_[5] -ne '-' } | ForEach-Object { $_[5] } | Select-Object -First 1))"
+    }
+}
+function OnTimeShare($row) { if ($row.Counted -gt 0) { 100.0 * $row.OnTime / $row.Counted } else { 0.0 } }
+$frameRows = @()
+foreach ($way in @("blank-1", "timer-1", "timer-2", "blank-2")) {
+    $script:folder = Join-Path $PWD "ci-data-frames-$way"
+    $more = @("--window-size", "1000x660")
+    if ($way -like "timer*") { $more += "--frame-timer" }
+    StartApp "frames-$way" ($more + @("$site/long.html?a", "$site/long.html?b", "$site/long.html?c", "$site/long.html?d"))
+    [void](WaitFor 20 { (TabCount) -ge 4 })
+    # The tiles turn while their pages load: the sweep begins once they rest.
+    Start-Sleep -Seconds 4
+    $first = TabRect 0; $last = TabRect 3
+    if (-not $first -or -not $last) {
+        Say "note: frames, $way: the dock's tiles could not be found (tabs: $(Tabs))"
+        StopApp
+        continue
+    }
+    $from = @(Get-Content $script:trace -ErrorAction Ignore).Count
+    $y = $first[1] + $first[3] / 2
+    $x0 = $first[0] - 20; $x1 = $last[0] + $last[2] + 20
+    $until = (Get-Date).AddSeconds(5)
+    $step = 0
+    while ((Get-Date) -lt $until) {
+        $phase = ($step % 100) / 50.0
+        $along = $(if ($phase -le 1) { $phase } else { 2 - $phase })
+        $at = ToScreen ($x0 + ($x1 - $x0) * $along) $y
+        [Native]::MoveTo($at[0], $at[1])
+        Start-Sleep -Milliseconds 10
+        $step++
+    }
+    Start-Sleep -Milliseconds 800
+    Shot "66-frames-$way"
+    StopApp
+    $row = FrameCount "frames-$way" $from
+    $frameRows += $row
+    Say ("note: frames, {0}: {1} frames while the pointer swept the dock ({2}); of {3} after another, {4} on time, {5} never seen, {6} after a refresh that showed the one before again; painting took {7} us (median), {8} us (95th percentile); a refresh lasts {9} us" -f $way, $row.Frames, $row.Paces, $row.Counted, $row.OnTime, $row.Unseen, $row.Late, $row.PaintMedian, $row.Paint95, $row.Refresh)
+}
+$blankRows = @($frameRows | Where-Object { $_.Way -like "frames-blank*" -or $_.Way -like "blank*" })
+$timerRows = @($frameRows | Where-Object { $_.Way -like "frames-timer*" -or $_.Way -like "timer*" })
+if ($blankRows.Count -gt 0 -and $timerRows.Count -gt 0) {
+    $blankPaced = @($blankRows | Where-Object { $_.Paces -like "blank *" -and $_.Paces -notlike "*timer*" }).Count -eq $blankRows.Count
+    Check "the shell's frames are begun on the screen's refresh (D-085)" $blankPaced "paced: $(@($blankRows | ForEach-Object { $_.Paces }) -join ' | ')"
+    $blankShare = (($blankRows | ForEach-Object { OnTimeShare $_ }) | Measure-Object -Average).Average
+    $timerShare = (($timerRows | ForEach-Object { OnTimeShare $_ }) | Measure-Object -Average).Average
+    Check "... and come on time at least as often as by the timer" ($blankShare -ge $timerShare - 2) ("on time: {0:n1} percent on the screen's beat, {1:n1} percent by the timer" -f $blankShare, $timerShare)
+} else {
+    Say "note: frames: too few runs to compare ($($frameRows.Count))"
+}
 
 # The engine's processes that failed, in every start (the app traces the
 # engine's ProcessFailed): a browser process that went takes every view

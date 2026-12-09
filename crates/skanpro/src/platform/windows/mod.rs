@@ -1376,3 +1376,41 @@ pub fn fill_below(window: &Window, top: u32, colour: u32) {
         ReleaseDC(Some(hwnd), dc);
     }
 }
+
+/// A moment the screen refreshed at (the last one, or now and then the next)
+/// and how often it refreshes, as the system's compositor (DWM) counts: the
+/// shell makes its frames just after a refresh, so that each one is shown at
+/// the next (`app.rs`, D-085). None where the compositor does not say (then
+/// a timer paces the frames, as before).
+pub fn refresh() -> Option<(Instant, Duration)> {
+    use windows::Win32::Graphics::Dwm::{DwmGetCompositionTimingInfo, DWM_TIMING_INFO};
+    use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+    let mut info = DWM_TIMING_INFO { cbSize: std::mem::size_of::<DWM_TIMING_INFO>() as u32, ..Default::default() };
+    let (mut now, mut frequency) = (0i64, 0i64);
+    // SAFETY: out-parameters only; the timing is the whole desktop's (a
+    // window may not be named since Windows 8.1).
+    unsafe {
+        DwmGetCompositionTimingInfo(HWND::default(), &mut info).ok()?;
+        QueryPerformanceCounter(&mut now).ok()?;
+        QueryPerformanceFrequency(&mut frequency).ok()?;
+    }
+    let at = Instant::now();
+    // (The struct is packed: its fields are read by value.)
+    let (counted, vblank, rate) = ({ info.qpcRefreshPeriod }, { info.qpcVBlank }, { info.rateRefresh });
+    if frequency <= 0 || now <= 0 || vblank == 0 {
+        return None;
+    }
+    let ticks = |n: u64| Duration::from_secs_f64(n as f64 / frequency as f64);
+    // As Chromium reads it (ui/gl/vsync_provider_win.cc): the period in
+    // counter ticks is exact, but some drivers report nonsense there (a
+    // 29 microsecond one was seen), so the nominal rate checks it.
+    let nominal = (rate.uiNumerator > 0 && rate.uiDenominator > 0)
+        .then(|| Duration::from_secs_f64(f64::from(rate.uiDenominator) / f64::from(rate.uiNumerator)));
+    let mut period = ticks(counted);
+    if period < Duration::from_millis(1) || nominal.is_some_and(|n| period < n / 2) {
+        period = nominal?;
+    }
+    let now = now as u64;
+    let blank = if vblank <= now { at.checked_sub(ticks(now - vblank))? } else { at + ticks(vblank - now) };
+    Some((blank, period))
+}

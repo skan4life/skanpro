@@ -273,6 +273,35 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.close();
 }
 
+// ----- the video codec YouTube is offered (D-084) -----
+// This engine (Playwright's Chromium in a container) decodes nothing in
+// hardware: on YouTube, AV1 is hidden and VP9 stays; elsewhere nothing
+// changes.
+{
+  const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
+  const VP9 = 'video/webm; codecs="vp09.00.51.08"';
+  const probe = `(async () => {
+    const info = await navigator.mediaCapabilities.decodingInfo({ type: 'media-source', video: { contentType: '${AV1}', width: 1920, height: 1080, bitrate: 2500000, framerate: 30 } });
+    return JSON.stringify({ mse: MediaSource.isTypeSupported('${AV1}'), bare: MediaSource.isTypeSupported('video/webm; codecs="av1"'), play: document.createElement('video').canPlayType('${AV1}'), info: info.supported, hw: info.powerEfficient,
+      vp9: MediaSource.isTypeSupported('${VP9}'), vp9play: document.createElement('video').canPlayType('${VP9}'), h264: MediaSource.isTypeSupported('video/mp4; codecs="avc1.640028"') });
+  })()`;
+  const elsewhere = await open('<p>a page', { at: 'https://site.test/' });
+  const there = JSON.parse(await elsewhere.value(probe));
+  check('elsewhere AV1 is offered as the engine offers it', there.mse === true && there.play !== '' && there.info === true, there);
+  await elsewhere.close();
+  for (const at of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://m.youtube.com/', 'https://www.youtube-nocookie.com/embed/x']) {
+    const yt = await open('<p>a video page', { at });
+    await yt.page.waitForTimeout(100);
+    const got = JSON.parse(await yt.value(probe));
+    check(`on ${new URL(at).hostname} AV1 is not offered where it is not decoded in hardware`, got.mse === false && got.bare === false && got.play === '' && got.info === false && got.hw === false, got);
+    check(`... and VP9 and H.264 still are`, got.vp9 === true && got.vp9play !== '' && got.h264 === true, got);
+    await yt.close();
+  }
+  const look = await open('<p>a page', { at: 'https://notyoutube.com/' });
+  check('a site whose name only ends like YouTube\'s is left alone', JSON.parse(await look.value(probe)).mse === true);
+  await look.close();
+}
+
 await browser.close();
 console.log(`${failures} failed`);
 process.exit(failures ? 1 : 0);
