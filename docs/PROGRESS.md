@@ -963,9 +963,11 @@ and takes a few minutes; those runs are not counted here.
 - 9, cookie boxes (D-143): DuckDuckGo's autoconsent in Shield's data pack
   (`consent/`), brought into a page only when the ids and classes Shield's
   script reports are the marks of a box it knows (779 + 889 rules and its
-  seven code CMPs); switch `shield.accept_cookies`, on, in settings. Not
-  yet: boxes in frames of their own (Sourcepoint), the SKANFkinAD panel's
-  switch (the settings thread owns the panel).
+  seven code CMPs); switch `shield.accept_cookies`, on, in settings
+  (and in the SKANFkinAD panel, which lists every switch of Shield's
+  settings by itself, settings thread). Sourcepoint's box, in a frame of
+  its own site, is answered in that frame (D-148, Windows only; smoke
+  `consent-frame.html`, shot `15c-cookie-box-in-frame`).
 - 4, data that never needs clearing: what really slows or breaks a
   long-used profile is in RESEARCH 15 (the engine bounds cookies, cache
   and site storage itself; what breaks pages is a Cookie line too long
