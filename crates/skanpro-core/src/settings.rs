@@ -31,6 +31,8 @@ pub enum Wallpaper {
     Daily,
     /// A picture the person chose, kept in the profile.
     Own,
+    /// The picture of the store theme in use (D-082), kept in the profile.
+    Theme,
     /// None: the page has the theme's colour. Also what a value this
     /// version does not know becomes, so that a file written by a later
     /// version keeps the rest of its settings (serde wants it last).
@@ -61,6 +63,103 @@ impl Default for ShieldSettings {
     }
 }
 
+/// A theme from the Chrome Web Store in use (D-082): what SKANPro took of
+/// it when the person chose it. Colours are `#RRGGBB`, or empty where the
+/// theme says nothing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct StoreTheme {
+    /// Its id in the store: 32 letters from a to p.
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// Chrome's frame, behind its tabs: SKANPro's dock.
+    pub frame: String,
+    /// Text on the frame (Chrome's tabs at the back).
+    pub frame_text: String,
+    /// Chrome's toolbar, the colour of the tab in front too: SKANPro's top
+    /// bar and the dock's tab in front.
+    pub toolbar: String,
+    /// Text and icons on the toolbar.
+    pub toolbar_text: String,
+    /// The address field, and its text.
+    pub omnibox: String,
+    pub omnibox_text: String,
+    /// The new tab page's colour, and its text.
+    pub ntp: String,
+    pub ntp_text: String,
+    /// The theme's picture for the new tab page (the file is kept in the
+    /// profile), and how Chrome places it.
+    pub picture: Option<Placement>,
+}
+
+/// Where a store theme's picture goes on the new tab page, in the words of
+/// CSS, as Chrome's new tab page places it: at its own size, against a
+/// side or the middle, repeated or not.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct Placement {
+    /// `left`, `center` or `right`.
+    pub x: String,
+    /// `top`, `center` or `bottom`.
+    pub y: String,
+    /// `no-repeat`, `repeat-x`, `repeat-y` or `repeat`.
+    pub repeat: String,
+    /// 2 for a picture made for screens at 200 %: drawn at half its size.
+    pub scale: u8,
+}
+
+impl Default for Placement {
+    fn default() -> Self {
+        Self { x: "center".into(), y: "center".into(), repeat: "no-repeat".into(), scale: 1 }
+    }
+}
+
+impl Placement {
+    fn normalize(&mut self) {
+        let keep = |word: &mut String, allowed: &[&str], default: &str| {
+            let lower = word.trim().to_ascii_lowercase();
+            *word = if allowed.contains(&lower.as_str()) { lower } else { default.to_string() };
+        };
+        keep(&mut self.x, &["left", "center", "right"], "center");
+        keep(&mut self.y, &["top", "center", "bottom"], "center");
+        keep(&mut self.repeat, &["no-repeat", "repeat-x", "repeat-y", "repeat"], "no-repeat");
+        if self.scale != 2 {
+            self.scale = 1;
+        }
+    }
+}
+
+impl StoreTheme {
+    /// A store id: 32 letters from a to p.
+    pub fn is_id(id: &str) -> bool {
+        id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
+    }
+
+    /// A colour of the theme as `0xRRGGBB` (`theme.toolbar` and the like).
+    pub fn rgb(text: &str) -> Option<u32> {
+        parse_hex(text)
+    }
+
+    /// Pulls what came from a file or a page back to what the rest of the
+    /// program can use; false if nothing usable is left (no id, or no
+    /// colour for the bars).
+    fn normalize(&mut self) -> bool {
+        for colour in [&mut self.frame, &mut self.frame_text, &mut self.toolbar, &mut self.toolbar_text, &mut self.omnibox, &mut self.omnibox_text, &mut self.ntp, &mut self.ntp_text] {
+            *colour = match parse_hex(colour.trim()) {
+                Some(rgb) => format!("#{rgb:06X}"),
+                None => String::new(),
+            };
+        }
+        self.name = self.name.trim().chars().filter(|c| !c.is_control()).take(100).collect();
+        self.version = self.version.trim().chars().filter(|c| c.is_ascii_digit() || *c == '.').take(30).collect();
+        if let Some(placement) = &mut self.picture {
+            placement.normalize();
+        }
+        Self::is_id(&self.id) && !self.frame.is_empty() && !self.toolbar.is_empty()
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct DownloadSettings {
@@ -82,6 +181,9 @@ pub struct Settings {
     pub accent: String,
     /// The new tab page's picture.
     pub wallpaper: Wallpaper,
+    /// A theme from the Chrome Web Store, in place of the colours above
+    /// (D-082): only one at a time, as in Chrome.
+    pub store_theme: Option<StoreTheme>,
     pub dock_size: DockSize,
     /// Compact dock: smaller strip, icons only.
     pub dock_compact: bool,
@@ -115,6 +217,7 @@ impl Default for Settings {
             theme: ThemeMode::System,
             accent: String::new(),
             wallpaper: Wallpaper::Off,
+            store_theme: None,
             dock_size: DockSize::Medium,
             dock_compact: false,
             reduce_motion: false,
@@ -194,6 +297,13 @@ impl Settings {
         };
         if !Path::new(&self.downloads.folder).is_absolute() {
             self.downloads.folder.clear();
+        }
+        if self.store_theme.as_mut().is_some_and(|t| !t.normalize()) {
+            self.store_theme = None;
+        }
+        // The theme's picture only while there is a theme with one.
+        if self.wallpaper == Wallpaper::Theme && self.store_theme.as_ref().is_none_or(|t| t.picture.is_none()) {
+            self.wallpaper = Wallpaper::Off;
         }
     }
 
@@ -298,6 +408,48 @@ mod tests {
         let later: Settings = serde_json::from_str(r#"{"wallpaper":"store","dock_size":"large"}"#).unwrap();
         assert_eq!((later.wallpaper, later.dock_size), (Wallpaper::Off, DockSize::Large));
         assert_eq!(serde_json::to_value(Wallpaper::Daily).unwrap(), json!("daily"));
+    }
+
+    fn a_store_theme() -> serde_json::Value {
+        json!({
+            "id": "abcdefghijklmnopabcdefghijklmnop", "name": " Night  Sky\u{7} ", "version": "1.2",
+            "frame": "#1a2b3c", "toolbar": "#2B3C4D", "toolbar_text": "white", "ntp": "#000000",
+            "picture": { "x": "LEFT", "y": "middle", "repeat": "repeat-x", "scale": 3 }
+        })
+    }
+
+    #[test]
+    fn a_store_theme_is_kept_as_colours_and_a_placement_that_make_sense() {
+        let mut s = Settings::default();
+        assert_eq!(s.store_theme, None, "none until the person chooses one");
+        s.set("store_theme", a_store_theme()).unwrap();
+        let t = s.store_theme.clone().unwrap();
+        assert_eq!((t.name.as_str(), t.frame.as_str(), t.toolbar.as_str()), ("Night  Sky", "#1A2B3C", "#2B3C4D"));
+        assert_eq!(t.toolbar_text, "", "not a colour: as if the theme said nothing");
+        assert_eq!(StoreTheme::rgb(&t.ntp), Some(0));
+        assert_eq!(t.picture, Some(Placement { x: "left".into(), y: "center".into(), repeat: "repeat-x".into(), scale: 1 }));
+        // Its picture can be chosen while it has one...
+        s.set("wallpaper", json!("theme")).unwrap();
+        assert_eq!(s.wallpaper, Wallpaper::Theme);
+        // ... and goes with it.
+        s.set("store_theme", json!(null)).unwrap();
+        assert_eq!((s.store_theme.clone(), s.wallpaper), (None, Wallpaper::Off));
+        // No id, or no colour for the bars: nothing to use.
+        for (key, bad) in [("id", "not-a-store-id"), ("id", "ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP"), ("frame", "nope"), ("toolbar", "")] {
+            let mut theme = a_store_theme();
+            theme[key] = json!(bad);
+            s.set("store_theme", theme).unwrap();
+            assert_eq!(s.store_theme, None, "{key} = {bad}");
+        }
+        // A theme without a picture leaves none to choose.
+        let mut plain = a_store_theme();
+        plain["picture"] = json!(null);
+        s.set("store_theme", plain).unwrap();
+        s.set("wallpaper", json!("theme")).unwrap();
+        assert_eq!(s.wallpaper, Wallpaper::Off);
+        // A file of a version without themes from the store reads as none.
+        let older: Settings = serde_json::from_str(r#"{"wallpaper":"own"}"#).unwrap();
+        assert_eq!((older.store_theme, older.wallpaper), (None, Wallpaper::Own));
     }
 
     #[test]

@@ -755,10 +755,45 @@ Windows only (the engines of the Mac and Linux do not run them).
   page at 1920 px, drawn at once after a restart without asking the feed
   again; on Windows also one's own picture left in the profile.
 - Trace lines: `wallpaper-on daily uhd|1080`, `wallpaper-daily DAY BYTES`,
-  `wallpaper-same`, `wallpaper-failed WHY`, `wallpaper-shown daily|own
-  BYTES`, `wallpaper-none own`, `wallpaper-chosen BYTES`,
+  `wallpaper-same`, `wallpaper-failed WHY`, `wallpaper-shown daily|own|theme
+  BYTES`, `wallpaper-none own|theme`, `wallpaper-chosen BYTES`,
   `wallpaper-refused WHY`, and the page's `wallpaper-drawn WIDTH` (0: it
   could not).
+- The pictures are served at `/wallpaper/<32 hex digits>`, without an
+  extension; the type comes from the bytes (D-082).
+
+## Themes from the Chrome Web Store (D-082)
+- `tools/dev/make-test-extensions.py --theme` makes the test theme (a
+  frame picture but no frame colour, a 1200 x 360 picture for the new tab
+  page at the bottom, white words on the frame, dark ones on a light blue
+  toolbar) twice: `crates/skanpro/src/ext/testdata/theme.crx` for the unit
+  tests (id "theme" in `ids.json`) and `tools/ci/www/store/crx/<id>.crx`
+  with `tools/ci/www/store/theme-id.txt` for the test store. Without
+  `--theme` every test package is made anew.
+- Unit tests: `ext::theme` (colours, the frame from its picture, the HSL
+  shift, placement words, refused pictures), `ext::tests::a_theme_is_staged…`,
+  `wallpaper::tests::a_themes_picture_is_kept…`, the settings
+  (`a_store_theme_is_kept…`) and `skanpro-ui` (contrast, the bars' and
+  the dock's colours). Snapshots `store-*.png` (night, blue, pink, black
+  and white): look at them.
+- `tools/dev/pages-e2e.sh`: the theme's picture placed and not stretched,
+  the plates under the names on a dark and on a light theme
+  (`newtab-theme*.png`), the settings row without a theme, with one
+  (named, "Remove theme", "The theme's" chosen for the new tab page, no
+  theme colour marked; `settings-store-theme.png`), with one that has no
+  picture, without the store, and in incognito.
+- The Windows smoke test, at the end of section 9 (port 9337 and 9338):
+  the test store's theme offered on its page, the panel's face `theme`
+  with three lines, `theme-on ID #E8F0FE #1A73E8 picture`, the package's
+  folder gone and the picture kept, the top bar's colour read off the
+  screen at its empty stretch and the dock's just left of the first tab,
+  the new tab page's picture at `50% 100%` on the theme's ground, the
+  theme still on after a restart, then "Remove theme" in the settings:
+  `theme-off`, the top bar's own colour back, the picture gone. Pictures
+  `61-theme-ask` to `65-theme-removed`.
+- Trace lines: `theme-on ID TOOLBAR FRAME picture|plain`, `theme-refused
+  ID WHY`, `theme-off`; the extensions panel's `ext-panel open` line says
+  face `theme` when it asks about one.
 
 ## Windows build by hand
 ```

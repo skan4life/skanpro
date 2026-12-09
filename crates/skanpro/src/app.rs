@@ -19,7 +19,7 @@ use skanpro_core::i18n::{I18n, LANGUAGES};
 use skanpro_core::omnibox::{self, is_web};
 use skanpro_core::paths::DataDirs;
 use skanpro_core::session::{Session, SessionTab, WindowGeometry};
-use skanpro_core::settings::{Settings, ThemeMode};
+use skanpro_core::settings::{Settings, StoreTheme, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
@@ -236,6 +236,8 @@ pub struct App {
     extensions: Option<extensions::Extensions>,
     /// The new tab page's picture (D-081).
     wallpapers: wallpapers::Wallpapers,
+    /// Behind our pages until they paint.
+    grounds: Grounds,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -271,13 +273,27 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
     }
 }
 
-/// What shows behind a page until it paints: the chrome's colour for the
-/// browser's own pages, white for the web (pages assume it).
-fn page_background(theme: &Theme, url: &str) -> (u8, u8, u8) {
-    if omnibox::is_internal(url) {
-        (theme.bg_top.0, theme.bg_top.1, theme.bg_top.2)
-    } else {
-        (255, 255, 255)
+/// What shows behind a page until it paints: our pages' colour (the new tab
+/// page has its own under a store theme, D-082), white for the web (pages
+/// assume it).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Grounds {
+    pages: (u8, u8, u8),
+    new_tab: (u8, u8, u8),
+}
+
+impl Grounds {
+    fn of(pages: &Theme, new_tab: &Theme) -> Self {
+        let rgb = |t: &Theme| (t.bg_top.0, t.bg_top.1, t.bg_top.2);
+        Self { pages: rgb(pages), new_tab: rgb(new_tab) }
+    }
+}
+
+fn page_background(grounds: &Grounds, url: &str) -> (u8, u8, u8) {
+    match omnibox::internal_page(url) {
+        Some("newtab") => grounds.new_tab,
+        Some(_) => grounds.pages,
+        None => (255, 255, 255),
     }
 }
 
@@ -459,6 +475,7 @@ impl App {
             update_news: None,
             extensions,
             wallpapers: Default::default(),
+            grounds: Grounds::default(),
         }
     }
 
@@ -515,7 +532,8 @@ impl App {
         let scale = window.scale_factor();
         let size = window.inner_size().to_logical::<f32>(scale);
         let dark = self.wants_dark(&window);
-        let accent = self.accent(dark);
+        let theme = self.shell_theme(dark);
+        self.grounds = Grounds::of(&self.pages_theme(&theme, ""), &self.pages_theme(&theme, "newtab"));
         trace::note("colours-read");
         let overlay = platform::Overlay::new(el, &window);
         let suggest_overlay = if overlay.is_some() { platform::Overlay::new(el, &window) } else { None };
@@ -523,9 +541,7 @@ impl App {
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: platform::caption_buttons(),
             left_inset: platform::left_inset(),
-            dark,
-            accent,
-            tinted: self.settings.accent_rgb().is_some(),
+            theme,
             metrics: DockMetrics::new(self.settings.dock_size, self.settings.dock_compact),
             reduce_motion: self.settings.reduce_motion,
             placeholder: self.placeholder(),
@@ -745,7 +761,7 @@ impl App {
             }
         }
         let url = self.tabs.active_tab().map_or("", |t| t.url.as_str());
-        let (r, g, b) = if self.fullscreen.is_some() { (0, 0, 0) } else { page_background(ui.shell.theme(), url) };
+        let (r, g, b) = if self.fullscreen.is_some() { (0, 0, 0) } else { page_background(&self.grounds, url) };
         let fill = u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
         ui.presenter.present(&ui.shell, repainted, fill, force);
         if let Some(overlay) = &mut ui.overlay {
@@ -913,7 +929,7 @@ impl App {
         tab.asleep = false;
         tab.loading = true;
         let began = Instant::now();
-        if let Err(e) = ui.host.create(id, &tab.url, page_background(ui.shell.theme(), &tab.url)) {
+        if let Err(e) = ui.host.create(id, &tab.url, page_background(&self.grounds, &tab.url)) {
             tab.loading = false;
             eprintln!("skanpro: could not open a page view: {e}");
         }
@@ -1710,7 +1726,7 @@ impl App {
                 let Some(tab) = self.tabs.get_mut(id) else { return };
                 tab.page_started(url);
                 if let Some(ui) = &self.ui {
-                    ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
+                    ui.host.set_background(id, page_background(&self.grounds, &tab.url));
                 }
                 self.refresh(id);
                 self.touch();
@@ -2043,6 +2059,11 @@ impl App {
                             if key == "downloads.folder" && value.as_str() != Some("") {
                                 return;
                             }
+                            // A store theme comes from the store (D-082); a
+                            // page may only take it away.
+                            if key.starts_with("store_theme") && (key != "store_theme" || !value.is_null()) {
+                                return;
+                            }
                             self.change_setting(key, value.clone());
                         }
                     }
@@ -2220,7 +2241,8 @@ impl App {
     }
 
     /// Everything a page of ours needs to draw itself. `page`: which one.
-    fn page_data(&self, theme: &Theme, page: &str) -> Value {
+    fn page_data(&self, shell: &Theme, page: &str) -> Value {
+        let theme = &self.pages_theme(shell, page);
         // Text on the accent: dark on a light accent, white on a dark one.
         let a = theme.accent;
         let luma = 0.2126 * f32::from(a.0) + 0.7152 * f32::from(a.1) + 0.0722 * f32::from(a.2);
@@ -2245,7 +2267,7 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito },
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store() },
             "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "downloads_folder": self.download_rule().folder().to_string_lossy(),
             "sites": if self.incognito { Vec::new() } else { self.sites(theme) },
@@ -2306,6 +2328,12 @@ impl App {
     fn change_setting(&mut self, key: &str, value: Value) {
         let before = self.settings.clone();
         if self.settings.set(key, value).is_ok() {
+            // A theme colour chosen in the settings, the system's included,
+            // takes the place of a store theme (D-082): one look at a time,
+            // as in Chrome.
+            if key == "accent" {
+                let _ = self.settings.set("store_theme", Value::Null);
+            }
             self.settings_changed(&before);
         }
         // Also after a refused change, so the control shows the truth again.
@@ -2331,7 +2359,11 @@ impl App {
         if before.language != self.settings.language {
             self.i18n = I18n::new(&self.settings.language);
         }
-        if before.wallpaper != self.settings.wallpaper {
+        if before.store_theme.is_some() && self.settings.store_theme.is_none() {
+            trace::note("theme-off");
+            self.drop_theme_picture();
+        }
+        if before.wallpaper != self.settings.wallpaper || before.store_theme != self.settings.store_theme {
             self.apply_wallpaper();
         }
         if before.shield != self.settings.shield {
@@ -2344,7 +2376,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         ui.shell.set_placeholder(&placeholder);
         ui.shell.set_reduce_motion(self.settings.reduce_motion);
-        if before.theme != self.settings.theme || before.accent != self.settings.accent {
+        if before.theme != self.settings.theme || before.accent != self.settings.accent || before.store_theme != self.settings.store_theme {
             ui.window.set_theme(window_theme(self.settings.theme));
             let dark = match self.settings.theme {
                 ThemeMode::Dark => true,
@@ -2374,14 +2406,41 @@ impl App {
         self.settings.accent_rgb().map(Rgba::hex).or_else(|| platform::accent(dark))
     }
 
+    /// The store theme in use (D-082). An incognito window keeps SKANPro's
+    /// own colours, so that it looks like what it is.
+    fn store_theme(&self) -> Option<&StoreTheme> {
+        self.settings.store_theme.as_ref().filter(|_| !self.incognito)
+    }
+
+    /// The shell's colours: a store theme's, else light or dark with the
+    /// accent, and a shade of it when the person chose it (D-081).
+    fn shell_theme(&self, dark: bool) -> Theme {
+        if let Some(theme) = self.store_theme().and_then(|t| Theme::from_store(t, |dark| self.accent(dark))) {
+            return theme;
+        }
+        Theme::made(dark, self.accent(dark), self.settings.accent_rgb().is_some())
+    }
+
+    /// Our pages' colours (`page`: which one): the shell's; under a store
+    /// theme a shade of it, and the new tab page on the theme's colour for
+    /// it.
+    fn pages_theme(&self, shell: &Theme, page: &str) -> Theme {
+        let pages = self.store_theme().and_then(|store| Theme::store_pages(store, |dark| self.accent(dark)).map(|pages| (store, pages)));
+        match pages {
+            Some((store, pages)) if page == "newtab" => Theme::store_new_tab(store, &pages),
+            Some((_, pages)) => pages,
+            None => shell.clone(),
+        }
+    }
+
     fn set_dark(&mut self, dark: bool) {
-        let accent = self.accent(dark);
-        let tinted = self.settings.accent_rgb().is_some();
+        let theme = self.shell_theme(dark);
+        self.grounds = Grounds::of(&self.pages_theme(&theme, ""), &self.pages_theme(&theme, "newtab"));
         let Some(ui) = &mut self.ui else { return };
-        ui.shell.set_theme(dark, accent, tinted);
+        ui.shell.set_theme(theme);
         for id in ui.host.ids() {
             if let Some(tab) = self.tabs.get(id).filter(|t| omnibox::is_internal(&t.url)) {
-                ui.host.set_background(id, page_background(ui.shell.theme(), &tab.url));
+                ui.host.set_background(id, page_background(&self.grounds, &tab.url));
             }
         }
     }

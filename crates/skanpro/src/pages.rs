@@ -44,7 +44,7 @@ pub fn respond(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let found = if ours { asset(path).map(|(mime, body)| (mime, Cow::Borrowed(body))) } else { None };
     // The new tab page's picture, at the address only our pages are told
     // (`wallpaper.rs`, D-081).
-    let found = found.or_else(|| ours.then(|| crate::wallpaper::served(path)).flatten().map(|bytes| ("image/jpeg", Cow::Owned(bytes.to_vec()))));
+    let found = found.or_else(|| ours.then(|| crate::wallpaper::served(path)).flatten().map(|(mime, bytes)| (mime, Cow::Owned(bytes.to_vec()))));
     let (status, mime, body) = match found {
         Some((mime, body)) => (StatusCode::OK, mime, body),
         None => (StatusCode::NOT_FOUND, "text/plain; charset=utf-8", Cow::Borrowed(&b"Not found"[..])),
@@ -126,7 +126,7 @@ mod tests {
     /// told (`wallpaper.rs` checks the address itself).
     #[test]
     fn a_picture_is_not_found_at_a_guessed_address() {
-        for path in ["/wallpaper/", "/wallpaper/0123456789abcdef0123456789abcdef.jpg", "/wallpaper/own.jpg", "/wallpaper/daily.jpg"] {
+        for path in ["/wallpaper/", "/wallpaper/0123456789abcdef0123456789abcdef", "/wallpaper/own.jpg", "/wallpaper/daily.jpg", "/wallpaper/theme"] {
             assert_eq!(get(path).status(), StatusCode::NOT_FOUND, "{path}");
         }
     }

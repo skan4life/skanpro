@@ -1,10 +1,10 @@
-//! The new tab page's picture (D-081): none, one the person chose, or
-//! Bing's picture of the day.
+//! The new tab page's picture (D-081): none, one the person chose, Bing's
+//! picture of the day, or the picture of a theme from the store (D-082).
 //!
 //! The picture is served to our own pages at an address nobody can guess
-//! (`/wallpaper/<token>.jpg`, a fresh token for every picture), which only
-//! our pages learn, through their boot data. So a web page cannot tell
-//! whether there is one, let alone what it shows.
+//! (`/wallpaper/<token>`, a fresh token for every picture), which only our
+//! pages learn, through their boot data. So a web page cannot tell whether
+//! there is one, let alone what it shows.
 //!
 //! The day's picture is asked of Bing only when the person chose it: Bing
 //! then sees this computer's address every few hours. The person's own
@@ -38,6 +38,8 @@ pub const MOST_OWN: usize = 12 * 1024 * 1024;
 pub enum Kind {
     Daily,
     Own,
+    /// A store theme's (D-082).
+    Theme,
 }
 
 impl Kind {
@@ -45,6 +47,7 @@ impl Kind {
         match self {
             Self::Daily => "daily",
             Self::Own => "own",
+            Self::Theme => "theme",
         }
     }
 }
@@ -73,26 +76,41 @@ pub enum News {
 
 struct Served {
     token: String,
+    mime: &'static str,
     bytes: Arc<[u8]>,
 }
 
 static SERVED: Mutex<Option<Served>> = Mutex::new(None);
 
-/// Serve this picture from now on, in place of any other (`None`: no
-/// picture). The answer is the address our pages show it at.
+/// What kind of picture these bytes are, for the page that shows them;
+/// None for anything else.
+pub fn mime(bytes: &[u8]) -> Option<&'static str> {
+    use image::ImageFormat::*;
+    Some(match image::guess_format(bytes).ok()? {
+        Jpeg => "image/jpeg",
+        Png => "image/png",
+        WebP => "image/webp",
+        Gif => "image/gif",
+        Bmp => "image/bmp",
+        _ => return None,
+    })
+}
+
+/// Serve this picture from now on, in place of any other (`None`, or not
+/// a picture: no picture). The answer is the address our pages show it at.
 pub fn serve(bytes: Option<Arc<[u8]>>) -> Option<String> {
-    let served = bytes.map(|bytes| Served { token: token(), bytes });
-    let path = served.as_ref().map(|s| format!("/wallpaper/{}.jpg", s.token));
+    let served = bytes.and_then(|bytes| Some(Served { token: token(), mime: mime(&bytes)?, bytes }));
+    let path = served.as_ref().map(|s| format!("/wallpaper/{}", s.token));
     *SERVED.lock().unwrap_or_else(|e| e.into_inner()) = served;
     path
 }
 
-/// The picture at this address (`/wallpaper/<token>.jpg`), if it is the
-/// one being served.
-pub fn served(path: &str) -> Option<Arc<[u8]>> {
-    let token = path.strip_prefix("/wallpaper/")?.strip_suffix(".jpg")?;
+/// The picture at this address (`/wallpaper/<token>`), if it is the one
+/// being served, and what kind of picture it is.
+pub fn served(path: &str) -> Option<(&'static str, Arc<[u8]>)> {
+    let token = path.strip_prefix("/wallpaper/")?;
     let served = SERVED.lock().unwrap_or_else(|e| e.into_inner());
-    served.as_ref().filter(|s| s.token == token).map(|s| s.bytes.clone())
+    served.as_ref().filter(|s| s.token == token).map(|s| (s.mime, s.bytes.clone()))
 }
 
 /// 128 bits nobody outside this process can foresee: the standard
@@ -150,6 +168,69 @@ pub fn read_own(dir: PathBuf, tell: impl FnOnce(News) + Send + 'static) {
             Ok(bytes) if is_jpeg(&bytes) && bytes.len() <= MOST_OWN => News::Picture(Kind::Own, bytes.into(), None),
             _ => News::None(Kind::Own),
         });
+    });
+}
+
+// ----- a store theme's picture (D-082) -----
+
+/// Kept without a name for its kind: it is whatever picture the theme had.
+pub fn theme_file(dir: &Path) -> PathBuf {
+    dir.join("theme")
+}
+
+/// A theme's picture as SKANPro takes it: a picture a page can show, not
+/// too big.
+fn theme_picture(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    (bytes.len() as u64 <= crate::ext::theme::MOST_PICTURE && mime(&bytes).is_some()).then_some(bytes)
+}
+
+/// Keep the picture of the theme just chosen (`from`, in its unpacked
+/// package; None: it has none), on a thread of its own, then show it, and
+/// take the package's folder away: SKANPro keeps nothing else of a theme.
+pub fn keep_theme(dir: PathBuf, from: Option<PathBuf>, package: PathBuf, tell: impl FnOnce(News) + Send + 'static) {
+    std::thread::spawn(move || {
+        let file = theme_file(&dir);
+        let bytes = from.and_then(|from| std::fs::read(from).ok()).and_then(theme_picture);
+        let news = match bytes {
+            Some(bytes) => {
+                let _ = std::fs::create_dir_all(&dir);
+                match skanpro_core::paths::write_atomic(&file, &bytes) {
+                    Ok(()) => News::Picture(Kind::Theme, bytes.into(), None),
+                    Err(e) => {
+                        trace::note(&format!("wallpaper-failed\tkeeping the theme's picture: {e}"));
+                        News::None(Kind::Theme)
+                    }
+                }
+            }
+            None => {
+                let _ = std::fs::remove_file(&file);
+                News::None(Kind::Theme)
+            }
+        };
+        // The package goes, and so does the theme's folder of packages
+        // when that leaves it empty (`remove_dir` takes only an empty one).
+        let _ = std::fs::remove_dir_all(&package);
+        if let Some(home) = package.parent() {
+            let _ = std::fs::remove_dir(home);
+        }
+        tell(news);
+    });
+}
+
+/// Read the store theme's picture, on a thread of its own.
+pub fn read_theme(dir: PathBuf, tell: impl FnOnce(News) + Send + 'static) {
+    std::thread::spawn(move || {
+        tell(match std::fs::read(theme_file(&dir)).ok().and_then(theme_picture) {
+            Some(bytes) => News::Picture(Kind::Theme, bytes.into(), None),
+            None => News::None(Kind::Theme),
+        });
+    });
+}
+
+/// The theme is no longer used: its picture goes.
+pub fn drop_theme(dir: PathBuf) {
+    std::thread::spawn(move || {
+        let _ = std::fs::remove_file(theme_file(&dir));
     });
 }
 
@@ -360,15 +441,23 @@ mod tests {
     fn only_the_picture_being_served_is_served_and_only_at_its_own_address() {
         let one: Arc<[u8]> = vec![0xFF, 0xD8, 0xFF, 1].into();
         let path = serve(Some(one.clone())).unwrap();
-        assert!(path.starts_with("/wallpaper/") && path.ends_with(".jpg") && path.len() == "/wallpaper/.jpg".len() + 32, "{path}");
-        assert_eq!(served(&path).as_deref(), Some(&one[..]));
-        assert_eq!(served("/wallpaper/0000000000000000000000000000000.jpg"), None);
-        assert_eq!(served("/wallpaper/.jpg"), None);
+        assert!(path.starts_with("/wallpaper/") && path.len() == "/wallpaper/".len() + 32, "{path}");
+        assert_eq!(served(&path), Some(("image/jpeg", one.clone())));
+        assert_eq!(served("/wallpaper/0000000000000000000000000000000"), None);
+        assert_eq!(served(&format!("{path}.jpg")), None);
+        assert_eq!(served("/wallpaper/"), None);
         let next = serve(Some(one)).unwrap();
         assert_ne!(next, path, "a new picture, a new address");
         assert_eq!(served(&path), None);
         assert_eq!(serve(None), None);
         assert_eq!(served(&next), None);
+        // A store theme's picture is served as what it is; what is not a
+        // picture is not served at all.
+        let png: Arc<[u8]> = b"\x89PNG\r\n\x1a\n0000".to_vec().into();
+        let at = serve(Some(png)).unwrap();
+        assert_eq!(served(&at).map(|(mime, _)| mime), Some("image/png"));
+        assert_eq!(serve(Some(b"<svg onload=alert(1)>".to_vec().into())), None);
+        assert_eq!(served(&at), None);
     }
 
     #[test]
@@ -402,5 +491,38 @@ mod tests {
         std::fs::write(dir.join("daily.jpg"), b"<html>not a picture</html>").unwrap();
         assert!(read_kept(&dir).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_themes_picture_is_kept_and_the_rest_of_its_package_goes() {
+        let root = std::env::temp_dir().join(format!("skanpro-theme-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (dir, home) = (root.join("wallpaper"), root.join("extensions").join("abcdefghijklmnopabcdefghijklmnop"));
+        let keep = |from: Option<PathBuf>, package: PathBuf| {
+            let (said, heard) = std::sync::mpsc::channel();
+            keep_theme(dir.clone(), from, package, move |news| said.send(news).unwrap());
+            heard.recv_timeout(std::time::Duration::from_secs(10)).unwrap()
+        };
+        // A package with a picture: the picture is kept, the package and
+        // the folder it leaves empty go.
+        let package = home.join("1.0");
+        std::fs::create_dir_all(package.join("images")).unwrap();
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.resize(500, 7);
+        std::fs::write(package.join("images/ntp.png"), &png).unwrap();
+        let news = keep(Some(package.join("images/ntp.png")), package.clone());
+        assert!(matches!(news, News::Picture(Kind::Theme, ref bytes, None) if bytes.len() == 500));
+        assert_eq!(std::fs::read(theme_file(&dir)).unwrap(), png);
+        assert!(!home.exists(), "the package and its emptied folder are gone");
+        // Another version still there keeps the folder.
+        let (old, new) = (home.join("0.9"), home.join("1.1"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("ntp.svg"), b"<svg/>").unwrap();
+        // A picture that is none (SVG) is not kept, and the one before goes.
+        let news = keep(Some(new.join("ntp.svg")), new.clone());
+        assert!(matches!(news, News::None(Kind::Theme)));
+        assert!(!theme_file(&dir).exists() && !new.exists() && old.exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -20,6 +20,8 @@ const POPUP_FALLBACK: (f64, f64) = (360.0, 480.0);
 const ENGINE_GUESS: &str = "143.0.0.0";
 /// Where "find more" goes.
 const STORE_HOME: &str = "https://chromewebstore.google.com/";
+/// Where "find themes" goes (D-082).
+const STORE_THEMES: &str = "https://chromewebstore.google.com/category/themes";
 /// After a removal, how long and how often to look for a window of the
 /// engine's own that the extension's page for its removal came in.
 const STRAY_WATCH: Duration = Duration::from_secs(8);
@@ -485,7 +487,9 @@ impl App {
         let url = self.tabs.active_tab()?.url.as_str();
         let (_, id) = ext.stores.listing(url)?;
         let say = |key: &str| self.i18n.t(key).to_string();
-        Some(if ext.registry.get(&id).is_some() {
+        Some(if self.settings.store_theme.as_ref().is_some_and(|t| t.id == id) {
+            AddPill { label: say("theme.pill.on"), state: PillState::Done }
+        } else if ext.registry.get(&id).is_some() {
             AddPill { label: say("ext.pill.added"), state: PillState::Done }
         } else if let Some((done, size)) = ext.fetching.get(&id) {
             let fraction = size.filter(|s| *s > 0).map(|s| (*done as f32 / s as f32).min(1.0));
@@ -522,6 +526,10 @@ impl App {
         let Some(ext) = &mut self.extensions else { return };
         let Some((store, id)) = self.tabs.active_tab().and_then(|t| ext.stores.listing(&t.url)) else { return };
         trace::note(&format!("ext-pressed\t{id}"));
+        if self.settings.store_theme.as_ref().is_some_and(|t| t.id == id) {
+            // The theme in use: where to change or undo it.
+            return self.open_internal("settings");
+        }
         if ext.registry.get(&id).is_some() {
             return self.extensions_button();
         }
@@ -565,9 +573,25 @@ impl App {
 
     fn ext_ask_info(&self, staged: &Staged) -> ExtInfo {
         let m = &staged.manifest;
+        let say = |key: &str| self.i18n.t(key).to_string();
+        if let Some(theme) = &staged.theme {
+            // A theme (D-082): what changes, and where to undo it.
+            let mut lines = vec![say("theme.ask.bars"), say("theme.ask.pages")];
+            if theme.picture.is_some() {
+                lines.push(say("theme.ask.picture"));
+            }
+            return ExtInfo::Ask {
+                icon: skanpro_ui::decode_icon(&theme.preview).map(Rc::new),
+                title: self.i18n.tf("theme.ask.title", &[("name", &m.name)]),
+                intro: say("theme.ask.intro"),
+                lines,
+                note: say("theme.ask.undo"),
+                cancel: say("ext.ask.cancel"),
+                confirm: say("theme.ask.use"),
+            };
+        }
         let lines = warning_words(&self.i18n, &m.warnings);
         let icon = read_icon(&staged.folder, &m.icons, 48).map(Rc::new);
-        let say = |key: &str| self.i18n.t(key).to_string();
         ExtInfo::Ask {
             icon,
             title: self.i18n.tf("ext.ask.title", &[("name", &m.name)]),
@@ -623,8 +647,10 @@ impl App {
         }
         let Some(ui) = &self.ui else { return };
         let Some(info) = ui.shell.extensions_open() else { return };
+        let theme = self.extensions.as_ref().and_then(|ext| ext.asking.as_ref()).is_some_and(|s| s.theme.is_some());
         let (face, rows) = match info {
             ExtInfo::List { rows, .. } => ("list", rows.len()),
+            ExtInfo::Ask { lines, .. } if theme => ("theme", lines.len()),
             ExtInfo::Ask { lines, .. } => ("ask", lines.len()),
             ExtInfo::Failed { .. } => ("failed", 0),
         };
@@ -654,7 +680,9 @@ impl App {
             ExtPart::Store => self.open_address(STORE_HOME),
             ExtPart::Confirm => {
                 let Some(staged) = staged else { return };
-                if ready {
+                if staged.theme.is_some() {
+                    self.use_store_theme(staged);
+                } else if ready {
                     self.engine_call(Call::Add { staged: Box::new(staged), new: true });
                 } else {
                     // The engine has not answered yet: it would refuse.
@@ -673,6 +701,41 @@ impl App {
             ExtPart::Close => {}
         }
         self.refresh_add_pill();
+    }
+
+    /// The person said yes to a theme from the store (D-082): its colours
+    /// in place of the ones before (also a colour chosen in the settings:
+    /// one look at a time, as in Chrome), its picture on the new tab page
+    /// if it has one. Nothing of it goes to the engine; its package's
+    /// folder goes once the picture is kept.
+    fn use_store_theme(&mut self, staged: Staged) {
+        let Some(found) = staged.theme else { return };
+        let mut theme = found.theme;
+        theme.id = staged.id.clone();
+        theme.name = staged.manifest.name.clone();
+        theme.version = staged.manifest.version.clone();
+        let before = self.settings.clone();
+        let taken = serde_json::to_value(&theme).map_err(|e| e.to_string()).and_then(|value| self.settings.set("store_theme", value));
+        if let Err(why) = taken.and_then(|()| self.settings.store_theme.is_some().then_some(()).ok_or_else(|| "its colours cannot be used".to_string())) {
+            trace::note(&format!("theme-refused\t{}\t{why}", staged.id));
+            self.settings = before;
+            let _ = std::fs::remove_dir_all(&staged.folder);
+            return;
+        }
+        let _ = self.settings.set("accent", json!(""));
+        if found.picture.is_some() {
+            let _ = self.settings.set("wallpaper", json!("theme"));
+        }
+        trace::note(&format!("theme-on\t{}\t{}\t{}\t{}", theme.id, theme.toolbar, theme.frame, if found.picture.is_some() { "picture" } else { "plain" }));
+        self.keep_theme_picture(found.picture.map(|path| staged.folder.join(path)), staged.folder);
+        self.settings_changed(&before);
+        self.boot_pages();
+    }
+
+    /// Things can be added from the stores in this window (Windows, not
+    /// incognito, an engine that runs extensions): also themes.
+    pub(super) fn has_store(&self) -> bool {
+        self.extensions.as_ref().is_some_and(|ext| !ext.broken)
     }
 
     /// A tab of its own for an address, in front.
@@ -938,7 +1001,7 @@ impl App {
                 let folder = ext.registry.dir.join(&waiting.folder);
                 match manifest::read(&folder, self.i18n.lang()) {
                     Ok(m) => {
-                        let staged = Staged { id, store, manifest: m, folder_name: waiting.folder, folder };
+                        let staged = Staged { id, store, manifest: m, folder_name: waiting.folder, folder, theme: None };
                         self.engine_call(Call::Add { staged: Box::new(staged), new: false });
                     }
                     Err(why) => {
@@ -960,6 +1023,7 @@ impl App {
                 self.extensions_changed();
             }
             ("ext.store", _) => self.open_address(STORE_HOME),
+            ("ext.themes", _) => self.open_address(STORE_THEMES),
             _ => {}
         }
     }

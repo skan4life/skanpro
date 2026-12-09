@@ -142,6 +142,16 @@ keep their surface. The credit sits in the bottom right corner, one line,
 clear of the dock in the middle (`max-width: 50vw - 250px`), and goes
 below 760 px.
 
+A theme from the Chrome Web Store (D-082) puts its toolbar colour under
+the top bar and its frame colour under the dock (`Theme::from_store`; the
+dock has a `Theme` of its own, `Theme.dock`), and its words where they
+read at 4.5:1, else black or white. Our pages take the tint of its
+livelier colour; the new tab page stands on its `ntp_background`. Its
+picture is not stretched: it sits at its own size where the theme says,
+on that ground, without the veil, and the sites' names and the blocked
+count sit on small plates (`surface`, a hairline ring, fully round) so
+they read on the picture and off it.
+
 ## Type
 System UI font (Segoe UI on Windows, SF on macOS). 13 px in the address pill,
 12 px in dock chips, 11 px for the Shield count. Weights 400 and 600 only.

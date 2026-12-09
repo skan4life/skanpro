@@ -18,9 +18,7 @@ fn scene(width: f32, height: f32, scale: f32, dark: bool, size: DockSize, compac
     let mut shell = Shell::new(ShellOptions {
         caption_buttons: true,
         left_inset: 8.0,
-        dark,
-        accent: None,
-        tinted: false,
+        theme: Theme::made(dark, None, false),
         metrics: DockMetrics::new(size, compact),
         reduce_motion: false,
         placeholder: "Tìm với Google hoặc nhập địa chỉ".into(),
@@ -97,7 +95,7 @@ fn snapshot_tinted() {
     for (name, colour) in [("pink", 0xD6457A), ("green", 0x2F9E6A), ("violet", 0x7B5CD6), ("amber", 0xD9922B)] {
         for dark in [false, true] {
             let mut s = scene(1100.0, 300.0, 1.0, dark, DockSize::Medium, false);
-            s.shell.set_theme(dark, Some(Rgba::hex(colour)), true);
+            s.shell.set_theme(Theme::made(dark, Some(Rgba::hex(colour)), true));
             assert_eq!(s.shell.theme().accent, Rgba::hex(colour));
             assert_ne!(s.shell.theme().bg_top, if dark { Theme::dark() } else { Theme::light() }.bg_top, "the bars take a shade of it");
             s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
@@ -108,8 +106,40 @@ fn snapshot_tinted() {
     }
     // The system's accent alone leaves the grounds as they are.
     let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
-    s.shell.set_theme(false, Some(Rgba::hex(0x0067C0)), false);
+    s.shell.set_theme(Theme::made(false, Some(Rgba::hex(0x0067C0)), false));
     assert_eq!(s.shell.theme().bg_top, Theme::light().bg_top);
+}
+
+/// A theme from the Chrome Web Store (D-082): the toolbar's colour on the
+/// top bar, the frame's on the dock, text that reads on each.
+#[test]
+fn snapshot_store_themes() {
+    use skanpro_core::settings::StoreTheme;
+    let themes = [
+        ("night", "#0B1020", "#1C2541", "#E0E6FF", "#2E3A5C", ""),
+        ("blue", "#1A73E8", "#E8F0FE", "", "", "#FFFFFF"),
+        ("pink", "#F8BBD0", "#FCE4EC", "", "", ""),
+        ("black-white", "#000000", "#FFFFFF", "", "", ""),
+    ];
+    for (name, frame, toolbar, text, field, frame_text) in themes {
+        let store = StoreTheme {
+            id: "a".repeat(32),
+            name: name.into(),
+            frame: frame.into(),
+            frame_text: frame_text.into(),
+            toolbar: toolbar.into(),
+            toolbar_text: text.into(),
+            omnibox: field.into(),
+            ..Default::default()
+        };
+        let theme = Theme::from_store(&store, |dark| Some(if dark { Rgba::hex(0x4CC2FF) } else { Rgba::hex(0x0067C0) })).unwrap();
+        let mut s = scene(1100.0, 300.0, 1.0, theme.dark, DockSize::Medium, false);
+        s.shell.set_theme(theme);
+        s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+        s.shell.set_page(youtube_page());
+        s.settle();
+        s.save(&format!("store-{name}"));
+    }
 }
 
 #[test]
@@ -280,9 +310,7 @@ fn snapshot_floating_dock() {
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: true,
             left_inset: 8.0,
-            dark,
-            accent: None,
-            tinted: false,
+            theme: Theme::made(dark, None, false),
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),
@@ -375,9 +403,7 @@ fn suggestions_under_the_address_bar() {
     let mut shell = Shell::new(ShellOptions {
         caption_buttons: true,
         left_inset: 8.0,
-        dark: false,
-        accent: None,
-        tinted: false,
+        theme: Theme::made(false, None, false),
         metrics: DockMetrics::new(DockSize::Medium, false),
         reduce_motion: false,
         placeholder: String::new(),
@@ -452,9 +478,7 @@ fn the_shield_panel() {
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: true,
             left_inset: 8.0,
-            dark,
-            accent: None,
-            tinted: false,
+            theme: Theme::made(dark, None, false),
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),
@@ -542,9 +566,7 @@ fn the_downloads_button_and_panel() {
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: true,
             left_inset: 8.0,
-            dark,
-            accent: None,
-            tinted: false,
+            theme: Theme::made(dark, None, false),
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),
@@ -621,9 +643,7 @@ fn the_update_button() {
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: true,
             left_inset: 8.0,
-            dark,
-            accent: None,
-            tinted: false,
+            theme: Theme::made(dark, None, false),
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),
@@ -709,9 +729,7 @@ fn the_extensions_button_panel_and_pill() {
         let mut shell = Shell::new(ShellOptions {
             caption_buttons: true,
             left_inset: 8.0,
-            dark,
-            accent: None,
-            tinted: false,
+            theme: Theme::made(dark, None, false),
             metrics: DockMetrics::new(DockSize::Medium, false),
             reduce_motion: false,
             placeholder: String::new(),

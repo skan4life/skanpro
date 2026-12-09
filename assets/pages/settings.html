@@ -38,12 +38,20 @@
           <span class="text"><span id="l-accent" data-i18n="settings.accent"></span><span class="hint" data-i18n="settings.accent.hint"></span></span>
           <div class="swatches" id="accent" role="radiogroup" aria-labelledby="l-accent"></div>
         </div>
+        <!-- A theme from the Chrome Web Store (D-082): the one in use and a way
+             back, or where to find one. -->
+        <div class="row" id="store-theme-row" data-needs="store_themes">
+          <span class="text"><span data-i18n="settings.store_theme"></span><span class="hint" id="store-theme-hint"></span></span>
+          <button type="button" class="btn" id="store-theme-remove" data-i18n="settings.store_theme.remove" hidden></button>
+          <button type="button" class="btn" id="store-theme-find" data-i18n="settings.store_theme.find"></button>
+        </div>
         <div class="row" data-needs="wallpaper">
           <span class="text"><span id="l-wallpaper" data-i18n="settings.wallpaper"></span><span class="hint" id="wallpaper-hint"></span></span>
           <div class="seg" role="radiogroup" aria-labelledby="l-wallpaper" data-setting="wallpaper">
             <label><input type="radio" name="wallpaper" value="off"><span data-i18n="settings.wallpaper.off"></span></label>
             <label><input type="radio" name="wallpaper" value="daily"><span data-i18n="settings.wallpaper.daily"></span></label>
             <label><input type="radio" name="wallpaper" value="own"><span data-i18n="settings.wallpaper.own"></span></label>
+            <label id="wallpaper-theme-choice" hidden><input type="radio" name="wallpaper" value="theme"><span data-i18n="settings.wallpaper.theme"></span></label>
           </div>
         </div>
         <!-- The picture itself, small, with who took it or a way to change it. -->

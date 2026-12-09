@@ -216,12 +216,9 @@ impl FrameMap {
 pub struct ShellOptions {
     pub caption_buttons: bool,
     pub left_inset: f32,
-    pub dark: bool,
-    /// The accent colour: the person's, else the system's, if it has one.
-    pub accent: Option<Rgba>,
-    /// The accent is the person's choice: the bars take a shade of it
-    /// (`Theme::tint`, D-081).
-    pub tinted: bool,
+    /// The colours: light or dark with an accent (`Theme::made`), or a
+    /// theme from the Chrome Web Store (`Theme::from_store`).
+    pub theme: Theme,
     pub metrics: DockMetrics,
     pub reduce_motion: bool,
     pub placeholder: String,
@@ -294,9 +291,8 @@ impl Shell {
         let mut dock = Dock::new(o.metrics);
         dock.reduce_motion = o.reduce_motion;
         dock.floating = o.floating_dock;
-        let theme = Theme::made(o.dark, o.accent, o.tinted);
         Self {
-            theme,
+            theme: o.theme,
             engine: TextEngine::new(),
             top,
             dock,
@@ -395,10 +391,8 @@ impl Shell {
         self.dirty();
     }
 
-    /// Light or dark, with the system's accent colour for that mode if it
-    /// has one.
-    pub fn set_theme(&mut self, dark: bool, accent: Option<Rgba>, tinted: bool) {
-        let theme = Theme::made(dark, accent, tinted);
+    /// New colours: another mode, accent, or theme.
+    pub fn set_theme(&mut self, theme: Theme) {
         if theme != self.theme {
             self.theme = theme;
             self.dirty();
@@ -1106,7 +1100,7 @@ impl Shell {
         }
         if self.dock_dirty {
             let mut canvas = Canvas::new(&mut self.dock_px, self.scale);
-            self.dock.paint(&mut canvas, &mut self.engine, &self.theme);
+            self.dock.paint(&mut canvas, &mut self.engine, self.theme.dock());
         }
         if self.panel_dirty {
             let which = self.which();

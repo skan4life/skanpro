@@ -111,21 +111,37 @@
   // loaded twice when the page is booted again.
   function showWallpaper(w) {
     var img = document.getElementById('backdrop');
+    var placed = document.getElementById('placed');
     var credit = document.getElementById('credit');
     var url = w && w.url ? w.url : '';
-    if (img.dataset.url !== url) {
-      img.dataset.url = url;
+    // A store theme's picture (D-082) goes where the theme says, at its own
+    // size, as on Chrome's new tab page; the others cover the page.
+    var place = url && w.place ? w.place : null;
+    var key = url + (place ? ' ' + [place.x, place.y, place.repeat, place.scale].join(' ') : '');
+    if (img.dataset.url !== key) {
+      img.dataset.url = key;
       delete root.dataset.wallpaper;
+      placed.style.backgroundImage = '';
       if (url) {
+        var probe = place ? new Image() : img;
         // The app writes down how wide it came (0: it did not), which the
         // smoke tests read.
-        img.onload = function () {
-          if (img.dataset.url !== url) return;
-          root.dataset.wallpaper = '1';
-          post({ t: 'wallpaper.drawn', w: img.naturalWidth });
+        probe.onload = function () {
+          if (img.dataset.url !== key) return;
+          if (place) {
+            placed.style.backgroundImage = 'url("' + url + '")';
+            placed.style.backgroundPosition = place.x + ' ' + place.y;
+            placed.style.backgroundRepeat = place.repeat;
+            placed.style.backgroundSize = place.scale === 2 ? Math.round(probe.naturalWidth / 2) + 'px auto' : 'auto';
+          }
+          // A theme's picture keeps the theme's own colours for the words
+          // ("placed"); the others take light words on a veil ("1").
+          root.dataset.wallpaper = place ? 'placed' : '1';
+          post({ t: 'wallpaper.drawn', w: probe.naturalWidth });
         };
-        img.onerror = function () { if (img.dataset.url === url) post({ t: 'wallpaper.drawn', w: 0 }); };
-        img.src = url;
+        probe.onerror = function () { if (img.dataset.url === key) post({ t: 'wallpaper.drawn', w: 0 }); };
+        probe.src = url;
+        if (place) img.removeAttribute('src');
       } else {
         img.removeAttribute('src');
       }
@@ -605,6 +621,7 @@
     renderUpdate();
     document.getElementById('downloads-folder').textContent = state.downloads_folder || '';
     renderAccents();
+    renderStoreTheme();
     renderWallpaper();
     renderShortcuts();
     document.querySelectorAll('.seg').forEach(placeThumb);
@@ -632,11 +649,25 @@
     if (fresh) { void thumb.offsetWidth; thumb.style.transition = ''; }
   }
 
+  // A theme from the Chrome Web Store (D-082): which one is in use and a
+  // way back, else where to find one. Its picture can be chosen again on
+  // the new tab page's row while it is in use.
+  function storeTheme() {
+    return state.incognito ? null : state.settings.store_theme || null;
+  }
+  function renderStoreTheme() {
+    var theme = storeTheme();
+    document.getElementById('store-theme-hint').textContent = theme ? t('settings.store_theme.on', { name: theme.name }) : t('settings.store_theme.hint');
+    document.getElementById('store-theme-remove').hidden = !theme;
+    document.getElementById('wallpaper-theme-choice').hidden = !(theme && theme.picture);
+  }
+
   // The accent colours: the system's own, a few of ours, or any other.
+  // None is chosen while a store theme gives the colours.
   var ACCENTS = ['#E5484D', '#F76B15', '#E2A336', '#30A46C', '#12A594', '#0090FF', '#6E56CF', '#D6409F'];
   function renderAccents() {
     var box = document.getElementById('accent');
-    var current = (state.settings.accent || '').toUpperCase();
+    var current = storeTheme() ? null : (state.settings.accent || '').toUpperCase();
     box.textContent = '';
     var add = function (value, className, label) {
       var b = document.createElement('button');
@@ -653,7 +684,7 @@
     };
     add('', 'system', t('settings.theme.system'));
     ACCENTS.forEach(function (c) { add(c, '', c); });
-    var custom = ACCENTS.indexOf(current) < 0 && current !== '';
+    var custom = current !== null && ACCENTS.indexOf(current) < 0 && current !== '';
     var other = document.createElement('label');
     other.className = 'swatch custom';
     other.title = t('settings.accent.custom');
@@ -968,6 +999,8 @@
     });
     document.getElementById('downloads-change').addEventListener('click', function () { post({ t: 'downloads.pick' }); });
     document.getElementById('wallpaper-choose').addEventListener('click', chooseWallpaper);
+    document.getElementById('store-theme-remove').addEventListener('click', function () { post({ t: 'settings.set', key: 'store_theme', value: null }); });
+    document.getElementById('store-theme-find').addEventListener('click', function () { post({ t: 'ext.themes' }); });
     document.getElementById('wallpaper-file').addEventListener('change', function (e) {
       takeWallpaperFile(e.target.files && e.target.files[0]);
       e.target.value = '';

@@ -18,6 +18,10 @@ the packages are kept, so the ids change each time this is run):
   (`update/<id>.xml`) and for 1.1 (`update/<id>-1.1.xml`), and `id.txt`.
   The store's pages of an extension (`detail/<name>/<id>`) are made up by
   tools/ci/serve.py.
+- A theme (D-082), with a picture for the new tab page and a frame picture
+  but no frame colour: `testdata/theme.crx` (its id is "theme" in
+  `ids.json`) and `store/crx/<id>.crx` with `store/theme-id.txt`. With
+  `--theme`, only these are made, and the other packages and ids stay.
 
 A package is a CRX3 file, as the Chrome Web Store serves them: "Cr24",
 version 3, the header's length, the header (a protocol buffer with the
@@ -222,6 +226,69 @@ def test_extension(version, colour, more=()):
     })
 
 
+def picture(width, height, rows):
+    """An opaque PNG whose every row is one colour: `rows(y)` gives it."""
+    raw = b"".join(b"\x00" + bytes(rows(y)) * width for y in range(height))
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+def sunset(y, height=360):
+    """Sky from violet to orange, then a dark band of hills."""
+    if y >= height * 3 // 4:
+        return (40, 30, 60)
+    t = y / (height * 3 / 4)
+    top, bottom = (70, 60, 140), (250, 150, 90)
+    return tuple(round(a + (b - a) * t) for a, b in zip(top, bottom))
+
+
+def theme():
+    """A theme as the store has them: colours for some parts, pictures for
+    others (the frame's colour must come from its picture)."""
+    manifest = {
+        "manifest_version": 3,
+        "name": "SKANPro Test Theme",
+        "version": "1.0",
+        "theme": {
+            "images": {"theme_frame": "images/frame.png", "theme_ntp_background": "images/ntp.png"},
+            "colors": {
+                "toolbar": [232, 240, 254],
+                "bookmark_text": [32, 33, 36],
+                "tab_background_text": [255, 255, 255],
+                "ntp_background": [40, 30, 60],
+                "ntp_text": [255, 255, 255],
+            },
+            "properties": {"ntp_background_alignment": "bottom", "ntp_background_repeat": "no-repeat"},
+        },
+    }
+    return zipped({
+        "manifest.json": text(json.dumps(manifest, indent=1)),
+        "_metadata/verified_contents.json": text("[]"),
+        "images/frame.png": picture(600, 120, lambda y: (26, 115, 232)),
+        "images/ntp.png": picture(1200, 360, sunset),
+    })
+
+
+def make_theme(ids):
+    designer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    (UNIT / "theme.crx").write_bytes(crx(theme(), designer))
+    ids["theme"] = ext_id(spki(designer))
+    (UNIT / "ids.json").write_text(json.dumps(ids, indent=1) + "\n")
+    print("unit theme:", ids["theme"])
+    store_designer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    app = ext_id(spki(store_designer))
+    (STORE / "crx").mkdir(parents=True, exist_ok=True)
+    old = STORE / "theme-id.txt"
+    if old.exists():
+        stale = STORE / "crx" / (old.read_text().strip() + ".crx")
+        if stale.exists():
+            stale.unlink()
+    (STORE / "crx" / f"{app}.crx").write_bytes(crx(theme(), store_designer))
+    old.write_text(app + "\n")
+    print("store theme:", app)
+
+
 def answer(app, version, codebase):
     if version is None:
         check = '<updatecheck status="noupdate"/>'
@@ -231,6 +298,9 @@ def answer(app, version, codebase):
 
 
 def main():
+    if "--theme" in sys.argv[1:]:
+        make_theme(json.loads((UNIT / "ids.json").read_text()))
+        return
     developer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     UNIT.mkdir(parents=True, exist_ok=True)
@@ -258,6 +328,7 @@ def main():
     (STORE / "update" / f"{app}-1.1.xml").write_text(answer(app, "1.1", f"http://127.0.0.1:8017/store/crx/{app}-1.1.crx"))
     (STORE / "id.txt").write_text(app + "\n")
     print("store:", app)
+    make_theme(ids)
 
 
 if __name__ == "__main__":

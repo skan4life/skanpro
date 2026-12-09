@@ -2420,6 +2420,87 @@ StopApp
 # The store's answer as it was, for a run after this one on the same copy.
 if (Test-Path (Join-Path $PWD "tools\ci\www\store\update\$extId.xml")) { & git checkout -- "tools/ci/www/store/update/$extId.xml" 2>$null }
 
+# ----- a theme from the store (D-082) -----
+# Added from its page in the test store as an extension is, but the panel
+# asks "Use theme?" and nothing of it goes to the engine: its colours go on
+# the top bar and the dock (the frame's colour comes from its picture, as
+# Chrome takes it, since the theme gives none) and its picture onto the new
+# tab page, where the theme puts it. It stays after a restart; "Remove
+# theme" in the settings takes it off.
+$themeId = "$(Get-Content 'tools\ci\www\store\theme-id.txt' -ErrorAction Ignore)".Trim()
+# The colour of a point of the window's content (logical pixels) on the screen, as #RRGGBB.
+function ColourAt($x, $y) {
+    $at = ToScreen $x $y
+    $bmp = New-Object System.Drawing.Bitmap 1, 1
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    try { $g.CopyFromScreen($at[0], $at[1], 0, 0, $bmp.Size); $c = $bmp.GetPixel(0, 0); "#{0:X2}{1:X2}{2:X2}" -f $c.R, $c.G, $c.B }
+    catch { "none ($($_.Exception.Message))" }
+    finally { $g.Dispose(); $bmp.Dispose() }
+}
+# Whether two colours (#RRGGBB) differ by at most $by in each of red, green and blue.
+function Near($colour, $want, $by) {
+    if ("$colour" -notmatch '^#[0-9A-F]{6}$') { return $false }
+    foreach ($at in 1, 3, 5) {
+        if ([math]::Abs([Convert]::ToInt32($colour.Substring($at, 2), 16) - [Convert]::ToInt32($want.Substring($at, 2), 16)) -gt $by) { return $false }
+    }
+    $true
+}
+# The top bar's empty stretch, and the dock's pill just left of the first tab.
+function BarColour { $gap = Gap; ColourAt $gap[0] 30 }
+function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; ColourAt ($t[0] - 2) ($t[1] + $t[3] / 2) }
+function ThemeSaid { "the app said: $(@((Lines 'theme-on') + (Lines 'theme-refused') + (Lines 'theme-off') + (Lines 'ext-failed')) -join '; ')" }
+StartWatched "theme" 9337 @("--extension-store", $store, "$site/long.html")
+Start-Sleep -Seconds 1
+$barBefore = BarColour; $dockBefore = DockColour
+Say "note: before a theme: the top bar $barBefore, the dock $dockBefore"
+GoAndWait "$($store)detail/theme/$themeId" 45
+$offered = WaitFor 15 { ((Last "ext-pill") -eq "offer") -and ($null -ne (Part "addextension")) }
+Check "a theme: on its page in the store, the top bar offers to add it" $offered "the offer: '$(Last 'ext-pill')'; title '$(Title)'"
+if ($offered) {
+    $opened = ExtPanels
+    $c = Center (Part "addextension"); Click $c[0] $c[1]
+    Check "... a press fetches it and checks its signatures" (WaitFor 60 { Traced "ext-fetched`t$themeId" }) "fetched: $((Lines 'ext-fetched') -join '; '); failed: $((Lines 'ext-failed') -join '; ')"
+    $asked = WaitFor 5 { ((ExtPanels) -gt $opened) -and ((ExtPanelSaid).face -eq "theme") }
+    $said = ExtPanelSaid
+    Check "... then the panel asks 'Use theme?' and says what changes: the bars, the pages, the new tab page's picture" ($asked -and $said.rows -eq 3 -and $said.parts.confirm -and $said.parts.cancel) "the panel: $($said | ConvertTo-Json -Compress -Depth 4)"
+    Start-Sleep -Milliseconds 500
+    Shot "61-theme-ask"
+    ExtPanelClick "confirm"
+    Check "'Use theme' puts it on: the toolbar's colour from the theme, the frame's from its picture" (WaitFor 10 { Traced "theme-on`t$themeId`t#E8F0FE`t#1A73E8`tpicture" }) (ThemeSaid)
+    Check "... the engine is not given it, and its package goes once its picture is kept" ((-not (Traced "ext-added`t$themeId")) -and (WaitFor 5 { -not (Test-Path (Join-Path $script:folder "extensions\$themeId")) }) -and (Test-Path (Join-Path $script:folder "wallpaper\theme"))) "added: $((Lines 'ext-added') -join '; '); its package's folder: $(Test-Path (Join-Path $script:folder "extensions\$themeId")); its picture kept: $(Test-Path (Join-Path $script:folder 'wallpaper\theme'))"
+    Check "... and the offer says it is in use" (WaitFor 5 { (Last "ext-pill") -eq "done" }) "the offer: '$(Last 'ext-pill')'"
+    Start-Sleep -Milliseconds 800
+    $bar = BarColour; $dock = DockColour
+    Check "... the top bar takes the theme's colour" (Near $bar "#E8F0FE" 6) "the top bar: $bar (before: $barBefore)"
+    Check "... and the dock its frame's" (Near $dock "#1A73E8" 24) "the dock: $dock (before: $dockBefore)"
+    Shot "62-theme-on"
+    Ctrl "T"
+    Check "... its picture is drawn on the new tab page" (WaitFor 15 { Traced "`twallpaper-drawn`t1200$" }) (PictureSaid)
+    Start-Sleep -Milliseconds 800
+    $placed = AskPage "*://localhost/newtab*" "document.documentElement.dataset.wallpaper + ' ' + getComputedStyle(document.getElementById('placed')).backgroundPosition + ' ' + getComputedStyle(document.documentElement).backgroundColor"
+    Check "... where the theme puts it (the middle of the bottom), on the theme's ground" ($placed -eq "placed 50% 100% rgb(40, 30, 60)") "the page: '$placed'"
+    Shot "63-theme-newtab"
+}
+StopApp
+StartWatched "theme-again" 9338 @("--extension-store", $store, "$site/long.html")
+Start-Sleep -Seconds 1
+$bar = BarColour
+Check "after a restart the theme is still on" ((Near $bar "#E8F0FE" 6) -and -not (Traced "theme-off")) "the top bar: $bar; $(ThemeSaid)"
+Go "skanpro://settings"
+[void](WaitFor 10 { (Title) -eq "$(Word 'settings.title') - SKANPro" })
+Start-Sleep -Seconds 1
+$row = AskPage "*://localhost/settings*" "document.getElementById('store-theme-hint').textContent + ' | ' + !document.getElementById('store-theme-remove').hidden"
+Check "the settings name it and offer to remove it" ($row -like "*SKANPro Test Theme* | True") "the page: '$row'"
+Shot "64-theme-settings"
+[void](AskPage "*://localhost/settings*" "document.getElementById('store-theme-remove').click()" $true)
+Check "'Remove theme' takes it off" (WaitFor 5 { Traced "theme-off" }) (ThemeSaid)
+Start-Sleep -Milliseconds 800
+$bar = BarColour
+Check "... the top bar has its own colour again" ((Near $bar $barBefore 6) -and -not (Near $bar "#E8F0FE" 3)) "the top bar: $bar (before the theme: $barBefore)"
+Check "... and the theme's picture goes" (WaitFor 5 { -not (Test-Path (Join-Path $script:folder "wallpaper\theme")) }) "left: $(@(Get-ChildItem (Join-Path $script:folder 'wallpaper') -Name -ErrorAction Ignore) -join ', ')"
+Shot "65-theme-removed"
+StopApp
+
 Say "$($script:fails) failed"
 # What went wrong in this script itself belongs in the log too: a check
 # that could not run looks just like a check that failed. (Errors that are

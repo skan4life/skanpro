@@ -1,6 +1,6 @@
-//! The window's side of the new tab page's picture (D-081): the setting
-//! says which picture, this finds it (on other threads) and tells our
-//! pages where it is served.
+//! The window's side of the new tab page's picture (D-081, D-082): the
+//! setting says which picture, this finds it (on other threads) and tells
+//! our pages where it is served.
 
 use super::*;
 use crate::wallpaper::{self, Credit, Daily, Kind, News};
@@ -14,11 +14,14 @@ pub(super) struct Wallpapers {
     daily: Option<Daily>,
     /// What our pages are told.
     shown: Option<Shown>,
+    /// A store theme's picture is being kept: the file is not read
+    /// meanwhile (it would be the theme before's).
+    keeping_theme: bool,
 }
 
 struct Shown {
     kind: Kind,
-    /// Where it is served (`/wallpaper/<token>.jpg`).
+    /// Where it is served (`/wallpaper/<token>`).
     path: String,
     credit: Option<Credit>,
 }
@@ -35,6 +38,7 @@ impl App {
         let kind = match want {
             Wallpaper::Daily => Some(Kind::Daily),
             Wallpaper::Own => Some(Kind::Own),
+            Wallpaper::Theme => Some(Kind::Theme),
             Wallpaper::Off => None,
         };
         if self.wallpapers.shown.as_ref().is_some_and(|s| Some(s.kind) != kind) {
@@ -57,16 +61,45 @@ impl App {
                 self.wallpapers.daily = Some(Daily::start(self.wallpaper_dir(), feed, wide, tell));
             }
             Some(Kind::Own) if self.wallpapers.shown.is_none() => wallpaper::read_own(self.wallpaper_dir(), tell),
+            Some(Kind::Theme) if self.wallpapers.shown.is_none() && !self.wallpapers.keeping_theme => wallpaper::read_theme(self.wallpaper_dir(), tell),
             _ => {}
         }
+    }
+
+    /// A store theme was chosen (D-082): its picture (`from`, in its
+    /// unpacked package; None if it has none) is kept in the profile, then
+    /// shown; the package's folder goes.
+    pub(super) fn keep_theme_picture(&mut self, from: Option<PathBuf>, package: PathBuf) {
+        self.wallpapers.keeping_theme = true;
+        if self.wallpapers.shown.as_ref().is_some_and(|s| s.kind == Kind::Theme) {
+            self.wallpapers.shown = None;
+            wallpaper::serve(None);
+        }
+        let proxy = self.proxy.clone();
+        wallpaper::keep_theme(self.wallpaper_dir(), from, package, move |news| {
+            let _ = proxy.send_event(UserEvent::Wallpaper(news));
+        });
+    }
+
+    /// The store theme is no longer used: its picture goes too.
+    pub(super) fn drop_theme_picture(&mut self) {
+        if self.wallpapers.shown.as_ref().is_some_and(|s| s.kind == Kind::Theme) {
+            self.wallpapers.shown = None;
+            wallpaper::serve(None);
+        }
+        wallpaper::drop_theme(self.wallpaper_dir());
     }
 
     pub(super) fn on_wallpaper(&mut self, news: News) {
         match news {
             News::Picture(kind, bytes, credit) => {
+                if kind == Kind::Theme {
+                    self.wallpapers.keeping_theme = false;
+                }
                 let wanted = match self.settings.wallpaper {
                     Wallpaper::Daily => kind == Kind::Daily,
                     Wallpaper::Own => kind == Kind::Own,
+                    Wallpaper::Theme => kind == Kind::Theme,
                     Wallpaper::Off => false,
                 };
                 if !wanted || self.incognito {
@@ -75,7 +108,12 @@ impl App {
                 trace::note(&format!("wallpaper-shown\t{}\t{}", kind.name(), bytes.len()));
                 self.show_wallpaper(kind, bytes, credit);
             }
-            News::None(kind) => trace::note(&format!("wallpaper-none\t{}", kind.name())),
+            News::None(kind) => {
+                if kind == Kind::Theme {
+                    self.wallpapers.keeping_theme = false;
+                }
+                trace::note(&format!("wallpaper-none\t{}", kind.name()));
+            }
             // The picture kept from before stays; the worker tries again.
             News::Failed(_) => {}
         }
@@ -120,11 +158,14 @@ impl App {
         !self.incognito && wallpaper::own_file(&self.wallpaper_dir()).is_file()
     }
 
-    /// What our pages are told of the picture: where it is, and for the
-    /// day's, its credit.
+    /// What our pages are told of the picture: where it is, for the day's
+    /// its credit, for a store theme's where it goes (as Chrome places it).
     pub(super) fn wallpaper_view(&self) -> Value {
         match &self.wallpapers.shown {
-            Some(shown) => json!({ "kind": shown.kind.name(), "url": shown.path, "credit": shown.credit }),
+            Some(shown) => {
+                let place = if shown.kind == Kind::Theme { self.settings.store_theme.as_ref().and_then(|t| t.picture.as_ref()) } else { None };
+                json!({ "kind": shown.kind.name(), "url": shown.path, "credit": shown.credit, "place": place })
+            }
             None => Value::Null,
         }
     }

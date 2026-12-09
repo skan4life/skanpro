@@ -1698,3 +1698,78 @@ tabs should be dragged to reorder and should have their sites' icons.
   incognito), `tools/dev/smoke-linux.sh` (a feed on this computer with
   `--wallpaper-feed`: fetched once chosen, drawn at 1920 px, kept over a
   restart without asking again), and the Windows smoke test.
+
+## D-082 Themes from the Chrome Web Store: their colours and their picture, never the package (accepted, owner asked)
+
+- The second half of the owner's ask 12 ("users pick their own or link to
+  some API"): the Chrome Web Store has the themes people know, made for a
+  browser's frame, toolbar and new tab page, and free. A theme is added
+  the way an extension is (D-079): on its page in the store the top bar
+  offers "Add to SKANPro"; the package is fetched and its signatures
+  checked; then the panel asks "Use theme “NAME”?" and says what changes
+  (the colours of the top bar and the dock, SKANPro's own pages, and the
+  new tab page's picture if it has one) and where to undo it. On the
+  theme's page in the store, once it is in use, the offer reads "In use"
+  and opens the settings.
+- The engine is never given a theme: WebView2 draws no frame (SKANPro
+  draws its own), so Chrome's way of applying one does not exist there.
+  SKANPro reads the package's `manifest.json` itself (`ext/theme.rs`) and
+  keeps only colours and the new tab page's picture with where it goes
+  (`StoreTheme` in the settings, the picture in
+  `<profile>/wallpaper/theme`). The package's folder goes once the picture
+  is kept. Nothing of a theme runs.
+- Read as Chrome reads them: colours as `[r, g, b]` or `[r, g, b, a]` (an
+  alpha of 0 or 1 as a whole number, or 0.0 to 1.0); a see-through colour
+  is laid on white. Pictures as a path or as `{"100_percent", "200_percent"}`
+  (a picture only for dense screens is drawn at half its size).
+  - The frame (behind the dock here): `colors.frame`, else the average of
+    the top 120 px of `theme_frame` (what shows of it behind Chrome's
+    tabs), else `tints.frame` applied to Chrome's own frame colour
+    (#DEE1E6) as Chrome's HSL shift does it, else #DEE1E6.
+  - The toolbar (the top bar here): `colors.toolbar`, else the average of
+    `theme_toolbar`, else white.
+  - Words: `toolbar_text`, `bookmark_text` or `tab_text` on the top bar,
+    `tab_background_text` on the dock, `omnibox_*` for the address field,
+    `ntp_background` and `ntp_text` for the new tab page.
+  - Pictures decoded with the `image` crate (JPEG, PNG, WebP, GIF, BMP; at
+    most 16 MB and 8192 px a side); anything else is not taken.
+- Every word stays readable whatever the theme says: a theme's text colour
+  is kept only where it reads at 4.5:1 (WCAG) on its ground, else black or
+  white, whichever reads; whether a bar counts as dark follows its words.
+  The dock has a theme of its own (`Theme.dock`) on the frame colour, so
+  its pill, tiles and hover read there; the address field takes the
+  theme's omnibox colours only where they read. SKANPro's pages take
+  D-081's tint from the livelier of the frame and toolbar colours; the
+  new tab page stands on the theme's `ntp_background` with its `ntp_text`.
+  Checked in snapshots with four themes (night, blue with white words,
+  pink, black and white).
+- The new tab page's picture is placed as Chrome places a theme's: at its
+  own size, where `ntp_background_alignment` says (centre by default; the
+  words in any order and case), tiled as `ntp_background_repeat` says, on
+  the theme's ground, with no veil. The sites' names and the line at the
+  bottom then sit on small plates in the theme's own colours (as Chrome
+  puts a "title pill" under them with a theme), readable on any picture
+  and on the ground alike.
+- Pictures are served to our pages at `/wallpaper/<token>` without an
+  extension now (D-081 said `.jpg`): the type is read from the bytes,
+  since a theme's picture is often a PNG.
+- One look at a time, as in Chrome: using a store theme clears the theme
+  colour and, if it has a picture, chooses "The theme's" for the new tab
+  page; choosing a theme colour (the system's too) removes the store
+  theme. Settings,
+  Appearance, has a row "Theme from the Chrome Web Store": the theme in
+  use with "Remove theme", or a line on how to get one and "Find themes"
+  (the store's themes page). "The theme's" is a choice for the new tab
+  page only while the theme has a picture; choosing another picture keeps
+  the theme's colours. Our pages may set the store theme only to nothing:
+  colours come from a checked package only.
+- An incognito window ignores the theme (it has its own dark look, as in
+  Chrome), and its settings have no such row.
+- Checks: unit tests (a package read into colours and a placement, the
+  frame from its picture, the tint's HSL shift, alignment words, pictures
+  refused when missing, too big, outside the package or not pictures,
+  contrast, the settings kept sane, the picture kept and the package
+  gone), snapshots `store-*.png`, `tools/dev/pages-e2e.sh` (the picture
+  placed, the plates, the settings row in its three states) and the
+  Windows smoke test (the test store's theme: offered, asked, colours on
+  the screen, the picture placed, kept over a restart, removed).

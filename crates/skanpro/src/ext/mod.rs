@@ -18,6 +18,7 @@
 pub mod crx;
 pub mod manifest;
 pub mod store;
+pub mod theme;
 pub mod unzip;
 
 use manifest::{Manifest, Warning};
@@ -245,6 +246,9 @@ pub struct Staged {
     /// Where it is, inside `extensions/`: `<id>/<version>`.
     pub folder_name: String,
     pub folder: PathBuf,
+    /// It is a theme (D-082): what SKANPro takes of it. A theme is never
+    /// given to the engine.
+    pub theme: Option<theme::ThemeFound>,
 }
 
 /// Is this file of the package left out of the folder? The engine refuses
@@ -267,6 +271,7 @@ pub fn stage(bytes: &[u8], store: Store, id: &str, dir: &Path, lang: &str) -> Re
     let staged = (|| {
         unzip::unpack(package.zip, &unpacking, left_out)?;
         let manifest = manifest::read(&unpacking, lang)?;
+        let theme = theme::read(&unpacking)?;
         manifest::write_key(&unpacking, &package.key)?;
         // A version folder that is there already (a removal whose files
         // were held) is never written into: the engine drops an extension
@@ -279,7 +284,7 @@ pub fn stage(bytes: &[u8], store: Store, id: &str, dir: &Path, lang: &str) -> Re
         }
         let folder = home.join(&folder_name);
         std::fs::rename(&unpacking, &folder).map_err(|e| format!("putting the extension in place: {e}"))?;
-        Ok(Staged { id: id.to_string(), store, manifest, folder_name: format!("{id}/{folder_name}"), folder })
+        Ok(Staged { id: id.to_string(), store, manifest, folder_name: format!("{id}/{folder_name}"), folder, theme })
     })();
     if staged.is_err() {
         let _ = std::fs::remove_dir_all(&unpacking);
@@ -554,6 +559,26 @@ pub mod tests {
         // Nothing half made is left.
         let left: Vec<_> = std::fs::read_dir(dir.join(tiny_id())).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         assert!(left.iter().all(|n| !n.starts_with(".new")), "{left:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_theme_is_staged_with_what_skanpro_takes_of_it() {
+        let ids: serde_json::Value = serde_json::from_str(include_str!("testdata/ids.json")).unwrap();
+        let id = ids["theme"].as_str().unwrap();
+        let dir = scratch("theme");
+        let staged = stage(include_bytes!("testdata/theme.crx"), Store::Chrome, id, &dir, "vi").unwrap();
+        assert_eq!(staged.manifest.name, "SKANPro Test Theme");
+        let found = staged.theme.clone().expect("a theme");
+        assert_eq!(found.picture.as_deref(), Some("images/ntp.png"));
+        assert!(staged.folder.join("images/ntp.png").is_file());
+        let t = &found.theme;
+        assert_eq!((t.frame.as_str(), t.toolbar.as_str()), ("#1A73E8", "#E8F0FE"), "the frame's colour from its picture");
+        assert_eq!((t.frame_text.as_str(), t.toolbar_text.as_str(), t.ntp.as_str()), ("#FFFFFF", "#202124", "#281E3C"));
+        let place = t.picture.clone().unwrap();
+        assert_eq!((place.x.as_str(), place.y.as_str(), place.repeat.as_str(), place.scale), ("center", "bottom", "no-repeat", 1));
+        // An extension is not a theme.
+        assert_eq!(stage(TINY, Store::Chrome, &tiny_id(), &dir, "vi").unwrap().theme, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

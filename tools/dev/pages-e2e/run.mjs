@@ -30,6 +30,10 @@ function check(name, ok, detail) {
 const THEMES = {
   light: { dark: false, bg: '#F4F4F6', surface: '#FFFFFF', ink: '#1B1B1F', ink2: '#62626B', ink3: '#9898A1', hairline: 'rgba(27,27,31,0.09)', hover: 'rgba(27,27,31,0.06)', accent: '#0067C0', danger: '#D93025', on_accent: '#FFFFFF' },
   dark: { dark: true, bg: '#232326', surface: '#3B3B40', ink: '#EDEDF0', ink2: '#A2A2AB', ink3: '#70707A', hairline: 'rgba(237,237,240,0.10)', hover: 'rgba(237,237,240,0.08)', accent: '#4CC2FF', danger: '#F2675C', on_accent: '#101014' },
+  // A store theme's new tab page (D-082): its ntp colour as the ground, its
+  // ntp_text as the ink (theme.rs, Theme::store_new_tab); a dark one and a light one.
+  night: { dark: true, bg: '#281E3C', surface: '#3D3450', ink: '#FFFFFF', ink2: '#BFBCC5', ink3: '#8E8898', hairline: 'rgba(255,255,255,0.10)', hover: 'rgba(255,255,255,0.08)', accent: '#4CC2FF', danger: '#F2675C', on_accent: '#101014' },
+  blossom: { dark: false, bg: '#FBE3EA', surface: '#FFFFFF', ink: '#4A1D2C', ink2: '#7F5762', ink3: '#AE8C95', hairline: 'rgba(74,29,44,0.09)', hover: 'rgba(74,29,44,0.06)', accent: '#C2185B', danger: '#D93025', on_accent: '#FFFFFF' },
 };
 const TINTS = ['#C2573A', '#3A7CA5', '#4E8D5B', '#8C5BA8', '#B8862B', '#3F8F8A', '#A84F6C', '#5F6CAF'];
 
@@ -39,9 +43,9 @@ function site(host, i, title = '') {
 const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 'tuoitre.vn', 'shopee.vn', 'zingmp3.vn', 'docs.rs'].map((h, i) => site(h, i));
 
 // Settings as serde writes them (crates/skanpro-core/src/settings.rs).
-function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off' } = {}) {
+function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null } = {}) {
   return {
-    language: lang, theme: 'system', accent, wallpaper, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
+    language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
     search_engine: 'google', restore_session: true, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, youtube_dislikes: true,
     shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
@@ -55,16 +59,16 @@ const SHIELD = {
   log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
 };
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false } = {}) {
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
     version: '0.1.0',
     theme: THEMES[theme],
-    settings: settings({ lang, reduce, accent, wallpaper: mode }),
+    settings: settings({ lang, reduce, accent, wallpaper: mode, store_theme: store }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
-    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito },
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito },
     platform: 'windows',
     downloads_folder: 'C:\\Users\\An\\Downloads',
     sites,
@@ -83,6 +87,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
 // The new tab page's picture (D-081), as wallpaper.rs serves it and
 // app/wallpapers.rs tells of it: a landscape drawn here, at Bing's size.
 const PICTURE = path.join(out, 'picture.jpg');
+const THEME_PICTURE = path.join(out, 'theme-picture.png');
 {
   const context = await chromium.launch();
   const page = await context.newPage();
@@ -103,10 +108,31 @@ const PICTURE = path.join(out, 'picture.jpg');
     return c.toDataURL('image/jpeg', 0.9);
   });
   fs.writeFileSync(PICTURE, Buffer.from(data.split(',')[1], 'base64'));
+  // A store theme's picture (D-082): smaller than the page, a PNG, the way
+  // tools/dev/make-test-extensions.py draws the test theme's.
+  const band = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 360;
+    const g = c.getContext('2d');
+    const sky = g.createLinearGradient(0, 0, 0, 360);
+    sky.addColorStop(0, '#281e3c'); sky.addColorStop(0.6, '#d9695f'); sky.addColorStop(1, '#f6c177');
+    g.fillStyle = sky; g.fillRect(0, 0, 1200, 360);
+    g.fillStyle = '#ffd9a0'; g.beginPath(); g.arc(600, 300, 70, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1e1630'; g.beginPath(); g.moveTo(0, 360);
+    for (let x = 0; x <= 1200; x += 30) g.lineTo(x, 300 - 40 * Math.abs(Math.sin(x / 160)));
+    g.lineTo(1200, 360); g.closePath(); g.fill();
+    return c.toDataURL('image/png');
+  });
+  fs.writeFileSync(THEME_PICTURE, Buffer.from(band.split(',')[1], 'base64'));
   await context.close();
 }
 const DAILY = { kind: 'daily', url: '/wallpaper/0123456789abcdef0123456789abcdef.jpg', credit: { text: 'Snow-covered forest under the Northern Lights, Levi, Lapland, Finland (© Roberto Moiola/Getty Images)', link: 'https://www.bing.com/search?q=Finnish+Lapland&form=hpcapt' } };
 const OWN = { kind: 'own', url: '/wallpaper/fedcba9876543210fedcba9876543210.jpg', credit: null };
+// A store theme (D-082) as settings.rs keeps it, and its picture as
+// app/wallpapers.rs tells of it: served without an extension, with where to put it.
+const BOTTOM = { x: 'center', y: 'bottom', repeat: 'no-repeat', scale: 1 };
+const STORE = { id: 'mfdkbhohjmcldmhllalelbloaljmbkpp', name: 'SKANPro Test Theme', version: '1.0', frame: '#1A73E8', frame_text: '#FFFFFF', toolbar: '#E8F0FE', toolbar_text: '#202124', omnibox: '', omnibox_text: '', ntp: '#281E3C', ntp_text: '#FFFFFF', picture: BOTTOM };
+const THEME = { kind: 'theme', url: '/wallpaper/00112233445566778899aabbccddeeff', credit: null, place: BOTTOM };
 
 // The installer's window, as setup.rs boots it.
 const GB = 1073741824;
@@ -136,6 +162,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(JSON.parse(s)); } }) });");
   await context.route('http://skanpro.localhost/**', route => {
     const address = new URL(route.request().url()).pathname;
+    if (address === THEME.url) return route.fulfill({ contentType: 'image/png', body: fs.readFileSync(THEME_PICTURE) });
     if (address.startsWith('/wallpaper/')) return route.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(PICTURE) });
     const file = FILES[address] ?? address.slice(1);
     const full = path.join(root, 'assets/pages', file);
@@ -287,6 +314,50 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await close();
 }
 
+// A store theme's picture (D-082): where the theme says, at its own size,
+// on the theme's ground, with the theme's colour for the words.
+{
+  const { page, errors, close } = await open('newtab', boot({ theme: 'night', mode: 'theme', wallpaper: THEME, store: STORE }));
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === 'placed');
+  await page.waitForTimeout(450);
+  const placed = await page.evaluate(() => {
+    const s = getComputedStyle(document.getElementById('placed'));
+    return { image: s.backgroundImage, position: s.backgroundPosition, repeat: s.backgroundRepeat, size: s.backgroundSize, shown: s.opacity };
+  });
+  check('theme picture: drawn where the theme says, at its own size', placed.image.includes(THEME.url) && placed.position === '50% 100%' && placed.repeat === 'no-repeat' && placed.size === 'auto' && placed.shown === '1', placed);
+  check('theme picture: not stretched over the page as other pictures are', await page.evaluate(() => !document.getElementById('backdrop').hasAttribute('src')));
+  check('theme picture: no veil over it', (await page.evaluate(() => getComputedStyle(document.querySelector('.veil')).opacity)) === '0');
+  const words = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.site .name')); return { color: s.color, plate: s.backgroundColor }; });
+  check('theme picture: the sites\' names sit on plates in the theme\'s colours', words.color === 'rgb(255, 255, 255)' && words.plate === 'rgb(61, 52, 80)', words);
+  await page.screenshot({ path: path.join(out, 'newtab-theme.png') });
+  // Booted again with the same picture: not loaded again.
+  await page.evaluate(() => { document.getElementById('placed').dataset.mark = 'kept'; });
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'night', mode: 'theme', wallpaper: THEME, store: STORE }));
+  check('theme picture: booting the page again does not load it again', await page.evaluate(() => document.documentElement.dataset.wallpaper === 'placed' && document.getElementById('placed').style.backgroundImage.includes('/wallpaper/')));
+  // A picture made for screens twice as dense is drawn at half its size, tiled as the theme says.
+  const twice = { ...THEME, place: { x: 'left', y: 'top', repeat: 'repeat-x', scale: 2 } };
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'night', mode: 'theme', wallpaper: twice, store: { ...STORE, picture: twice.place } }));
+  await page.waitForFunction(() => document.getElementById('placed').style.backgroundRepeat === 'repeat-x');
+  const dense = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('placed')); return { position: s.backgroundPosition, size: s.backgroundSize }; });
+  check('theme picture: one for dense screens is drawn at half its size, where it is put', dense.position === '0% 0%' && dense.size === '600px auto', dense);
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'light' }));
+  check('theme picture: the theme taken off, it goes', await page.evaluate(() => !document.documentElement.dataset.wallpaper && document.getElementById('placed').style.backgroundImage === ''));
+  check('theme picture: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  // A light theme whose picture sits under the words: they keep its dark colour, with a light halo.
+  const middle = { ...THEME, place: { x: 'center', y: 'center', repeat: 'no-repeat', scale: 1 } };
+  const { page, close } = await open('newtab', boot({ theme: 'blossom', mode: 'theme', wallpaper: middle, store: { ...STORE, ntp: '#FBE3EA', ntp_text: '#4A1D2C', picture: middle.place } }));
+  await page.waitForFunction(() => document.documentElement.dataset.wallpaper === 'placed');
+  const words = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.site .name')); return { color: s.color, plate: s.backgroundColor }; });
+  check('theme picture: on a light theme the names stay dark, on light plates', words.color === 'rgb(74, 29, 44)' && words.plate === 'rgb(255, 255, 255)', words);
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'newtab-theme-light.png') });
+  await close();
+}
+
 // ---------- settings ----------
 {
   const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
@@ -379,6 +450,38 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
 {
   const { page, close } = await open('settings', boot({ page: 'settings', incognito: true, mode: 'daily', wallpaper: DAILY }));
   check('settings: an incognito window offers no new tab picture', !(await page.locator('[data-setting="wallpaper"]').isVisible()) && !(await page.locator('#wallpaper-row').isVisible()));
+  check('settings: nor store themes', !(await page.locator('#store-theme-row').isVisible()));
+  await close();
+}
+
+// A theme from the Chrome Web Store in the settings (D-082).
+{
+  const { page, said, errors, close } = await open('settings', boot({ page: 'settings' }));
+  check('store theme: without one, the row says where to find one', await page.locator('#store-theme-row').isVisible() && (await page.locator('#store-theme-hint').textContent()) === STRINGS.vi['settings.store_theme.hint']);
+  check('store theme: and has nothing to take off', !(await page.locator('#store-theme-remove').isVisible()) && !(await page.locator('#wallpaper-theme-choice').isVisible()));
+  await page.click('#store-theme-find');
+  check('store theme: "Find themes" asks the app to open the store\'s themes', (await said()).some(m => m.t === 'ext.themes'));
+  // A theme is used: its colours, its picture behind the new tab page.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', mode: 'theme', wallpaper: THEME, store: STORE }));
+  check('store theme: the one in use is named', (await page.locator('#store-theme-hint').textContent()).includes('“SKANPro Test Theme”'));
+  check('store theme: no theme colour is marked while it gives the colours', (await page.locator('#accent .swatch[aria-checked="true"]').count()) === 0);
+  check('store theme: its picture is a choice for the new tab page, and the chosen one', await page.locator('#wallpaper-theme-choice').isVisible() && (await page.locator('[data-setting="wallpaper"] input:checked').getAttribute('value')) === 'theme' && (await page.locator('#wallpaper-hint').textContent()) === STRINGS.vi['settings.wallpaper.hint.theme']);
+  await page.waitForFunction(() => !document.getElementById('wallpaper-preview').hidden);
+  check('store theme: shown small, with no way to change it there', !(await page.locator('#wallpaper-choose').isVisible()));
+  await page.waitForTimeout(600);
+  await page.locator('#appearance').screenshot({ path: path.join(out, 'settings-store-theme.png') });
+  await page.click('#store-theme-remove');
+  check('store theme: "Remove theme" asks for it to go', (await said()).some(m => m.t === 'settings.set' && m.key === 'store_theme' && m.value === null));
+  // A theme without a picture: no picture choice for it.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'settings', store: { ...STORE, picture: null } }));
+  check('store theme: one without a picture offers none', await page.locator('#store-theme-remove').isVisible() && !(await page.locator('#wallpaper-theme-choice').isVisible()));
+  check('store theme: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+{
+  const { page, close } = await open('settings', boot({ page: 'settings', themes: false }));
+  check('store theme: where the store cannot be used, no row for it', !(await page.locator('#store-theme-row').isVisible()));
   await close();
 }
 
