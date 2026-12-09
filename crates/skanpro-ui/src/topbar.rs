@@ -67,15 +67,19 @@ pub enum TopButton {
     /// The page's size, in the address pill while it is not the default:
     /// a press puts the default back (D-090).
     Zoom,
+    /// Download the page's video (D-120): there while the page in front
+    /// has one.
+    Video,
 }
 
-const COUNT: usize = 13;
+const COUNT: usize = 14;
 
 const BUTTONS: [TopButton; COUNT] = [
     TopButton::Back,
     TopButton::Forward,
     TopButton::Reload,
     TopButton::AddExtension,
+    TopButton::Video,
     TopButton::Update,
     TopButton::Downloads,
     TopButton::Extensions,
@@ -175,6 +179,11 @@ pub struct TopBar {
     zoom_last: Option<(ZoomBadge, f32)>,
     /// Its size: it pops in, bounces at each change, shrinks away.
     zoom_pop: Spring,
+    /// The video button is there: the page in front has a video that may
+    /// be downloaded (D-120).
+    pub video: bool,
+    /// Its size: it pops in.
+    video_pop: Spring,
 }
 
 impl TopBar {
@@ -213,6 +222,8 @@ impl TopBar {
             zoom: None,
             zoom_last: None,
             zoom_pop: Spring::bouncy(0.0),
+            video: false,
+            video_pop: Spring::bouncy(0.0),
         }
     }
 
@@ -261,6 +272,21 @@ impl TopBar {
         let w = (ZOOM_ICON + 3.0 + text_w + 2.0 * ZOOM_PAD).round();
         let h = r.h - 2.0 * ZOOM_INSET;
         RectF::new(r.right() - ZOOM_INSET - w, r.y + ZOOM_INSET, w, h)
+    }
+
+    /// The video button comes or goes. True when it did, which changes the
+    /// layout.
+    pub fn set_video(&mut self, on: bool, reduce_motion: bool) -> bool {
+        if on == self.video {
+            return false;
+        }
+        self.video = on;
+        if on && !reduce_motion {
+            self.video_pop = Spring { target: 1.0, ..Spring::bouncy(0.3) };
+        } else {
+            self.video_pop.jump(if on { 1.0 } else { 0.0 });
+        }
+        true
     }
 
     /// The offer to add an extension, with the width of its words (None:
@@ -407,6 +433,12 @@ impl TopBar {
         } else {
             RectF::default()
         };
+        self.rects[TopButton::Video as usize] = if self.video {
+            right_group -= BUTTON + 2.0;
+            RectF::new(right_group, y, BUTTON, BUTTON)
+        } else {
+            RectF::default()
+        };
         self.rects[TopButton::Update as usize] = match &self.update {
             Some((_, text_w)) => {
                 let w = (text_w + 2.0 * UPDATE_PAD).round();
@@ -494,6 +526,7 @@ impl TopBar {
             TopButton::Downloads => self.downloads.shown,
             TopButton::Update => self.update.is_some(),
             TopButton::Extensions => self.extensions,
+            TopButton::Video => self.video,
             // Ours in every state, so that a press while it fetches does
             // not drag the window (the app has nothing to do then).
             TopButton::AddExtension => self.add.is_some(),
@@ -550,6 +583,9 @@ impl TopBar {
                 self.zoom_last = None;
             }
         }
+        if self.video {
+            moving |= self.video_pop.step(dt);
+        }
         if let Some((pill, _)) = &self.add {
             moving |= self.add_pop.step(dt);
             moving |= self.add_fill.step(dt);
@@ -603,6 +639,9 @@ impl TopBar {
         if self.update.is_some() {
             self.paint_update(canvas, engine, theme);
         }
+        if self.video {
+            self.paint_video(canvas, theme);
+        }
         if self.downloads.shown {
             self.paint_downloads(canvas, theme);
         }
@@ -632,6 +671,23 @@ impl TopBar {
                 icons::draw(canvas, icon, r, 16.0, color);
             }
         }
+    }
+
+    /// The video button: it pops in, and gives under a press like the others.
+    fn paint_video(&self, canvas: &mut Canvas, theme: &Theme) {
+        let b = TopButton::Video;
+        let r = self.rect_of(b);
+        let pop = self.video_pop.value.clamp(0.0, 1.3);
+        if pop < 0.05 {
+            return;
+        }
+        let glow = self.glow[b as usize].value.clamp(0.0, 1.0);
+        if glow > 0.01 {
+            let fill = if self.pressed == Some(b) { theme.pressed } else { theme.hover };
+            canvas.rrect(r.inset(1.0).scaled(pop.min(1.0)), 9.0, fill.alpha(glow));
+        }
+        let squash = if self.pressed == Some(b) { 0.9 } else { 1.0 };
+        icons::draw(canvas, Icon::Video, r, 17.0 * squash * pop, theme.ink.alpha(pop.min(1.0)));
     }
 
     /// The downloads button: the arrow into a tray, a ring around it while

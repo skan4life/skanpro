@@ -1089,10 +1089,11 @@ function MainLines($reopen) {
     $again = Word "menu.reopen_tab"
     if (-not $reopen) { $again = "($again)" }
     # The page in front is a web page: its video can go into the mini
-    # player (D-063), whether it has one or not.
+    # player (D-063), whether it has one or not, and the page can be
+    # looked at for a video to download (D-120).
     $mini = Word "menu.mini_player"
     # (Extensions have a line of their own: this window runs them, D-079.)
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.extensions"), "-", $mini, "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.extensions"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
 }
 # Where a line is in the main menu, counted from 0 as ClickLine counts.
 function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
@@ -1228,7 +1229,7 @@ $page = [int](((Tabs) -split " ")[1])
 $held = Keyboard
 OpenMenu "menu"
 Check "the menu button puts up the main menu, with nothing to reopen yet" ((MenuSaid) -eq "main: $(MainLines $false)") "the app says: '$(MenuSaid)'"
-Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown 14)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
+Check "... drawn by SKANPro in its window over the page, where the app says its rows are" ((MenuShown 0) -and (MenuShown 15)) "at its first row: '$(if (MenuRow 0) { $c = Center (MenuRow 0); OnScreenAt $c[0] $c[1] })'; its rows: $(Last 'menu-parts')"
 Check "... the line that cannot be picked has no row to press" ($null -eq (MenuRow 2)) "its rows: $(Last 'menu-parts')"
 Check "... and holds the keyboard, as menus do" (((Keyboard) -eq "the window itself") -and ((Last "keyboard") -eq "menu")) (State)
 $b = Part "menu"; $m = MenuBox
@@ -1424,6 +1425,52 @@ if ($script:button -and ($script:button[2] -gt 0)) {
     }
 }
 Remove-Item $saved -ErrorAction Ignore
+
+# ----- downloading a page's video (D-120) -----
+# A page that plays a video, and whose player fetched an HLS playlist
+# (tools/ci/www/video: 320x180 and 160x90, their sound apart): the top
+# bar's video button comes, its panel lists the qualities, largest first,
+# then the sound; the first one is downloaded, its pieces four at a time,
+# and joined into one MP4 file in the Downloads folder.
+function TracedJson($kind) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    try { ($line -split "`t", 3)[2] | ConvertFrom-Json } catch { $null }
+}
+$videoFile = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\SKANPro video test (180p).mp4"
+$videoWork = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\.SKANPro video test (180p).skanpro"
+Remove-Item $videoFile -ErrorAction Ignore
+Remove-Item $videoWork -Recurse -Force -ErrorAction Ignore
+Go "$site/video.html"
+$script:vb = $null
+Check "a page that plays a video gets the video button in the top bar" (WaitFor 15 { $script:vb = Part "video"; $script:vb -and ($script:vb[2] -gt 0) }) "the app said: $((Lines 'video-seen') -join '; '); top bar: '$(Last 'top')'"
+if ($script:vb -and ($script:vb[2] -gt 0)) {
+    Check "... seen in what the page fetched, as the engine tells of it" (Traced "`tvideo-seen`t0`thls") "the app said: $((Lines 'video-seen') -join '; ')"
+    $c = Center $script:vb; Click $c[0] $c[1]
+    Check "a click on it looks at the page and finds the video's qualities" (WaitFor 20 { Traced "`tvideo-found`t\d+`toffers" }) "the app said: $((Lines 'video-look') -join '; ') | $((Lines 'video-scanned') -join '; ') | $((Lines 'video-cookies') -join '; ') | $((Lines 'video-found') -join '; ')"
+    $found = @()
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq "video-found" } | Select-Object -Last 1
+    if ($line) { try { $found = @(($line -split "`t", 5)[4] | ConvertFrom-Json) } catch { $found = @() } }
+    $heights = @($found | ForEach-Object { $_[1] }) -join ","
+    Check "... largest first, then the smaller, then the sound alone" (($heights -eq "180,90,0") -and $found[2][5]) "the app found: $line"
+    Start-Sleep -Milliseconds 700
+    Shot "26v-video-panel"
+    $parts = TracedJson "video-panel"
+    if ($parts -and $parts.'pick(0)') {
+        $c = Center $parts.'pick(0)'; Click $c[0] $c[1]
+        Check "picking the first downloads it, beside the other downloads" (WaitFor 30 { (Traced "`tvideo-started`t") -and (Test-Path $videoFile) }) "the app said: $((Lines 'video-picked') -join '; ') | $((Lines 'video-started') -join '; ') | $((Lines 'download-done') -join '; ') | $((Lines 'download-failed') -join '; ') | $((Lines 'video-failed') -join '; ')"
+        Start-Sleep -Milliseconds 500
+        $bytes = if (Test-Path $videoFile) { [System.IO.File]::ReadAllBytes($videoFile) } else { [byte[]]@() }
+        $head = if ($bytes.Length -gt 8) { [System.Text.Encoding]::ASCII.GetString($bytes, 4, 4) } else { "" }
+        $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+        Check "... as one MP4 file, its pictures and its sound in it" (($head -eq "ftyp") -and $text.Contains("moov") -and $text.Contains("avc1") -and $text.Contains("mp4a") -and ($bytes.Length -gt 60000)) "the file: $($bytes.Length) bytes, starting '$head'"
+        Check "... and nothing of the pieces is left beside it" (-not (Test-Path $videoWork)) "left: $videoWork"
+        Shot "26w-video-downloaded"
+    } else {
+        Check "picking the first downloads it, beside the other downloads" $false "the panel has no such row: '$(Last 'video-panel')'"
+    }
+}
+Remove-Item $videoFile -ErrorAction Ignore
 
 # ----- Chrome's and Edge's keys for the browser's own pages -----
 Ctrl "J"
@@ -1736,6 +1783,22 @@ PageMenuAt 580 130
 Check "... and then the video's menu has the engine's ticked line that brings it back" (((RowOf "pictureInPciture") -ge 0) -or ((RowOf "pictureInPicture") -ge 0)) "the app says: '$(MenuSaid)'"
 PickLine (PipRow)
 Check "... which does" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not (MiniWindow) })) "told: $((Lines 'mini-told') -join '; '); the engine's windows: $(EngineWindows)"
+
+# The video's file, from its menu (D-120): the video panel opens over the
+# page and looks at it, as the top bar's video button does.
+$looks = @(Lines "video-look").Count
+$found = @(Lines "video-found").Count
+PageMenuAt 580 130
+$row = RowOf "download-video"
+Check "the video's menu has a line to download it" ($row -ge 0) "the app says: '$(MenuSaid)'"
+if ($row -ge 0) {
+    PickLine $row
+    Check "... which looks at the page for its video, the video panel open over it" ((WaitFor 5 { @(Lines "video-look").Count -gt $looks }) -and (WaitFor 15 { @(Lines "video-found").Count -gt $found })) "the app said: $((Told 'video-look') -join '; ') | $((Told 'video-scanned') -join '; ') | $((Told 'video-found') -join '; ') | $((Told 'video-panel') -join '; ')"
+    Start-Sleep -Milliseconds 500
+    Shot "29e-page-menu-video"
+    $beside = Gap; Click $beside[0] $beside[1]
+    Start-Sleep -Milliseconds 500
+}
 NoMenuLeft "after a page's menus"
 StopApp
 $script:folder = $data

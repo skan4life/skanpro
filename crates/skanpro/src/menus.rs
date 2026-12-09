@@ -34,6 +34,9 @@ pub enum Pick {
     SearchImage,
     /// The words selected in the page, to the search engine.
     SearchText(String),
+    /// Look at the page in front for its video, with the video panel open
+    /// (D-120), as the top bar's video button does.
+    DownloadVideo,
     /// More lines in place of these (the engine's submenus).
     Open(Vec<Entry>),
     /// Back to the lines a submenu was opened from.
@@ -74,8 +77,10 @@ pub enum MiniLine {
 
 /// The menu behind the three dots. Only what the browser can do today
 /// stands in it: a line that does nothing teaches people not to look.
-/// `extensions`: this window runs them.
-pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool) -> Vec<Entry> {
+/// `extensions`: this window runs them. `video`: whether the page in front
+/// can be looked at for its video (D-120); None where the window has no
+/// panels over the page to show what is found (macOS, Linux).
+pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool, video: Option<bool>) -> Vec<Entry> {
     let mini_label = t.t(if mini == MiniLine::Back { "menu.mini_player_back" } else { "menu.mini_player" });
     let mut entries = vec![
         line(t.t("menu.new_tab"), "Ctrl+T", Pick::Run(Command::NewTab)),
@@ -88,9 +93,11 @@ pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool) -> Vec
     if extensions {
         entries.push(line(t.t("menu.extensions"), "", Pick::OpenExtensions));
     }
+    entries.extend([Entry::Rule, only_if(line(mini_label, "Alt+P", Pick::Run(Command::MiniPlayer)), mini != MiniLine::Unavailable)]);
+    if let Some(on) = video {
+        entries.push(only_if(line(t.t("video.title"), "", Pick::DownloadVideo), on));
+    }
     entries.extend([
-        Entry::Rule,
-        only_if(line(mini_label, "Alt+P", Pick::Run(Command::MiniPlayer)), mini != MiniLine::Unavailable),
         Entry::Rule,
         line(t.t("menu.shield"), "", Pick::OpenShield),
         line(t.t("menu.tasks"), "Shift+Esc", Pick::Run(Command::TaskManager)),
@@ -303,6 +310,9 @@ pub fn page(t: &I18n, menu: &PageMenu, engine: &str, mini: bool) -> Vec<Entry> {
                 });
                 taken = PICTURE_IN_PICTURE;
             }
+            // Its file, with the qualities the site has (D-120): the panel
+            // looks at the page as the top bar's button does.
+            ours.push(line(t.t("video.title"), "", Pick::DownloadVideo));
         }
         _ => {}
     }
@@ -352,6 +362,7 @@ pub fn page_outline(entries: &[Entry], items: &[EngineItem]) -> String {
                     Pick::OpenLink { incognito: true, .. } => "open-link-incognito".to_string(),
                     Pick::SearchImage => "lens".to_string(),
                     Pick::SearchText(_) => "search-text".to_string(),
+                    Pick::DownloadVideo => "download-video".to_string(),
                     Pick::Run(command) => format!("{command:?}"),
                     Pick::Open(_) => "more".to_string(),
                     Pick::Up => "up".to_string(),
@@ -383,7 +394,7 @@ mod tests {
     #[test]
     fn the_main_menu_offers_what_works_and_names_the_shortcuts() {
         let t = I18n::new("en");
-        let menu = main(&t, false, MiniLine::Open, false);
+        let menu = main(&t, false, MiniLine::Open, false, None);
         assert_eq!(
             labels(&menu),
             ["New tab", "New incognito window", "Reopen closed tab", "-", "History", "Downloads", "-", "Mini player", "-", "SKANFkinAD (ad blocker)", "Task manager", "Settings", "-", "Quit SKANPro"]
@@ -392,9 +403,9 @@ mod tests {
         assert_eq!(menu[4], Entry::Line { label: "History".into(), keys: "Ctrl+H".into(), pick: Pick::Run(Command::History), enabled: true, checked: false });
         // Nothing to reopen: the line is there, and cannot be picked.
         assert!(matches!(&menu[2], Entry::Line { enabled: false, .. }));
-        assert!(matches!(&main(&t, true, MiniLine::Open, false)[2], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
+        assert!(matches!(&main(&t, true, MiniLine::Open, false, None)[2], Entry::Line { enabled: true, pick: Pick::Run(Command::ReopenTab), .. }));
         // Where extensions run, their page is beside the downloads.
-        let with = main(&t, false, MiniLine::Open, true);
+        let with = main(&t, false, MiniLine::Open, true, None);
         assert_eq!(labels(&with)[4..7], ["History", "Downloads", "Extensions"]);
         assert_eq!(with[6], Entry::Line { label: "Extensions".into(), keys: "".into(), pick: Pick::OpenExtensions, enabled: true, checked: false });
     }
@@ -406,24 +417,40 @@ mod tests {
         const MINI: usize = 7;
         let t = I18n::new("en");
         assert_eq!(
-            main(&t, false, MiniLine::Open, false)[MINI],
+            main(&t, false, MiniLine::Open, false, None)[MINI],
             Entry::Line { label: "Mini player".into(), keys: "Alt+P".into(), pick: Pick::Run(Command::MiniPlayer), enabled: true, checked: false }
         );
         assert_eq!(
-            main(&t, false, MiniLine::Back, false)[MINI],
+            main(&t, false, MiniLine::Back, false, None)[MINI],
             Entry::Line { label: "Put the video back".into(), keys: "Alt+P".into(), pick: Pick::Run(Command::MiniPlayer), enabled: true, checked: false }
         );
         // No web page in front, or an engine without the window.
-        assert!(matches!(&main(&t, false, MiniLine::Unavailable, false)[MINI], Entry::Line { enabled: false, pick: Pick::Run(Command::MiniPlayer), .. }));
+        assert!(matches!(&main(&t, false, MiniLine::Unavailable, false, None)[MINI], Entry::Line { enabled: false, pick: Pick::Run(Command::MiniPlayer), .. }));
         let vi = I18n::new("vi");
-        assert_eq!(labels(&main(&vi, false, MiniLine::Open, false))[MINI], "Video thu nhỏ");
-        assert_eq!(labels(&main(&vi, false, MiniLine::Back, false))[MINI], "Đưa video về trang");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Open, false, None))[MINI], "Video thu nhỏ");
+        assert_eq!(labels(&main(&vi, false, MiniLine::Back, false, None))[MINI], "Đưa video về trang");
+    }
+
+    #[test]
+    fn the_main_menu_downloads_the_video_where_panels_show_it() {
+        // Beside the mini player: the panel looks at the page in front for
+        // its video (D-120).
+        const VIDEO: usize = 8;
+        let t = I18n::new("en");
+        let menu = main(&t, false, MiniLine::Open, false, Some(true));
+        assert_eq!(labels(&menu)[6..10], ["-", "Mini player", "Download video", "-"]);
+        assert_eq!(menu[VIDEO], Entry::Line { label: "Download video".into(), keys: "".into(), pick: Pick::DownloadVideo, enabled: true, checked: false });
+        // Not a web page in front: there, and cannot be picked.
+        assert!(matches!(&main(&t, false, MiniLine::Open, false, Some(false))[VIDEO], Entry::Line { enabled: false, pick: Pick::DownloadVideo, .. }));
+        // No panels over the page on this system: no line at all.
+        assert!(!main(&t, false, MiniLine::Open, false, None).iter().any(|entry| matches!(entry, Entry::Line { pick: Pick::DownloadVideo, .. })));
+        assert_eq!(labels(&main(&I18n::new("vi"), false, MiniLine::Open, false, Some(true)))[VIDEO], "Tải video");
     }
 
     #[test]
     fn menus_speak_the_language_of_the_browser() {
         let t = I18n::new("vi");
-        assert_eq!(labels(&main(&t, true, MiniLine::Open, false))[0], "Thẻ mới");
+        assert_eq!(labels(&main(&t, true, MiniLine::Open, false, None))[0], "Thẻ mới");
         assert_eq!(labels(&tab(&t, TabId(1), true)), ["Tải lại", "Nhân đôi thẻ", "-", "Đóng thẻ", "Đóng các thẻ khác"]);
     }
 
@@ -511,9 +538,10 @@ mod tests {
         assert!(matches!(&entries[0], Entry::Line { pick: Pick::SearchText(text), .. } if text.contains("rather")));
         // A submenu opens in place; an empty one is no line at all.
         assert!(matches!(&entries[4], Entry::Line { pick: Pick::Open(inner), .. } if labels(inner) == ["Create QR code"]));
-        // A video: its frame to Lens, and the mini player where it can take it.
+        // A video: its frame to Lens, the mini player where it can take it,
+        // and its file (D-120).
         let video = PageMenu { target: Target::Video, ..PageMenu::default() };
-        assert_eq!(labels(&page(&t, &video, "Google", true)), ["Search this frame with Google Lens", "Mini player"]);
+        assert_eq!(labels(&page(&t, &video, "Google", true)), ["Search this frame with Google Lens", "Mini player", "Download video"]);
         // A plain page: only the engine's lines.
         let plain_page = PageMenu { items: vec![engine(9, "back", "&Back")], ..PageMenu::default() };
         assert_eq!(labels(&page(&t, &plain_page, "Google", false)), ["Back"]);
@@ -548,21 +576,22 @@ mod tests {
         };
         // The engine's own line, in SKANPro's words and in its place.
         let entries = page(&t, &video, "Google", true);
-        assert_eq!(labels(&entries), ["Search this frame with Google Lens", "Mini player", "-", "Loop", "-", "Save video as..."]);
+        assert_eq!(labels(&entries), ["Search this frame with Google Lens", "Mini player", "Download video", "-", "Loop", "-", "Save video as..."]);
         assert!(matches!(&entries[1], Entry::Line { pick: Pick::Engine(11), enabled: true, .. }));
-        assert_eq!(page_outline(&entries, &video.items), "lens | pictureInPicture | - | loop | - | saveMediaAs");
+        assert!(matches!(&entries[2], Entry::Line { pick: Pick::DownloadVideo, enabled: true, .. }));
+        assert_eq!(page_outline(&entries, &video.items), "lens | pictureInPicture | download-video | - | loop | - | saveMediaAs");
         // A video the page keeps out of the window: the line, greyed.
         let kept_out = PageMenu { items: vec![EngineItem { enabled: false, ..pip.clone() }], ..video.clone() };
         assert!(matches!(&page(&t, &kept_out, "Google", true)[1], Entry::Line { pick: Pick::Engine(11), enabled: false, .. }));
         // In the window already: the engine's ticked line brings it back.
         let inside = PageMenu { items: vec![EngineItem { checked: true, ..pip }], ..video.clone() };
-        assert_eq!(labels(&page(&t, &inside, "Google", true)), ["Search this frame with Google Lens", "-", "Picture in picture"]);
+        assert_eq!(labels(&page(&t, &inside, "Google", true)), ["Search this frame with Google Lens", "Download video", "-", "Picture in picture"]);
         // No mini player here: the engine's lines as they are.
-        assert_eq!(labels(&page(&t, &video, "Google", false)), ["Search this frame with Google Lens", "-", "Loop", "Picture in picture", "-", "Save video as..."]);
+        assert_eq!(labels(&page(&t, &video, "Google", false)), ["Search this frame with Google Lens", "Download video", "-", "Loop", "Picture in picture", "-", "Save video as..."]);
         // The runtime's own spelling of the line's name (run 42): the same,
         // never the engine's line beside ours.
         let spelt = PageMenu { items: vec![engine(11, "pictureInPciture", "&Picture in picture")], ..video.clone() };
-        assert_eq!(labels(&page(&t, &spelt, "Google", true)), ["Search this frame with Google Lens", "Mini player"]);
+        assert_eq!(labels(&page(&t, &spelt, "Google", true)), ["Search this frame with Google Lens", "Mini player", "Download video"]);
         assert!(matches!(&page(&t, &spelt, "Google", true)[1], Entry::Line { pick: Pick::Engine(11), .. }));
     }
 

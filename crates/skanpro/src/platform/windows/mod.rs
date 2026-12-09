@@ -1611,6 +1611,69 @@ pub fn freeze(webview: &WebView, done: Box<dyn FnOnce(bool)>) {
     }
 }
 
+/// The engine's cookies for each of `urls` (D-120), as a `Cookie` header
+/// to that address would carry them (`name=value; ...`), asked one after
+/// another and told to `done` on this thread. An address whose cookies
+/// cannot be had is left out.
+pub fn cookies(webview: &WebView, urls: Vec<String>, done: crate::platform::CookiesDone) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2;
+    let manager = unsafe { webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_2>()).and_then(|core| core.CookieManager()) };
+    match manager {
+        Ok(manager) => next_cookies(manager, urls, Vec::new(), done),
+        Err(_) => done(Vec::new()),
+    }
+}
+
+type CookiesLeft = (Vec<String>, Vec<(String, String)>, crate::platform::CookiesDone);
+
+fn next_cookies(
+    manager: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieManager,
+    mut left: Vec<String>,
+    got: Vec<(String, String)>,
+    done: crate::platform::CookiesDone,
+) {
+    let Some(url) = left.pop() else { return done(got) };
+    let state: Rc<RefCell<Option<CookiesLeft>>> = Rc::new(RefCell::new(Some((left, got, done))));
+    let (later, again, asked_for) = (state.clone(), manager.clone(), url.clone());
+    let handler = webview2_com::GetCookiesCompletedHandler::create(Box::new(move |result, list| {
+        let Some((left, mut got, done)) = later.borrow_mut().take() else { return Ok(()) };
+        if let (Ok(()), Some(list)) = (result, list) {
+            let header = unsafe { cookie_header(&list) };
+            if !header.is_empty() {
+                got.push((asked_for, header));
+            }
+        }
+        next_cookies(again, left, got, done);
+        Ok(())
+    }));
+    let uri = HSTRING::from(url.as_str());
+    if unsafe { manager.GetCookies(&uri, &handler) }.is_err() {
+        if let Some((left, got, done)) = state.borrow_mut().take() {
+            next_cookies(manager, left, got, done);
+        }
+    }
+}
+
+/// A cookie list as a `Cookie` header carries it.
+unsafe fn cookie_header(list: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieList) -> String {
+    let mut count = 0u32;
+    if unsafe { list.Count(&mut count) }.is_err() {
+        return String::new();
+    }
+    let mut parts = Vec::new();
+    for i in 0..count.min(300) {
+        let Ok(cookie) = (unsafe { list.GetValueAtIndex(i) }) else { continue };
+        let (mut name, mut value) = (PWSTR::null(), PWSTR::null());
+        let named = unsafe { cookie.Name(&mut name) }.is_ok();
+        let valued = unsafe { cookie.Value(&mut value) }.is_ok();
+        let (name, value) = (take_pwstr(name), take_pwstr(value));
+        if named && valued && !name.is_empty() {
+            parts.push(format!("{name}={value}"));
+        }
+    }
+    parts.join("; ")
+}
+
 /// Wake a page that `freeze` froze while it is still out of sight (D-086),
 /// so that it is awake by the time it is shown. The engine sets its memory
 /// target to normal again: `set_in_front` says what it should be.

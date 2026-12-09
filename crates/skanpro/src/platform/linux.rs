@@ -444,6 +444,12 @@ pub fn has_file_dialogs() -> bool {
     false
 }
 
+/// The engine's cookies for addresses (D-120): not asked of this engine
+/// yet, so video downloads go without them here.
+pub fn cookies(_webview: &WebView, _urls: Vec<String>, done: crate::platform::CookiesDone) {
+    done(Vec::new())
+}
+
 /// Freezing a hidden page (D-075): WebKitGTK has no such call; the page goes on as it is.
 pub fn freeze(_webview: &WebView, done: Box<dyn FnOnce(bool)>) {
     done(false);

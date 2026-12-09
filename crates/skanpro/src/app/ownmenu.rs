@@ -44,6 +44,7 @@ fn rows_of(entries: &[Entry]) -> Vec<MenuRow> {
             Entry::Line { label, keys, pick, enabled, checked } => MenuRow::Item {
                 icon: match pick {
                     Pick::SearchImage => Some(Icon::Search),
+                    Pick::DownloadVideo => Some(Icon::Video),
                     Pick::Up => Some(Icon::Back),
                     _ => None,
                 },

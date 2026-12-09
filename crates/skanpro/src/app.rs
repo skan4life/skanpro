@@ -40,6 +40,7 @@ mod downloads;
 mod extensions;
 mod ownmenu;
 mod updates;
+mod video;
 mod wallpapers;
 mod zoom;
 
@@ -238,6 +239,15 @@ pub struct App {
     extensions: Option<extensions::Extensions>,
     /// The new tab page's picture (D-081).
     wallpapers: wallpapers::Wallpapers,
+    /// SKANPro's own video downloads (D-120).
+    video: crate::video::Jobs,
+    /// What each tab's page showed of its video.
+    tab_videos: HashMap<TabId, video::TabVideo>,
+    /// The last look at a page for its video, and its number.
+    video_look: Option<video::Look>,
+    video_number: u64,
+    /// The quality picked, until its download starts.
+    video_picked: Option<video::Picked>,
     /// Behind our pages until they paint.
     grounds: Grounds,
     /// How big each tab's page is shown, and the sites' sizes (D-090).
@@ -492,6 +502,11 @@ impl App {
             update_news: None,
             extensions,
             wallpapers: Default::default(),
+            video: Default::default(),
+            tab_videos: HashMap::new(),
+            video_look: None,
+            video_number: 0,
+            video_picked: None,
             grounds: Grounds::default(),
         }
     }
@@ -566,7 +581,10 @@ impl App {
         trace::note("shell-ready");
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
-        let labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
+        let mut labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
+        if let (Some(labels), Value::Object(video)) = (labels.as_object_mut(), self.video_labels(overlay.is_some())) {
+            labels.extend(video);
+        }
         let mut host = TabHost::new(window.clone(), self.proxy.clone(), self.dirs.webview(), self.incognito, self.shield.clone(), &self.args.sound_from, crate::web::page_script(&labels));
         host.set_insets(shell.top_height(), shell.page_bottom());
         host.set_language(skanpro_core::i18n::engine_tag(&self.settings.language));
@@ -918,7 +936,9 @@ impl App {
     /// Bring the shell up to date with the tabs.
     fn sync(&mut self) {
         let zoom = self.tabs.active().and_then(|id| self.zoom_badge(id));
+        let video_button = self.video_button_wanted();
         let Some(ui) = &mut self.ui else { return };
+        ui.shell.set_video_button(video_button);
         let views: Vec<TabView> = self
             .tabs
             .tabs()
@@ -963,6 +983,7 @@ impl App {
             }
         }
         self.refresh_add_pill();
+        self.video_follow_tab();
         if trace::on() {
             let tabs = format!("tabs\t{}\tactive\t{}", self.tabs.len(), self.tabs.active_index().map_or(-1, |i| i as i64));
             if tabs != self.traced.1 {
@@ -1221,6 +1242,7 @@ impl App {
         let Some(outcome) = self.tabs.close(id) else { return };
         self.icons.remove(&id);
         self.mini.gone(id);
+        self.video_page_gone(id);
         // Its page's menu goes with it (the engine has let go of it).
         if self.menu.as_ref().and_then(|menu| menu.page_tab()) == Some(id) {
             self.close_panel();
@@ -1561,6 +1583,8 @@ impl App {
             UiAction::ExtensionsButton => self.extensions_button(),
             UiAction::AddExtension => self.add_extension_pressed(),
             UiAction::Extensions(part) => self.extensions_part(part),
+            UiAction::VideoButton => self.video_button(),
+            UiAction::Video(part) => self.video_part(part),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::MenuPick(row) => self.menu_picked(el, row),
             UiAction::CloseWindow => self.quit(el),
@@ -1677,7 +1701,12 @@ impl App {
             return;
         }
         let (name, entries) = match which {
-            Menu::Main => ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), self.mini_line(), self.extensions.is_some())),
+            Menu::Main => {
+                // The video panel shows over the page, where the shell has
+                // panels (D-120).
+                let video = self.own_menus().then(|| self.tabs.active_tab().is_some_and(|tab| is_web(&tab.url)));
+                ("main".to_string(), menus::main(&self.i18n, self.tabs.has_closed(), self.mini_line(), self.extensions.is_some(), video))
+            }
             Menu::Tab(id) => {
                 // (The trace names the tab by its place in the dock.)
                 let Some(index) = self.tabs.index_of(id) else { return };
@@ -1772,6 +1801,7 @@ impl App {
             Pick::Pause(site, pause) => self.set_paused(&site, pause),
             Pick::OpenShield => self.open_shield(),
             Pick::OpenExtensions => self.open_internal("extensions"),
+            Pick::DownloadVideo => self.video_button(),
             Pick::OpenLink { url, incognito } => {
                 if !is_web(&url) {
                     return;
@@ -1975,6 +2005,7 @@ impl App {
                 self.mini.gone(id);
                 // The new page comes at its site's size (D-090).
                 self.zoom_page(id, &url);
+                self.video_page_gone(id);
                 if self.tabs.active() == Some(id) {
                     self.show_dock("load");
                 }
@@ -2134,6 +2165,7 @@ impl App {
             }
             WebEvent::Ipc { source, body } => self.on_message(el, id, &source, &body),
             WebEvent::Ctrl => self.ctrl_down(),
+            WebEvent::Media { url, seen } => self.video_seen(id, url, seen),
             WebEvent::Menu(menu) => self.page_menu(id, *menu),
             WebEvent::Mini { ask, answer } => {
                 trace::note(&format!("mini\t{}\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), ask.word(), answer.word()));
@@ -2244,6 +2276,15 @@ impl App {
             }
             // Site icons arrive with the history milestone.
             "icon" => {}
+            // The page plays a video, or its video's own download button was
+            // pressed (page.js, D-120). Hints: the first only shows the top
+            // bar's button, the second only opens its panel, and only for the
+            // page in front.
+            "video" => match text("a").unwrap_or("") {
+                "seen" => self.video_told(id),
+                "get" if self.tabs.active() == Some(id) => self.video_button(),
+                _ => {}
+            },
             // The page opened a line to its site that stays open, or may
             // show notifications (page.js): it must keep hearing what comes,
             // so it does not nap out of sight (D-086). A page that says so
@@ -2656,6 +2697,9 @@ impl App {
         if before.wallpaper != self.settings.wallpaper || before.store_theme != self.settings.store_theme {
             self.apply_wallpaper();
         }
+        if before.downloads.video_button != self.settings.downloads.video_button {
+            self.video_button_setting();
+        }
         if before.shield != self.settings.shield {
             self.shield.apply(&self.settings.shield);
             if let Some(ui) = &self.ui {
@@ -2864,6 +2908,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Missing(ids) => self.found_missing(ids),
             UserEvent::Update(news) => self.on_update(news),
             UserEvent::Wallpaper(news) => self.on_wallpaper(news),
+            UserEvent::Video(news) => self.on_video(news),
             UserEvent::Lens(tab, step) => self.lens_step(tab, *step),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
