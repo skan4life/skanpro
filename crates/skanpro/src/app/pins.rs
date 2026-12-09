@@ -123,8 +123,8 @@ impl App {
     /// (the settings page has its switch), kept at once.
     pub(super) fn toggle_pins_bar(&mut self) {
         let before = self.settings.clone();
-        self.settings.pins_always = !self.settings.pins_always;
-        trace::note(&format!("pins-always\t{}", if self.settings.pins_always { "on" } else { "off" }));
+        self.settings.pins_shown = !self.settings.pins_shown;
+        trace::note(&format!("pins-always\t{}", if self.settings.pins_shown { "on" } else { "off" }));
         self.settings_changed(&before);
         self.boot_settings_page();
     }
@@ -183,7 +183,7 @@ impl App {
     pub(super) fn pins_more_menu(&mut self, x: f32, y: f32) {
         let Some(ui) = &self.ui else { return };
         let hidden = ui.shell.pins_hidden();
-        let pins: Vec<(String, String)> = self.pins.list().get(hidden).unwrap_or_default().iter().map(|pin| (pin.title.clone(), pin.url.clone())).collect();
+        let pins: Vec<(String, String)> = hidden.into_iter().filter_map(|at| self.pins.list().get(at)).map(|pin| (pin.title.clone(), pin.url.clone())).collect();
         if pins.is_empty() {
             return;
         }
@@ -255,6 +255,6 @@ impl App {
     /// What the main menu's pin lines can do for the page in front.
     pub(super) fn pin_lines(&self) -> menus::PinLines {
         let url = self.tabs.active_tab().map_or("", |tab| tab.url.as_str());
-        menus::PinLines { can: self.pins.can_pin(url), pinned: self.pins.find(url).is_some(), always: self.settings.pins_always }
+        menus::PinLines { can: self.pins.can_pin(url), pinned: self.pins.find(url).is_some(), always: self.settings.pins_shown }
     }
 }

@@ -193,6 +193,8 @@ pub enum UiAction {
     CloseTab(TabId),
     NewTab,
     MoveTab(TabId, usize),
+    /// A tab was picked up off the dock, or put down (D-162): for the trace.
+    DockDrag(DockDrag),
     TabMenu(TabId),
     ShieldMenu,
     MainMenu,
@@ -226,6 +228,13 @@ pub enum UiAction {
     /// The last chip, for the pins that do not fit: a menu of them, its
     /// corner here.
     PinsMore { x: f32, y: f32 },
+}
+
+/// A tab's tile being dragged in the dock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockDrag {
+    Start(TabId),
+    Drop(TabId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -490,6 +499,19 @@ impl Shell {
 
     pub fn dock_tucked(&self) -> bool {
         self.dock.tucked()
+    }
+
+    /// A button is held down on the dock: it does not tuck away now (D-162).
+    pub fn dock_held(&self) -> bool {
+        self.dock.held().is_some()
+    }
+
+    /// The button held down on a part of the shell (the dock, a button of
+    /// the top bar, a pin) whose release is still to come. The app asks the
+    /// system whether it really still is down (D-162): a release that went
+    /// to another window must not leave a tab stuck to the pointer.
+    pub fn held_button(&self) -> Option<Button> {
+        self.dock.held().or(self.top.pressed.map(|_| Button::Left)).or(self.pin_button)
     }
 
     pub fn set_hidden(&mut self, hidden: bool) {
@@ -1015,8 +1037,9 @@ impl Shell {
         self.top.shelf.out()
     }
 
-    /// The pins that do not fit in the bar: behind its last chip.
-    pub fn pins_hidden(&self) -> std::ops::Range<usize> {
+    /// The pins that do not fit in the bar, behind its last chip: by their
+    /// place in the list, the one nearest the bar first.
+    pub fn pins_hidden(&self) -> Vec<usize> {
         self.top.shelf.hidden()
     }
 
@@ -1367,6 +1390,11 @@ impl Shell {
                                 self.actions.push(UiAction::PinMenu { index, x, y });
                             }
                             (Button::Left, _) | (Button::Middle, ShelfHit::Pin(_)) => {
+                                // The pins stay out while the address is
+                                // typed in (D-161): a press on one leaves it.
+                                if matches!(hit, ShelfHit::Pin(_)) {
+                                    self.release_address();
+                                }
                                 self.top.shelf.pressed = Some(hit);
                                 self.pin_button = Some(button);
                             }
@@ -1734,8 +1762,9 @@ impl Shell {
 
     pub fn frame_map(&self) -> FrameMap {
         let mut map = FrameMap { height: self.top_height(), client: vec![self.top.field_rect()], maximize: None };
-        // The pinned shortcuts are ours while they are out.
-        map.client.extend(self.top.shelf.parts().into_iter().map(|(_, r)| r));
+        // The pinned shortcuts are ours while they are out, the gaps
+        // between them too.
+        map.client.extend(self.top.shelf.pill());
         for (button, rect) in self.top.buttons() {
             if button == TopButton::Maximize {
                 map.maximize = Some(rect);

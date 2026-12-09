@@ -47,7 +47,7 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, dock_tuck: true, reduce_motion: reduce,
     eyes_lively: lively, sharp_site_icons: true, newtab_shortcuts: shortcuts,
-    search_engine: 'google', reopen_tabs: false, pins_always: false, sleep_tabs: true, discard_after_minutes: 30,
+    search_engine: 'google', reopen_tabs: false, pins_shown: true, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
@@ -678,8 +678,8 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.locator('#pins').screenshot({ path: path.join(out, 'settings-pins.png') });
   await page.locator('#pins-list li', { hasText: 'Gmail' }).locator('button').click();
   check('settings: "Unpin" names its page', (await said()).some(m => m.t === 'pins.remove' && m.url === 'https://mail.google.com/mail/u/0/'));
-  await page.locator('[data-setting="pins_always"]').check();
-  check('settings: the pins can be kept out in the bar', (await said()).some(m => m.t === 'settings.set' && m.key === 'pins_always' && m.value === true));
+  await page.locator('[data-setting="pins_shown"]').uncheck();
+  check('settings: the pins can be put out of sight until the pointer comes', (await said()).some(m => m.t === 'settings.set' && m.key === 'pins_shown' && m.value === false));
   check('settings: the shortcut for pinning is Chrome\'s', await page.locator('#shortcut-list .row', { hasText: STRINGS.vi['shortcut.pin'] }).locator('kbd').textContent() === 'CtrlD');
 
   // Clearing browsing data.

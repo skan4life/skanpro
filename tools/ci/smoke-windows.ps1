@@ -1826,46 +1826,154 @@ Ctrl "T"
 Check "... while SKANPro's own pages keep the theme's ground" (WaitFor 5 { $b = BarColour; -not (Near $b "#0F0F0F" 24) -and -not (Near $b "#1E6B52" 24) }) (BandSaid)
 CloseExtraTab
 
-# ----- pinned shortcuts in the top bar (D-093) -----
-# Ctrl+D pins the page in front: the pins come out a moment to show it,
-# beside the navigation buttons, then wait out of sight. The pointer in the
-# bar's empty stretch (the window's caption, which Windows tells only the
-# frame about) calls them out; a press on one opens its page. Ctrl+Shift+B
-# keeps them out. The app says "pin added|removed <at> <how many>",
-# "pin-open <at> here|behind" and "pins-always on|off", never a page's
-# address or title; the trace's "top" lines have the chips (pin0, pin1...)
-# while they are out.
-function PinsSaid { "the app: $((Lines 'pin') -join '; ') | $((Lines 'pin-open') -join '; ') | $((Lines 'pins-always') -join '; ') | the first chip: $(Part 'pin0') | $(State)" }
+# ----- pinned shortcuts in the top bar (D-093, D-160, D-161) -----
+# Ctrl+D pins the page in front. The pins stand in a glass pill right
+# beside the address bar, the newest nearest it (inside out), and stay
+# there with the pointer anywhere. A press on the address bar makes it
+# wide and pushes them aside, never under it. The star at the address
+# bar's right end says whether the page is pinned, the pointer on it or
+# not. Ctrl+Shift+B puts them out of sight until the pointer calls them
+# out (the bar's empty stretch, the window's caption, which Windows tells
+# only the frame about), and again brings them back for good. The app says
+# "pin added|removed <at> <how many>", "pin-open <at> here|behind" and
+# "pins-always on|off", never a page's address or title; the trace's "top"
+# lines have the chips (pin0, pin1...) while they are out, and the star
+# ("pin") while it shows.
+function PinsSaid { "the app: $((Lines 'pin') -join '; ') | $((Lines 'pin-open') -join '; ') | $((Lines 'pins-always') -join '; ') | the chips: $(Part 'pin0') / $(Part 'pin1') | the address bar: $(Part 'field') | $(State)" }
 function PinsOut { $null -ne (Part "pin0") }
+# Every chip shown left of the address bar and right of the buttons.
+function PinsBeside {
+    $f = Part "field"; $r = Part "reload"
+    foreach ($i in 0..1) {
+        $c = Part "pin$i"
+        if ($c -and (($c[0] + $c[2] -gt $f[0]) -or ($c[0] -lt $r[0] + $r[2]))) { return $false }
+    }
+    $true
+}
 Visit "$site/long.html"
+Hover 450 400
+Check "the star is in the address bar with the pointer away from it" (WaitFor 3 { $null -ne (Part "pin") }) (PinsSaid)
 ClickPage
 Ctrl "D"
 Check "Ctrl+D in a page pins it" (WaitFor 3 { (Last "pin") -eq "added 0 1" }) (PinsSaid)
-Check "... and the pins come out a moment to show it" (WaitFor 2 { PinsOut }) (PinsSaid)
+Check "... its shortcut stands beside the address bar and stays there" ((WaitFor 3 { PinsOut }) -and -not (WaitFor 4 { -not (PinsOut) })) (PinsSaid)
+$chip = Part "pin0"; $field = Part "field"
+Check "... right against the address bar, clear of the buttons" ($chip -and $field -and (PinsBeside) -and (($field[0] - $chip[0] - $chip[2]) -le 24)) (PinsSaid)
+Visit "$site/zoom.html"
+ClickPage
+Ctrl "D"
+Check "a second pin" (WaitFor 3 { (Last "pin") -eq "added 1 2" }) (PinsSaid)
+[void](WaitFor 3 { $null -ne (Part "pin1") })
+Start-Sleep -Milliseconds 600
+$rest = @((Part "pin0"), (Part "pin1"))
+Check "... the newest nearest the address bar, the older one further out" ($rest[0] -and $rest[1] -and ($rest[1][0] -gt $rest[0][0]) -and (PinsBeside)) (PinsSaid)
 Shot "26l-pinned"
-Check "... then wait out of sight" (WaitFor 5 { -not (PinsOut) }) (PinsSaid)
+$f = Part "field"; Click ($f[0] + $f[2] / 2) ($f[1] + $f[3] / 2)
+$pushedOk = (WaitFor 3 { (Last "address") -like "on *" })
+foreach ($i in 1..8) { if (-not ((PinsOut) -and (PinsBeside))) { $pushedOk = $false }; Start-Sleep -Milliseconds 80 }
+$wide = Part "field"
+Check "a press on the address bar makes it wide and pushes the pins aside, never under it" ($pushedOk -and ($wide[2] -gt $f[2]) -and (PinsOut) -and (PinsBeside)) "before: $($f -join ' '); $(PinsSaid)"
+Check "... the newest still beside it, and the star still in it" (($null -ne (Part "pin1")) -and ($null -ne (Part "pin"))) (PinsSaid)
+Shot "26m-pins-pushed"
+ClickPage
+Check "... and when it lets go they come back where they were" (WaitFor 3 { $a = Part "pin0"; $b = Part "pin1"; $a -and $b -and ([math]::Abs($a[0] - $rest[0][0]) -le 1) -and ([math]::Abs($b[0] - $rest[1][0]) -le 1) }) "before: $($rest[0] -join ' ') / $($rest[1] -join ' '); $(PinsSaid)"
 Visit "$site2/zoom.html"
-$gap = Gap
-Hover $gap[0] $gap[1]
-Check "the pointer in the top bar's empty stretch calls them out" (WaitFor 3 { PinsOut }) (PinsSaid)
-Start-Sleep -Milliseconds 400
-Shot "26m-pins-out"
 $loads = Loads
 $chip = Part "pin0"
 if ($chip) { $c = Center $chip; Click $c[0] $c[1] }
 Check "a press on one opens its page in the tab in front" ((WaitFor 5 { (Last "pin-open") -eq "0 here" }) -and (WaitFor 10 { ((Loads) -gt $loads) -and ((Last "load-finished") -like "*/long.html*") }) -and ((TabCount) -eq 1)) (PinsSaid)
 Hover 450 400
+[Native]::Press([byte[]]@($Control, $Shift), 0x42); Start-Sleep -Milliseconds 300
+Check "Ctrl+Shift+B puts them out of sight" ((WaitFor 3 { (Last "pins-always") -eq "off" }) -and (WaitFor 4 { -not (PinsOut) })) (PinsSaid)
+$gap = Gap
+Hover $gap[0] $gap[1]
+Check "... then the pointer in the top bar's empty stretch calls them out" (WaitFor 3 { PinsOut }) (PinsSaid)
+Start-Sleep -Milliseconds 400
+Shot "26n-pins-called"
+Hover 450 400
 Check "... and when the pointer leaves the bar they go back" (WaitFor 4 { -not (PinsOut) }) (PinsSaid)
 [Native]::Press([byte[]]@($Control, $Shift), 0x42); Start-Sleep -Milliseconds 300
-Check "Ctrl+Shift+B keeps them out" ((WaitFor 3 { (Last "pins-always") -eq "on" }) -and (WaitFor 3 { PinsOut }) -and -not (WaitFor 3 { -not (PinsOut) })) (PinsSaid)
-[Native]::Press([byte[]]@($Control, $Shift), 0x42); Start-Sleep -Milliseconds 300
-Check "... and again puts them away" ((WaitFor 3 { (Last "pins-always") -eq "off" }) -and (WaitFor 4 { -not (PinsOut) })) (PinsSaid)
+Check "Ctrl+Shift+B again brings them back for good" ((WaitFor 3 { (Last "pins-always") -eq "on" }) -and (WaitFor 3 { PinsOut }) -and -not (WaitFor 3 { -not (PinsOut) })) (PinsSaid)
 Start-Sleep -Milliseconds 1500
 $kept = Get-Content (Join-Path $script:folder "pins.json") -Raw -ErrorAction Ignore
-Check "the pin is written down" ($kept -like "*long.html*") "(pins.json: $kept)"
+Check "the pins are written down" (($kept -like "*long.html*") -and ($kept -like "*zoom.html*")) "(pins.json: $kept)"
 ClickPage
 Ctrl "D"
-Check "Ctrl+D on a pinned page takes its pin away" (WaitFor 3 { (Last "pin") -eq "removed 0 0" }) (PinsSaid)
+Check "Ctrl+D on a pinned page takes its pin away" (WaitFor 3 { (Last "pin") -eq "removed 0 1" }) (PinsSaid)
+Visit "$site/zoom.html"
+ClickPage
+Ctrl "D"
+Check "... and with none left, nothing stands beside the address bar" ((WaitFor 3 { (Last "pin") -eq "removed 0 0" }) -and (WaitFor 3 { -not (PinsOut) })) (PinsSaid)
+
+# ----- tabs dragged in the dock (D-162) -----
+# The owner (2026-12-09): after two or three drags back and forth a tab
+# no longer bounced and stayed stuck to the pointer. A tab picked up rises
+# and follows the pointer; let go, it lands in its new place with a
+# bounce. The app says "dock-drag start|drop <its place>" (the place after
+# the drop), and "press-lost <button>" if it had to end a press whose
+# release went elsewhere. After every drop the tiles come to rest and stay
+# put while the pointer moves on: nothing sticks to it.
+function DockSaid { "the app: $((Lines 'dock-drag') -join '; ') | lost: $((Lines 'press-lost') -join '; ') | the dock: $(Last 'dock') | $(State)" }
+# Drag the tab at place $from over the one at place $to, a little past its
+# middle, and let go there; $shot takes a picture while it is held.
+function DragTab([int]$from, [int]$to, $shot = "") {
+    $a = TabRect $from; $b = TabRect $to
+    if (-not $a -or -not $b) { Say "note: the tabs never came to rest in the dock ($(Last 'dock'))"; return }
+    $past = if ($to -gt $from) { 0.3 } else { -0.3 }
+    $start = ToScreen ($a[0] + $a[2] / 2) ($a[1] + $a[3] / 2)
+    $end = ToScreen ($b[0] + $b[2] / 2 + $b[2] * $past) ($b[1] + $b[3] / 2)
+    [Native]::MoveTo($start[0], $start[1]); Start-Sleep -Milliseconds 200
+    [Native]::Down(); Start-Sleep -Milliseconds 120
+    foreach ($i in 1..16) { [Native]::MoveTo($start[0] + [int](($end[0] - $start[0]) * $i / 16), $start[1] + [int](($end[1] - $start[1]) * $i / 16)); Start-Sleep -Milliseconds 25 }
+    Start-Sleep -Milliseconds 150
+    if ($shot) { Shot $shot }
+    [Native]::Up()
+}
+# The dock at rest, and still so (the same tiles) after the pointer has
+# moved on over the page.
+function DockStill {
+    if (-not (TabRect 0)) { return $false }
+    $was = Last "dock"
+    Hover 450 300; Hover 300 320
+    Start-Sleep -Milliseconds 500
+    ((Last "dock") -eq $was) -and ($was -ne "moving")
+}
+foreach ($i in 1..3) { Ctrl "T"; Start-Sleep -Milliseconds 300 }
+Check "four tabs to drag" (WaitFor 5 { (TabCount) -eq 4 }) (State)
+$wrong = @()
+$starts = @(Lines "dock-drag" | Where-Object { $_ -like "* start *" }).Count
+foreach ($round in 1..3) {
+    $drops = @(Lines "dock-drag" | Where-Object { $_ -like "* drop *" }).Count
+    DragTab 0 2 $(if ($round -eq 3) { "26o-dock-drag-held" } else { "" })
+    if (-not (WaitFor 3 { @(Lines "dock-drag" | Where-Object { $_ -like "* drop *" }).Count -gt $drops })) { $wrong += "round $round right: no drop" }
+    elseif ((Last "dock-drag") -ne "drop 2") { $wrong += "round $round right: $(Last 'dock-drag')" }
+    if (-not (DockStill)) { $wrong += "round $round right: not still ($(Last 'dock'))" }
+    $drops = @(Lines "dock-drag" | Where-Object { $_ -like "* drop *" }).Count
+    DragTab 2 0
+    if (-not (WaitFor 3 { @(Lines "dock-drag" | Where-Object { $_ -like "* drop *" }).Count -gt $drops })) { $wrong += "round $round left: no drop" }
+    elseif ((Last "dock-drag") -ne "drop 0") { $wrong += "round $round left: $(Last 'dock-drag')" }
+    if (-not (DockStill)) { $wrong += "round $round left: not still ($(Last 'dock'))" }
+}
+Check "a tab dragged back and forth six times lands where it is let go every time" ($wrong.Count -eq 0) "$($wrong -join '; ') | $(DockSaid)"
+Check "... and is picked up each time" ((@(Lines "dock-drag" | Where-Object { $_ -like "* start *" }).Count - $starts) -eq 6) (DockSaid)
+Check "... and nothing sticks to the pointer afterwards" (DockStill) (DockSaid)
+DragTab 0 3
+Check "a tab can be dragged to the last place" ((WaitFor 3 { (Last "dock-drag") -eq "drop 3" }) -and (DockStill)) (DockSaid)
+DragTab 3 0
+[void](WaitFor 3 { (Last "dock-drag") -eq "drop 0" })
+# Let go over the page, far above the dock: the release goes to the
+# window that had the press (or, lost, the app ends the press itself).
+# The tab in front, so that the press switches nothing.
+$before = TabRect 0; $was = Last "dock"
+if ($before) {
+    $start = ToScreen ($before[0] + $before[2] / 2) ($before[1] + $before[3] / 2)
+    [Native]::MoveTo($start[0], $start[1]); Start-Sleep -Milliseconds 200
+    [Native]::Down(); Start-Sleep -Milliseconds 120
+    foreach ($i in 1..12) { [Native]::MoveTo($start[0] + 3 * $i, $start[1] - 20 * $i); Start-Sleep -Milliseconds 25 }
+    Start-Sleep -Milliseconds 150; [Native]::Up()
+}
+Check "a tab let go over the page goes back to its place and stays there" ((WaitFor 3 { (Last "dock") -eq $was }) -and (DockStill)) "before: $was | $(DockSaid)"
+CloseExtraTabs
 StopApp
 $script:folder = $data
 

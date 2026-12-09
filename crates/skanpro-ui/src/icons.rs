@@ -39,9 +39,10 @@ pub enum Icon {
     /// Downloading a page's video (D-120): a screen with an arrow down
     /// into it, over a tray.
     Video,
-    /// A pushpin: pin the page to the top bar (D-093); filled once it is.
-    Pin,
-    PinFilled,
+    /// A star: pin the page to the top bar (D-093, a star since D-160, as
+    /// the owner asked); filled once it is.
+    Star,
+    StarFilled,
     WinMinimize,
     WinMaximize,
     WinRestore,
@@ -217,23 +218,27 @@ pub fn draw(canvas: &mut Canvas, icon: Icon, rect: RectF, size: f32, color: Rgba
             p.line_to(11.4, 13.9);
             st(canvas, place, k, color, p, 1.4);
         }
-        Icon::Pin | Icon::PinFilled => {
-            // A pushpin standing up: its cap, a body that flares into a
-            // collar, and the needle under it.
-            let body = [(6.4, 2.2), (9.6, 2.2), (10.0, 6.3), (11.7, 8.5), (4.3, 8.5), (6.0, 6.3)];
-            if icon == Icon::PinFilled {
-                let mut f = polyline(&body);
+        Icon::Star | Icon::StarFilled => {
+            // Five points with softly rounded tips (round joins), the inner
+            // corners at 0.43 of the outer radius, sitting a hair low so
+            // that it looks centred.
+            let (cx, cy, outer, inner) = (8.0, 8.35, 6.4, 2.75);
+            let points: Vec<(f32, f32)> = (0..10)
+                .map(|i| {
+                    let r = if i % 2 == 0 { outer } else { inner };
+                    let a = (-90.0 + 36.0 * i as f32).to_radians();
+                    (cx + r * a.cos(), cy + r * a.sin())
+                })
+                .collect();
+            if icon == Icon::StarFilled {
+                let mut f = polyline(&points);
                 f.close();
                 if let Some(path) = f.finish() {
                     canvas.fill(&path, place, color);
                 }
             }
-            let mut p = polyline(&body);
+            let mut p = polyline(&points);
             p.close();
-            p.move_to(5.2, 2.2);
-            p.line_to(10.8, 2.2);
-            p.move_to(8.0, 8.5);
-            p.line_to(8.0, 14.4);
             st(canvas, place, k, color, p, 1.4);
         }
         Icon::Speaker => {

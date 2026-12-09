@@ -564,6 +564,24 @@ pub fn cursor_in(window: &Window) -> Option<(f64, f64)> {
     }
 }
 
+/// Whether a mouse button is down now, as the system knows it (D-162).
+/// The shell asks while it holds a press whose release has not come: the
+/// pages are windows of the engine's process, and a release can end up in
+/// one of them instead of the dock's window that had the press, which
+/// would leave a dragged tab stuck to the pointer. The physical state, so
+/// the buttons swapped for a left hand count.
+pub fn button_down(button: skanpro_ui::Button) -> Option<bool> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
+    use windows::Win32::UI::WindowsAndMessaging::SM_SWAPBUTTON;
+    let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+    let key = match (button, swapped) {
+        (skanpro_ui::Button::Left, false) | (skanpro_ui::Button::Right, true) => VK_LBUTTON,
+        (skanpro_ui::Button::Right, false) | (skanpro_ui::Button::Left, true) => VK_RBUTTON,
+        (skanpro_ui::Button::Middle, _) => VK_MBUTTON,
+    };
+    Some(unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
+}
+
 pub fn has_menus() -> bool {
     true
 }

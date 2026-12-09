@@ -110,9 +110,10 @@ pub enum TopButton {
     /// Download the page's video (D-120): there while the page in front
     /// has one.
     Video,
-    /// Pin the page to the top bar, or take its pin away (D-093): at the
-    /// address pill's right end while the pointer is on the pill, and
-    /// always, filled, while the page is pinned.
+    /// Pin the page to the top bar, or take its pin away (D-093): a star
+    /// at the address pill's right end on every page that can be pinned,
+    /// filled while it is (D-160). It stays while the address pill is
+    /// pressed and wide, until something else is typed there.
     Pin,
 }
 
@@ -296,19 +297,22 @@ impl TopBar {
         }
     }
 
-    /// Whether the pin button is wanted: on a page that can be pinned,
-    /// while the pointer is on the pill or the page is pinned, not while
-    /// typing.
+    /// Something else than the page's address is in the address pill: the
+    /// person has typed there.
+    fn editing(&self) -> bool {
+        self.focused && self.field.text() != omnibox::editable(&self.page.url)
+    }
+
+    /// Whether the pin button is wanted: on every page that can be pinned,
+    /// whether the pointer is on the pill or not (D-160), and while the
+    /// pill is pressed too, until something else is typed in it (the star
+    /// speaks of the page, not of what is typed).
     fn pin_wanted(&self) -> bool {
-        self.page.can_pin && !self.focused && (self.field_hover || self.page.pinned)
+        self.page.can_pin && !self.editing()
     }
 
     fn pin_shown(&self) -> f32 {
-        if self.focused {
-            0.0
-        } else {
-            self.pin_pop.value.clamp(0.0, 1.3)
-        }
+        self.pin_pop.value.clamp(0.0, 1.3)
     }
 
     /// The pin button, at the pill's right end.
@@ -601,8 +605,10 @@ impl TopBar {
         self.field_full = place((width * 0.6).min(FIELD_MAX));
         self.field_rest = place((width * 0.36).min(FIELD_REST));
         // The pinned shortcuts: between the navigation buttons and the
-        // address pill, swollen (D-093).
+        // address pill, swollen (D-093), up against the pill; pushed out
+        // when it grows (D-161, `tick`).
         self.shelf.layout(left_end + SHELF_GAP, self.field_rest.x - FIELD_SWELL / 2.0 - SHELF_GAP);
+        self.shelf.follow(self.field_rect().x - SHELF_GAP);
     }
 
     /// Where the pill is now: small at rest, wide while the user types,
@@ -630,10 +636,13 @@ impl TopBar {
         let r = self.field_rect();
         let zoom = self.zoom_shown().min(1.0);
         let taken = if zoom > 0.0 { (self.zoom_rect().w + ZOOM_INSET - FIELD_PAD + 6.0).max(0.0) * zoom } else { 0.0 };
-        // The pin button takes room at both ends, so that the address
-        // stays where it is when the button comes under the pointer.
+        // The pin button takes room at both ends of the resting address,
+        // which is centred, so that it stays where it is when the button
+        // comes or goes; at the right end only of an address being edited,
+        // which starts at the left.
         let pin = self.pin_shown().min(1.0) * (PIN + PIN_INSET);
-        RectF::new(r.x + FIELD_PAD + pin, r.y, (r.w - 2.0 * FIELD_PAD - taken - 2.0 * pin).max(0.0), r.h)
+        let left = if self.focused { 0.0 } else { pin };
+        RectF::new(r.x + FIELD_PAD + left, r.y, (r.w - 2.0 * FIELD_PAD - taken - pin - left).max(0.0), r.h)
     }
 
     pub fn rect_of(&self, b: TopButton) -> RectF {
@@ -713,6 +722,9 @@ impl TopBar {
         moving |= self.focus.step(dt);
         moving |= self.band_mix.step(dt);
         moving |= self.field_swell.step(dt);
+        // The pins keep out of the address pill's way as it grows and
+        // shrinks back (D-161).
+        moving |= self.shelf.follow(self.field_rect().x - SHELF_GAP);
         self.pin_pop.set(if self.pin_wanted() { 1.0 } else { 0.0 });
         moving |= self.pin_pop.step(dt);
         let left = self.group_target().x;
@@ -1108,8 +1120,8 @@ impl TopBar {
         engine.draw(canvas, &label, x + icon + 3.0, r.cy(), text_size, SEMIBOLD, ink, None);
     }
 
-    /// The pin button (D-093): an outline under the pointer, filled in the
-    /// accent while the page is pinned. It pops in and gives under a press.
+    /// The pin button (D-093): a star, outlined, filled in the accent while
+    /// the page is pinned (D-160). It pops in and gives under a press.
     fn paint_pin(&self, canvas: &mut Canvas, theme: &Theme) {
         let pop = self.pin_shown();
         if pop < 0.05 {

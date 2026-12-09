@@ -258,8 +258,11 @@ pub struct Settings {
     /// The pinned shortcuts stay out in the top bar, as a bookmarks bar
     /// does (D-093). Off: they wait out of sight and come out when the
     /// pointer comes to the bar. Ctrl+Shift+B turns it on and off, as in
-    /// Chrome.
-    pub pins_always: bool,
+    /// Chrome. On by default since the owner asked to see them without
+    /// the pointer (D-161); a new name, so that a file that still holds
+    /// the old switch (`pins_always`, off by default in 0.4.7) does not
+    /// keep it.
+    pub pins_shown: bool,
     /// Search engine id, see `omnibox::ENGINES`.
     pub search_engine: String,
     /// Bring the tabs of the last time back at the start (they load when
@@ -313,7 +316,7 @@ impl Default for Settings {
             sharp_site_icons: true,
             reduce_motion: false,
             top_follows_page: true,
-            pins_always: false,
+            pins_shown: true,
             search_engine: "google".into(),
             reopen_tabs: false,
             sleep_tabs: true,
@@ -499,13 +502,13 @@ mod tests {
     }
 
     #[test]
-    fn the_pins_wait_out_of_sight_until_asked_to_stay() {
-        let older: Settings = serde_json::from_str(r#"{"top_follows_page":false}"#).unwrap();
-        assert!(!older.pins_always);
+    fn the_pins_are_shown_even_where_the_old_switch_said_otherwise() {
+        let older: Settings = serde_json::from_str(r#"{"top_follows_page":false,"pins_always":false}"#).unwrap();
+        assert!(older.pins_shown);
         let mut s = Settings::default();
-        s.set("pins_always", json!(true)).unwrap();
-        assert!(s.pins_always);
-        assert!(s.set("pins_always", json!(1)).is_err());
+        s.set("pins_shown", json!(false)).unwrap();
+        assert!(!s.pins_shown);
+        assert!(s.set("pins_shown", json!(1)).is_err());
     }
 
     #[test]

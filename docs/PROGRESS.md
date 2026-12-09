@@ -462,6 +462,27 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (dock and pins thread, "Sửa lỗi thanh dock và ghim": branch `claude/project-thread-6zj7ga`)
+- The owner (2026-12-09 23:40 Berlin): a tab dragged back and forth two
+  or three times in the dock stopped bouncing and stuck to the pointer;
+  the pin should be a star and show without the pointer; the pins vanish
+  when the address bar is pressed, the newest should stay, inside out.
+- D-160: the star, outlined or filled, always in the address pill, and
+  still there while it is pressed until something else is typed.
+- D-161: pinned shortcuts shown by default (`pins_shown`, the old
+  `pins_always` not read), right beside the address pill, the newest
+  nearest; the wide address pushes them aside every frame and the oldest
+  fold behind "»"; a pin pressed while typing lets the address go.
+- D-162: four ways a dragged tile could stay stuck, closed (a release
+  that went to another window, found by the button's state; the dock
+  tucked from under a press; the tile drifting from the pointer; the last
+  place out of reach), with a lift and a landing bounce. RESEARCH 21.
+- Tests: `cargo test --workspace` (core 200, app 202, UI 60, Shield 45,
+  media 16 + 5), clippy clean on Linux, Windows and macOS, pages-e2e (the
+  two eye checks "the eyes open again" and "the pointer wakes them" fail
+  as on 1d93f67, not this work), smoke-linux 94 of 94. The Windows smoke
+  test's pins part is new, and a dock part drags a tab six times.
+
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
 - Merged into this branch, with every check run on the whole: the new tab
   page (ojcs07 to 530d037: D-130..D-133), saved passwords (dq1v44 to
