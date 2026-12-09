@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SPA: home</title>
+<body style="font: 16px sans-serif; margin: 40px">
+<nav><a href="spa.html" id="home">Home</a> · <a href="spa.html?p=two" id="two">Two</a> · <a href="long.html" id="away">A page of its own</a></nav>
+<h1 id="said">Home</h1>
+<p>A site that changes pages itself, as YouTube or GitHub do: a click on
+one of its links shows the page without loading the document again
+(history.pushState). The smoke test pins this page (spa.html) and presses
+the pin from spa.html?p=two (D-200): the page's own link is pressed, the
+page changes, and the document is not loaded again (loads counts how
+many times it was).</p>
+<script>
+  var loads = Number(sessionStorage.getItem('spa-loads') || 0) + 1;
+  sessionStorage.setItem('spa-loads', loads);
+  var show = function () {
+    var two = new URLSearchParams(location.search).get('p') === 'two';
+    document.getElementById('said').textContent = two ? 'Two' : 'Home';
+    document.title = (two ? 'SPA: two' : 'SPA: home') + ' (loads ' + loads + ')';
+  };
+  document.querySelectorAll('nav a[id=home], nav a[id=two]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      history.pushState(null, '', a.href);
+      show();
+    });
+  });
+  addEventListener('popstate', show);
+  show();
+</script>

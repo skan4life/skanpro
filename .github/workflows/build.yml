@@ -22,6 +22,10 @@
 # the branch `dist-youtube`. With `minutes`, SKANPro, the engine alone and
 # Edge each keep one YouTube video playing that long instead (the owner's
 # ask 16).
+# `load` builds the same two and measures how fast pages come in each,
+# beside Edge: first visits, visits again, Back, and a pinned page of the
+# site in front reached by its address or by the page's own link
+# (tools/ci/measure-load.ps1); findings on the branch `dist-load`.
 name: build
 
 on:
@@ -30,7 +34,7 @@ on:
       target:
         description: "Which system to build for"
         type: choice
-        options: [windows, macos, all, measure, youtube]
+        options: [windows, macos, all, measure, youtube, load]
         default: windows
       settle:
         description: "measure: seconds each browser is given before it is measured"
@@ -41,9 +45,13 @@ on:
         type: string
         default: "0"
       browsers:
-        description: "youtube with minutes: who takes part, of skanpro, bare, parts, edge"
+        description: "youtube with minutes: who takes part, of skanpro, bare, parts, edge (load: also filter, and name+x)"
         type: string
         default: "skanpro,bare,edge"
+      extra:
+        description: "load: engine switches for the browsers named with +x"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -87,7 +95,7 @@ jobs:
     # Without the pack the build is still worth having: the smoke test says
     # that it is missing.
     needs: pack
-    if: ${{ !cancelled() && inputs.target != 'macos' && inputs.target != 'measure' && inputs.target != 'youtube' }}
+    if: ${{ !cancelled() && inputs.target != 'macos' && inputs.target != 'measure' && inputs.target != 'youtube' && inputs.target != 'load' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -125,7 +133,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   macos:
-    if: inputs.target != 'windows' && inputs.target != 'measure' && inputs.target != 'youtube'
+    if: inputs.target != 'windows' && inputs.target != 'measure' && inputs.target != 'youtube' && inputs.target != 'load'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -185,7 +193,7 @@ jobs:
 
   youtube:
     needs: pack
-    if: ${{ !cancelled() && inputs.target == 'youtube' }}
+    if: ${{ !cancelled() && (inputs.target == 'youtube' || inputs.target == 'load') }}
     runs-on: windows-latest
     timeout-minutes: 110
     steps:
@@ -218,14 +226,29 @@ jobs:
           ls target/release/shield | head
       # (PowerShell 7, as the smoke test: Invoke-RestMethod -NoProxy.)
       - name: Measure
+        if: inputs.target == 'youtube'
         shell: pwsh
         env:
           LONG_MINUTES: ${{ inputs.minutes }}
           LONG_BROWSERS: ${{ inputs.browsers }}
         run: ./tools/ci/measure-youtube.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Rounds 2 -Long ([int]$env:LONG_MINUTES) -Browsers $env:LONG_BROWSERS
+      # (The same job: the same build, the same pack.)
+      - name: Measure loads
+        if: inputs.target == 'load'
+        shell: pwsh
+        env:
+          LOAD_BROWSERS: ${{ inputs.browsers }}
+          LOAD_EXTRA: ${{ inputs.extra }}
+        run: ./tools/ci/measure-load.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Browsers $env:LOAD_BROWSERS -Extra $env:LOAD_EXTRA
       - name: Publish to dist-youtube
-        if: always()
+        if: always() && inputs.target == 'youtube'
         shell: bash
         run: ./tools/ci/publish.sh dist-youtube out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish to dist-load
+        if: always() && inputs.target == 'load'
+        shell: bash
+        run: ./tools/ci/publish.sh dist-load out
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
