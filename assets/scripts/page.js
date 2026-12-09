@@ -287,7 +287,10 @@
         'button.on:active{transform:scale(.92);transition-duration:.07s;transition-delay:0s}' +
         'button:focus-visible{outline:2px solid #5aa2ff;outline-offset:2px}' +
         'svg{width:18px;height:18px;flex:none;display:block}' +
-        'span{max-width:0;overflow:hidden;white-space:nowrap;margin-left:0;transition:max-width .36s cubic-bezier(.34,1.56,.64,1),margin-left .36s cubic-bezier(.34,1.56,.64,1)}' +
+        // (A line taller than the letters: the words are cut at their
+        // edges while they slide out, and Vietnamese marks stacked above a
+        // letter, as in "chuyển", stand above a line of 1.)
+        'span{max-width:0;overflow:hidden;white-space:nowrap;margin-left:0;line-height:20px;transition:max-width .36s cubic-bezier(.34,1.56,.64,1),margin-left .36s cubic-bezier(.34,1.56,.64,1)}' +
         'button:hover span,button:focus-visible span,button.say span{max-width:280px;margin-left:8px}' +
         '[role=switch]{padding:0 9px 0 7px}' +
         knobStyle +

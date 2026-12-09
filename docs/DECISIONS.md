@@ -3023,6 +3023,10 @@ tabs should be dragged to reorder and should have their sites' icons.
 - A press inside the player must not reach it: YouTube plays and pauses
   on a press anywhere in its player. The switch stops its own pointer,
   mouse, click and Space/Enter events.
+- Found on the way: the glass buttons' words had a line of 1 inside a box
+  that cuts what stands outside it, so a Vietnamese mark stacked above a
+  letter was cut ("chuyển" read "chuyên"; the mini player's "Đưa video về
+  trang" had lost its grave since D-071). The words now have a 20 px line.
 
 ## D-173 The switch's message carries a key the page never sees, and goes by the engine's own function
 
