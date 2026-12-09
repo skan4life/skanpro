@@ -234,8 +234,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         # Every visit is a fresh one: what a test sees must not depend on
-        # what an earlier test left in the browser's cache.
-        self.send_header("Cache-Control", "no-store")
+        # what an earlier test left in the browser's cache. Except the pages
+        # of the back/forward check (tools/ci/measure-load.ps1): a browser
+        # keeps no page sent with no-store in its back/forward cache.
+        if self.path.split("?")[0].startswith("/bf-"):
+            self.send_header("Cache-Control", "no-cache")
+        else:
+            self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def log_request(self, code="-", size="-"):

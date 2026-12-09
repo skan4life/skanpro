@@ -6,6 +6,8 @@
 #            (crates/skanpro/examples/bare.rs), asking the program about
 #            every request as SKANPro does for Shield, the answer always
 #            "go on": what the asking itself costs
+#   pagefilter  the same, asking about the page's own requests alone,
+#            not its workers' (bare --filter-pages)
 #   bare     the same window, asking nothing
 #   parts    the same window with what SKANPro gives the engine besides
 #            Shield's answers: extensions on, the page script, every
@@ -17,7 +19,8 @@
 #   1. Back: a page, a link to a second, Back. Does the first come back
 #      whole from the engine's back/forward cache, how long did Back take,
 #      and if not from the cache, why not (the engine's own reasons). Then
-#      the same on Wikipedia, with real pages.
+#      from another site (GitHub) back to it, and the same on Wikipedia,
+#      with real pages.
 #   2. Loads: every site of -Sites in turn, -Rounds times (the first time
 #      the browser has seen any of them, then again with what it keeps,
 #      then once more after its cache is emptied, its connections kept).
@@ -25,7 +28,10 @@
 #      byte, first paint, largest paint, DOM ready, load, requests, how
 #      many came from the cache, KB over the wire; and the time from the
 #      call to the load event, by the clock of this script.
-#   3. A pinned page of the site in front (D-200): the same page reached
+#   3. Again and again: YouTube's and GitHub's first pages, -Repeat times
+#      each, every time from a page of another site (as a pin is pressed
+#      on another site): the same numbers, to see how much they vary.
+#   4. A pinned page of the site in front (D-200): the same page reached
 #      by loading its address, as a pin did up to now, and by the page's
 #      own link to it (assets/scripts/pin-link.js, what SKANPro runs now):
 #      the time from the press until the page stands still (no element
@@ -42,9 +48,10 @@ param(
     [string]$Bare = "target\release\examples\bare.exe",
     [string]$PageScript = "assets\scripts\page.js",
     [string]$PinLink = "assets\scripts\pin-link.js",
-    [string]$Browsers = "skanpro,filter,bare,edge",
+    [string]$Browsers = "skanpro,filter,pagefilter,bare,edge",
     [string]$Sites = "https://www.youtube.com/,https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam,https://vnexpress.net/,https://github.com/microsoft/WebView2Feedback",
     [int]$Rounds = 4,
+    [int]$Repeat = 6,
     [string]$Extra = ""
 )
 $ErrorActionPreference = "Continue"
@@ -245,6 +252,26 @@ function BackLocal($s, $name) {
     Say "  Back to a page of this machine: from the back/forward cache: $whole; took $ms ms; shown: $shows$(if (-not $whole) { "; why not: $why" })"
     $script:backs += [pscustomobject]@{ Browser = $name; Where = "local"; Cache = $whole; Ms = $ms; Why = $(if ($whole) { "" } else { $why }) }
 }
+# Back from another site: this machine's page, GitHub, Back.
+function BackCross($s, $name) {
+    [void](Call $s "Page.navigate" @{ url = "$local/bf-a.html" })
+    [void](Hear $s "Page.loadEventFired" 15000)
+    Start-Sleep -Milliseconds 500
+    [void](Call $s "Page.navigate" @{ url = "https://github.com/microsoft/WebView2Feedback" })
+    [void](Hear $s "Page.loadEventFired" 30000)
+    Start-Sleep -Milliseconds 800
+    $s.Heard.Clear()
+    $asked = Epoch
+    [void](Ask $s "history.back(), 'back'" $true)
+    [void](WaitFor 15 { (Ask $s "location.pathname") -eq "/bf-a.html" -and (Ask $s "document.readyState") -eq "complete" })
+    $done = Epoch
+    Listen $s 1500
+    $shows = Ask $s "JSON.stringify(window.__shows || null)"
+    $whole = $shows -like "*true]"
+    $why = Reasons $s
+    Say "  Back from another site (this machine's page, GitHub, Back): from the back/forward cache: $whole; about $($done - $asked) ms by this script's clock; shown: $shows$(if (-not $whole) { "; why not: $why" })"
+    $script:backs += [pscustomobject]@{ Browser = $name; Where = "cross-site"; Cache = $whole; Ms = $done - $asked; Why = $(if ($whole) { "" } else { $why }) }
+}
 # The engine's reasons for not keeping the page, from what was heard.
 function Reasons($s) {
     $said = @()
@@ -257,23 +284,24 @@ function Reasons($s) {
     ($said | Select-Object -Unique) -join ", "
 }
 function BackWiki($s, $name) {
-    [void](Call $s "Page.navigate" @{ url = "https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i" })
+    $here = "/wiki/Vi%E1%BB%87t_Nam"
+    [void](Call $s "Page.navigate" @{ url = "https://vi.wikipedia.org$here" })
     [void](Hear $s "Page.loadEventFired" 30000)
     Start-Sleep -Seconds 1
     $s.Heard.Clear()
-    $went = Ask $s "(function () { var a = Array.prototype.find.call(document.querySelectorAll('#mw-content-text p a[href^=`"/wiki/`"]'), function (a) { return a.getAttribute('href').indexOf(':') < 0; }); if (!a) return 'no link'; a.click(); return a.getAttribute('href'); })()" $true
+    $went = Ask $s "(function () { var a = Array.prototype.find.call(document.querySelectorAll('#mw-content-text p a[href^=`"/wiki/`"]'), function (a) { return a.getAttribute('href').indexOf(':') < 0 && a.getClientRects().length; }); if (!a) return 'no link'; a.click(); return a.getAttribute('href'); })()" $true
     [void](Hear $s "Page.loadEventFired" 30000)
     Start-Sleep -Seconds 1
     $s.Heard.Clear()
     $asked = Epoch
     [void](Ask $s "history.back(), 'back'" $true)
-    [void](WaitFor 20 { (Ask $s "location.pathname") -eq "/wiki/H%C3%A0_N%E1%BB%99i" -and (Ask $s "document.readyState") -eq "complete" })
+    [void](WaitFor 20 { (Ask $s "location.pathname") -eq $here -and (Ask $s "document.readyState") -eq "complete" })
     $done = Epoch
     Listen $s 1500
     $shows = Ask $s "JSON.stringify(window.__shows || null)"
     $whole = $shows -like "*true]"
     $why = Reasons $s
-    Say "  Back on Wikipedia (Ha Noi, $went, Back): from the back/forward cache: $whole; about $($done - $asked) ms by this script's clock (it asks every 200 ms); shown: $shows$(if (-not $whole) { "; why not: $why" })"
+    Say "  Back on Wikipedia (Viet Nam, $went, Back): from the back/forward cache: $whole; about $($done - $asked) ms by this script's clock (it asks every 200 ms); shown: $shows$(if (-not $whole) { "; why not: $why" })"
     $script:backs += [pscustomobject]@{ Browser = $name; Where = "wikipedia"; Cache = $whole; Ms = $done - $asked; Why = $(if ($whole) { "" } else { $why }) }
 }
 
@@ -291,12 +319,22 @@ function Load($s, $name, $round, $url) {
     if (-not $said.StartsWith("{")) { Say ("  round {0} {1}: {2}" -f $round, $url, $said); return }
     $t = $said | ConvertFrom-Json
     $site = ([Uri]$url).Host
-    Say ("  round {0} {1,-18} first byte {2,5} first paint {3,5} largest {4,5} DOM ready {5,5} load {6,5} | call to load {7,5} ms | {8} requests, {9} from the cache, {10} KB ({11})" -f $round, $site, $t.ttfb, $t.fcp, $t.lcp, $t.dcl, $t.load, $wall, $t.requests, $t.cached, $t.kb, $t.at)
+    Say ("  round {0,-5} {1,-18} first byte {2,5} first paint {3,5} largest {4,5} DOM ready {5,5} load {6,5} | call to load {7,5} ms | {8} requests, {9} from the cache, {10} KB ({11})" -f $round, $site, $t.ttfb, $t.fcp, $t.lcp, $t.dcl, $t.load, $wall, $t.requests, $t.cached, $t.kb, $t.at)
     Add-Content -Path $csv -Value ("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13}" -f $name, $round, $site, $t.type, $t.ttfb, $t.fcp, $t.lcp, $t.dcl, $t.load, $wall, $t.requests, $t.cached, $t.kb, $t.doc) -Encoding utf8
-    $script:loads += [pscustomobject]@{ Browser = $name; Round = $round; Site = $site; Ttfb = $t.ttfb; Fcp = $t.fcp; Lcp = $t.lcp; Load = $t.load; Wall = $wall; Requests = $t.requests; Cached = $t.cached; Kb = $t.kb }
+    $script:loads += [pscustomobject]@{ Browser = $name; Round = $round; Site = $site; Ttfb = $t.ttfb; Fcp = $t.fcp; Lcp = $t.lcp; Dcl = $t.dcl; Load = $t.load; Wall = $wall; Requests = $t.requests; Cached = $t.cached; Kb = $t.kb }
 }
 
-# ----- 3. a pinned page of the site in front (D-200) -----
+# ----- 3. again and again -----
+function Again($s, $name, $url) {
+    for ($n = 1; $n -le $Repeat; $n++) {
+        [void](Call $s "Page.navigate" @{ url = "$local/bf-b.html" })
+        [void](Hear $s "Page.loadEventFired" 15000)
+        Start-Sleep -Milliseconds 700
+        Load $s $name "again" $url
+    }
+}
+
+# ----- 4. a pinned page of the site in front (D-200) -----
 # When the page in front ($s) is at $want and has stood still for half a
 # second: the time of its last change since $from (ms since 1970), or a
 # line saying why not, within $seconds.
@@ -306,7 +344,7 @@ function StillAt($s, $want, $from, $seconds) {
     $until = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $until) {
         $said = Ask $s $look
-        if ($said -match '^-?[0-9]+$') { return [int]$said }
+        if ($said -match '^-?[0-9]+$') { return [long]$said }
         Start-Sleep -Milliseconds 150
     }
     "not still within $seconds s ($said)"
@@ -315,7 +353,7 @@ function Pinned($s, $name, $label, $from, $pin) {
     foreach ($way in @("load", "link", "load", "link")) {
         [void](Call $s "Page.navigate" @{ url = $from })
         [void](Hear $s "Page.loadEventFired" 30000)
-        [void](StillAt $s $from 0 10)
+        [void](StillAt $s $from (Epoch) 10)
         $s.Heard.Clear()
         $began = Epoch
         if ($way -eq "load") {
@@ -326,7 +364,7 @@ function Pinned($s, $name, $label, $from, $pin) {
         }
         $took = StillAt $s $pin $began 20
         Say ("  {0}: {1,-4} -> {2}: still after {3} ms" -f $label, $way, $how, $took)
-        $script:pins += [pscustomobject]@{ Browser = $name; Site = $label; Way = $way; How = $how; Ms = $(if ($took -is [int]) { $took } else { "" }) }
+        $script:pins += [pscustomobject]@{ Browser = $name; Site = $label; Way = $way; How = $how; Ms = $(if ($took -is [long]) { $took } else { "" }) }
     }
 }
 
@@ -352,10 +390,11 @@ function Run($name, $port) {
                 $told = $true
             }
         }
-        { $_ -in @("bare", "filter", "parts") } {
+        { $_ -in @("bare", "filter", "pagefilter", "parts") } {
             $exe = $bareExe
             $arguments = @("--data-dir", "`"$folder`"", "--size", "984x600", "--port", "$port")
             if ($kind -eq "filter") { $arguments += "--filter" }
+            if ($kind -eq "pagefilter") { $arguments += "--filter-pages" }
             if ($kind -eq "parts") { $arguments += @("--extensions", "--script", "`"$pageScriptPath`"", "--filter") }
             $arguments += $start
             if ($withExtra) { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $Extra }
@@ -391,6 +430,7 @@ function Run($name, $port) {
         [void](Call $s "Page.addScriptToEvaluateOnNewDocument" @{ source = $Early })
         BackLocal $s $name
         BackLocal $s $name
+        BackCross $s $name
         for ($round = 1; $round -le $Rounds; $round++) {
             if ($round -eq $Rounds -and $Rounds -ge 3) {
                 [void](Call $s "Network.clearBrowserCache")
@@ -399,6 +439,7 @@ function Run($name, $port) {
             foreach ($url in $siteList) { Load $s $name $round $url }
         }
         BackWiki $s $name
+        foreach ($url in @("https://www.youtube.com/", "https://github.com/microsoft/WebView2Feedback")) { Again $s $name $url }
         Pinned $s $name "youtube" "https://www.youtube.com/@YouTube" "https://www.youtube.com/"
         Pinned $s $name "github" "https://github.com/microsoft/WebView2Feedback/issues" "https://github.com/microsoft/WebView2Feedback"
         Pinned $s $name "wikipedia" "https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i" "https://vi.wikipedia.org/wiki/Trang_Ch%C3%ADnh"
@@ -431,7 +472,7 @@ Say "Back:"
 Say (($script:backs | Format-Table -AutoSize -Wrap | Out-String).TrimEnd())
 Say ""
 Say "Loads, medians over the sites (ms; round 1 is the first visit, the last round after the cache was emptied):"
-$table = foreach ($group in ($script:loads | Group-Object Browser, Round)) {
+$table = foreach ($group in ($script:loads | Where-Object { $_.Round -ne "again" } | Group-Object Browser, Round)) {
     $first = $group.Group[0]
     [pscustomobject]@{
         Browser = $first.Browser; Round = $first.Round; Sites = $group.Count
@@ -443,7 +484,7 @@ $table = foreach ($group in ($script:loads | Group-Object Browser, Round)) {
 Say (($table | Sort-Object Round, Browser | Format-Table -AutoSize | Out-String).TrimEnd())
 Say ""
 Say "Loads by site, the warm rounds (2 to $([math]::Max(2, $Rounds - 1))), medians (ms):"
-$bySite = foreach ($group in ($script:loads | Where-Object { $_.Round -ge 2 -and ($_.Round -lt $Rounds -or $Rounds -lt 3) } | Group-Object Site, Browser)) {
+$bySite = foreach ($group in ($script:loads | Where-Object { $_.Round -ne "again" -and [int]$_.Round -ge 2 -and ([int]$_.Round -lt $Rounds -or $Rounds -lt 3) } | Group-Object Site, Browser)) {
     $first = $group.Group[0]
     [pscustomobject]@{
         Site = $first.Site; Browser = $first.Browser
@@ -452,6 +493,18 @@ $bySite = foreach ($group in ($script:loads | Where-Object { $_.Round -ge 2 -and
     }
 }
 Say (($bySite | Sort-Object Site, Browser | Format-Table -AutoSize | Out-String).TrimEnd())
+Say ""
+Say "Again and again ($Repeat times each, from a page of another site): medians, and every value (ms):"
+$againTable = foreach ($group in ($script:loads | Where-Object { $_.Round -eq "again" } | Group-Object Site, Browser)) {
+    $first = $group.Group[0]
+    [pscustomobject]@{
+        Site = $first.Site; Browser = $first.Browser; Loads = $group.Count
+        FirstPaint = Median ($group.Group | ForEach-Object { $_.Fcp }); Largest = Median ($group.Group | ForEach-Object { $_.Lcp })
+        DomReady = Median ($group.Group | ForEach-Object { $_.Dcl }); Load = Median ($group.Group | ForEach-Object { $_.Load })
+        Paints = (@($group.Group | ForEach-Object { $_.Fcp }) -join " "); Readies = (@($group.Group | ForEach-Object { $_.Dcl }) -join " ")
+    }
+}
+Say (($againTable | Sort-Object Site, Browser | Format-Table -AutoSize | Out-String).TrimEnd())
 Say ""
 Say "A pinned page of the site in front: loading its address beside the page's own link (ms until the page stands still, medians):"
 $pinTable = foreach ($group in ($script:pins | Group-Object Site, Browser)) {

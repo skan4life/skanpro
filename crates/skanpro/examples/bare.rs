@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! bare --data-dir <folder> --size <width>x<height> --port <n>
-//!      [--extensions] [--script <file>] [--filter] <address>
+//!      [--extensions] [--script <file>] [--filter | --filter-pages] <address>
 //! ```
 //!
 //! - `--extensions`: the engine runs extensions (SKANPro's environment,
@@ -16,6 +16,8 @@
 //!   script is given (`assets/scripts/page.js`).
 //! - `--filter`: the engine asks the program about every request, as it
 //!   asks SKANPro for Shield; the answer here is always "go on".
+//! - `--filter-pages`: the same for the requests of the page and its frames
+//!   only, not its workers' (`tools/ci/measure-load.ps1`).
 //!
 //! The engine gets the switches SKANPro gives it (`BROWSER_ARGS` in
 //! `platform/windows/mod.rs`) and a port to be measured through.
@@ -39,6 +41,7 @@ mod windows_only {
 
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
     };
     use webview2_com::{take_pwstr, WebResourceRequestedEventHandler};
     use windows::core::{Interface, HSTRING, PWSTR};
@@ -55,6 +58,8 @@ mod windows_only {
         extensions: bool,
         script: Option<String>,
         filter: bool,
+        /// The workers' requests too, or the page's alone.
+        workers: bool,
         address: String,
     }
 
@@ -62,6 +67,7 @@ mod windows_only {
         let mut args = std::env::args().skip(1);
         let (mut data, mut size, mut port) = (None, (1000, 640), 0u16);
         let (mut extensions, mut script, mut filter, mut address) = (false, None, false, None);
+        let mut workers = true;
         while let Some(arg) = args.next() {
             let mut value = |what: &str| args.next().ok_or(format!("{arg} needs {what}"));
             match arg.as_str() {
@@ -78,13 +84,17 @@ mod windows_only {
                     script = Some(std::fs::read_to_string(&file).map_err(|e| format!("{file}: {e}"))?);
                 }
                 "--filter" => filter = true,
+                "--filter-pages" => {
+                    filter = true;
+                    workers = false;
+                }
                 _ if arg.starts_with("--") => return Err(format!("unknown switch {arg}")),
                 _ => address = Some(arg),
             }
         }
         let data = data.ok_or("--data-dir is needed")?;
         let address = address.ok_or("an address is needed")?;
-        Ok((Options { size, port, extensions, script, filter, address }, data))
+        Ok((Options { size, port, extensions, script, filter, workers, address }, data))
     }
 
     struct Bare {
@@ -140,7 +150,7 @@ mod windows_only {
             let view = builder.build(&window).map_err(|e| e.to_string())?;
             if self.options.filter {
                 // SAFETY: plain calls on the view's own engine, on its thread.
-                unsafe { listen(&view) }.map_err(|e| format!("the filter: {e}"))?;
+                unsafe { listen(&view, self.options.workers) }.map_err(|e| format!("the filter: {e}"))?;
             }
             Ok((window, view))
         }
@@ -148,12 +158,13 @@ mod windows_only {
 
     /// Every request goes past the program, as it goes past Shield, which
     /// reads its address and kind (`guard` in platform/windows/mod.rs).
-    unsafe fn listen(view: &WebView) -> windows::core::Result<()> {
+    unsafe fn listen(view: &WebView, workers: bool) -> windows::core::Result<()> {
         unsafe {
             let core = view.controller().CoreWebView2()?;
             let everything = HSTRING::from("*");
+            let kinds = if workers { COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL } else { COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT };
             match core.cast::<ICoreWebView2_22>() {
-                Ok(core) => core.AddWebResourceRequestedFilterWithRequestSourceKinds(&everything, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL)?,
+                Ok(core) => core.AddWebResourceRequestedFilterWithRequestSourceKinds(&everything, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, kinds)?,
                 Err(_) => core.AddWebResourceRequestedFilter(&everything, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?,
             }
             let mut token = 0i64;
