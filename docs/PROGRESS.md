@@ -601,7 +601,14 @@ and takes a few minutes; those runs are not counted here.
   of the base failed, every check of section 11 passed; its pictures and
   trace showed two more faults (the list frozen half open and empty
   until the pointer moved; the list put up again after a fill), fixed
-  after it (D-110) and checked by the run after it.
+  after it (D-110) and checked by the run after it. Run 62 (48368404445,
+  c112061, merged with the base at 676d590): 457 passed, 5 failed, all
+  five the base's of its run 43 (Ctrl+0, the video menu, Lens x3), fixed
+  by the base in 2426555; all 21 checks of section 11 passed, the list
+  gone after a fill and not put up again, the page told of its sign-in
+  before anything is pressed. Then merged with 2426555 (pins, D-093): the
+  main menu is History, Downloads, the two pin lines, Extensions,
+  Passwords; menus.rs tests and smoke `MainLines` say so.
 - Not done, on purpose: Google sign-in or sync (not allowed), opening
   Chrome's `v20` passwords (only by what stealers do), the list and bubble
   on macOS and Linux (no window over the page there yet), Touch ID on
