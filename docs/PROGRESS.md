@@ -11,18 +11,22 @@ change as the work it describes. Newest log entry first.
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 seconds that keeps the processor busy naps (the engine freezes its page) and is woken before it is wanted, by the pointer on its tile or Ctrl going down (D-086, since 0.4.6; before, 5 minutes as Chrome does, D-077): with three busy pages among nine tabs out of sight the engine's processor time fell from about 8 s to under 0.2 s in 10 s, coming back 33 to 60 ms with nothing loaded again. Quiet pages stay awake: napping them only pages memory out (RESEARCH.md 13.5). Downloads in parts were measured and not turned on (D-087). The task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Since 0.4.5 YouTube is told of AV1 only where the graphics card decodes it, so that it sends VP9 or H.264, which his card decodes (D-084; on the test machine YouTube sent VP9 to every browser, so its effect is not measured there), and the shell's frames begin on the screen's refresh, up to 500 Hz (D-085: 710 of 710 frames on time against 11 late of 699 by the old timer, RESEARCH.md 12.4). Not started: Mica |
 | M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
-| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.6 is out. macOS: not started |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.7 is out. macOS: not started |
 
 ## Waiting on the owner
-- Windows runs are refused since 2026-12-09 19:49 Berlin (run 44,
-  48378424318 at 3a6b8a2): "recent account payments have failed or your
-  spending limit needs to be increased". GitHub Free includes 12 USD of
-  Actions a month (Windows 0.010 USD a minute, about 0.3 USD a run); this
-  repository used about 1150 Windows minutes from 1 to 9 December. Asked
-  him on a card: a budget (20 USD, recommended), waiting for the next
-  cycle, or a public repository. Until then nothing can be checked on
-  Windows and 0.4.7 cannot be released; dispatch nothing meanwhile, then
-  one run for everything merged.
+- 0.4.7 went out on 2026-12-09 about 21:00 Berlin: run 44's build
+  (48384704664 at c5fefc6, 499 of 499 checks, Lens included), all six
+  threads' work of his 18 asks merged; `releases/0.4.7/` of the releases
+  repository (commit 2206312), the feed read back from GitHub's file
+  server and checked against the key in `update.rs` (sha256
+  6d018d19..., 14 469 212 bytes). A copy: project files
+  `preview/0.4.7/`. His try of it is open.
+- The code repository is public since 2026-12-09 20:20 Berlin, his choice
+  (GitHub had refused run 44 at 19:49 once the month's included 12 USD of
+  Actions was used up; standard runners are free for public
+  repositories). He means to make it private again once he is happy with
+  SKANPro; then Actions draws from the 12 USD a month again (Windows
+  0.010 USD a minute, about 0.3 USD a run).
 - 0.4.6 went out on 2026-12-09 about 15:01 Berlin: run 41's build
   (19a46b7, 371 of 372 checks; the one failure the test's own readout,
   Ctrl+9 being the last tab, put right after), `releases/0.4.6/` of the
@@ -463,9 +467,12 @@ and takes a few minutes; those runs are not counted here.
   first start after the container came back took 13.6 s to its first
   page and missed two 15 s checks; the next run passed them all),
   check-ps clean.
-- Run 44 was refused by GitHub before it started (see "Waiting on the
-  owner"). Release notes for 0.4.7 written (`docs/releases/v0.4.7.md`),
-  to be checked against run 44 before it goes out.
+- Run 44 was refused by GitHub before it started (the month's Actions
+  money used up); he made the repository public and it ran at c5fefc6:
+  499 of 499 passed, the pins part (peek, the pointer in the bar's empty
+  stretch, a press, leaving, Ctrl+Shift+B both ways), Ctrl+0 and Lens
+  (Google answered this time) included. Released as 0.4.7 with the notes
+  in `docs/releases/v0.4.7.md`.
 
 ### 2026-12-09 (sixteenth session, continued: run 43, pinned shortcuts, ask 6)
 - Windows run 43 (48362034551 at c903879, zoom, Lens posted by the
