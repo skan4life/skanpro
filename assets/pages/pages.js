@@ -804,9 +804,35 @@
     return !!(state && state.strings[key]);
   }
 
+  // A hint written as one sentence "... On: what on does. Off: what off
+  // does." (or Off first) gives its two cases too.
+  function splitHint(text) {
+    var marks = [t('settings.info.on') + ':', t('settings.info.off') + ':'];
+    var at = marks.map(function (mark) {
+      var i = text.indexOf(mark);
+      while (i > 0 && !/\s/.test(text.charAt(i - 1))) i = text.indexOf(mark, i + 1);
+      return i;
+    });
+    if (at[0] < 0 || at[1] < 0) return null;
+    var first = Math.min(at[0], at[1]);
+    var part = function (k) {
+      var other = at[1 - k];
+      return text.slice(at[k] + marks[k].length, other > at[k] ? other : text.length).trim();
+    };
+    return { what: text.slice(0, first).trim(), on: part(0), off: part(1) };
+  }
+
   function infoOf(row) {
     var key = row.dataset.info;
     var info = { what: has(key + '.hint') ? t(key + '.hint') : '', cases: [] };
+    var split = !has(key + '.on') && !has(key + '.off') && !row.dataset.infoOptions ? splitHint(info.what) : null;
+    if (split) {
+      var input = row.querySelector('input[type="checkbox"]');
+      info.what = split.what;
+      info.cases.push({ tag: t('settings.info.on'), on: true, text: split.on, now: !!input && input.checked });
+      info.cases.push({ tag: t('settings.info.off'), text: split.off, now: !!input && !input.checked });
+      return info;
+    }
     if (row.dataset.infoOptions) {
       var chosen = row.querySelector('input:checked');
       row.dataset.infoOptions.split(' ').forEach(function (choice) {
@@ -822,7 +848,24 @@
     return info;
   }
 
+  // A row written as before D-100 (name and hint side by side, as other
+  // work may still add them) is taken into the new look: its name gets
+  // the dot and its hint moves behind it.
+  function adoptRows() {
+    document.querySelectorAll('.group > .row:not([data-info])').forEach(function (row) {
+      var hint = row.querySelector('.hint[data-i18n]');
+      if (!hint || !/\.hint$/.test(hint.dataset.i18n)) return;
+      var key = hint.dataset.i18n.slice(0, -5);
+      var name = row.querySelector('[data-i18n="' + key + '"]');
+      if (!name) return;
+      name.classList.add('name');
+      row.dataset.info = key;
+      hint.remove();
+    });
+  }
+
   function renderDots() {
+    adoptRows();
     document.querySelectorAll('[data-info]').forEach(function (row) {
       var dot = row.querySelector('.dot');
       if (!dot) {

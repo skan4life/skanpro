@@ -481,6 +481,29 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   off.settings.sleep_tabs = false;
   await page.evaluate(d => window.__skanproBoot(d), off);
   check('settings: with tab sleep off, when to let a tab go is greyed', await page.locator('#discard_after_minutes-pick').isDisabled());
+
+  // A row written the old way (name and hint side by side), as other work
+  // may add one: it takes the new look, and a hint "On: ... Off: ..."
+  // gives the two cases.
+  const older = boot({ page: 'settings' });
+  older.strings = Object.assign({}, older.strings, {
+    'settings.test_older': 'Một công tắc cũ',
+    'settings.test_older.hint': 'Thử cách viết cũ. ' + STRINGS.vi['settings.info.off'] + ': mọi thứ như cũ. ' + STRINGS.vi['settings.info.on'] + ': có thêm một điều.',
+  });
+  await page.evaluate(() => {
+    const row = document.createElement('label');
+    row.className = 'row';
+    row.id = 'older';
+    row.innerHTML = '<span class="text"><span data-i18n="settings.test_older"></span><span class="hint" data-i18n="settings.test_older.hint"></span></span><input class="switch" type="checkbox" role="switch" data-setting="reduce_motion">';
+    document.querySelector('#appearance .group').append(row);
+  });
+  await page.evaluate(d => window.__skanproBoot(d), older);
+  const oldRow = page.locator('#older');
+  check('dots: a row written the old way gets its dot, and its hint goes behind it', await oldRow.locator('.dot').isVisible() && (await oldRow.locator('.hint').count()) === 0 && (await oldRow.getAttribute('data-info')) === 'settings.test_older');
+  await oldRow.locator('.dot').click();
+  const cases = await page.locator('#bubble .case').allTextContents();
+  check('... and "Off: ... On: ..." in its hint become the two cases, on first, off ringed', cases.length === 2 && cases[0].includes('có thêm một điều') && cases[1].includes('mọi thứ như cũ') && (await page.locator('#bubble .tag.now').textContent()) === STRINGS.vi['settings.info.off'] && (await page.locator('#bubble p').textContent()) === 'Thử cách viết cũ.', cases);
+  await oldRow.locator('.dot').click();
   check('dots: no errors in the page', errors.length === 0, errors);
   await close();
 }

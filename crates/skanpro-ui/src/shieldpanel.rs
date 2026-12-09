@@ -477,8 +477,12 @@ impl ShieldPanel {
                     if !s.hint.is_empty() {
                         cases.push((None, false, wrap(engine, &s.hint, SMALL, REGULAR, text_w, 8)));
                     }
-                    cases.push((Some(self.info.on_word.clone()), s.on, wrap(engine, &s.on_words, SMALL, REGULAR, text_w - tag - 8.0, 6)));
-                    cases.push((Some(self.info.off_word.clone()), !s.on, wrap(engine, &s.off_words, SMALL, REGULAR, text_w - tag - 8.0, 6)));
+                    // A case with no words (a setting described in its hint alone) is left out.
+                    for (word, now, words) in [(&self.info.on_word, s.on, &s.on_words), (&self.info.off_word, !s.on, &s.off_words)] {
+                        if !words.is_empty() {
+                            cases.push((Some(word.clone()), now, wrap(engine, words, SMALL, REGULAR, text_w - tag - 8.0, 6)));
+                        }
+                    }
                     cases
                 }
                 None => Vec::new(),

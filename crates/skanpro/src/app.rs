@@ -1809,13 +1809,15 @@ impl App {
             let said = t.t(key);
             if said == key { String::new() } else { said.to_string() }
         };
-        let switch = |id: &str, key: &str, on: bool| ShieldSwitch {
-            id: id.to_string(),
-            name: t.t(key).to_string(),
-            on,
-            hint: words(&format!("{key}.hint")),
-            on_words: t.t(&format!("{key}.on")).to_string(),
-            off_words: t.t(&format!("{key}.off")).to_string(),
+        let switch = |id: &str, key: &str, on: bool| {
+            let (mut hint, mut on_words, mut off_words) = (words(&format!("{key}.hint")), words(&format!("{key}.on")), words(&format!("{key}.off")));
+            // A hint that says "On: ... Off: ..." in one sentence (D-101).
+            if on_words.is_empty() && off_words.is_empty() {
+                if let Some((what, on, off)) = skanpro_core::i18n::split_on_off(&hint, t.t("settings.info.on"), t.t("settings.info.off")) {
+                    (hint, on_words, off_words) = (what, on, off);
+                }
+            }
+            ShieldSwitch { id: id.to_string(), name: t.t(key).to_string(), on, hint, on_words, off_words }
         };
         let s = &self.settings.shield;
         // While the blocker is off, only its own switch (as on the page).
@@ -1824,6 +1826,18 @@ impl App {
         let mut refresh = None;
         if s.enabled {
             switches.push(switch("youtube_guard", "settings.shield.youtube", s.youtube_guard));
+            // Any other switch of Shield's that has words shows as well, so
+            // that one added later (answering cookie boxes) is not missed.
+            if let Ok(Value::Object(fields)) = serde_json::to_value(s) {
+                for (field, value) in fields {
+                    let key = format!("settings.shield.{field}");
+                    if let (Value::Bool(on), false) = (value, matches!(field.as_str(), "enabled" | "youtube_guard" | "diagnostics")) {
+                        if t.t(&key) != key {
+                            switches.push(switch(&field, &key, on));
+                        }
+                    }
+                }
+            }
             lists = catalog::GROUPS.iter().map(|g| switch(&format!("group:{}", g.id), &format!("settings.shield.group.{}", g.id), catalog::group_on(g.id, &s.lists))).collect();
             let checked = self.shield.checked(s);
             let state = if self.shield_refreshing {
@@ -1940,13 +1954,10 @@ impl App {
     /// One of SKANFkinAD's settings, from its panel: as on the settings
     /// page, which shows the change at once.
     fn shield_switch(&mut self, id: &str, on: bool) {
-        match id {
-            "enabled" | "youtube_guard" | "diagnostics" => self.change_setting(&format!("shield.{id}"), Value::Bool(on)),
-            _ => {
-                if let Some(group) = id.strip_prefix("group:") {
-                    self.set_shield_group(group, on);
-                }
-            }
+        match id.strip_prefix("group:") {
+            Some(group) => self.set_shield_group(group, on),
+            // One of Shield's own fields (`Settings::set` refuses others).
+            None => self.change_setting(&format!("shield.{id}"), Value::Bool(on)),
         }
     }
 
