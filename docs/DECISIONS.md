@@ -2350,6 +2350,16 @@ tabs should be dragged to reorder and should have their sites' icons.
   Windows; an ordinary exit elsewhere), past anything a library might
   still wait for as a process unwinds: by then nothing is left unwritten
   (the trace file is written line by line, unbuffered).
+- Found by those traces (Windows run 55, 48358435062, 283e28a): in 5 of
+  8 ends the last step reached was `shut`, and the watchdog ended the
+  process 4 s later; in another the loop ended 2.4 s after `shut`. Our
+  close button, the window menu and keys act in `about_to_wait`, which
+  winit calls just before it waits for the next message: the loop was
+  told to end there, then waited (nothing was left to send it one), and
+  only checked afterwards. Now `about_to_wait` stops at once when the loop
+  is ending and tells it not to wait (`ControlFlow::Poll`), so the loop
+  ends right away; nothing more of it runs after the last files are
+  written. The watchdog stays for what is not yet known.
 
 ## D-148 Sourcepoint's cookie box, which lives in a frame of its own, is answered in that frame (ask 9: the owner's choice; how, my call)
 

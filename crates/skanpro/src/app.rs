@@ -3171,6 +3171,15 @@ impl ApplicationHandler<UserEvent> for App {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         platform::pump();
         self.drain_actions(el);
+        // Closing was asked for just now (D-147): nothing more is done, and
+        // the loop must not wait for one more message before it ends. Asked
+        // for here, the loop would wait next with nothing left to wake it
+        // (Windows run 55: the process ended 2.4 s later, or only by the
+        // watchdog).
+        if el.exiting() {
+            el.set_control_flow(ControlFlow::Poll);
+            return;
+        }
         self.menu_gone();
         self.trace_address();
         let now = Instant::now();

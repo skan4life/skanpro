@@ -785,6 +785,8 @@ Check "a start right after the browser was closed is a browser again" (WaitFor 2
 # Closing ended everything (D-140): the start is one new tab, and the four
 # tabs of the last time wait behind "Reopen closed tab".
 Check "... with one new tab, the tabs of the last time put away" (WaitFor 10 { (Tabs) -like "1 *" }) (State)
+# The window is a new one (the clicks went to the old one's place before).
+$script:p.Refresh(); $script:h = $script:p.MainWindowHandle
 ClickPage
 Ctrl "L"
 [Native]::Press([byte[]]@(0x11, 0x10), [byte][char]'T'); Start-Sleep -Milliseconds 300
@@ -2471,9 +2473,9 @@ Check "... and the full history is still there" ((Get-Item (Join-Path $script:fo
 # history page's search still finds them ("number 3" is one), looked up
 # away from the window.
 Go "skanpro://history"
-[void](WaitFor 10 { (AskPage "skanpro://history*" "document.readyState") -eq "complete" })
-$asked = AskPage "skanpro://history*" "(function () { var box = document.getElementById('history-q'); box.value = 'number 3 - Example'; box.dispatchEvent(new Event('input')); return 'asked'; })()"
-$FoundOld = { (AskPage "skanpro://history*" "document.querySelectorAll('#history-days a[href*=`"article-3?ref`"]').length") -eq "1" }
+[void](WaitFor 10 { (AskPage "skanpro://*history*" "document.readyState") -eq "complete" })
+$asked = AskPage "skanpro://*history*" "(function () { var box = document.getElementById('history-q'); box.value = 'number 3 - Example'; box.dispatchEvent(new Event('input')); return 'asked'; })()"
+$FoundOld = { (AskPage "skanpro://*history*" "document.querySelectorAll('#history-days a[href*=`"article-3?ref`"]').length") -eq "1" }
 Check "a page that fell out of the full history is found by the history page's search" (WaitFor 10 $FoundOld) "asked: $asked; looked up in the archive (pages, ms): $((Lines 'history-archive') -join '; ')"
 Shot "27b-history-archive"
 StopApp
@@ -3028,9 +3030,11 @@ function Near($colour, $want, $by) {
     }
     $true
 }
-# The top bar's empty stretch, and the dock's pill just left of the first tab.
+# The top bar's empty stretch, and the dock's pill between the last tab and
+# the new tab button: left of the first tab lies the shadow of that tab when
+# it is the one in front (runs 52 and 55, where it was the only one).
 function BarColour { $gap = Gap; ColourAt $gap[0] 30 }
-function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; ColourAt ($t[0] - 2) ($t[1] + $t[3] / 2) }
+function DockColour { $t = TabRect 0; if (-not $t) { return "none (the tabs never came to rest)" }; $g = $script:tiles[-1].Groups; ColourAt ([double]$g[1].Value + [double]$g[3].Value + 8) ($t[1] + $t[3] / 2) }
 function ThemeSaid { "the app said: $(@((Lines 'theme-on') + (Lines 'theme-refused') + (Lines 'theme-off') + (Lines 'ext-failed')) -join '; ')" }
 StartWatched "theme" 9337 @("--extension-store", $store, "$site/long.html")
 Start-Sleep -Seconds 1
