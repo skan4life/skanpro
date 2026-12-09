@@ -257,6 +257,20 @@ impl TabStrip {
         }
     }
 
+    /// A tab of the last time that was not opened again at this start
+    /// (D-140): it waits behind "Reopen closed tab" like a tab closed now.
+    /// The tabs are named in their order in the dock, the one that was in
+    /// front last, so that it is the first to come back.
+    pub fn remember_closed(&mut self, url: &str, title: &str, index: usize) {
+        if crate::omnibox::is_internal(url) {
+            return;
+        }
+        self.closed.push(ClosedTab { url: url.to_string(), title: title.to_string(), index });
+        if self.closed.len() > CLOSED_STACK {
+            self.closed.remove(0);
+        }
+    }
+
     pub fn pop_closed(&mut self) -> Option<ClosedTab> {
         self.closed.pop()
     }
@@ -387,6 +401,21 @@ mod tests {
         let out = s.close(ids[2]).unwrap();
         assert_eq!(out.now_active, None);
         assert_eq!(s.active(), Some(ids[0]));
+    }
+
+    #[test]
+    fn the_tabs_of_the_last_time_wait_behind_reopen() {
+        let mut s = TabStrip::new();
+        s.remember_closed("https://a.vn/", "A", 0);
+        s.remember_closed("skanpro://localhost/settings", "", 1);
+        s.remember_closed("https://b.vn/", "B", 2);
+        assert_eq!(s.pop_closed().map(|c| (c.url, c.index)), Some(("https://b.vn/".to_string(), 2)));
+        assert_eq!(s.pop_closed().map(|c| c.url), Some("https://a.vn/".to_string()));
+        assert!(!s.has_closed());
+        for n in 0..40 {
+            s.remember_closed(&format!("https://{n}.vn/"), "", n);
+        }
+        assert_eq!(s.pop_closed().map(|c| c.url), Some("https://39.vn/".to_string()));
     }
 
     #[test]

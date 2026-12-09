@@ -83,18 +83,26 @@ impl History {
     }
 
     pub fn save_if_dirty(&mut self, path: &Path) -> std::io::Result<()> {
+        match self.to_save() {
+            Some(bytes) => crate::paths::write_atomic(path, &bytes),
+            None => Ok(()),
+        }
+    }
+
+    /// The file's new content if anything changed since the last time it
+    /// was asked for, for the writer thread (D-142).
+    pub fn to_save(&mut self) -> Option<Vec<u8>> {
         if !self.dirty {
-            return Ok(());
+            return None;
         }
         #[derive(Serialize)]
         struct Out<'a> {
             visits: &'a [Visit],
             hidden: &'a [String],
         }
-        let text = serde_json::to_string(&Out { visits: &self.items, hidden: &self.hidden }).map_err(std::io::Error::other)?;
-        crate::paths::write_atomic(path, text.as_bytes())?;
+        let bytes = serde_json::to_vec(&Out { visits: &self.items, hidden: &self.hidden }).ok()?;
         self.dirty = false;
-        Ok(())
+        Some(bytes)
     }
 
     pub fn len(&self) -> usize {

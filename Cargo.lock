@@ -2946,6 +2946,7 @@ dependencies = [
  "adblock",
  "base64 0.22.1",
  "native-tls",
+ "regex",
  "serde",
  "serde_json",
  "skanpro-core",

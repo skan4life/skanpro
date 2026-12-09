@@ -48,6 +48,10 @@ const SAVE_DELAY: Duration = Duration::from_secs(2);
 /// Shield's count of what it blocked moves all the time; it is written at
 /// most this often.
 const COUNT_SAVE_DELAY: Duration = Duration::from_secs(20);
+/// How long a closing SKANPro waits at most for its engine to end (D-140).
+/// Something that will not let go (a download, a page) can hold the engine
+/// longer; SKANPro goes anyway then.
+const ENGINE_END_WAIT: Duration = Duration::from_secs(5);
 /// Class and id names a page may report in one message.
 const MAX_NAMES: usize = 4000;
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
@@ -198,6 +202,9 @@ pub struct App {
     typed_now: String,
     suggestions: Vec<skanpro_core::suggest::Row>,
     dislikes: crate::dislikes::Dislikes,
+    /// Writes the session, history, site icons, downloads and Shield's
+    /// count on a thread of its own (D-142).
+    writer: skanpro_core::writer::Writer,
     /// Which tabs out of sight nap or sleep, and when (D-086).
     naps: Naps,
     /// How busy the pages out of sight keep the processor: a page naps
@@ -456,6 +463,12 @@ impl App {
             icons: HashMap::new(),
             asker: crate::suggest::Asker::new(proxy.clone()),
             dislikes: crate::dislikes::Dislikes::new(proxy.clone()),
+            writer: skanpro_core::writer::Writer::new(Box::new(|path, bytes, took, failed| {
+                if trace::on() {
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    trace::note(&format!("file-written\t{name}\t{bytes}\t{:.1}\t{}", took.as_secs_f64() * 1000.0, if failed.is_some() { "failed" } else { "ok" }));
+                }
+            })),
             naps: Naps::new(freeze_after),
             busy: crate::tasks::Busy::new(),
             nap_quiet,
@@ -557,9 +570,12 @@ impl App {
         self.apply_wallpaper();
 
         // After an update the tabs come back whatever the setting says: the
-        // person only pressed the update button.
-        if self.settings.restore_session || self.args.after_update {
-            for t in session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url)) {
+        // person only pressed the update button. Otherwise closing SKANPro
+        // ended them (D-140): they wait behind "Reopen closed tab", the one
+        // that was in front first, and nothing of them loads.
+        let last_time = session.tabs.iter().filter(|t| is_web(&t.url) || omnibox::is_internal(&t.url));
+        if self.settings.reopen_tabs || self.args.after_update {
+            for t in last_time {
                 let id = self.tabs.open(&t.url, &t.title, Placement::End, false);
                 // Restored tabs load when they are first shown.
                 if let Some(tab) = self.tabs.get_mut(id) {
@@ -568,6 +584,16 @@ impl App {
             }
             if let Some(id) = self.tabs.tabs().get(session.active).or(self.tabs.tabs().last()).map(|t| t.id) {
                 self.tabs.activate(id);
+            }
+        } else {
+            let mut waiting: Vec<_> = last_time.enumerate().collect();
+            // The tab in front last goes last, so that it comes back first.
+            if let Some(at) = waiting.iter().position(|(index, _)| *index == session.active) {
+                let front = waiting.remove(at);
+                waiting.push(front);
+            }
+            for (index, t) in waiting {
+                self.tabs.remember_closed(&t.url, &t.title, index);
             }
         }
         for input in std::mem::take(&mut self.args.open) {
@@ -963,17 +989,21 @@ impl App {
             active: self.tabs.active_index().unwrap_or(0),
             window: self.geometry,
         };
-        if let Err(e) = session.save(&self.dirs.session()) {
-            eprintln!("skanpro: could not save the session: {e}");
+        // What is written is made here; the writing, which waits for the
+        // disk, is done by the writer's thread (D-142).
+        let began = Instant::now();
+        self.writer.write(self.dirs.session(), session.bytes());
+        if let Some(bytes) = self.history.to_save() {
+            self.writer.write(self.dirs.history(), bytes);
         }
-        if let Err(e) = self.history.save_if_dirty(&self.dirs.history()) {
-            eprintln!("skanpro: could not save the history: {e}");
+        if let Some(bytes) = self.site_icons.to_save() {
+            self.writer.write(self.dirs.site_icons(), bytes);
         }
-        if let Err(e) = self.site_icons.save_if_dirty(&self.dirs.site_icons()) {
-            eprintln!("skanpro: could not save the site icons: {e}");
+        if let Some(bytes) = self.downloads.to_save() {
+            self.writer.write(self.dirs.downloads(), bytes);
         }
-        if let Err(e) = self.downloads.save_if_dirty(&self.dirs.downloads()) {
-            eprintln!("skanpro: could not save the downloads list: {e}");
+        if trace::on() {
+            trace::note(&format!("save-handed\t{:.2}", began.elapsed().as_secs_f64() * 1000.0));
         }
     }
 
@@ -982,14 +1012,30 @@ impl App {
         el.exit();
     }
 
-    /// The window goes, and what was open is written down.
+    /// The window goes, and what was open is written down. Then SKANPro
+    /// waits for the engine to end, out of sight (D-140): closing SKANPro
+    /// ends everything of it, and a SKANPro started right after gets an
+    /// engine of its own instead of the one still winding down (Windows'
+    /// Task Manager then names that one "WebView2 Manager", not SKANPro).
     fn shut(&mut self) {
-        if self.ui.is_some() {
-            // Whoever starts SKANPro from now on gets a new one.
-            platform::stop_listening();
-            self.save();
-            self.shield.stop();
-            self.ui = None;
+        let Some(ui) = &self.ui else { return };
+        // Whoever starts SKANPro from now on gets a new one.
+        platform::stop_listening();
+        ui.window.set_visible(false);
+        let engine = ui.host.engine_pid();
+        self.save();
+        self.shield.stop();
+        // The views close, and with the last one the engine winds down.
+        self.ui = None;
+        if let Some(pid) = engine {
+            let began = Instant::now();
+            let ended = platform::wait_for_engine(pid, ENGINE_END_WAIT);
+            trace::note(&format!("engine-ended\t{}\t{:.0}", if ended { "yes" } else { "not yet" }, began.elapsed().as_secs_f64() * 1000.0));
+        }
+        // The files handed to the writer were written meanwhile; what is
+        // left is waited for here.
+        if !self.writer.flush(ENGINE_END_WAIT) {
+            eprintln!("skanpro: the last files were not written in time");
         }
     }
 
@@ -2117,6 +2163,14 @@ impl App {
                     }
                 }
             }
+            // The count is beside the button in sight (for the tests: the
+            // journal says so, with the tab and not the video).
+            "dislikes.shown" => {
+                let from_youtube = omnibox::host(source).is_some_and(|h| h == "youtube.com" || h.ends_with(".youtube.com"));
+                if from_youtube {
+                    trace::note(&format!("dislikes-shown\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+                }
+            }
             // Site icons arrive with the history milestone.
             "icon" => {}
             // The page opened a line to its site that stays open, or may
@@ -2158,6 +2212,12 @@ impl App {
                         if let Some(script) = answer {
                             ui.host.eval(id, &script);
                         }
+                        // The same names may be the marks of a cookie box
+                        // (D-143).
+                        if let Some((script, rules)) = self.shield.consent(view, source, &classes, &ids) {
+                            trace::note(&format!("consent-engine\t{rules}\t{}", script.len()));
+                            ui.host.eval(id, &script);
+                        }
                     }
                     "shield.slip" => {
                         let what = text("what").unwrap_or("");
@@ -2165,6 +2225,20 @@ impl App {
                         trace::note(if what == "youtube-wait" { "shield-wait" } else { "shield-slip" });
                     }
                     _ => self.shield.page_error(view, source, text("what").unwrap_or("")),
+                }
+            }
+            // The cookie-box engine in a page (D-143): a box in sight, or
+            // answered. For the log and the journal only.
+            "consent.found" | "consent.done" => {
+                let Some(ui) = &self.ui else { return };
+                let Some(view) = ui.host.shield(id) else { return };
+                let done = text("t") == Some("consent.done");
+                let ok = message.get("ok").and_then(Value::as_bool).unwrap_or(false);
+                let cmp = text("cmp").unwrap_or("");
+                self.shield.consent_said(view, source, cmp, done, ok);
+                if trace::on() {
+                    let cmp: String = cmp.chars().filter(|c| c.is_ascii_graphic()).take(60).collect();
+                    trace::note(&format!("{}\t{cmp}\t{}", if done { "consent-done" } else { "consent-found" }, if done { if ok { "ok" } else { "failed" } } else { "" }));
                 }
             }
             // A key the page in front had the first say on and left alone
@@ -3002,7 +3076,9 @@ impl ApplicationHandler<UserEvent> for App {
         if let Some(at) = self.count_save_at {
             if now >= at {
                 self.count_save_at = None;
-                self.shield.save();
+                if let Some((path, bytes)) = self.shield.to_save() {
+                    self.writer.write(path, bytes);
+                }
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }

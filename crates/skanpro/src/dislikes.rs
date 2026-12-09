@@ -42,44 +42,53 @@ impl Dislikes {
         if let Some(n) = self.known.get(id) {
             return Some(*n);
         }
-        if self.to_thread.is_none() {
-            let (tx, rx) = channel::<(TabId, String)>();
-            let proxy = self.proxy.clone();
-            let spawned = std::thread::Builder::new().name("dislikes".into()).spawn(move || {
-                let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-                let config = ureq::Agent::config_builder()
-                    .timeout_global(Some(Duration::from_secs(8)))
-                    .tls_config(tls)
-                    .user_agent("SKANPro")
-                    .http_status_as_error(true)
-                    .build();
-                let agent = ureq::Agent::new_with_config(config);
-                while let Ok((tab, id)) = rx.recv() {
-                    let url = format!("https://returnyoutubedislikeapi.com/votes?videoId={id}");
-                    let said = match agent.get(&url).call() {
-                        Ok(mut answer) => match answer.body_mut().with_config().limit(16 * 1024).read_to_string().ok().and_then(|body| parse(&body)) {
-                            Some(n) => UserEvent::Dislikes(tab, id, n),
-                            None => UserEvent::DislikesFailed("an answer without a count".into()),
-                        },
-                        // Why, without the address (it names the video).
-                        Err(ureq::Error::StatusCode(code)) => UserEvent::DislikesFailed(format!("status {code}")),
-                        Err(ureq::Error::Timeout(_)) => UserEvent::DislikesFailed("no answer in time".into()),
-                        Err(e) => UserEvent::DislikesFailed(format!("{e}").replace(&url, "<address>").chars().take(120).collect()),
-                    };
-                    if proxy.send_event(said).is_err() {
-                        return;
-                    }
-                }
-            });
-            if spawned.is_err() {
-                return None;
+        // A thread that ended (it panicked) takes no more questions: a new
+        // one is started and asked again, instead of every later video going
+        // without a number (D-141).
+        for _ in 0..2 {
+            if self.to_thread.is_none() {
+                self.to_thread = self.start();
             }
-            self.to_thread = Some(tx);
-        }
-        if let Some(tx) = &self.to_thread {
-            let _ = tx.send((tab, id.to_string()));
+            let Some(tx) = &self.to_thread else { return None };
+            if tx.send((tab, id.to_string())).is_ok() {
+                break;
+            }
+            self.to_thread = None;
         }
         None
+    }
+
+    /// The thread that asks the service, one question after the other.
+    fn start(&self) -> Option<Sender<(TabId, String)>> {
+        let (tx, rx) = channel::<(TabId, String)>();
+        let proxy = self.proxy.clone();
+        let spawned = std::thread::Builder::new().name("dislikes".into()).spawn(move || {
+            let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+            let config = ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(8)))
+                .tls_config(tls)
+                .user_agent("SKANPro")
+                .http_status_as_error(true)
+                .build();
+            let agent = ureq::Agent::new_with_config(config);
+            while let Ok((tab, id)) = rx.recv() {
+                let url = format!("https://returnyoutubedislikeapi.com/votes?videoId={id}");
+                let said = match agent.get(&url).call() {
+                    Ok(mut answer) => match answer.body_mut().with_config().limit(16 * 1024).read_to_string().ok().and_then(|body| parse(&body)) {
+                        Some(n) => UserEvent::Dislikes(tab, id, n),
+                        None => UserEvent::DislikesFailed("an answer without a count".into()),
+                    },
+                    // Why, without the address (it names the video).
+                    Err(ureq::Error::StatusCode(code)) => UserEvent::DislikesFailed(format!("status {code}")),
+                    Err(ureq::Error::Timeout(_)) => UserEvent::DislikesFailed("no answer in time".into()),
+                    Err(e) => UserEvent::DislikesFailed(format!("{e}").replace(&url, "<address>").chars().take(120).collect()),
+                };
+                if proxy.send_event(said).is_err() {
+                    return;
+                }
+            }
+        });
+        spawned.ok().map(|_| tx)
     }
 
     pub fn keep(&mut self, id: &str, n: u64) {

@@ -921,3 +921,31 @@ and takes a few minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
+
+### 2026-12-09 (thread "Giữ SKANPro mượt khi dùng lâu": asks 4, 9, 13, 16, 17, 18; branch `claude/project-thread-7pn30v`)
+- 17, closing ends everything (D-140): no tabs of the last time at a start
+  (they wait behind Ctrl+Shift+T; "Reopen my tabs at startup",
+  `reopen_tabs`, off, replaces `restore_session` so his saved `true` does
+  not carry over); closing waits until the engine's browser process has
+  ended. Ctrl+Shift+T after a start brings the tab back (Linux smoke,
+  Windows smoke).
+- 13, Task Manager (D-144): a start waits until the engine of the SKANPro
+  before it has let go of the profile, so the engine is always this
+  SKANPro's child; the Windows smoke test checks the parent process and
+  photographs Task Manager (`11-task-manager.png`).
+- 16, dislikes (D-141): the count goes to the dislike button in sight of
+  the video shown, with today's class names, is put back when YouTube
+  remakes its buttons, cleared on the next video, asked again when no
+  answer came. `tools/dev/mini-e2e.sh` checks all of it.
+- 16 and 18, files (D-142): history, session, site icons, downloads and
+  Shield's count are written by a writer thread; the app thread only makes
+  the bytes. `examples/history_cost.rs` measures the history at its cap.
+- 9, cookie boxes (D-143): DuckDuckGo's autoconsent in Shield's data pack
+  (`consent/`), brought into a page only when the ids and classes Shield's
+  script reports are the marks of a box it knows (779 + 889 rules and its
+  seven code CMPs); switch `shield.accept_cookies`, on, in settings. Not
+  yet: boxes in frames of their own (Sourcepoint), the SKANFkinAD panel's
+  switch (the settings thread owns the panel).
+- Still to do in this thread: 4 (data that never needs clearing: what in
+  a long-used profile really slows pages), the long YouTube measurement
+  beside Edge, more of 18.

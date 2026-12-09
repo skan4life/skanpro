@@ -9,6 +9,7 @@
 //!
 //! Beside the program (`shield/`, the data pack from `tools/shield-pack`):
 //! - `resources.json`  uBlock Origin's scriptlets and stand-in resources
+//! - `consent/`        what answers cookie boxes (`consent.rs`)
 //! - `lists/<id>.txt`  the lists as they were when the pack was made, so
 //!   that the very first start blocks without waiting for a download
 
@@ -120,6 +121,13 @@ impl Store {
         (sources, missing)
     }
 
+    /// The cookie-box engine and its rules from the data pack (`consent/`,
+    /// D-143), if the pack has them.
+    pub fn consent(&self) -> Option<(String, String)> {
+        let dir = self.pack.as_ref()?.join("consent");
+        Some((std::fs::read_to_string(dir.join("engine.js")).ok()?, std::fs::read_to_string(dir.join("rules.json")).ok()?))
+    }
+
     pub fn state(&self) -> State {
         read_json(&self.dir.join("state.json"))
     }
@@ -134,6 +142,11 @@ impl Store {
 
     pub fn save_stats(&self, stats: &Stats) -> std::io::Result<()> {
         write_json(&self.dir.join("stats.json"), stats)
+    }
+
+    /// The count's file and its content, for a writer thread (D-142).
+    pub fn stats_file(&self, stats: &Stats) -> (PathBuf, Vec<u8>) {
+        (self.dir.join("stats.json"), serde_json::to_vec_pretty(stats).unwrap_or_default())
     }
 }
 

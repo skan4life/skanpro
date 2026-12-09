@@ -24,6 +24,71 @@ use windows::Win32::System::Threading::{
 };
 use wry::{WebView, WebViewExtWindows};
 
+/// Waits, at most `most`, for the engine's main process `pid` to end, while
+/// this thread goes on answering its messages: the views that have just
+/// been closed may still have a word for it on their way out (D-140). True
+/// if it ended. A quit message that comes meanwhile is put back.
+pub fn wait_for_engine(pid: u32, most: std::time::Duration) -> bool {
+    use windows::Win32::Foundation::{WAIT_EVENT, WAIT_OBJECT_0};
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, TranslateMessage, MSG, PM_REMOVE, QS_ALLINPUT, WM_QUIT};
+    let until = std::time::Instant::now() + most;
+    let mut quit = None;
+    // SAFETY: the handle is ours to close, and closed; the messages are
+    // this thread's own.
+    let ended = unsafe {
+        let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) else { return true };
+        let ended = loop {
+            let left = u32::try_from(until.saturating_duration_since(std::time::Instant::now()).as_millis()).unwrap_or(u32::MAX);
+            let woke = MsgWaitForMultipleObjects(Some(&[process]), false, left, QS_ALLINPUT);
+            if woke == WAIT_OBJECT_0 {
+                break true;
+            }
+            if woke != WAIT_EVENT(WAIT_OBJECT_0.0 + 1) || std::time::Instant::now() >= until {
+                break false;
+            }
+            let mut message = MSG::default();
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                if message.message == WM_QUIT {
+                    quit = Some(message.wParam.0 as i32);
+                    continue;
+                }
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        };
+        let _ = CloseHandle(process);
+        ended
+    };
+    if let Some(code) = quit {
+        unsafe { PostQuitMessage(code) };
+    }
+    ended
+}
+
+/// The process that started `pid`, as the system remembers it (for the
+/// trace: Windows' Task Manager puts the engine under SKANPro only if
+/// SKANPro is its parent and still runs).
+pub fn parent_of(pid: u32) -> Option<u32> {
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    // SAFETY: a snapshot of ours, read with a buffer of the size it asks
+    // for, and closed.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = None;
+        let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
+        while more {
+            if entry.th32ProcessID == pid {
+                found = Some(entry.th32ParentProcessID);
+                break;
+            }
+            more = Process32NextW(snapshot, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+        found
+    }
+}
+
 /// Waits, at most `most`, for the process `pid` to end (D-078). One that
 /// cannot be opened has ended already.
 pub fn wait_for_exit(pid: u32, most: std::time::Duration) {

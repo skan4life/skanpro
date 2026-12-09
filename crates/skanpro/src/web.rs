@@ -606,6 +606,11 @@ impl TabHost {
         }
     }
 
+    /// The engine's main process, where it is one of its own (Windows).
+    pub fn engine_pid(&self) -> Option<u32> {
+        self.maker.engine.browser_pid()
+    }
+
     /// The engine's version, once it runs.
     pub fn engine_version(&self) -> Option<String> {
         self.maker.engine.version()

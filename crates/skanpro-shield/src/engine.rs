@@ -77,6 +77,8 @@ pub struct Shield {
     engine: Engine,
     /// Problems met while building, for the diagnostics log.
     pub problems: Vec<String>,
+    /// What answers cookie boxes, from the data pack (D-143).
+    pub consent: Option<crate::consent::Consent>,
 }
 
 impl std::fmt::Debug for Shield {
@@ -118,7 +120,7 @@ impl Shield {
             Some(Err(e)) => problems.push(format!("the resource pack could not be read: {e}")),
             None => problems.push("no resource pack: nothing runs inside pages".to_string()),
         }
-        Self { engine, problems }
+        Self { engine, problems, consent: None }
     }
 
     /// May a page at `document` ask for `url`? Both are full addresses.

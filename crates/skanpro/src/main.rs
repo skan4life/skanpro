@@ -256,6 +256,10 @@ impl Args {
     }
 }
 
+/// How long a start waits at most for the engine of the SKANPro before it
+/// to end (D-144).
+const ENGINE_LEFT_WAIT: Duration = Duration::from_secs(5);
+
 fn main() {
     // Time is counted from when the system started the program, where it
     // says when that was; otherwise from here.
@@ -346,6 +350,12 @@ fn main() {
     if !platform::claim_profile(&name, &args.open) {
         trace::note("handed-over");
         return;
+    }
+    // The engine of the SKANPro that had this profile until a moment ago
+    // may still be on its way out (D-144).
+    let waited = update::wait_for_engine(&dirs.webview(), ENGINE_LEFT_WAIT);
+    if waited >= Duration::from_millis(50) {
+        trace::note(&format!("engine-left-over\t{}", waited.as_millis()));
     }
     // What an update left to do, before Shield reads its pack.
     if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)) {

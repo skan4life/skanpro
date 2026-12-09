@@ -2000,3 +2000,121 @@ tabs should be dragged to reorder and should have their sites' icons.
   beforehand which it is. The owner (11:58 Berlin): "Nếu không làm được thì
   thôi chứ đừng cố r sai nhé". Not turned on: downloads are as in 0.4.5.
   The measuring section is in the Windows smoke test of commit a29b86d.
+
+## D-140 Closing SKANPro ends everything, and the tabs of the last time wait behind "Reopen closed tab" (the owner's ask 17 of 2026-12-09; how, my call)
+
+- His words: "nếu tắt thì tắt hết luôn, tại sao mấy tab tôi mở, khi đóng
+  trình duyệt bật lên lại thì nó hiện lại? load rất lâu, nếu tắt thì tắt
+  hết không chạy ngầm làm chậm máy!"
+- The tabs: a start no longer brings back the tabs of the last time. They
+  go onto the stack of closed tabs (the one in front last), so Ctrl+Shift+T
+  and the menu's "Reopen closed tab" bring them back one by one. The switch
+  "Reopen my tabs at startup" (`reopen_tabs`, off) brings the old way back.
+  It is a new name: every saved settings file holds `restore_session: true`
+  (the default until 0.4.6), and a rename leaves that behind, so his
+  setting moves too without a migration step. A start after an update
+  still brings the tabs back (the person did not close anything).
+- The engine: WebView2's browser process outlives the last view for a
+  while, winding down. Closing now hides the window, writes what is open,
+  closes the views and waits (at most 5 s, the window's messages pumped)
+  until that process (`ICoreWebView2::BrowserProcessId`) has ended; only
+  then does SKANPro's own process end. Nothing of SKANPro is left running.
+- A start also waits for the engine of a SKANPro before it (D-144).
+
+## D-141 YouTube's dislike count goes beside the dislike button in sight, and comes back by itself (ask 16; my call)
+
+- His words: "bị lỗi hiện dislike hình như bật youtube lâu, càng lâu càng
+  lag, và lỗi không hiện dislike!"
+- Why it stopped showing: YouTube keeps the pages it has shown in the
+  document, hidden (the watch page of the video before, a short seen on
+  the way), each with a dislike button of its own. The count was written
+  into the first dislike button in the document: once a short had been
+  seen, that was the hidden short's, and the count never showed again
+  until a reload. It was also written only once per answer, so when
+  YouTube made its buttons anew the count was gone, and the class names it
+  copied were the ones YouTube used before 2025.
+- Now (`assets/scripts/page.js`): the button in sight, of the video shown
+  (`ytd-watch-flexy[video-id]`), with today's class names; the count of
+  the video before is cleared at once on the next one; every 1.5 s while
+  the page is in sight the count is put back where YouTube took it away,
+  and a question without an answer is asked again after 8 s, twice at
+  most. The thread that asks the service is started again if it ever
+  ended (`dislikes.rs`). The page says when the count is shown
+  (`dislikes-shown` in the journal).
+- The lag over hours: the page-side checks were measured as noise
+  (content.js's watch, the dislike part); what grew with time was the
+  history written on the app thread after every title change (D-142).
+
+## D-142 Files are written on a thread of their own (ask 16 and 18; my call)
+
+- His words for 16: "bị lỗi hiện dislike hình như bật youtube lâu, càng
+  lâu càng lag, và lỗi không hiện dislike!"
+- What grows with use: the history (up to 5000 pages, about 850 KB of
+  JSON) was written again two seconds after every title change, on the
+  thread that draws the window and hands the engine its requests, with a
+  flush to disk each time (`write_atomic`). Measured here: 1.8 ms median,
+  4.4 ms at most, on Linux; on Windows the flush and the virus scanner
+  make it more, and YouTube changes its title with every video.
+- Now the app thread only makes the bytes (`to_save()`); a writer thread
+  (`skanpro_core::writer`) writes them, the newest version of a file
+  replacing an older one still waiting, and closing waits until all is
+  written. Shield's count goes the same way. The Windows smoke test fills
+  a profile with a full history and reports both parts (`save-handed`,
+  `file-written`).
+
+## D-143 Cookie boxes are answered "accept all", by DuckDuckGo's autoconsent, brought into a page only when it shows a box's mark (ask 9: the owner's choice; how, my call)
+
+- His words: "vẫn còn bắt chấp nhận cookie rất khó chịu!" His choice on a
+  decision card (2026-12-09 16:15 Berlin): "Tự bấm Chấp nhận tất cả", on
+  every site, on by default. Not taken: answering "reject" (my
+  recommendation), leaving the boxes. Kept visible and undoable: the
+  switch "Answer cookie boxes: Accept all" (`shield.accept_cookies`, on)
+  whose hint says that SKANPro agrees in his name to tracking and
+  personalised ads.
+- What answers: DuckDuckGo's autoconsent 18.22.0 (MPL-2.0), which knows
+  about 1,800 kinds of box (1,811 with a way to accept) and what to press
+  in each; it is what DuckDuckGo's browsers ship, including the one on
+  WebView2. It goes into Shield's data pack (`consent/`, made by
+  `tools/shield-pack/consent.mjs` from the npm package, checksum pinned in
+  `AUTOCONSENT_REF`), never into the program. uBlock's cookie lists only
+  hide boxes, which is not what he chose; they stay as they are (off).
+- Measured in Chromium (Playwright) before choosing how: the engine with
+  all its rules in every page cost 10 to 16 ms before the page could start
+  and up to 3 s of the page's thread in 12 s on a page that keeps
+  changing (one look for 916 kinds of box: 34 ms on 2,000 elements, 355
+  ms on 10,000). Not acceptable in every page.
+- So it comes in only where a box is: Shield's own page script already
+  tells the app every id and class the page uses (for the lists' general
+  rules). A box's rule must find certain ids or classes; the app keeps
+  them in a map and looks the page's names up there (nothing more in the
+  page). When one matches, or the site has rules of its own (their address
+  patterns, tried only when a word of them is in the host), the app runs
+  the engine in the page with just those rules (210 KB, about 1 ms of
+  script). On the test page the box was answered 50 ms after.
+- Covered: 779 of the 910 rules for every site (the others look only at
+  attributes, text or script and would need the engine in every page),
+  889 rules for single sites, and the engine's own rules for OneTrust,
+  Cookiebot, consentmanager, TrustArc, Evidon, Klaro and Uniconsent. Not
+  covered yet: boxes that live in a frame of their own (Sourcepoint's,
+  TrustArc's frame); a page where Shield is paused or off.
+- The engine says what it did (`consent.found`, `consent.done`): that goes
+  into the journal and Shield's log only.
+
+## D-144 Task Manager shows SKANPro, not "WebView2 Manager", by never joining an engine that is winding down (ask 13; my call)
+
+- His words: "sao trong task manager mấy ứng dụng hay trình duyệt kia hiện
+  mà của tôi hiện webview vậy? sửa nhé!" His screenshot: "WebView2 Manager
+  (11)" with WebView2's icon, apart from SKANPro.
+- Task Manager groups a process under the program that started it.
+  WebView2 starts one browser process per profile folder and every
+  program that uses that folder joins it. A SKANPro started while the one
+  before is still winding down joins that one's browser process, whose
+  parent has ended: Task Manager then shows the engine as a group of its
+  own, "WebView2 Manager" (the same was reported for other programs on
+  WebView2, e.g. FAForever's client, PR 413).
+- So: closing waits for the engine to end (D-140), and a start waits until
+  the profile's `EBWebView\lockfile` can be removed (the engine of the
+  SKANPro before has let go), at most 5 s, traced as `engine-left-over`.
+  The engine's main process then always has this SKANPro as its parent;
+  the Windows smoke test checks the parent and takes a picture of Task
+  Manager.

@@ -52,6 +52,12 @@ impl Engine {
         done(crate::tasks::own_process().into_iter().collect());
     }
 
+    /// The engine's processes here are SKANPro's own children and end
+    /// with it: none to wait for.
+    pub fn browser_pid(&self) -> Option<u32> {
+        None
+    }
+
     /// (Only asked where extensions run.)
     pub fn version(&self) -> Option<String> {
         None
@@ -101,6 +107,12 @@ impl ViewState {
 /// How long ago the system started this program, where it says.
 pub fn process_age() -> Option<Duration> {
     None
+}
+
+/// The engine here has no main process of its own to wait for when
+/// SKANPro closes (D-140): it lives in SKANPro's.
+pub fn wait_for_engine(_pid: u32, _most: Duration) -> bool {
+    true
 }
 
 /// Waits, at most `most`, for the process `pid` to end (D-078). One that

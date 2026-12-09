@@ -1,7 +1,7 @@
 //! Platform-independent logic for SKANPro: settings, text catalogs, the
 //! address bar's parsing rules, the tab strip, what a click asks for, when a
 //! video goes into the mini player, when tabs out of sight nap or sleep, dock layout, spring physics, history, site icons,
-//! downloads and session files. Nothing here touches a window or a webview,
+//! downloads and session files, and the thread that writes them. Nothing here touches a window or a webview,
 //! so everything is unit-tested.
 
 pub mod clicks;
@@ -19,5 +19,6 @@ pub mod site_icons;
 pub mod spring;
 pub mod suggest;
 pub mod tabs;
+pub mod writer;
 
 pub use tabs::TabId;

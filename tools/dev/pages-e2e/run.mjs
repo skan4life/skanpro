@@ -46,9 +46,9 @@ const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 't
 function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null } = {}) {
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, reduce_motion: reduce,
-    search_engine: 'google', restore_session: true, sleep_tabs: true, discard_after_minutes: 30,
+    search_engine: 'google', reopen_tabs: false, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, youtube_dislikes: true,
-    shield: { enabled: true, youtube_guard: true, lists: {}, allowlist: [], diagnostics: false },
+    shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
   };
 }
@@ -374,6 +374,18 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: the shortcut for history is Chrome\'s', await page.locator('#shortcut-list .row', { hasText: STRINGS.vi['shortcut.history'] }).locator('kbd').textContent() === 'CtrlH');
   check('settings: a paused site has a button that looks like one', (await page.locator('#shield-paused-list .btn.small').count()) === 1);
   await page.screenshot({ path: path.join(out, 'settings-light.png') });
+
+  // The tabs of the last time (D-140) and cookie boxes (D-143).
+  const reopen = page.locator('[data-setting="reopen_tabs"]');
+  await reopen.scrollIntoViewIfNeeded();
+  check('settings: "Reopen my tabs at startup" is there, off, with its hint', !(await reopen.isChecked()) && (await page.locator('[data-i18n="settings.reopen_tabs.hint"]').textContent()).includes('Ctrl+Shift+T'));
+  await page.screenshot({ path: path.join(out, 'settings-tabs.png') });
+  const cookies = page.locator('[data-setting="shield.accept_cookies"]');
+  await cookies.scrollIntoViewIfNeeded();
+  check('settings: "Answer cookie boxes" is there, on, and says it agrees for the person', (await cookies.isChecked()) && (await page.locator('[data-i18n="settings.shield.accept_cookies.hint"]').textContent()).includes('quảng cáo'));
+  await page.locator('label.row', { has: cookies }).click();
+  check('settings: ... and turning it off asks for that', (await said()).some(m => m.t === 'settings.set' && m.key === 'shield.accept_cookies' && m.value === false));
+  await page.screenshot({ path: path.join(out, 'settings-cookies.png') });
 
   // Clearing browsing data.
   await page.locator('#privacy').scrollIntoViewIfNeeded();

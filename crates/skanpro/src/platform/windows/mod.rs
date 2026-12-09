@@ -18,7 +18,7 @@ pub use install::{
 };
 pub use menu::popup_menu;
 pub use overlay::Overlay;
-pub use procs::{main_frame_id, wait_for_exit};
+pub use procs::{main_frame_id, wait_for_engine, wait_for_exit};
 pub use single::{claim_profile, listen, stop_listening};
 
 use crate::keys::{self, Chord, Key};
@@ -89,6 +89,9 @@ pub struct Engine {
     workers: Rc<workers::Watch>,
     /// How many views have been made.
     views: Cell<u32>,
+    /// The engine's main process, once a view has said which it is (0
+    /// until then): SKANPro waits for it to end when it closes (D-140).
+    browser: Cell<u32>,
     /// The sites that may start sound by themselves, as origins.
     sound: Vec<String>,
     downloads: Rc<files::Downloads>,
@@ -107,6 +110,7 @@ impl Engine {
             incognito,
             workers: workers::Watch::new(worker_stopped),
             views: Cell::new(0),
+            browser: Cell::new(0),
             sound,
             downloads: files::Downloads::new(downloads),
         }
@@ -132,6 +136,11 @@ impl Engine {
                 None
             }
         }
+    }
+
+    /// The engine's main process, once a view has been made.
+    pub fn browser_pid(&self) -> Option<u32> {
+        Some(self.browser.get()).filter(|pid| *pid != 0)
     }
 
     /// The engine's version (`143.0.3650.75`), once it runs.
@@ -638,6 +647,17 @@ unsafe fn serve_pages(webview: &WebView) -> windows::core::Result<()> {
 pub fn webview_created(webview: &WebView, engine: &Engine, send: &Send, state: &Rc<ViewState>, on_frame: FrameHook) {
     let _ = engine.environment.set(webview.environment());
     engine.views.set(engine.views.get() + 1);
+    if engine.browser.get() == 0 {
+        let mut pid = 0u32;
+        if unsafe { webview.controller().CoreWebView2().and_then(|core| core.BrowserProcessId(&mut pid)) }.is_ok() && pid != 0 {
+            engine.browser.set(pid);
+            // Whose child it is says whether Windows counts it as SKANPro's
+            // (an engine left over by a SKANPro that has ended is nobody's).
+            if trace::on() {
+                trace::note(&format!("engine-process\t{pid}\t{}", procs::parent_of(pid).map_or(-1, i64::from)));
+            }
+        }
+    }
     state.number.set(engine.views.get());
     if trace::on() {
         trace::note(&format!("view\t{}", state.number.get()));

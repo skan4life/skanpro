@@ -17,3 +17,5 @@ base64 = "0.22"
 # certificate store and no extra megabytes (DECISIONS.md, D-020).
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
 native-tls = "0.2"
+# The address patterns of the cookie-box rules (D-143); adblock has it already.
+regex = "1"
