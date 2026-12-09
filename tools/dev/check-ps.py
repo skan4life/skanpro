@@ -5,7 +5,7 @@ under tools/ci are written here and run elsewhere.
 
     python3 tools/dev/check-ps.py tools/pc/try-on-pc.ps1 [more.ps1 ...]
 
-Four things, each of which has cost a run before:
+Five things, each of which has cost a run before:
 - brackets and quotes balance;
 - the file is plain ASCII (Windows PowerShell 5.1 reads a script without
   a mark at its start in the computer's own code page);
@@ -16,6 +16,9 @@ Four things, each of which has cost a run before:
   (a text) and `$script:notes` (a list) are one variable, and a function
   with a parameter `$touch` hides the script's `$Touch` from everything it
   calls. Both happened in one script (docs/TESTING.md, "Traps").
+- "$name:" inside a double-quoted string, which PowerShell reads as a
+  variable of the drive or scope "name" (and refuses the script when a
+  space follows): ${name}: is meant;
 - the JavaScript a script carries for pages (a here-string that begins
   with "(function") parses, as far as `node --check` can say; and if a
   file note-taker.js lies beside the script, the script's $NoteTaker is
@@ -323,6 +326,14 @@ def study(path):
             outside.setdefault(name, line_of(text, m.start()))
     for name, at in sorted(outside.items(), key=lambda x: x[1]):
         said.append((True, f"the script reads a variable (line {at}, ${name}) that it never sets"))
+
+    # "$name:" in a double-quoted string is a variable of the drive or scope
+    # "name", not $name and a colon: PowerShell refuses the whole script when
+    # a space follows (run 35 was lost to one). ${name}: says what is meant.
+    quoted = masked(text, kind, 'd')
+    for m in re.finditer(r'(?<!`)\$([A-Za-z_][A-Za-z0-9_]*):', quoted):
+        if m.group(1).lower() not in {'script', 'global', 'local', 'private', 'using', 'env', 'variable', 'function', 'alias'}:
+            said.append((True, f"line {line_of(text, m.start())}: \"${m.group(1)}:\" in a double-quoted string names a drive or scope; write ${{{m.group(1)}}}:"))
 
     # The JavaScript it carries.
     carried = {m.group(1): m.group(2) for m in re.finditer(r"^\$([A-Za-z_][A-Za-z0-9_]*) = @'\r?\n(.*?)\r?\n'@", text, re.S | re.M)}

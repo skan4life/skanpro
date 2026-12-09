@@ -2579,7 +2579,7 @@ foreach ($way in @("blank-1", "timer-1", "timer-2", "blank-2")) {
     Start-Sleep -Seconds 4
     $first = TabRect 0; $last = TabRect 3
     if (-not $first -or -not $last) {
-        Say "note: frames, $way: the dock's tiles could not be found (tabs: $(Tabs))"
+        Say "note: frames, ${way}: the dock's tiles could not be found (tabs: $(Tabs))"
         StopApp
         continue
     }
