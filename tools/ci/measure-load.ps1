@@ -334,6 +334,22 @@ function Again($s, $name, $url) {
     }
 }
 
+# What the browser takes after all that: every process's private working
+# set (Task Manager's "memory"), added up.
+function Memory($name, $rootId, $folder) {
+    $sizes = @{}
+    foreach ($row in @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -ErrorAction Ignore)) { $sizes[[int]$row.IDProcess] = [double]$row.WorkingSetPrivate }
+    $family = @(Family $rootId $folder)
+    $sum = 0.0; $renderers = 0
+    foreach ($p in $family) {
+        if ($sizes.ContainsKey([int]$p.ProcessId)) { $sum += $sizes[[int]$p.ProcessId] }
+        if ($p.CommandLine -match '--type=renderer') { $renderers++ }
+    }
+    $mb = [math]::Round($sum / 1MB, 1)
+    Say "  memory after the loads: $mb MB in $($family.Count) processes ($renderers renderers)"
+    $script:memory += [pscustomobject]@{ Browser = $name; MB = $mb; Processes = $family.Count; Renderers = $renderers }
+}
+
 # ----- 4. a pinned page of the site in front (D-200) -----
 # When the page in front ($s) is at $want and has stood still for half a
 # second: the time of its last change since $from (ms since 1970), or a
@@ -369,8 +385,8 @@ function Pinned($s, $name, $label, $from, $pin) {
 }
 
 # ----- one browser -----
-$script:loads = @(); $script:backs = @(); $script:pins = @()
-function Run($name, $port) {
+$script:loads = @(); $script:backs = @(); $script:pins = @(); $script:memory = @(); $script:page = $null
+function Run($name, $port, $at) {
     $kind = ($name -split "\+")[0]
     $withExtra = $name.EndsWith("+x")
     $folder = Join-Path $env:RUNNER_TEMP ("l-" + $kind + "-" + [guid]::NewGuid().ToString("N").Substring(0, 6))
@@ -382,7 +398,7 @@ function Run($name, $port) {
         "skanpro" {
             $exe = $skanpro
             $switches = "--remote-debugging-port=$port$(if ($withExtra) { " $Extra" })"
-            $arguments = @("--data-dir", "`"$folder`"", "--window-size", "1000x660", "--no-updates", "--trace", "`"$(Join-Path $PWD "out\load-$($name -replace '\+', '-').trace")`"", $start)
+            $arguments = @("--data-dir", "`"$folder`"", "--window-size", "1000x660", "--no-updates", "--trace", "`"$(Join-Path $PWD "out\load-$at-$($name -replace '\+', '-').trace")`"", $start)
             $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $switches
             if ($admin) {
                 if (-not (Test-Path $EnginePolicy)) { New-Item -Path $EnginePolicy -Force | Out-Null }
@@ -411,7 +427,7 @@ function Run($name, $port) {
     Say ""
     Say "$name (port $port)"
     Clear-DnsClientCache -ErrorAction Ignore
-    $launched = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -RedirectStandardError "out\load-$($kind).stderr.txt" -RedirectStandardOutput "out\load-$($kind).stdout.txt"
+    $launched = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -RedirectStandardError "out\load-$at-$($kind).stderr.txt" -RedirectStandardOutput "out\load-$at-$($kind).stdout.txt"
     $up = WaitFor 30 { @(Targets $port | Where-Object { $_.type -eq "page" -and $_.url -like "$local/*" }).Count -gt 0 }
     Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction Ignore
     if ($told) { Remove-ItemProperty -Path $EnginePolicy -Name "skanpro.exe" -ErrorAction Ignore }
@@ -422,7 +438,17 @@ function Run($name, $port) {
         Stop-Family $launched.Id $folder
         return
     }
-    $page = Targets $port | Where-Object { $_.type -eq "page" -and $_.url -like "$local/*" } | Select-Object -First 1
+    $page = $null
+    [void](WaitFor 10 {
+        $script:page = Targets $port | Where-Object { $_.type -eq "page" -and $_.url -like "$local/*" -and $_.webSocketDebuggerUrl } | Select-Object -First 1
+        $null -ne $script:page
+    })
+    $page = $script:page
+    if (-not $page) {
+        Say "  no page to connect to (still running: $(-not $launched.HasExited)); the engine lists: $(@(Targets $port | ForEach-Object { "$($_.type) $($_.url) socket=$([bool]$_.webSocketDebuggerUrl)" }) -join '; ')"
+        Stop-Family $launched.Id $folder
+        return
+    }
     $s = $null
     try {
         $s = Open $page.webSocketDebuggerUrl
@@ -438,8 +464,9 @@ function Run($name, $port) {
             }
             foreach ($url in $siteList) { Load $s $name $round $url }
         }
-        BackWiki $s $name
         foreach ($url in @("https://www.youtube.com/", "https://github.com/microsoft/WebView2Feedback")) { Again $s $name $url }
+        Start-Sleep -Seconds 3
+        Memory $name $launched.Id $folder
         Pinned $s $name "youtube" "https://www.youtube.com/@YouTube" "https://www.youtube.com/"
         Pinned $s $name "github" "https://github.com/microsoft/WebView2Feedback/issues" "https://github.com/microsoft/WebView2Feedback"
         Pinned $s $name "wikipedia" "https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i" "https://vi.wikipedia.org/wiki/Trang_Ch%C3%ADnh"
@@ -456,7 +483,7 @@ function Run($name, $port) {
 $port = 9500
 foreach ($name in @($Browsers -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
     $port++
-    Run $name $port
+    Run $name $port ($port - 9500)
 }
 Stop-Process -Id $www.Id -Force -ErrorAction Ignore
 
@@ -505,6 +532,9 @@ $againTable = foreach ($group in ($script:loads | Where-Object { $_.Round -eq "a
     }
 }
 Say (($againTable | Sort-Object Site, Browser | Format-Table -AutoSize | Out-String).TrimEnd())
+Say ""
+Say "Memory after the loads (MB, private working set of every process):"
+Say (($script:memory | Format-Table -AutoSize | Out-String).TrimEnd())
 Say ""
 Say "A pinned page of the site in front: loading its address beside the page's own link (ms until the page stands still, medians):"
 $pinTable = foreach ($group in ($script:pins | Group-Object Site, Browser)) {
