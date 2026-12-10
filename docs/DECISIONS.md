@@ -2992,8 +2992,9 @@ tabs should be dragged to reorder and should have their sites' icons.
 ## D-162 A tab dragged in the dock can never stay stuck to the pointer (accepted, my call; the owner, 2026-12-09: "cái dockbar khi kéo qua kéo lại tầm 2 lần là nó không nảy nữa sửa đi ... xong còn dính vô chuột nữa!")
 
 - Under Xvfb six drags back and forth all landed (xdotool): what sticks
-  is in the Windows path. Four ways a press could outlive its release, or
-  a tile its press, were found and closed:
+  is in the Windows path. Five ways a press could outlive its release, a
+  tile its press, or a tile go where it was not let go, were found and
+  closed:
   - The release can go to another window: the floating dock is a layered
     window that never takes the focus (D-064), and Windows gives the
     mouse's capture only to the foreground thread's windows (SetCapture,
@@ -3017,6 +3018,12 @@ tabs should be dragged to reorder and should have their sites' icons.
   - The tile's centre was clamped to the pill, so the last place could
     never be reached (the clamped centre equals the last tile's centre).
     The place is now judged by the pointer, unclamped.
+  - Picked up, the tab in front folds into a tile and the pill closes up
+    around it (about 40 px). Its place was judged against the pill where
+    it was on its way, so a quick pull moved the tab a place it was not
+    over (Windows run 83: one to the right on a 16 px pull). The place is
+    now judged against where the pill is going; the tile is still drawn
+    under the pointer.
 - The feel the owner asks for (pressable, bouncy): a picked-up tile lifts
   with a little jump and a soft shadow under it; let go, it settles into
   its place with a landing bounce. Reduce-motion keeps neither jump.

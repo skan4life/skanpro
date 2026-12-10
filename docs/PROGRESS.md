@@ -477,7 +477,7 @@ minutes; those runs are not counted here.
   that went to another window, found by the button's state; the dock
   tucked from under a press; the tile drifting from the pointer; the last
   place out of reach), with a lift and a landing bounce. RESEARCH 21.
-- Tests: `cargo test --workspace` (core 200, app 202, UI 60, Shield 45,
+- Tests: `cargo test --workspace` (core 200, app 202, UI 61, Shield 45,
   media 16 + 5), clippy clean on Linux, Windows and macOS, pages-e2e (the
   two eye checks "the eyes open again" and "the pointer wakes them" fail
   as on 1d93f67, not this work), smoke-linux 94 of 94. The Windows smoke
@@ -489,6 +489,12 @@ minutes; those runs are not counted here.
   tile on pickup (each landed a place off, one way). The app now traces
   `dock-held` once the others rest while a tab is held, and the test aims
   by it. No `press-lost` in any of the run's traces.
+- Run 83 (48436759083 at 5041f10): 510 passed, 2 failed. The test let go
+  on the middle of a tile, which keeps the place before (it now lets go
+  half a place past); and in one of three drags a REAL fault: picking up
+  the tab in front moved it a place right, judged against the pill while
+  it closed up (fixed, D-162's fifth point, with a unit test that fails
+  without it).
 
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
 - Merged into this branch, with every check run on the whole: the new tab

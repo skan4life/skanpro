@@ -2189,6 +2189,17 @@ video each at hd1080, a sample a minute.
   found the last fault itself: the tab never reached the last place
   (the clamped centre of the dragged tile equals the last tile's centre,
   and `<` never passes). Fixed by judging the pointer's place unclamped.
+- Windows run 83 (the system's own mouse, 25 ms between moves): picking
+  up the tab in front with a 16 px pull moved it one place right in one
+  drag of three. Picked up, it folds from its chip (110 to 114 px) into a
+  36 px tile and the pill closes up by half the difference; the place was
+  judged against the pill's position on the way there, so for a frame or
+  two the tab counted as about 37 px further right than it was drawn. The
+  unit test `picking_up_the_tab_in_front_moves_it_nowhere` (eight moves
+  before a frame comes, as a mouse sends them) fails without the fix.
+- A tab takes the next place once its middle passes the middle of the
+  tile there (strictly): letting go on that middle keeps the place before
+  (run 83's test aimed there and stayed a place short).
 
 ### 21.3 How many pins fit
 - A chip is 30 px with 2 px between (32 per pin). In a 1100 px window the

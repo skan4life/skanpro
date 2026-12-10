@@ -1922,7 +1922,7 @@ function DockSaid { "the app: $((Lines 'dock-drag') -join '; ') | lost: $((Lines
 # and the pill closes up (run 73 aimed at where the tiles had been and let
 # go a place off): so first a short pull to pick it up, then, once the
 # others stand still in their places ("dock-held", the held tile null),
-# on to the middle of the place it should go to.
+# on to the place it should go to.
 function DragTab([int]$from, [int]$to, $shot = "") {
     $a = TabRect $from
     if (-not $a) { Say "note: the tabs never came to rest in the dock ($(Last 'dock'))"; return }
@@ -1937,7 +1937,10 @@ function DragTab([int]$from, [int]$to, $shot = "") {
     $places = (Last "dock-held") | ConvertFrom-Json
     $b = if ($places) { $places[$to] } else { $null }
     if (-not $b) { Say "note: no place $to while a tab was held (the app last said: $(Last 'dock-held'))"; [Native]::Up(); return }
-    $end = ToScreen ($b[0] + $b[2] / 2) ($b[1] + $b[3] / 2)
+    # A tab takes a place once its middle has passed the middle of the
+    # tile there: so half a place past that (run 83 let go on the middle
+    # itself and stayed a place short).
+    $end = ToScreen ($b[0] + $b[2] / 2 + $way * ($b[2] / 2 + 3)) ($b[1] + $b[3] / 2)
     $now = @(($start[0] + $way * 16), $start[1])
     foreach ($i in 1..16) { [Native]::MoveTo($now[0] + [int](($end[0] - $now[0]) * $i / 16), $now[1] + [int](($end[1] - $now[1]) * $i / 16)); Start-Sleep -Milliseconds 25 }
     Start-Sleep -Milliseconds 150

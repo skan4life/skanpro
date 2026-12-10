@@ -205,7 +205,12 @@ impl Dock {
         let w = t.w.target;
         let x = at - origin - grab;
         t.x.jump(x.clamp(0.0, (content - w).max(0.0)));
-        Some((id, x + w / 2.0))
+        // Its place is judged where the pill is going, not where it is on
+        // the way: picked up, the tab in front folds and the pill closes
+        // up, and judged against the pill on its way the tab jumped a
+        // place it was not over (Windows run 83).
+        let settled = self.pill_x.target + self.metrics.pad - self.scroll.target;
+        Some((id, at - settled - grab + w / 2.0))
     }
 
     /// How far the pill has gone down: all the way below the strip, shadow
@@ -977,6 +982,31 @@ mod tests {
         let a = d.dock.pointer_up(Button::Left, x, y);
         d.apply(a);
         d.settle();
+        assert!(d.in_order());
+    }
+
+    /// Picked up, the tab in front folds into a tile and the pill closes up
+    /// around it; a short pull does not move it a place while the pill is
+    /// on its way (Windows run 83: it jumped one to the right).
+    #[test]
+    fn picking_up_the_tab_in_front_moves_it_nowhere() {
+        let mut d = Driven::new(4);
+        let (x0, y) = d.centre(1);
+        let a = d.dock.pointer_down(Button::Left, x0, y);
+        d.apply(a);
+        // Quicker than frames come, as a mouse's moves do.
+        for i in 1..=8 {
+            let a = d.dock.pointer_move(x0 + 2.0 * i as f32, y);
+            d.apply(a);
+        }
+        d.frames(60);
+        let a = d.dock.pointer_move(x0 + 16.0, y);
+        d.apply(a);
+        assert!(!d.said.iter().any(|a| matches!(a, UiAction::MoveTab(..))), "{:?}", d.said);
+        let a = d.dock.pointer_up(Button::Left, x0 + 16.0, y);
+        d.apply(a);
+        d.settle();
+        assert_eq!(d.tabs[0].id, TabId(1));
         assert!(d.in_order());
     }
 

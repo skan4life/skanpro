@@ -1180,6 +1180,7 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
 ## Dragging tabs in the dock (D-162)
 - Unit tests in `dockbar`: `a_tab_dragged_back_and_forth_lands_every_time`
   (six drags, each lands where it is let go, the tiles at rest after),
+  `picking_up_the_tab_in_front_moves_it_nowhere`,
   `a_dragged_tile_stays_under_the_pointer_while_the_pill_moves`,
   `the_dock_does_not_tuck_away_from_under_a_press`.
 - The Windows smoke test, after the pins part: four tabs, the first
@@ -1193,7 +1194,8 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   drop), `dock-held [...]` (while a tab is held and the others have come
   to rest: every tile in the tabs' order, the held one `null`; the smoke
   test aims at a place by it, since the tab in front folds into a tile
-  when picked up and the pill closes up), `press-lost Left|Right|Middle` (the system said the button was up
+  when picked up and the pill closes up, and lets go half a place past
+  the middle of the tile it is to take the place of), `press-lost Left|Right|Middle` (the system said the button was up
   for 150 ms while the shell still held its press: the release went to
   another window; the app ended the press itself), `dock-tuck held WHY`
   (a page asked the dock away while a tab was held: not done).
