@@ -2950,6 +2950,105 @@ tabs should be dragged to reorder and should have their sites' icons.
   checks that with the switch off the box stays. Windows only for now (the
   frames of a page are not reachable in wry on Linux and macOS).
 
+## D-150 The eyes feel what is typed: the mood is read in Rust, in the answer the box already gets (accepted, owner asked; how, my call)
+
+- The owner (2026-12-09 23:40 Berlin): "khi gõ gì đó sẽ có hiệu ứng dễ
+  thương, hoặc tức giận, đáng ghét, vui vẻ, buồn, khóc... thêm nhiều lên",
+  "viết bằng rust và cực kì nhẹ không tốn gì hết", "vì có mỗi 2 con mắt
+  nên biểu cảm đồ mới khó, làm sao biểu hiện tốt nhất".
+- Where: `skanpro_core::mascot::mood_of(text) -> Option<Mood>`. The new
+  tab page already sends every change of its box (`newtab.query`) and the
+  app already answers with its rows (`__skanproSuggest`); the mood goes in
+  that same answer (`mood`), so it costs no message of its own and the
+  text never leaves the computer for it. About 15 µs a text (release
+  build; a test keeps it under a bound). Nothing runs for it when nothing
+  is typed.
+- 20 moods: happy, laugh, love, cute, shy, wink, excited, yummy, proud,
+  surprised, scared, nervous, sad, cry, annoyed, angry, curious, confused,
+  sleepy, dizzy. A lexicon of about 530 Vietnamese and English words and
+  phrases and about 150 typed faces and emoji (`:)`, `T_T`, `^^`, `>:(`,
+  `😂`...). Other browsers' names make the eyes annoyed, "skanpro" proud.
+- How a word is matched: typed without marks it matches every marked form
+  ("yeu" is "yêu"); typed with marks it must be those marks ("bún" is not
+  "bùn"); a short marked word (3 letters or fewer) only with its own marks
+  unless listed with `~`, and `=` keeps a word exact ("cơm"). Letters held
+  down count once ("yeuuuu"). Marks typed as separate characters count as
+  bare letters. Addresses (a dot, a slash, `@`) have no mood. A negation
+  before turns it around ("không vui" is sad), a swear word after only
+  makes it stronger ("vui vl" stays happy). The last thing said wins; on a
+  tie, the longer. Beyond words: "hahaha"/"kkk" laugh, "huhu" cry, letters
+  struck at random dizzy, "!!" surprised, "??" confused, a lone question
+  curious, SHOUTING surprised.
+- On the page a face shows once the typing has paused 320 ms and goes 120
+  ms after the word does, so faces do not flicker letter by letter; each
+  holds about 3 s (crying 4.4 s).
+- Two eyes have to say it all, so each face is built from parts that read
+  at a glance (UI.md): lids (height, a tilt inward or outward, the lower
+  lid's smile), brows that only show when they have something to say, the
+  pupils' size and shape (heart, star, spiral, ✕), blush, tears, and small
+  marks around (the anger mark, a sweat drop, hearts, sparkles, "!", "?",
+  "z"). Sunglasses for proud.
+- Setting `eyes_feelings` (on), under `eyes_lively`, with an info dot: off,
+  the eyes still look and blink but take no mood from typing. Off with
+  `eyes_lively` off too; the row is greyed then.
+- Not taken: matching in the page (the owner asked for Rust, and the page
+  would carry the lexicon); a model of any kind (no AI, and none is
+  needed for words and faces).
+
+## D-151 Every logo on our pages has the living eyes; they sleep after 5 minutes and wake only when pressed; pressed too often, a pirate's patch (accepted, owner asked; how, my call)
+
+- The owner: "mấy cái chỗ nào có logo thì cho nó cự động giống như tab
+  mới á"; "mở tab mới mà không nhập gì để lâu tầm 5p thì nó sẽ ngủ quay
+  lại đánh nó mới thức còn không thì không thức"; "đánh nhìu quá thì nó
+  sẽ bị đui mắt, đui một bên mang bịt mắt cướp biển"; "thêm nhiều cái vô
+  tấu hài vô".
+- `assets/pages/eyes.js` (served at `/eyes.js`) builds the logo in layers
+  from the two pictures the new tab page used (glasses, pupils) for every
+  `svg[data-logo]` of a page: the new tab page's (188 px), the settings
+  page's corner and its About row and live preview (small ones get no
+  marks around), the installer's header. One shared frame loop, run only
+  while something moves; slow marks (z, drool, sweat) at about 30 frames
+  a second; nothing while the page is out of sight; nothing moves at all
+  with less motion or `eyes_lively` off (they rest as drawn).
+- Sleep replaces D-132's: drowsy after 3 minutes with nothing done (lids
+  half down, slow blinks), asleep after 5 (shut, a few "z"s for 30 s, then
+  one still "z"). Asleep, the pointer and typing only make them stir (a
+  "z", one eye peeks for a second while typing); a press wakes them,
+  startled, then a grumpy look, then awake. A tab left in the background 5
+  minutes comes back asleep. Lids a little lower at night (23 to 5 h).
+- Pressed: each press winces the lens pressed ("><"); hurt adds up and
+  eases one press every 2.5 s. Four presses in 1.4 s: dizzy. Hurt 6: a
+  cross "ouch"; 9: angry (brows down, the anger mark); 12: the eye pressed
+  most sees ✕ and a pirate's patch drops onto it for 40 s, with a strap;
+  it lifts for a peek near the end. Patched, they have learned: they duck
+  each press; five more and they are knocked out for a moment.
+- Comedy, hidden for those who find it: held still 0.9 s it is hugged and
+  blushes; two quick turns round it, dizzy; rubbed back and forth, it
+  laughs; the pointer resting on it 3 s, shy; a double click, sunglasses;
+  pulled, it stretches and springs back; the Konami code on the new tab
+  page, proud with sunglasses; hats on Christmas (24 to 26 Dec), the new
+  year (31 Dec, 1 Jan) and Tết (eve to the fourth day). Elsewhere the
+  logos answer the page: a settings search with nothing found, confused;
+  looking for an update nervous, up to date happy, an update ready
+  excited, failed sad; the installer nervous while it works, excited when
+  done, sad if it failed; sad on the uninstall page and crying while and
+  after it goes.
+- `eyes_lively` now says it covers every logo and the sleep (words in
+  en and vi).
+
+## D-152 The About text says what SKANPro stands on: as light as it can be, never at the cost of quality (accepted, owner asked)
+
+- The owner: About should say SKANPro is optimised as far as it goes and
+  keeps the best quality, both together; confident, logical, pleasant.
+- The About row: the living logo, the name and version, a one-line motto
+  ("Tối ưu đến tận cùng, chất lượng ở mức cao nhất.") and a short
+  paragraph (`settings.about.story`): built on one principle, as light as
+  possible without trading quality away; its frame in Rust and nothing
+  running in the background, so the computer's strength goes to the page
+  being looked at, shown whole at the best quality the computer allows;
+  "tối ưu không phải để bớt đi, mà để làm tốt hơn". Nothing in it that
+  SKANPro does not do (it makes no claim about speed against others).
+
 ## D-170 Ctrl+H and the menu's History line open a small history panel beside the top bar, not a tab (owner's ask, 2026-12-09 batch 2; how, my call)
 
 - His words: Ctrl+J opened a new tab and he wants it "nhỏ kế bên giống

@@ -546,6 +546,37 @@ minutes; those runs are not counted here.
   the playing video up by itself, back with its tab, off again, a
   message without the key refused; shots 21f to 21h).
 
+### 2026-12-09 (eyes thread, batch 2: faces from typing, every logo alive, About; branch `claude/project-thread-4q0pzm`)
+- His asks of 23:40 Berlin: many more faces and jokes for the eyes, a
+  pirate's patch when hit too much, faces from what is typed (in Rust,
+  costing nothing), asleep after about 5 minutes and woken only by a
+  press, every logo alive like the new tab page's, the About text.
+- D-150: `skanpro_core::mascot::mood_of` reads one of 20 moods from the
+  box's text (about 530 words and phrases in Vietnamese and English, with
+  and without marks; about 150 typed faces and emoji; negation, swearing,
+  "hahaha", "huhu", mashing, "!!", "??", shouting); sent in the answer
+  the box already gets. 1.5 to 3.6 µs a short text. New setting
+  `eyes_feelings` (on) with its info dot.
+- D-151: `assets/pages/eyes.js` (`/eyes.js`) makes every `svg[data-logo]`
+  living: the new tab page, the settings' corner, About and preview, the
+  installer. Faces from lids, brows, pupil shapes, blush, tears and small
+  marks (UI.md). Drowsy at 3 minutes, asleep at 5, only a press wakes
+  them (D-132's 45 s and 2 minutes are gone). Hurt ladder to a pirate's
+  patch for 40 s; hidden jokes (hug, swirl, tickle, rest, Konami, hats on
+  Christmas, new year and Tết); settings and installer logos answer what
+  happens there. Same cost as the eyes before (RESEARCH 20.2).
+- D-152: About has the living logo, a motto and a short paragraph.
+- Checks: `cargo test --workspace` passed; clippy clean on Linux, Windows
+  (gnu) and macOS; pages-e2e all passed (new checks in TESTING.md).
+  Windows run 48432157419 at 8ac23b3: 499 of 499 passed; the logos are
+  alive on the new tab page, in the settings (corner and preview) and in
+  the installer (its pictures 01b, 40, 41, 64). Since then page-only
+  commits (a new face takes the sleepy "z"s away, pages-e2e at noon),
+  checked by pages-e2e.
+  The logo is on three of our pages (new tab, settings, installer), all
+  alive now; the shell itself draws no logo, and the program's icon
+  stays a picture.
+
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
 - Merged into this branch, with every check run on the whole: the new tab
   page (ojcs07 to 530d037: D-130..D-133), saved passwords (dq1v44 to

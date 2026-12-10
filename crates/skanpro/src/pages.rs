@@ -29,14 +29,16 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/setup" => (HTML, include_bytes!("../../../assets/pages/setup.html")),
         "/pages.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/pages.css")),
         "/pages.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/pages.js")),
+        // The logo's eyes, on every page that shows the logo (D-151).
+        "/eyes.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/eyes.js")),
         // The passwords page's own part (D-110).
         "/passwords.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/passwords.js")),
         "/passwords.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/passwords.css")),
         // The feedback corner's own part (D-190).
         "/feedback.js" => ("text/javascript; charset=utf-8", include_bytes!("../../../assets/pages/feedback.js")),
         "/feedback.css" => ("text/css; charset=utf-8", include_bytes!("../../../assets/pages/feedback.css")),
-        // The logo (tools/icon/make.py): whole, and in the two layers of the
-        // new tab page's moving eyes.
+        // The logo (tools/icon/make.py): whole, and in the two layers of its
+        // moving eyes (eyes.js).
         "/logo.webp" => (WEBP, include_bytes!("../../../assets/pages/logo.webp")),
         "/logo-lens.webp" => (WEBP, include_bytes!("../../../assets/pages/logo-lens.webp")),
         "/logo-pupils.webp" => (WEBP, include_bytes!("../../../assets/pages/logo-pupils.webp")),
@@ -88,16 +90,24 @@ mod tests {
         assert_eq!(get("/nope").status(), StatusCode::NOT_FOUND);
     }
 
-    /// Every address the new tab page asks for is one this handler answers.
+    /// Every address the pages with the logo ask for, and the eyes they
+    /// build it with, is one this handler answers.
     #[test]
-    fn the_new_tab_page_finds_its_pictures() {
-        let page = get("/newtab");
-        let page = std::str::from_utf8(page.body()).unwrap();
-        for part in page.split("href=\"").skip(1) {
-            let address = &part[..part.find('"').unwrap()];
-            if address.starts_with('/') {
-                assert_eq!(get(address).status(), StatusCode::OK, "{address}");
+    fn the_pages_with_the_logo_find_their_pictures_and_scripts() {
+        for name in ["/newtab", "/settings", "/setup", "/eyes.js"] {
+            let page = get(name);
+            let page = std::str::from_utf8(page.body()).unwrap();
+            let mut seen = 0;
+            for attribute in ["href=\"", "src=\""] {
+                for part in page.split(attribute).skip(1) {
+                    let address = &part[..part.find('"').unwrap()];
+                    if address.starts_with('/') {
+                        assert_eq!(get(address).status(), StatusCode::OK, "{name}: {address}");
+                        seen += 1;
+                    }
+                }
             }
+            assert!(seen >= 2, "{name}");
         }
     }
 

@@ -936,6 +936,28 @@ Windows only (the engines of the Mac and Linux do not run them).
   `newtab-pick I`, `site-icon-look NAMED PICKED manifest|-`,
   `site-icon WxH|none`. Counts only: never what was typed.
 
+## The eyes' faces and the living logos (D-150 to D-152)
+- `cargo test -p skanpro-core mascot`: words with and without marks, a
+  marked word only with its own marks, addresses, the last thing said
+  wins, negation, swearing after a mood, typed faces and emoji, mashing,
+  questions and shouting, plain searches with none, every listed word
+  finds its own mood, combining marks, and the time it takes.
+- `tools/dev/pages-e2e.sh`: a typed mood shows after the pause and goes
+  with the word (`__skanproSuggest` with `mood`), a picture of each of the
+  20 faces (`face-<mood>.png`); on a clock of the test's own: awake at a
+  minute, drowsy at 3, asleep at 5, the pointer and typing do not wake
+  them (one eye peeks), a press does (startled), 5 minutes in the
+  background comes back asleep; hugged, swirled (dizzy), tickled (laugh);
+  pressed often: cross, angry, then the patch on the side pressed most,
+  ducking presses, the patch off after 40 s; the day's hats (Tết by
+  Vietnam's calendar, 2030 included); the settings page builds its three
+  logos, the corner one looks and blinks, About's motto and story, happy
+  at "up to date"; `eyes_feelings` row with its dot, greyed with
+  `eyes_lively` off. Lid checks take the most open of a few looks: awake
+  eyes blink at random.
+- `node tools/dev/eyes-cost.mjs [pages folder]`: frames and script time
+  still, with the pointer moving, during and after a face; give it an
+  older `assets/pages` (from `git archive`) to compare (RESEARCH 20.2).
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and

@@ -262,6 +262,32 @@ springs: pupils 170/17, lids 900/38 (upper) and 420/28 (lower), the body
 edge with a lash line. Nothing moves with less motion or `eyes_lively`
 off, and the cursor no longer says they can be pulled.
 
+## The eyes' faces, on every logo (D-150, D-151)
+Two eyes have to say everything, so a face is a few strong parts, never
+many small ones, and every face is a pose the springs move to (no frames
+drawn by hand):
+- Lids: how far down (0 open to 1 shut), the upper ones tipped toward
+  the middle (cross) or away (sad, worried), the lower ones up for a
+  smile (happy, laugh, yummy). Wink: one shut, the other smiling.
+- Brows (`#D8424A`, the glasses' red, darker): hidden at rest, they come
+  only with a face that needs them: up for surprise, tipped in for anger,
+  out for sadness, one higher for curious.
+- Pupils: size (small with fear, big and shiny when cute), or a shape in
+  their place: heart (love), star (excited), spiral (dizzy), ✕ (struck).
+- Around: blush under the lenses (shy, love, cute, hugged), tears down
+  the cheeks (sad: one; crying: two from each eye, with sobbing), the
+  anger mark top right, a sweat drop (nervous, scared), drool (yummy),
+  hearts up (love), sparkles (excited), "!" and "?" over the glasses, "z"
+  (asleep), sunglasses (proud, incognito, a double click), the pirate's
+  patch with its strap, a hat on Christmas, the new year and Tết (mai
+  flowers). Small logos (the settings' corner, the preview) leave the
+  marks around out.
+- The body: hops (excited, happy), trembles (scared, struck), sways
+  (sleepy), sobs, squashes when it lands; pulled it stretches like rubber
+  (30 px at 188 px wide, as far for its size).
+- Each face holds about 3 s and then eases back; a new face clears the
+  old one's marks first.
+
 ## Type
 System UI font (Segoe UI on Windows, SF on macOS). 13 px in the address pill,
 12 px in dock chips, 11 px for the Shield count. Weights 400 and 600 only.

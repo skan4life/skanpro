@@ -2153,6 +2153,62 @@ video each at hd1080, a sample a minute.
   the attached worker runs only while the site is open and costs nothing
   after; nothing to do about it.
 
+## 20. The eyes' faces and every living logo: what they cost (D-150 to D-152, 2026-12-09, eyes thread)
+
+### 20.1 Reading a mood from what is typed, in Rust
+- `skanpro_core::mascot::mood_of`, release build, measured in its own
+  test with `Instant` (this container, 2026-12-09): a short search with no
+  mood ("thời tiết hà nội hôm nay") 3.6 µs, a short one with a mood ("chán
+  quá đi") 1.5 µs, a 540-character text 132 µs (the text is cut at 512
+  characters). The first version looked at the text once per face (about
+  150 of them): 25 µs and 540 µs; the faces are now kept by their first
+  sign and the text is looked at once.
+- What it rides on: the answer to `newtab.query` the app sends anyway, so
+  no message of its own; one `Option<&str>` more in that JSON.
+- Vietnamese typed without marks is the common case (people type fast);
+  marks typed as separate combining characters (U+0300 to U+036F, some
+  keyboards) are compared as bare letters. Short marked words are
+  ambiguous without their marks ("an" an toàn / ăn, "so" so sánh / sợ,
+  "com" .com / cơm), so they match bare only when listed as safe (`~`).
+
+### 20.2 The page side, measured in Chromium (Playwright + DevTools)
+`tools/dev/eyes-cost.mjs` (new tab page, 1280 x 760, frames counted
+through `requestAnimationFrame`, `Performance.getMetrics` script and task
+time). The eyes before this work (1d93f67's pages) against these, two
+runs each; the spread is the eyes' random blinks:
+
+| | before | now |
+|---|---|---|
+| still, 12 s: frames a second | 3.5 to 4.8 | 3.7 to 7.8 |
+| still: script ms a second | 0.70 to 1.10 | 0.64 to 1.67 |
+| pointer moving, 3 s: frames a second | 100 | 100 |
+| pointer moving: script ms a second | 18.7 to 20.6 | 19.2 to 23.0 |
+| a face playing (crying, 3 s) | (none) | 60 frames, 15 to 17 ms/s |
+| after the face, 6 s | (none) | 3.5 to 9.7 frames, 0.6 to 1.8 ms/s |
+| page script memory | 1.62 to 1.65 MB | 1.17 to 1.30 MB |
+| DOM nodes | 187 | 196 |
+
+- About 0.2 ms of script a frame either way. What it took to get there:
+  each drawn value is written only when it changed (a style write costs a
+  style pass even unchanged), the reduce-motion query is made once (it was
+  asked on every pointer move: as much time as the drawing), one timer
+  while the pointer rests on the logo (it was set again on every move),
+  one size read per move. The frames while still are blinks (every 2.6 to
+  6.8 s, 10 to 20 frames each), and, after 12 s alone, now and then a look
+  about.
+- Nothing runs while nothing moves, while the page is out of sight, or
+  with less motion or lively eyes off; a sleeping logo stops after its
+  "z"s (30 s).
+
+### 20.3 Tết by Vietnam's calendar
+- The hat's Tết dates (2027 to 2036) are computed with Hồ Ngọc Đức's
+  lunar calendar algorithm at UTC+7, the one Vietnam's calendars use
+  (https://www.informatik.uni-leipzig.de/~duc/amlich/), and checked
+  against UTC+8 (China): the same days except 2030, where Vietnam's first
+  day is 2 February and China's 3 February (the new moon falls between
+  the two midnights). 2027: 6 February, as Vietnamese calendars say
+  (thuvienphapluat.vn, "Tết 2027 vào ngày nào").
+
 ## 22. Flyouts instead of tabs; a switch inside a site's video player (D-170 to D-173, 2026-12-09)
 
 ### 22.1 What Edge does
