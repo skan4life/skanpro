@@ -832,7 +832,8 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   const corner = await page.evaluate(() => Number((document.querySelector('.brand .pupil.left').style.transform.match(/translate\(([-\d.]+)px/) || [])[1]));
   check('settings: the corner\'s logo looks at the pointer', corner > 15, corner);
   await page.locator('.brand svg').click();
-  await page.waitForTimeout(60);
+  // The lid on its way down, waited for (a fixed 60 ms missed it on a busy machine).
+  await page.waitForFunction(() => Number((document.querySelector('.brand .lid.upper.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) > -100, null, { timeout: 600 }).catch(() => {});
   const pressed = await page.evaluate(() => document.querySelector('.brand .lid.upper.left').style.transform);
   check('settings: ... and blinks when pressed', /translateY\((\d|[1-9]\d)/.test(pressed) || /translateY\(-([0-9]|[1-9][0-9])\./.test(pressed), pressed);
   // About (D-152): the motto, the why, the promise, under a living logo.
@@ -1774,6 +1775,9 @@ function fb(more = {}) {
   check('feedback: the page that was in front is on offer, with its site', await page.locator('#fb-offer').isVisible() && (await page.locator('#fb-offer-site').textContent()) === 'vnexpress.net');
   check('feedback: the line about the system is shown, ticked', (await page.locator('#fb-system-line').textContent()).startsWith('SKANPro 0.4.8') && await page.locator('#fb-system').isChecked());
   check('feedback: both rows under the card have their dot', (await page.locator('.fb-more .dot:not([hidden])').count()) === 2);
+  // Its logo is the living one of every page of ours (D-151).
+  const fbEyes = () => page.evaluate(() => { const m = SkanEyes.all.find(e => e.svg.id === 'fb-eyes'); return m ? m.state() : null; });
+  check('feedback: the logo is alive, as on the new tab page', (await fbEyes()) !== null && (await page.locator('#fb-eyes .lid.upper').count()) === 2);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(out, 'feedback-light.png') });
 
@@ -1825,15 +1829,20 @@ function fb(more = {}) {
   const words = 'Nút tải video không hiện trên YouTube Shorts.';
   await page.click('#fb-text');
   await page.keyboard.type(words);
+  await page.waitForTimeout(400);
+  const reads = await page.evaluate(() => (document.querySelector('#fb-eyes .pupil.left').style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px/) || []).slice(1).map(Number));
+  check('feedback: the eyes follow the words being written (along the line, below them)', reads.length === 2 && reads[0] > 5 && reads[1] > 0, reads);
   await page.fill('#fb-contact', 'an@example.com');
   await page.click('#fb-text');
   await page.keyboard.press('Control+Enter');
   const sent = (await said()).find(m => m.t === 'feedback.send');
   check('feedback: Ctrl+Enter sends the words, how to answer, and whether the line goes', sent && sent.message === words && sent.contact === 'an@example.com' && sent.system === true, sent);
+  check('feedback: the logo is excited while it goes', (await fbEyes()).mood === 'excited', await fbEyes());
   check('feedback: while it goes, the button says so and is not pressed twice', await page.locator('#fb-send').isDisabled() && (await page.locator('#fb-send-text').textContent()) === STRINGS.vi['feedback.sending'] && await page.evaluate(() => document.getElementById('fb-card').classList.contains('sending')));
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(out, 'feedback-sending.png') });
   await page.evaluate(d => { window.__skanproFeedback({ t: 'failed', why: 'offline' }); window.__skanproBoot(d); }, boot({ page: 'feedback', feedback: fb({ pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }] }) }));
+  check('feedback: ... sad when it could not go', (await fbEyes()).mood === 'sad', await fbEyes());
   check('feedback: without a connection it says so, and the words stay', (await page.locator('#fb-status').textContent()) === STRINGS.vi['feedback.failed.offline'] && (await page.inputValue('#fb-text')) === words && !(await page.locator('#fb-send').isDisabled()));
   await page.screenshot({ path: path.join(out, 'feedback-offline.png') });
   await page.click('#fb-send');
@@ -1841,6 +1850,7 @@ function fb(more = {}) {
   await page.evaluate(d => { window.__skanproFeedback({ t: 'sent', queued: false }); window.__skanproBoot(d); }, boot({ page: 'feedback', feedback: fb() }));
   await page.waitForTimeout(700);
   check('feedback: once it has gone, the page thanks, the words gone and the address kept', await page.locator('#fb-done').isVisible() && !(await page.locator('#fb-card').isVisible()) && (await page.locator('#fb-done-text').textContent()) === STRINGS.vi['feedback.done.delivered'] && (await page.inputValue('#fb-text')) === '' && (await page.inputValue('#fb-contact')) === 'an@example.com');
+  check('feedback: ... and loves it once it has gone', (await fbEyes()).mood === 'love', await fbEyes());
   await page.screenshot({ path: path.join(out, 'feedback-sent.png') });
   await page.click('#fb-again');
   check('feedback: "Write another" brings the card back, the caret in it', await page.locator('#fb-card').isVisible() && await page.evaluate(() => document.activeElement.id === 'fb-text') && (await page.locator('.fb-pic').count()) === 0);

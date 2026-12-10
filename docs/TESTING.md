@@ -969,7 +969,8 @@ Windows only (the engines of the Mac and Linux do not run them).
   Vietnam's calendar, 2030 included); the settings page builds its three
   logos, the corner one looks and blinks, About's motto and story, happy
   at "up to date"; `eyes_feelings` row with its dot, greyed with
-  `eyes_lively` off. Lid checks take the most open of a few looks: awake
+  `eyes_lively` off; the feedback corner's logo alive, following the words,
+  excited while sending, sad on failure, loving it once sent (D-153). Lid checks take the most open of a few looks: awake
   eyes blink at random.
 - `node tools/dev/eyes-cost.mjs [pages folder]`: frames and script time
   still, with the pointer moving, during and after a face; give it an

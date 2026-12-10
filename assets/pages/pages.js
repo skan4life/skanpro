@@ -303,8 +303,8 @@
     if (window.SkanEyes) eyes = SkanEyes.make(document.getElementById('mascot'));
   }
   // The other logos on a page (the settings' corner, its small SKANPro,
-  // About; the installer's): made the first time the page is booted, told
-  // of every boot after.
+  // About; the installer's; the feedback corner's): made the first time the
+  // page is booted, told of every boot after.
   var logos = null;
   function bootLogos() {
     if (!window.SkanEyes) return;
@@ -2410,8 +2410,9 @@
     // Parts with nothing behind them on this system stay hidden.
     document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
     if (render[page]) render[page]();
-    // A page with a script of its own (passwords.js) draws itself.
-    else if (typeof window.__skanproRender === 'function') window.__skanproRender(state, t, post);
+    // A page with a script of its own (passwords.js) draws itself; its
+    // logo, if it has one (the feedback corner), comes alive here.
+    else if (typeof window.__skanproRender === 'function') { window.__skanproRender(state, t, post); bootLogos(); }
     // Another page with rows that say what they do (feedback) gets their dots.
     if (page !== 'settings' && document.getElementById('bubble')) {
       renderDots();
