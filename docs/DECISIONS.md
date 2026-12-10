@@ -2995,7 +2995,10 @@ tabs should be dragged to reorder and should have their sites' icons.
   it came from, given to the engine under the same id (the engine keeps
   the later one), its version the same or not. The copy it replaced goes
   with the other unused folders. The panel does not pop up for one added
-  on the page; the page says it in a toast ("Đã thêm", "Đã tải lại").
+  on the page; the page says it in a toast ("Đã thêm", "Đã tải lại"),
+  brings its card into sight (a new one is last, often below the fold:
+  run 71's picture showed the toast with no card in view) and lights it
+  once, a ring that springs out of it and fades (none with less motion).
 - What goes wrong is said in words in a box on the page that shakes once,
   with the detail underneath, "Thử lại" and a close button: not there,
   not an extension, no manifest.json, a manifest that does not read (the

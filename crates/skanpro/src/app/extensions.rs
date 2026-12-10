@@ -58,6 +58,14 @@ struct Stray {
     next: Instant,
 }
 
+/// One of the person's own that just went in (D-180).
+struct OwnDone {
+    id: String,
+    name: String,
+    /// Loaded again, rather than new.
+    again: bool,
+}
+
 /// The extension window open now.
 struct Open {
     number: u64,
@@ -107,9 +115,9 @@ pub(super) struct Extensions {
     own_busy: Option<PathBuf>,
     /// The last one that could not go in: from where, and why.
     own_failed: Option<(PathBuf, String)>,
-    /// How many went in, the last one's name, and whether it was one
-    /// loaded again: the page says so each time the count moves.
-    own_done: (u64, String, bool),
+    /// How many went in, and the last one: the page says so each time the
+    /// count moves, and brings its card into sight.
+    own_done: (u64, Option<OwnDone>),
     /// Copied before the engine said what it has: added once it has.
     own_waiting: Vec<Staged>,
     /// Where the last dialog found one, for the next dialog to start.
@@ -144,7 +152,7 @@ pub(super) fn start(args: &Args, incognito: bool, dirs: &DataDirs) -> Option<Ext
         stray: None,
         own_busy: None,
         own_failed: None,
-        own_done: (0, String::new(), false),
+        own_done: (0, None),
         own_waiting: Vec::new(),
         own_dir: None,
     })
@@ -441,7 +449,7 @@ impl App {
                 trace::note(&format!("{}\t{}\t{}", if new { "ext-added" } else { "ext-updated" }, staged.id, staged.manifest.version));
                 if own {
                     ext.own_failed = None;
-                    ext.own_done = (ext.own_done.0 + 1, staged.manifest.name.clone(), !new);
+                    ext.own_done = (ext.own_done.0 + 1, Some(OwnDone { id: staged.id.clone(), name: staged.manifest.name.clone(), again: !new }));
                 }
                 // Its window shows a page of the version that just went.
                 if !new && ext.open.as_ref().is_some_and(|o| o.id == staged.id) {
@@ -620,8 +628,9 @@ impl App {
             "busy": ext.own_busy.as_ref().map(|p| p.to_string_lossy().into_owned()),
             "failed": failed,
             "done": ext.own_done.0,
-            "last": ext.own_done.1,
-            "again": ext.own_done.2,
+            "last": ext.own_done.1.as_ref().map(|d| d.name.as_str()),
+            "id": ext.own_done.1.as_ref().map(|d| d.id.as_str()),
+            "again": ext.own_done.1.as_ref().is_some_and(|d| d.again),
         })
     }
 

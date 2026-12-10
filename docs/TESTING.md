@@ -758,7 +758,8 @@ Windows only (the engines of the Mac and Linux do not run them).
   and the version not (`ext-updated ID 1.0`, the old copy gone), a .zip
   made with Compress-Archive through the other button, a folder with no
   manifest (the box's words), both removed (their copies go, the person's
-  folder and file stay), developer mode off. Pictures 58a to 58e. Trace:
+  folder and file stay), developer mode off; the new card brought into
+  sight and lit. Pictures 58a to 58e. Trace:
   `ext-own-asked folder|file`, `ext-own-picked PATH|-`,
   `ext-own ID VER SOURCE`, `ext-own-failed SOURCE WHY`, `ext-own-reload ID`.
 

@@ -1305,3 +1305,21 @@ minutes; those runs are not counted here.
   messages, a folder named with Vietnamese letters, Reload with the
   version unchanged, a .zip, a folder that is no extension, removal.
   RESEARCH 23 has the engine's and Chromium's facts behind it.
+- Windows run 71 (48428228748 at 8171e7d): every one of the 20 new checks
+  passed. The folder dialog went into the folder on the first OK, and
+  picked it on the second (OK with nothing written), as the test expects;
+  the file dialog took the .zip at once. 517 passed and 1 failed (the new
+  tab page's letters right after Ctrl+T inside a page: 2 of 3, a timing
+  check of that thread's), but the log's last line said "0 failed": the
+  test's own `$fails` at the script's level was the `$script:fails` that
+  `Check` counts with. Renamed, and `tools/dev/check-ps.py` now refuses a
+  variable that a function keeps as `$script:name` being set plainly at
+  the script's level.
+- Its picture 58c showed the toast "Đã thêm" with the new card out of
+  sight, last in the list: the page now brings the card into sight and
+  lights it once (D-180; pages-e2e and the smoke test check it).
+- pages-e2e: the new tab page's eyes fail two checks ("the eyes open
+  again", "the pointer wakes them", lids at -185) whenever the machine's
+  clock says 23:00 to 05:00: the eyes are sleepier at night (`night` in
+  pages.js). Same at 8171e7d without these changes; the test should fix
+  the clock.

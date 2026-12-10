@@ -2481,8 +2481,23 @@
       var reload = card.querySelector('.ext-reload');
       if (reload) reload.classList.toggle('busy', busy && own.busy === card.dataset.source);
     });
-    if (ownSeen !== null && own.done > ownSeen && own.last) say(t(own.again ? 'ext.own.reloaded' : 'ext.own.added', { name: own.last }));
+    if (ownSeen !== null && own.done > ownSeen && own.last) {
+      say(t(own.again ? 'ext.own.reloaded' : 'ext.own.added', { name: own.last }));
+      var landed = own.id && document.querySelector('#ext-list .ext[data-id="' + CSS.escape(own.id) + '"]');
+      if (landed) ownLanded(landed);
+    }
     ownSeen = own.done;
+  }
+
+  // The card of one just loaded comes into sight (a new one is last in
+  // the list, often below the fold) and lights up once, a ring that
+  // springs out from it.
+  function ownLanded(card) {
+    var box = card.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > innerHeight) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
+    card.classList.remove('landed');
+    void card.offsetWidth;
+    card.classList.add('landed');
   }
 
   function showExtEmpty(on) {

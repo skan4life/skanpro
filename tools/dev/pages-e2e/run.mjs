@@ -1202,7 +1202,7 @@ const MINE = {
   description: 'Đếm chữ trên trang đang mở.', enabled: true, popup: true, options: false, store: 'own', page: null,
   icon: null, perms: [V['ext.perm.tabs']], partly: false, waiting: null, source: 'E:\\Tạo Web SKANPro\\my-extension',
 };
-const OWN_IDLE = { busy: null, failed: null, done: 0, last: '', again: false };
+const OWN_IDLE = { busy: null, failed: null, done: 0, last: null, id: null, again: false };
 {
   const { page, said, errors, close } = await open('extensions', boot({ page: 'extensions', extensions: EXTENSIONS }));
   const group = page.locator('#ext-dev-group');
@@ -1244,12 +1244,13 @@ const OWN_IDLE = { busy: null, failed: null, done: 0, last: '', again: false };
   check('extensions: while one is copied the bar says so and waits', await page.locator('#ext-own-busy').isVisible() && await page.locator('#ext-own-folder').isDisabled() && await page.locator('#ext-own-file').isDisabled());
   check('extensions: ... and its card\'s arrow turns', (await mine.locator('.ext-reload').getAttribute('class')).includes('busy'));
   // Done: a note says so.
-  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, again: true }, items));
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, id: MINE.id, again: true }, items));
   check('extensions: done, the bar is free again', !(await page.locator('#ext-own-busy').isVisible()) && !(await page.locator('#ext-own-folder').isDisabled()) && !(await mine.locator('.ext-reload').getAttribute('class')).includes('busy'));
   check('extensions: ... and a note says it was reloaded', (await page.locator('#toast-text').textContent()) === V['ext.own.reloaded'].replace('{name}', MINE.name));
+  check('extensions: ... and its card lights up', (await mine.getAttribute('class')).includes('landed'));
   // It could not be: why, in words, with the reader's own under them.
   const failed = { source: 'C:\\Users\\An\\Desktop\\half-made', name: 'half-made', why: V['ext.own.why.manifest'], detail: 'manifest.json cannot be read: expected `,` or `}` at line 6 column 3' };
-  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, failed }, items));
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, id: MINE.id, failed }, items));
   check('extensions: what went wrong is said, with the details', await page.locator('#ext-own-failed').isVisible() && (await page.locator('#ext-own-failed-title').textContent()) === V['ext.own.failed'].replace('{name}', 'half-made') && (await page.locator('#ext-own-failed-detail').textContent()) === failed.detail);
   await page.waitForTimeout(550);
   await page.screenshot({ path: path.join(out, 'extensions-dev-failed.png') });
@@ -1269,6 +1270,25 @@ const OWN_IDLE = { busy: null, failed: null, done: 0, last: '', again: false };
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(out, 'extensions-dev-dark.png') });
   check('extensions (developer mode, dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  // A new one of the person's own comes last in a long list, below the
+  // fold: the page goes down to it, and it lights up.
+  const many = [...EXTENSIONS.items, ...EXTENSIONS.items.map((e, i) => ({ ...e, id: String.fromCharCode(97 + i).repeat(32), name: e.name + ' ' + (i + 2) }))];
+  const fresh = { ...MINE, id: 'pomnlkjihgfedcbapomnlkjihgfedcba', name: 'Vừa làm xong' };
+  const dev = (own, items) => boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: true, own } });
+  const { page, errors, close } = await open('extensions', dev(OWN_IDLE, many));
+  await page.waitForTimeout(300);
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: fresh.name, id: fresh.id }, [...many, fresh]));
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-landed.png') });
+  await page.waitForTimeout(450);
+  const card = page.locator(`#ext-list .ext[data-id="${fresh.id}"]`);
+  const box = await card.evaluate(c => { const r = c.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, below: innerHeight, landed: c.classList.contains('landed') }; });
+  check('extensions: one just added below the fold is brought into sight, and lights up', box.top >= 0 && box.bottom <= box.below && box.landed && (await page.evaluate(() => scrollY)) > 0, JSON.stringify(box));
+  check('extensions: ... and a note says it was added', (await page.locator('#toast-text').textContent()) === V['ext.own.added'].replace('{name}', fresh.name));
+  check('extensions (one added below the fold): no errors in the page', errors.length === 0, errors);
   await close();
 }
 

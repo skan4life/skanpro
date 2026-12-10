@@ -1276,6 +1276,25 @@ html[data-theme="dark"] .dl .kind { background: color-mix(in srgb, var(--tint) 3
 .ext.leaving { opacity: 0; transform: scale(.96); }
 .ext.arriving { animation: ext-arrive .42s var(--spring); }
 @keyframes ext-arrive { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+/* One of the person's own just loaded (D-180): a ring springs out of its
+   card and fades, and the card gives a small push. */
+.ext { position: relative; }
+.ext.landed { animation: ext-landed .5s var(--spring); }
+.ext.landed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--accent);
+  animation: ext-ring 1.1s cubic-bezier(.2, .8, .3, 1) forwards;
+}
+@keyframes ext-landed { 30% { transform: scale(1.012); } }
+@keyframes ext-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.035); box-shadow: 0 0 0 6px var(--accent); } }
+.ext.arriving.landed { animation: ext-arrive .42s var(--spring), ext-landed .5s .3s var(--spring); }
+/* With no motion the ring would stay: none at all then. */
+html[data-reduce-motion] .ext.landed::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .ext.landed::after { display: none; } }
 
 /* Developer mode (D-180): a row like a setting's, with its dot. Turned
    on, the row opens downwards, and the two ways in drop into place with a

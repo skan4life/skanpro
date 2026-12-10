@@ -3293,17 +3293,19 @@ Check "... and the switch is kept in the settings" (WaitFor 5 { (Get-Content (Jo
 
 [void](ExtPage "document.getElementById('ext-own-folder').click()")
 $asked = WaitFor 5 { Traced "ext-own-asked`tfolder" }
-$dialog = AnswerDialog $ownDir "58b-ext-own-dialog"
-Say "note: the folder dialog: $dialog"
+$answered = AnswerDialog $ownDir "58b-ext-own-dialog"
+Say "note: the folder dialog: $answered"
 $loaded = WaitFor 30 { Traced "ext-own`t" }
 $ownId = ((Last "ext-own") -split " ")[0]
 $added = $ownId -and (WaitFor 20 { Traced "ext-added`t$ownId" })
-Check "'Load unpacked' asks the system's folder dialog, and the folder picked there goes in" ($asked -and $loaded -and $added) "asked: $asked; the dialog: $dialog; picked: $((Lines 'ext-own-picked') -join '; '); copied: $((Lines 'ext-own') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
+Check "'Load unpacked' asks the system's folder dialog, and the folder picked there goes in" ($asked -and $loaded -and $added) "asked: $asked; the dialog: $answered; picked: $((Lines 'ext-own-picked') -join '; '); copied: $((Lines 'ext-own') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
 Check "... copied into SKANPro's own folder, under an id made from where it is" ($ownId -match '^[a-p]{32}$' -and (Test-Path (Join-Path $script:folder "extensions\$ownId\1.0\manifest.json"))) "id '$ownId'; there: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$ownId") -Recurse -Name -ErrorAction Ignore) -join ', ')"
 Check "... while the person's folder is left as it was" (-not (Select-String -Path (Join-Path $ownDir "manifest.json") -Pattern '"key"' -Quiet) -and @(Get-ChildItem $ownDir -Name).Count -eq 2) "in it: $(@(Get-ChildItem $ownDir -Name) -join ', ')"
 Start-Sleep -Seconds 1
 $card = OwnCard $ownId
 Check "... its card says it was added by the person, and has Reload, its id and where it is from" ($card -eq "1.0 true true 2") "the card: '$card'"
+$sight = ExtPage "(function () { var c = document.querySelector('#ext-list .ext[data-id=$ownId]'); if (!c) return 'none'; var r = c.getBoundingClientRect(); return String(r.top >= 0 && r.bottom <= innerHeight) + ' ' + c.classList.contains('landed'); })()"
+Check "... and the page brings that card into sight, lit up" ($sight -eq "true true") "the card in sight, lit: '$sight'"
 Shot "58c-ext-own-card"
 $seen = OwnMarksNow
 Check "... and its script runs in web pages" ($seen -eq "first none") "the page says: '$seen'"
@@ -3322,23 +3324,23 @@ Check "... and the copy it replaced is gone" (WaitFor 10 { @(Get-ChildItem (Join
 $before = @(Lines "ext-own").Count
 [void](ExtPage "document.getElementById('ext-own-file').click()")
 $asked = WaitFor 5 { Traced "ext-own-asked`tfile" }
-$dialog = AnswerDialog $zipFile "58d-ext-own-file-dialog"
-Say "note: the file dialog: $dialog"
+$answered = AnswerDialog $zipFile "58d-ext-own-file-dialog"
+Say "note: the file dialog: $answered"
 [void](WaitFor 30 { (@(Lines "ext-own").Count -gt $before) -or (Traced "ext-own-failed`t") })
 $zipId = ((Last "ext-own") -split " ")[0]
 $added = $zipId -and $zipId -ne $ownId -and (WaitFor 20 { Traced "ext-added`t$zipId" })
-Check "'Add from a .crx or .zip file' takes a .zip of one" ($asked -and $added) "asked: $asked; the dialog: $dialog; picked: $((Lines 'ext-own-picked') -join '; '); copied: $((Lines 'ext-own') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
+Check "'Add from a .crx or .zip file' takes a .zip of one" ($asked -and $added) "asked: $asked; the dialog: $answered; picked: $((Lines 'ext-own-picked') -join '; '); copied: $((Lines 'ext-own') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
 $seen = OwnMarksNow
 Check "... and its script runs too" ($seen -eq "changed zip") "the page says: '$seen'"
 
 # A folder with no extension in it: said on the page, in words.
-$fails = @(Lines "ext-own-failed").Count
+$ownFails = @(Lines "ext-own-failed").Count
 [void](ExtPage "document.getElementById('ext-own-folder').click()")
-$dialog = AnswerDialog $noneDir ""
-$failed = WaitFor 15 { @(Lines "ext-own-failed").Count -gt $fails }
+$answered = AnswerDialog $noneDir ""
+$failed = WaitFor 15 { @(Lines "ext-own-failed").Count -gt $ownFails }
 Start-Sleep -Seconds 1
 $box = ExtPage "(function () { var b = document.getElementById('ext-own-failed'); return b.hidden ? 'hidden' : document.getElementById('ext-own-failed-why').textContent; })()"
-Check "a folder with no extension in it is refused, and the page says why in words" ($failed -and $box -eq (Word 'ext.own.why.no_manifest')) "the dialog: $dialog; failed: $((Lines 'ext-own-failed') -join '; '); the page: '$box'"
+Check "a folder with no extension in it is refused, and the page says why in words" ($failed -and $box -eq (Word 'ext.own.why.no_manifest')) "the dialog: $answered; failed: $((Lines 'ext-own-failed') -join '; '); the page: '$box'"
 Shot "58e-ext-own-failed"
 [void](ExtPage "document.getElementById('ext-own-dismiss').click()")
 Check "... until it is put away" (WaitFor 5 { (ExtPage "String(document.getElementById('ext-own-failed').hidden)") -eq "true" }) ""

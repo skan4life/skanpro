@@ -264,6 +264,23 @@ def study(path):
                 if name.lower() not in AUTOMATIC:
                     script.setdefault(name.lower(), {}).setdefault(name, line_of(text, m.start()))
 
+    # State the functions keep for the script ($script:name changed inside a
+    # function, such as the count of failures) set again plainly by the
+    # script's own lines: at the script's level that is the same variable,
+    # so the state is lost (run 71's "0 failed" with a FAIL in its log).
+    kept = {}
+    plain = {}
+    for m in ASSIGNED.finditer(code):
+        scope, name = m.group(1), m.group(2)
+        inside = owner(m.start())
+        if inside is not None and (scope or '').lower() == 'script':
+            kept.setdefault(name.lower(), (inside['name'], line_of(text, m.start())))
+        elif inside is None and not scope:
+            plain.setdefault(name.lower(), []).append(line_of(text, m.start()))
+    for folded, (who, at) in sorted(kept.items()):
+        for line in plain.get(folded, []):
+            said.append((True, f"line {line}: ${folded} is set at the script's level, where it is the $script:{folded} that {who} keeps (line {at}); give it another name"))
+
     for folded, spellings in sorted(script.items()):
         if len(spellings) > 1:
             where = ' and '.join(f"${s} (line {n})" for s, n in sorted(spellings.items(), key=lambda x: x[1]))
