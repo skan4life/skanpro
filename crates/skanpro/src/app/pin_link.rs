@@ -1,10 +1,11 @@
 //! A pinned shortcut of the site already in front (D-200): the page's own
 //! link to the pinned page is pressed, instead of the address being loaded
-//! afresh. A site that changes pages itself (YouTube, GitHub) shows the
-//! page at once, its scripts, pictures and connections already there; any
-//! other site loads it as a click on the link would, which is what a pin
-//! did. Where the page has no such link, or is not of the pin's site, the
-//! address is loaded as before. The script is `assets/scripts/pin-link.js`;
+//! afresh. A site that changes pages itself (YouTube) shows the page at
+//! once, its scripts, pictures and connections already there; any other
+//! site loads it as a click on the link would, which is what a pin did.
+//! Where the page has no such link, is not of the pin's site, or fetches
+//! whole pages from its server anyway (Turbo, pjax: GitHub), the address is
+//! loaded as before. The script is `assets/scripts/pin-link.js`;
 //! its answer comes back as `UserEvent::PinLink`.
 
 use super::*;

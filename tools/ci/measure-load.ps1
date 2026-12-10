@@ -386,7 +386,13 @@ function StillAt($s, $want, $from, $seconds) {
     }
     "not still within $seconds s ($said)"
 }
+# Which link of the page pin-link.js would press, and what kind of site it is.
+$LinkLook = "(function (address) { var w = new URL(address); var site = [window.Turbo ? 'Turbo' : '', window.Turbolinks ? 'Turbolinks' : '', document.querySelector('turbo-frame') ? 'turbo-frame' : '', document.querySelector('[data-pjax]') ? 'pjax' : ''].filter(Boolean).join('+') || 'plain'; var a = Array.prototype.find.call(document.links, function (a) { try { var t = new URL(a.href); return t.origin === w.origin && !t.hash && t.search === w.search && t.pathname === w.pathname && a.getClientRects().length; } catch (e) { return false; } }); if (!a) return site + '; no link'; var marks = Array.prototype.filter.call(a.attributes, function (x) { return /^(data-turbo|data-pjax|data-hotkey|id|target)/.test(x.name); }).map(function (x) { return x.name + '=' + x.value.slice(0, 30); }).join(' '); return site + '; link: ' + (a.textContent || '').trim().slice(0, 20) + ' [' + marks + ']'; })"
 function Pinned($s, $name, $label, $from, $pin) {
+    [void](Call $s "Page.navigate" @{ url = $from })
+    [void](Hear $s "Page.loadEventFired" 30000)
+    [void](StillAt $s $from (Epoch) 10)
+    Say "  ${label}: the page in front: $(Ask $s "($LinkLook)('$pin')")"
     foreach ($way in @("load", "link", "load", "link")) {
         [void](Call $s "Page.navigate" @{ url = $from })
         [void](Hear $s "Page.loadEventFired" 30000)

@@ -2978,6 +2978,12 @@ tabs should be dragged to reorder and should have their sites' icons.
   of the page reaches the app except one of the three words; the trace
   says the word only, never an address.
 - No setting: it is only faster and ends in the same place.
+- Not on sites that fetch the whole next page from their server anyway
+  and swap it in (Turbo, Turbolinks, pjax; the page has `window.Turbo`,
+  a `turbo-frame` or `data-pjax`/`data-turbo-frame` links): GitHub's own
+  way to its repository page took about 750 ms until the page stood still
+  against about 430 for a load (run 48432825306), so there the address is
+  loaded as before (`none`).
 - Checked by the smoke tests on Linux and Windows on `tools/ci/www/spa.html`
   (a page with its own router, counting its loads): the pin of the page in
   front is taken by the router and the page does not load again; from a
