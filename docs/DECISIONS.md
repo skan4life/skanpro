@@ -3077,6 +3077,12 @@ tabs should be dragged to reorder and should have their sites' icons.
   (`platform::utc_offset`, GetLocalTime against GetSystemTime on Windows,
   `localtime_r` elsewhere) with `skanpro_core::clock`, no time zone
   tables shipped.
+- A row for the page already in front loads it again. The tab showed the
+  address instead of its name for good (Windows run 48436220732): sending
+  a tab somewhere puts its name aside (`Tab::set_off`), and WebView2 does
+  not say a page's name again when it has not changed. `page_started` now
+  gives the name back when the page that starts is at the address the tab
+  was on (also Enter in the address field on the same address).
 - It goes away on a press anywhere outside it, on Escape, on a tab
   change and when the window loses focus; the keyboard goes back to the
   page (the panel took it, so that a press in the page takes it back and
