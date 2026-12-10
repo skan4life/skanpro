@@ -485,6 +485,14 @@ minutes; those runs are not counted here.
   with its new part (Alt+Shift+I, type, Ctrl+Enter to `serve.py`'s
   stand-in relay); the Windows smoke has a part 12 for it (the page's
   picture, Tab Tab Space, Ctrl+Enter, the menu line, the words in no log).
+- Windows run 76 (48431271907 at 230638d): 513 passed, 0 failed; all 14
+  checks of part 12 (picture of the page on offer, Tab Tab Space, Ctrl+Enter,
+  the relay got the words, one PNG and the system line, the menu line, the
+  words in no log), and the real relay answered `{"ok":true,"ready":true}`.
+  After it: the corner's tab has a speech bubble in the dock (was the
+  magnifier), and a Windows server names itself from ProductName (the
+  runner was "Windows 11"); unit tests, the dock snapshot `our-pages` and
+  clippy on all three, no Windows run of its own.
 - Not done: a picture of the page in front on Linux and macOS (no capture
   there yet). The relay is not exercised by CI beyond `GET /v1/ping`
   (noted in run.log): nothing is sent to his repository from tests.

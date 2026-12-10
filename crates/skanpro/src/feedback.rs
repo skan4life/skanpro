@@ -174,7 +174,15 @@ pub fn os_name() -> String {
     };
     let build: u32 = text(w!("CurrentBuild")).and_then(|b| b.trim().parse().ok()).unwrap_or(0);
     // Windows 11 still says "Windows 10" in ProductName; its builds say it.
-    let name = if build >= 22000 { "Windows 11" } else { "Windows 10" };
+    // A server's ProductName is right ("Windows Server 2025 Datacenter").
+    let product = text(w!("ProductName")).unwrap_or_default();
+    let name = if product.contains("Server") {
+        product.as_str()
+    } else if build >= 22000 {
+        "Windows 11"
+    } else {
+        "Windows 10"
+    };
     let release = text(w!("DisplayVersion")).unwrap_or_default();
     let patch = number(w!("UBR")).map(|n| format!(".{n}")).unwrap_or_default();
     format!("{name} {release} ({build}{patch})").replace("  ", " ")
