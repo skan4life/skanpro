@@ -36,6 +36,8 @@ pub enum PwNews {
     Taken(String, Box<Taken>),
     /// Where the person said the passwords go (`None`: nowhere).
     ExportTo(Option<PathBuf>),
+    /// About following another browser (D-113).
+    Follow(super::follow::FollowNews),
 }
 
 impl std::fmt::Debug for PwNews {
@@ -45,6 +47,7 @@ impl std::fmt::Debug for PwNews {
             PwNews::Found(..) => "Found",
             PwNews::Taken(..) => "Taken",
             PwNews::ExportTo(..) => "ExportTo",
+            PwNews::Follow(..) => "Follow",
         })
     }
 }
@@ -104,6 +107,8 @@ pub(super) struct Passwords {
     result: Option<Value>,
     /// The sign-in removed last, for Undo.
     removed: Option<Login>,
+    /// Following another browser (D-113).
+    pub(super) follow: super::follow::Following,
 }
 
 /// The dots that stand for a password: as many as it has characters, up
@@ -153,7 +158,7 @@ impl App {
     }
 
     /// The vault, opened the first time it is wanted.
-    fn vault(&mut self) -> Option<&mut Vault> {
+    pub(super) fn vault(&mut self) -> Option<&mut Vault> {
         if self.passwords.vault.is_none() && !self.passwords.unreadable {
             let dirs = self.vault_dirs();
             let pw = &mut self.passwords;
@@ -189,7 +194,7 @@ impl App {
     }
 
     /// Write the vault, sealed, if it changed. Never from an incognito window.
-    fn keep_vault(&mut self) {
+    pub(super) fn keep_vault(&mut self) {
         if self.incognito {
             return;
         }
@@ -530,7 +535,7 @@ impl App {
 
     // ----- the passwords page -----
 
-    fn boot_passwords_pages(&self) {
+    pub(super) fn boot_passwords_pages(&self) {
         let Some(ui) = &self.ui else { return };
         for id in ui.host.ids() {
             if ui.host.url(id).is_some_and(|u| omnibox::internal_page(&u) == Some("passwords")) {
@@ -596,6 +601,7 @@ impl App {
             "result": pw.result,
             "undo": pw.removed.as_ref().map(|l| vault::host_of(&l.origin).to_string()),
             "can_import_files": true,
+            "follow": self.follow_view(),
         })
     }
 
@@ -683,7 +689,8 @@ impl App {
                     let aside = file.with_extension(format!("vault.unreadable-{now}"));
                     if std::fs::rename(&file, &aside).is_ok() {
                         let _ = std::fs::rename(self.dirs.passwords_key(), aside.with_extension("key"));
-                        self.passwords = Passwords::default();
+                        let follow = std::mem::take(&mut self.passwords.follow);
+                        self.passwords = Passwords { follow, ..Passwords::default() };
                         trace::note("pw-page\tfresh");
                     }
                 }
@@ -694,8 +701,19 @@ impl App {
                 self.tell_passwords_page(id, json!({ "kind": "asking" }));
             }
             "passwords.scan" => self.look_for_browsers(),
+            // Bring things in from this profile on every start (D-113), or
+            // from none (`""`). Only a profile found on this computer.
+            "passwords.follow" => {
+                let Some(source) = text("id") else { return };
+                let known = source.is_empty() || self.passwords.sources.as_ref().is_some_and(|s| s.iter().any(|s| s.id == source));
+                if known {
+                    trace::note(&format!("follow-page\t{}", source.split('/').next().unwrap_or("")));
+                    self.follow_set(source);
+                }
+            }
             "passwords.take" => {
-                let what = What { passwords: message.get("passwords").and_then(Value::as_bool).unwrap_or(false), history: message.get("history").and_then(Value::as_bool).unwrap_or(false) };
+                let flag = |name: &str| message.get(name).and_then(Value::as_bool).unwrap_or(false);
+                let what = What { passwords: flag("passwords"), history: flag("history"), bookmarks: flag("bookmarks"), since: 0 };
                 if let Some(source) = text("id") {
                     self.take_from_browser(source.to_string(), what);
                 }
@@ -827,6 +845,7 @@ impl App {
                     self.export_to(&path);
                 }
             }
+            PwNews::Follow(news) => self.on_follow_news(news),
         }
     }
 
@@ -846,7 +865,7 @@ impl App {
     }
 
     fn take_from_browser(&mut self, id: String, what: What) {
-        if self.passwords.taking.is_some() || !(what.passwords || what.history) {
+        if self.passwords.taking.is_some() || !(what.passwords || what.history || what.bookmarks) {
             return;
         }
         let Some(source) = self.passwords.sources.as_ref().and_then(|s| s.iter().find(|s| s.id == id)).cloned() else { return };
@@ -878,9 +897,21 @@ impl App {
         if visits > 0 {
             self.touch();
         }
-        trace::note(&format!("pw-import\t{}\t{logins}\t{}\t{}\t{locked}\t{failed}\t{visits}", source.split('/').next().unwrap_or(""), merged.added, merged.updated));
+        // The bookmarks bar's links become pins (D-113), after the person's
+        // own; ones pinned already are not doubled.
+        let pinned = match &taken.bar {
+            Some(bar) => {
+                let done = import::follow::bring_bar(&mut import::follow::State::default(), &mut self.pins, bar);
+                if done.pinned > 0 {
+                    self.pins_changed();
+                }
+                done.pinned
+            }
+            None => 0,
+        };
+        trace::note(&format!("pw-import\t{}\t{logins}\t{}\t{}\t{locked}\t{failed}\t{visits}\t{pinned}", source.split('/').next().unwrap_or(""), merged.added, merged.updated));
         self.keep_vault();
-        self.passwords.result = Some(json!({ "from": source, "merged": merged, "locked": locked, "failed": failed, "visits": visits }));
+        self.passwords.result = Some(json!({ "from": source, "merged": merged, "locked": locked, "failed": failed, "visits": visits, "pinned": pinned }));
         self.boot_passwords_pages();
         self.boot_pages_named("history");
     }

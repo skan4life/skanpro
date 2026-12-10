@@ -1171,6 +1171,49 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   profiles, a real site's sign-in. Never with his own passwords on the
   screen: a throwaway site account, with his approval.
 
+## Bringing in another browser at every start (D-113)
+- Unit tests: `import` (the bookmarks bar of Chromium and Firefox in its
+  order, folders and other addresses left out; pages since a moment;
+  `whole` only when every file was read; the profile used last is the
+  one offered; the files' stamp changes with them), `import::follow`
+  (the bar becomes pins, a link taken off is unpinned, a pin taken out
+  here stays out), `vault` (`following_a_browser_brings_what_is_new_and_
+  follows_removals_there_only`: new, changed there, taken out there at the
+  second whole look, taken out here and not brought back, the person's
+  own untouched, another source starts afresh), `settings`.
+- `tools/dev/pages-e2e.sh`: the page "Nhập dữ liệu trình duyệt"
+  (bookmarks counted and ticked, a tick that has nothing is off, the
+  bookmarks flag sent), the follow row (off, the profile used last
+  chosen, the switch sends its id, the badge on the followed profile,
+  the last look's words, another profile chosen, off sends nothing), the
+  settings' part "Nhập dữ liệu" (in the list at the side, the link to the
+  import page, the switch sent). Pictures `passwords-import-dark.png`,
+  `passwords-follow-dark.png`, `settings-import.png`.
+- The Windows smoke test, section 11b: the runner has no browser data, so
+  `tools/ci/fake-browser.py` makes an Edge profile in
+  `%LOCALAPPDATA%\Microsoft\Edge\User Data` (Chromium's when Edge's own
+  is there): the key sealed by DPAPI for the runner's account
+  (`native.cs` `Seal`), two passwords in `v10` AES-256-GCM, two links and
+  a folder on the bar, two pages. A new profile (`ci-data-follow`): 6 s
+  with nothing asked or brought, then the switch in settings' part
+  "Nhập dữ liệu" pressed: `follow-look` with 2 sign-ins, the pages and 2
+  pins, `follow_from` written, `pins.json`, the vault and `follow.json`
+  with no password. Then that profile is changed (a
+  password changed, a sign-in taken out, a link off the bar, one on, a
+  page) and SKANPro started again: one look by itself, nothing in front
+  of the page, then the second look 10 s later takes the sign-in out;
+  the passwords page (one row, the switch on, the profile chosen), the
+  switch pressed off: what came stays. Last, the three passwords are
+  looked for in every `out\*.txt` and `out\*.log`. Pictures
+  `follow-1-settings`, `follow-2-page`.
+- Trace lines (counts only): `follow-look <browser> added N
+  updated N removed N waiting N locked N failed N whole true|false visits
+  N pinned N unpinned N`, `follow-look same|gone`, `follow-off`,
+  `follow-page <browser>` (chosen on the page), `pw-import ... pinned N`.
+- On the owner's PC: his own Edge profile with his approval (the switch,
+  what came, a bookmark added in Edge then SKANPro brought to the front
+  after 2 minutes).
+
 ## Pinned shortcuts in the top bar (D-093)
 - Unit tests: `pins` in the core (only web pages, at most 100, toggling,
   icons taken from the page, an incognito window changes nothing, a

@@ -319,6 +319,23 @@ public static class Native {
     [DllImport("crypt32.dll", SetLastError = true)] static extern bool CryptUnprotectData(ref DATA_BLOB input, IntPtr description, ref DATA_BLOB entropy, IntPtr reserved, IntPtr prompt, int flags, ref DATA_BLOB output);
     [DllImport("crypt32.dll", SetLastError = true, EntryPoint = "CryptUnprotectData")] static extern bool CryptUnprotectDataBare(ref DATA_BLOB input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DATA_BLOB output);
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr mem);
+    [DllImport("crypt32.dll", SetLastError = true)] static extern bool CryptProtectData(ref DATA_BLOB input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DATA_BLOB output);
+    // Sealed for this person by Windows (DPAPI), with no words of its own:
+    // as Chromium seals the key to its passwords in `Local State`.
+    public static byte[] Seal(byte[] plain) {
+        GCHandle a = GCHandle.Alloc(plain, GCHandleType.Pinned);
+        try {
+            DATA_BLOB input = new DATA_BLOB(); input.cbData = plain.Length; input.pbData = a.AddrOfPinnedObject();
+            DATA_BLOB output = new DATA_BLOB();
+            if (!CryptProtectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, ref output)) return null;
+            byte[] sealedBytes = new byte[output.cbData];
+            Marshal.Copy(output.pbData, sealedBytes, 0, output.cbData);
+            LocalFree(output.pbData);
+            return sealedBytes;
+        } finally {
+            a.Free();
+        }
+    }
     public static byte[] Unseal(byte[] sealedBytes, byte[] entropy) {
         GCHandle a = GCHandle.Alloc(sealedBytes, GCHandleType.Pinned);
         GCHandle b = entropy != null ? GCHandle.Alloc(entropy, GCHandleType.Pinned) : default(GCHandle);

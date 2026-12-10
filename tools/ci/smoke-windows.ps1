@@ -3711,6 +3711,113 @@ $leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "o
 Check "the password is in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
 $script:folder = $data
 
+# ===== 11b. Bringing in another browser at every start (D-113) =====
+# As Edge's "import browser data at every start": switched on in settings
+# (the part "Nhập dữ liệu"), SKANPro brings in what another browser on
+# this computer has (its sign-ins, its history, the links on its bookmarks
+# bar as pinned shortcuts) and looks again at every start and every half
+# hour. It never asks by itself (the owner: no nagging). The runner has no
+# browser data of its own, so the test makes a profile the way Edge keeps
+# one: `Local State` with the key to its passwords sealed by Windows for
+# this person (DPAPI), each password "v10" + AES-256-GCM in `Login Data`,
+# `Bookmarks`, `History` (tools\ci\fake-browser.py writes the files).
+# Then: nothing asked at the start; the switch in settings and what came;
+# a change there (a password changed, a sign-in taken out, the bar
+# changed) followed at the next start, the taking out at a second look;
+# switching it off on the passwords page.
+$fakeBrowser = "edge"; $fakeRoot = Join-Path $env:LOCALAPPDATA "Microsoft\Edge\User Data"
+if (Test-Path $fakeRoot) {
+    # Edge's own data is here: a browser of the same kind that is not.
+    Say "note: this machine has Edge's own data ($(@(Get-ChildItem $fakeRoot -Name -ErrorAction Ignore).Count) entries): the test's browser is Chromium instead"
+    $fakeBrowser = "chromium"; $fakeRoot = Join-Path $env:LOCALAPPDATA "Chromium\User Data"
+}
+$script:fakeKey = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+$sealedFake = [Native]::Seal($script:fakeKey)
+Check "(Windows seals the other browser's key for this person)" ($null -ne $sealedFake)
+$script:fakeKeyText = if ($sealedFake) { [Convert]::ToBase64String([byte[]]([System.Text.Encoding]::ASCII.GetBytes("DPAPI") + $sealedFake)) } else { "" }
+# A password as Chromium seals it on Windows: "v10", a nonce of 12, the
+# text in AES-256-GCM, its tag of 16.
+function SealLikeChromium($text) {
+    $plain = [System.Text.Encoding]::UTF8.GetBytes($text)
+    $nonce = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(12)
+    $cipher = [byte[]]::new($plain.Length); $tag = [byte[]]::new(16)
+    $gcm = [System.Security.Cryptography.AesGcm]::new($script:fakeKey, 16)
+    $gcm.Encrypt($nonce, $plain, $cipher, $tag, [byte[]]::new(0))
+    $gcm.Dispose()
+    [Convert]::ToHexString([byte[]]([System.Text.Encoding]::ASCII.GetBytes("v10") + $nonce + $cipher + $tag))
+}
+function FakeBrowser($bar, $logins, $visits) {
+    $spec = [ordered]@{ root = $fakeRoot; key = $script:fakeKeyText; name = "Ci"; now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); bar = $bar; logins = $logins; visits = $visits }
+    $file = Join-Path ([System.IO.Path]::GetTempPath()) "skanpro-fake-browser.json"
+    [System.IO.File]::WriteAllText($file, ($spec | ConvertTo-Json -Depth 6 -Compress))
+    $said = "$(& python -I tools\ci\fake-browser.py $file 2>&1)"
+    $ok = $LASTEXITCODE -eq 0
+    Remove-Item $file -ErrorAction Ignore
+    Say "note: the other browser: $said"
+    $ok
+}
+function FollowSaid { "the app said: $(@((Lines 'follow-look') + (Lines 'follow-off') + (Lines 'pw-box')) -join '; ')" }
+function FollowSettings { "$(Get-Content (Join-Path $script:folder 'settings.json') -Raw -ErrorAction Ignore)" }
+$followA = "Ci-follow-a-" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+$followA2 = "Ci-follow-a2-" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+$followB = "Ci-follow-b-" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+$hourAgo = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 3600
+$made = FakeBrowser @(@("$site/login.html", "Ci sign-in"), @("$site/menu.html", "Ci menu")) @(@("http://follow-a.example/", "duy", (SealLikeChromium $followA)), @("http://follow-b.example/", "minh", (SealLikeChromium $followB))) @(@("$site/long.html", "Ci long", 3, $hourAgo), @("$site/zoom.html", "Ci zoom", 1, ($hourAgo + 60)))
+Check "(a profile of another browser, as Edge keeps one: two sign-ins, two links on the bar, two pages)" $made
+
+$script:folder = Join-Path $PWD "ci-data-follow"
+StartWatched "follow-1" 9342 @("$site/long.html")
+Start-Sleep -Seconds 6
+Check "with another browser on the computer, a new profile asks nothing and brings in nothing by itself" ((@(Lines "follow-look").Count -eq 0) -and (@(Lines "pw-box").Count -eq 0) -and -not (Test-Path (Join-Path $script:folder "pins.json"))) (FollowSaid)
+Go "skanpro://settings"
+Check "(the settings page)" (WaitFor 10 { (Title) -eq "$(Word 'settings.title') - SKANPro" }) (State)
+Start-Sleep -Seconds 1
+$followSwitch = "Array.from(document.querySelectorAll('#import input')).find(function (i) { return i.dataset.setting === 'passwords.follow'; })"
+$seen = AskPage "*://localhost/settings*" "(function () { var nav = Array.from(document.querySelectorAll('a.nav')).some(function (a) { return a.getAttribute('href') === '#import'; }); var go = Array.from(document.querySelectorAll('#import a')).some(function (a) { return a.getAttribute('href') === 'passwords#import'; }); var sw = $followSwitch; return nav && go && !!sw && !sw.checked; })()"
+Check "the settings have a part for bringing things in from Edge or Chrome, with its switch off" ($seen -eq "True") "the page: '$seen'"
+[void](AskPage "*://localhost/settings*" "document.getElementById('import').scrollIntoView(); $followSwitch.click()" $true)
+Check "switching it on brings in both sign-ins (their passwords opened with the key Windows keeps), the pages, the bar's two links as pins" (WaitFor 15 { (Last "follow-look") -match "^$fakeBrowser added 2 updated 0 removed 0 waiting 0 locked 0 failed 0 whole true visits [1-9]\d* pinned 2 unpinned 0$" }) (FollowSaid)
+Check "... from the browser used last, which it then follows" (WaitFor 5 { (FollowSettings) -match '"follow"\s*:\s*true' -and (FollowSettings) -match ('"follow_from"\s*:\s*"' + $fakeBrowser + '/Default"') }) "settings.json: $(FollowSettings)"
+Start-Sleep -Milliseconds 600
+Shot "follow-1-settings"
+function PinsKept { "$(Get-Content (Join-Path $script:folder 'pins.json') -Raw -ErrorAction Ignore)" -replace '\s+', ' ' }
+Check "... the bar's links pinned and kept at once, not the link inside a folder on it" (WaitFor 3 { (PinsKept) -like "*login.html*" -and (PinsKept) -like "*menu.html*" -and (PinsKept) -notlike "*long.html*" }) "pins.json: $(PinsKept)"
+$vaultFile = Join-Path $script:folder "passwords.vault"
+$vaultText = if (Test-Path $vaultFile) { [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($vaultFile)) } else { "" }
+$stateText = "$(Get-Content (Join-Path $script:folder 'follow.json') -Raw -ErrorAction Ignore)"
+Check "... the sign-ins kept sealed in SKANPro's own vault; what was brought written down without them" ($vaultText -and -not $vaultText.Contains($followA) -and $stateText -and -not $stateText.Contains($followA) -and -not $stateText.Contains("follow-a.example")) "the vault: $($vaultText.Length) bytes; follow.json: $stateText"
+StopApp
+
+# In the other browser: a password changed, a sign-in taken out, a link
+# off the bar and another on it, a page visited.
+$made = FakeBrowser @(@("$site/menu.html", "Ci menu"), @("$site/zoom.html", "Ci zoom")) @(, @("http://follow-a.example/", "duy", (SealLikeChromium $followA2))) @(@("$site/long.html", "Ci long", 3, $hourAgo), @("$site/zoom.html", "Ci zoom", 1, ($hourAgo + 60)), @("$site/menu.html", "Ci menu", 1, ($hourAgo + 120)))
+Check "(then, in that browser: a password changed, a sign-in taken out, the bar changed, a page visited)" $made
+StartWatched "follow-2" 9342 @("$site/long.html")
+Check "at the next start SKANPro looks by itself: the changed password, the new page, the bar" (WaitFor 15 { (Last "follow-look") -match "^$fakeBrowser added 0 updated 1 removed 0 waiting 1 locked 0 failed 0 whole true visits 1 pinned 1 unpinned 1$" }) (FollowSaid)
+Check "... with nothing put in front of the page" (@(Lines "pw-box").Count -eq 0) (FollowSaid)
+Check "... the sign-in taken out there goes here at a second look, seconds later" (WaitFor 25 { (Last "follow-look") -match "^$fakeBrowser added 0 updated 0 removed 1 waiting 0 " }) (FollowSaid)
+Check "... the link taken off the bar is no longer pinned, the new one is" (WaitFor 3 { (PinsKept) -like "*zoom.html*" -and (PinsKept) -like "*menu.html*" -and (PinsKept) -notlike "*login.html*" }) "pins.json: $(PinsKept)"
+# (Typed, an address of SKANPro's own is a page's name alone: the import
+# sheet is opened as its button opens it.)
+Go "skanpro://passwords"
+Check "(the passwords page)" (WaitFor 10 { (Title) -eq "$(Word 'passwords.title') - SKANPro" }) (State)
+Start-Sleep -Seconds 1
+[void](AskPage "*localhost/passwords*" "document.getElementById('pw-import').click()" $true)
+Start-Sleep -Milliseconds 700
+$seen = AskPage "*localhost/passwords*" "document.querySelectorAll('.pw-row').length + ' ' + document.querySelector('.pw-row .host').textContent + ' ' + document.getElementById('pw-follow').checked + ' ' + document.getElementById('pw-follow-from').value + ' ' + document.body.innerHTML.includes('$followA2')"
+Check "the passwords page lists the one sign-in, says what it follows, and shows no password" ($seen -eq "1 follow-a.example true $fakeBrowser/Default false") "the page: '$seen'"
+Shot "follow-2-page"
+[void](AskPage "*localhost/passwords*" "document.getElementById('pw-follow').click()" $true)
+Check "switching it off there stops following" ((WaitFor 5 { Traced "`tfollow-off" }) -and (WaitFor 5 { (FollowSettings) -match '"follow"\s*:\s*false' })) "$(FollowSaid); settings.json: $(FollowSettings)"
+Start-Sleep -Milliseconds 800
+$seen = AskPage "*localhost/passwords*" "document.querySelectorAll('.pw-row').length + ' ' + document.getElementById('pw-follow').checked"
+Check "... and what came stays, as the person's own" ($seen -eq "1 false") "the page: '$seen'"
+StopApp
+Remove-Item $fakeRoot -Recurse -Force -ErrorAction Ignore
+$leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $followA, $followA2, $followB -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
+Check "the other browser's passwords are in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$script:folder = $data
+
 # ===== 12. The feedback corner (D-190) =====
 # On a page, Alt+Shift+I opens the corner in a tab of its own, with a
 # picture of that page on offer (the engine's CapturePreview, made ready as

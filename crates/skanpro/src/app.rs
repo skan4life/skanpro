@@ -44,6 +44,7 @@ mod feedback;
 mod flyouts;
 mod newtab;
 mod ownmenu;
+mod follow;
 mod passwords;
 mod pins;
 mod updates;
@@ -752,6 +753,8 @@ impl App {
         self.show_active();
         // The engine runs now (the first view started it).
         self.begin_extensions();
+        // Another browser followed is looked at in a moment (D-113).
+        self.follow_start();
         Ok(())
     }
 
@@ -3191,6 +3194,7 @@ impl App {
         if before.dock_tuck && !self.settings.dock_tuck {
             self.show_dock("setting");
         }
+        self.follow_settings_changed(before);
         if before.mini_button != self.settings.mini_button || before.mini_on_tab_switch != self.settings.mini_on_tab_switch {
             // Pages that have asked already hear the new answer (D-100),
             // and their switches show the new state (D-172).
@@ -3509,6 +3513,11 @@ impl ApplicationHandler<UserEvent> for App {
                         ui.shell.blur_address();
                     }
                 }
+                if focused {
+                    // What was just saved in a browser followed comes over
+                    // (D-113).
+                    self.follow_focus();
+                }
             }
             WindowEvent::ModifiersChanged(mods) => {
                 let ctrl_was = self.mods.control_key();
@@ -3727,6 +3736,12 @@ impl ApplicationHandler<UserEvent> for App {
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
+        }
+        if self.follow_deadline().is_some_and(|at| now >= at) {
+            self.follow_due();
+        }
+        if let Some(at) = self.follow_deadline() {
+            deadline = Some(deadline.map_or(at, |d| d.min(at)));
         }
         if let Some(wait) = platform::idle_wait() {
             deadline = Some(deadline.map_or(now + wait, |d| d.min(now + wait)));
