@@ -202,13 +202,21 @@ pub struct Logins {
     pub never: Vec<String>,
     pub locked: usize,
     pub failed: usize,
+    /// Every file of passwords there is was read to its end, and every
+    /// password in it opened or is known to be locked: what is not among
+    /// `logins` is not in that browser (D-113 follows its removals only then).
+    pub whole: bool,
 }
 
 pub fn logins(profile: &Path, key: &Key, keys: &dyn Keys) -> Logins {
-    let mut out = Logins::default();
+    let mut out = Logins { whole: true, ..Logins::default() };
     for file in LOGIN_FILES {
-        let Ok(db) = Db::open(&profile.join(file)) else { continue };
-        let _ = db.rows(
+        let path = profile.join(file);
+        let Ok(db) = Db::open(&path) else {
+            out.whole &= !path.exists();
+            continue;
+        };
+        let read = db.rows(
             "logins",
             &["origin_url", "signon_realm", "username_value", "password_value", "blacklisted_by_user", "date_created", "date_last_used", "date_password_modified"],
             |row| {
@@ -239,23 +247,47 @@ pub fn logins(profile: &Path, key: &Key, keys: &dyn Keys) -> Logins {
                 true
             },
         );
+        out.whole &= read.is_ok();
     }
+    out.whole &= out.failed == 0;
     out
 }
 
 /// Pages visited, from `History`: (address, title, visits, last visit in
 /// Unix seconds), the latest `limit`.
-pub fn history(profile: &Path, limit: usize) -> Vec<(String, String, u32, u64)> {
+pub fn history(profile: &Path, limit: usize, since: u64) -> Vec<(String, String, u32, u64)> {
     let Ok(db) = Db::open(&profile.join("History")) else { return Vec::new() };
     let mut out = Vec::new();
     let _ = db.rows("urls", &["url", "title", "visit_count", "last_visit_time", "hidden"], |row| {
         let url = row[0].text();
-        if row[4].int() == 0 && (url.starts_with("https://") || url.starts_with("http://")) {
+        if row[4].int() == 0 && (url.starts_with("https://") || url.starts_with("http://")) && unix(row[3].int()) > since {
             out.push((url.to_string(), row[1].text().to_string(), row[2].int().clamp(1, i64::from(u32::MAX)) as u32, unix(row[3].int())));
         }
         true
     });
     super::latest(out, limit)
+}
+
+/// The bookmarks bar's own links, in its order: (address, title). Folders
+/// on the bar are left out (a pin is one page). None when the profile has
+/// no `Bookmarks` file that can be read.
+pub fn bookmarks(profile: &Path) -> Option<Vec<(String, String)>> {
+    let text = std::fs::read(profile.join("Bookmarks")).ok()?;
+    let tree: serde_json::Value = serde_json::from_slice(&text).ok()?;
+    let bar = tree.pointer("/roots/bookmark_bar/children")?.as_array()?;
+    Some(
+        bar.iter()
+            .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("url"))
+            .filter_map(|b| Some((b.get("url")?.as_str()?.to_string(), b.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string())))
+            .filter(|(url, _)| url.starts_with("https://") || url.starts_with("http://"))
+            .collect(),
+    )
+}
+
+/// The files that change when the profile's passwords, history or
+/// bookmarks bar change.
+pub fn watched(profile: &Path) -> Vec<PathBuf> {
+    ["Login Data", "Login Data-wal", "Login Data For Account", "Login Data For Account-wal", "History", "History-wal", "Bookmarks"].iter().map(|f| profile.join(f)).collect()
 }
 
 pub fn count_history(profile: &Path) -> usize {
@@ -365,9 +397,43 @@ pub mod tests {
         let none = logins(&profile, &Key::None, &FakeKeys { dpapi: b"other".to_vec(), secret: None });
         assert!(none.logins.is_empty());
         assert_eq!((none.locked, none.failed), (1, 1));
-        let visits = history(&profile, 10);
+        let visits = history(&profile, 10, 0);
         assert_eq!(visits.iter().map(|v| v.0.as_str()).collect::<Vec<_>>(), ["https://vnexpress.net/", "https://old.example/"]);
         assert_eq!(visits[0].2, 30);
         assert_eq!(count_history(&profile), 3);
+        // Only what was visited after a moment.
+        let after = history(&profile, 10, 13_250_000_000 - 11_644_473_600);
+        assert_eq!(after.iter().map(|v| v.0.as_str()).collect::<Vec<_>>(), ["https://vnexpress.net/"]);
+        assert!(got.whole, "all read: one not there is gone there");
+        assert!(!none.whole, "without the key, not all could be read");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_bookmarks_bar_gives_its_own_links_in_order() {
+        let profile = std::env::temp_dir().join(format!("skanpro-bookmarks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&profile);
+        std::fs::create_dir_all(&profile).unwrap();
+        assert_eq!(bookmarks(&profile), None, "no file");
+        let file = serde_json::json!({
+            "checksum": "x", "version": 1,
+            "roots": {
+                "bookmark_bar": { "type": "folder", "name": "Thanh dấu trang", "children": [
+                    { "type": "url", "name": "Google Dịch", "url": "https://translate.google.com/" },
+                    { "type": "folder", "name": "Dịch vụ", "children": [ { "type": "url", "name": "Inside", "url": "https://inside.example/" } ] },
+                    { "type": "url", "name": "Bookmarklet", "url": "javascript:void(0)" },
+                    { "type": "url", "name": "ChatGPT", "url": "https://chatgpt.com/" }
+                ] },
+                "other": { "type": "folder", "children": [ { "type": "url", "name": "Other", "url": "https://other.example/" } ] }
+            }
+        });
+        std::fs::write(profile.join("Bookmarks"), file.to_string()).unwrap();
+        assert_eq!(
+            bookmarks(&profile),
+            Some(vec![("https://translate.google.com/".to_string(), "Google Dịch".to_string()), ("https://chatgpt.com/".to_string(), "ChatGPT".to_string())])
+        );
+        std::fs::write(profile.join("Bookmarks"), "{ half written").unwrap();
+        assert_eq!(bookmarks(&profile), None);
+        let _ = std::fs::remove_dir_all(&profile);
     }
 }

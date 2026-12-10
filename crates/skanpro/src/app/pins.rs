@@ -61,7 +61,7 @@ impl App {
     }
 
     /// Something about the pins changed: write it soon, show it everywhere.
-    fn pins_changed(&mut self) {
+    pub(super) fn pins_changed(&mut self) {
         if self.pins.unsaved() && self.pins_save_at.is_none() {
             self.pins_save_at = Some(Instant::now() + PINS_SAVE_DELAY);
         }

@@ -73,6 +73,9 @@ pub enum UserEvent {
     Download(download::News),
     /// The folder the person picked for downloads, if they did.
     FolderPicked(Option<PathBuf>),
+    /// The folder or file of an extension of the person's own, picked on
+    /// the extensions page (D-180), if one was.
+    ExtPicked(Option<PathBuf>),
     /// Where the person said a download goes (`None`: nowhere).
     SavedAs(u64, Option<PathBuf>),
     /// The engine is done clearing its data, and whether it could.

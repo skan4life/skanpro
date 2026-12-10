@@ -183,6 +183,15 @@ fn logins_file(profile: &Path) -> Vec<StoredLogin> {
     std::fs::read(profile.join("logins.json")).ok().and_then(|b| serde_json::from_slice::<LoginsFile>(&b).ok()).map(|f| f.logins).unwrap_or_default()
 }
 
+/// The profile's file of logins is absent or reads as one: a login not
+/// in it is not in Firefox.
+pub fn logins_whole(profile: &Path) -> bool {
+    match std::fs::read(profile.join("logins.json")) {
+        Ok(b) => serde_json::from_slice::<LoginsFile>(&b).is_ok(),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
 /// How many logins the profile has, without opening them.
 pub fn count_logins(profile: &Path) -> usize {
     logins_file(profile).iter().filter(|l| l.hostname.starts_with("http")).count()
@@ -213,18 +222,64 @@ pub fn logins(profile: &Path, key: &[u8]) -> (Vec<Incoming>, usize) {
 }
 
 /// Pages visited, from `places.sqlite`: (address, title, visits, last
-/// visit in Unix seconds), the latest `limit`.
-pub fn history(profile: &Path, limit: usize) -> Vec<(String, String, u32, u64)> {
+/// visit in Unix seconds), the latest `limit` of those visited after
+/// `since` (Unix seconds).
+pub fn history(profile: &Path, limit: usize, since: u64) -> Vec<(String, String, u32, u64)> {
     let Ok(db) = Db::open(&profile.join("places.sqlite")) else { return Vec::new() };
     let mut out = Vec::new();
     let _ = db.rows("moz_places", &["url", "title", "visit_count", "last_visit_date", "hidden"], |row| {
         let url = row[0].text();
-        if row[2].int() > 0 && row[4].int() == 0 && (url.starts_with("https://") || url.starts_with("http://")) {
+        if row[2].int() > 0 && row[4].int() == 0 && (url.starts_with("https://") || url.starts_with("http://")) && (row[3].int().max(0) / 1_000_000) as u64 > since {
             out.push((url.to_string(), row[1].text().to_string(), row[2].int().clamp(1, i64::from(u32::MAX)) as u32, (row[3].int().max(0) / 1_000_000) as u64));
         }
         true
     });
     super::latest(out, limit)
+}
+
+/// The bookmarks toolbar's own links, in its order: (address, title).
+/// Folders on it are left out. None when `places.sqlite` cannot be read.
+pub fn bookmarks(profile: &Path) -> Option<Vec<(String, String)>> {
+    let db = Db::open(&profile.join("places.sqlite")).ok()?;
+    // The toolbar is the folder with this fixed id (Firefox's
+    // `PlacesUtils.bookmarks.toolbarGuid`).
+    let mut toolbar = None;
+    let mut marks: Vec<(i64, i64, i64, i64, String)> = Vec::new();
+    db.rows("moz_bookmarks", &["id", "type", "fk", "parent", "position", "title", "guid"], |row| {
+        if row[6].text() == "toolbar_____" {
+            toolbar = Some(row[0].int());
+        }
+        if row[1].int() == 1 {
+            marks.push((row[3].int(), row[4].int(), row[2].int(), row[0].int(), row[5].text().to_string()));
+        }
+        true
+    })
+    .ok()?;
+    let toolbar = toolbar?;
+    let mut on_bar: Vec<(i64, i64, String)> = marks.into_iter().filter(|m| m.0 == toolbar).map(|m| (m.1, m.2, m.4)).collect();
+    on_bar.sort_by_key(|m| m.0);
+    let wanted: std::collections::HashSet<i64> = on_bar.iter().map(|m| m.1).collect();
+    let mut urls = std::collections::HashMap::new();
+    db.rows("moz_places", &["id", "url"], |row| {
+        if wanted.contains(&row[0].int()) {
+            urls.insert(row[0].int(), row[1].text().to_string());
+        }
+        true
+    })
+    .ok()?;
+    Some(
+        on_bar
+            .into_iter()
+            .filter_map(|(_, fk, title)| urls.get(&fk).map(|u| (u.clone(), title)))
+            .filter(|(url, _)| url.starts_with("https://") || url.starts_with("http://"))
+            .collect(),
+    )
+}
+
+/// The files that change when the profile's passwords, history or
+/// bookmarks change.
+pub fn watched(profile: &Path) -> Vec<PathBuf> {
+    ["logins.json", "key4.db", "places.sqlite", "places.sqlite-wal"].iter().map(|f| profile.join(f)).collect()
 }
 
 /// How many pages `history` would find.
@@ -326,6 +381,9 @@ pub mod tests {
              p.execute(\"INSERT INTO moz_places (url, title, visit_count, hidden, last_visit_date) VALUES ('https://news.example/', 'News', 4, 0, 1700000000000000)\")\n\
              p.execute(\"INSERT INTO moz_places (url, title, visit_count, hidden, last_visit_date) VALUES ('https://hidden.example/', 'H', 1, 1, 1700000000000000)\")\n\
              p.execute(\"INSERT INTO moz_places (url, title, visit_count, hidden, last_visit_date) VALUES ('place:sort=8', 'Q', 1, 0, 1)\")\n\
+             p.execute(\"INSERT INTO moz_places (url, title, visit_count, hidden, last_visit_date) VALUES ('https://bar.example/', 'Bar', 0, 0, 0)\")\n\
+             p.execute('CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER DEFAULT NULL, parent INTEGER, position INTEGER, title LONGVARCHAR, keyword_id INTEGER, folder_type TEXT, dateAdded INTEGER, lastModified INTEGER, guid TEXT, syncStatus INTEGER NOT NULL DEFAULT 0, syncChangeCounter INTEGER NOT NULL DEFAULT 1)')\n\
+             p.executemany('INSERT INTO moz_bookmarks (id, type, fk, parent, position, title, guid) VALUES (?,?,?,?,?,?,?)', [(1, 2, None, 0, 0, '', 'root________'), (2, 2, None, 1, 0, 'menu', 'menu________'), (3, 2, None, 1, 1, 'toolbar', 'toolbar_____'), (10, 1, 4, 3, 1, 'On the bar', 'aaaaaaaaaaaa'), (11, 1, 1, 3, 0, 'News first', 'bbbbbbbbbbbb'), (12, 1, 3, 3, 2, 'A query', 'cccccccccccc'), (13, 1, 2, 2, 0, 'In the menu', 'dddddddddddd'), (14, 2, None, 3, 3, 'A folder', 'eeeeeeeeeeee')])\n\
              p.commit()\n",
             hex(&global_salt),
             hex(&check),
@@ -393,7 +451,13 @@ pub mod tests {
         if make_profile(&dir, "", false, false).is_none() {
             return;
         }
-        assert_eq!(history(&dir, 10), vec![("https://news.example/".to_string(), "News".to_string(), 4, 1_700_000_000)]);
+        assert_eq!(
+            bookmarks(&dir),
+            Some(vec![("https://news.example/".to_string(), "News first".to_string()), ("https://bar.example/".to_string(), "On the bar".to_string())]),
+            "the toolbar's links in its order, not the menu's, not a query, not a folder"
+        );
+        assert!(history(&dir, 10, 1_700_000_000).is_empty(), "nothing after the last visit");
+        assert_eq!(history(&dir, 10, 0), vec![("https://news.example/".to_string(), "News".to_string(), 4, 1_700_000_000)]);
         assert_eq!(count_history(&dir), 2, "counted before the address is looked at");
     }
 

@@ -57,7 +57,7 @@ function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off',
     mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
-    passwords: { offer: true, fill: true },
+    passwords: { offer: true, fill: true, follow: false, follow_from: '' },
     zoom: { default: 100, per_site: true },
   };
 }
@@ -89,7 +89,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     settings: settings({ lang, reduce, lively, shortcuts, accent, wallpaper: mode, store_theme: store }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
-    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, dock_floats: true, video_button: true },
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, extensions: themes && !incognito, dock_floats: true, video_button: true },
     platform: 'windows',
     downloads_folder: 'C:\\Users\\An\\Downloads',
     sites,
@@ -832,7 +832,8 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   const corner = await page.evaluate(() => Number((document.querySelector('.brand .pupil.left').style.transform.match(/translate\(([-\d.]+)px/) || [])[1]));
   check('settings: the corner\'s logo looks at the pointer', corner > 15, corner);
   await page.locator('.brand svg').click();
-  await page.waitForTimeout(60);
+  // The lid on its way down, waited for (a fixed 60 ms missed it on a busy machine).
+  await page.waitForFunction(() => Number((document.querySelector('.brand .lid.upper.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) > -100, null, { timeout: 600 }).catch(() => {});
   const pressed = await page.evaluate(() => document.querySelector('.brand .lid.upper.left').style.transform);
   check('settings: ... and blinks when pressed', /translateY\((\d|[1-9]\d)/.test(pressed) || /translateY\(-([0-9]|[1-9][0-9])\./.test(pressed), pressed);
   // About (D-152): the motto, the why, the promise, under a living logo.
@@ -1410,6 +1411,102 @@ const EXTENSIONS = {
   await close();
 }
 
+// Developer mode and the person's own extensions (D-180).
+const MINE = {
+  id: 'kpbhnjcmmbdpkkjdpaeabfneehbgoaak', name: 'Bộ đếm chữ của tôi', version: '0.3.1',
+  description: 'Đếm chữ trên trang đang mở.', enabled: true, popup: true, options: false, store: 'own', page: null,
+  icon: null, perms: [V['ext.perm.tabs']], partly: false, waiting: null, source: 'E:\\Tạo Web SKANPro\\my-extension',
+};
+const OWN_IDLE = { busy: null, failed: null, done: 0, last: null, id: null, again: false };
+{
+  const { page, said, errors, close } = await open('extensions', boot({ page: 'extensions', extensions: EXTENSIONS }));
+  const group = page.locator('#ext-dev-group');
+  check('extensions: developer mode is a row with its switch, off', await group.isVisible() && !(await page.locator('#ext-dev').isChecked()) && !(await group.getAttribute('class')).includes(' on'));
+  check('extensions: ... closed, its buttons out of reach', await page.locator('#ext-dev-bar').evaluate(b => b.inert && b.getBoundingClientRect().height < 2));
+  check('extensions: ... with a dot that says what it does', await group.locator('.dot').isVisible());
+  await group.locator('.dot').click();
+  const bubble = await page.locator('#bubble').textContent();
+  check('extensions: the dot tells what on and off do', bubble.includes(V['settings.ext_developer.on']) && bubble.includes(V['settings.ext_developer.off']), bubble);
+  await page.keyboard.press('Escape');
+  check('extensions: no ID on the cards while it is off', (await page.locator('.ext-dev-info').count()) === 0);
+  await page.locator('#ext-dev').click();
+  check('extensions: the switch turns developer mode on', (await said()).some(m => m.t === 'settings.set' && m.key === 'ext_developer' && m.value === true));
+  check('extensions: ... and the bar opens at once', (await group.getAttribute('class')).includes('on') && !(await page.locator('#ext-dev-bar').evaluate(b => b.inert)));
+  await page.waitForTimeout(600);
+  check('extensions: ... with its two ways in', await page.locator('#ext-own-folder').isVisible() && (await page.locator('#ext-own-folder').textContent()).trim() === V['ext.own.folder'] && (await page.locator('#ext-own-file').textContent()).trim() === V['ext.own.file']);
+
+  // The app's answer: developer mode on, one of the person's own among them.
+  const dev = (own, items) => boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: true, own } });
+  const items = [MINE, ...EXTENSIONS.items];
+  await page.evaluate(d => window.__skanproBoot(d), dev(OWN_IDLE, items));
+  const mine = page.locator('#ext-list .ext').first();
+  check('extensions: one of the person\'s own says so', (await mine.locator('.ext-badge').textContent()) === V['ext.own.badge'] && (await page.locator('#ext-list .ext-badge').count()) === 1);
+  check('extensions: ... has no store link, and a Reload', (await mine.locator('.quiet-link').count()) === 0 && await mine.locator('.ext-reload').isVisible());
+  check('extensions: in developer mode every card shows its ID', (await page.locator('#ext-list .ext-id').count()) === 4 && (await mine.locator('.ext-id span').textContent()) === MINE.id);
+  check('extensions: ... and one of the person\'s own where it came from', (await mine.locator('.ext-source span').textContent()) === MINE.source && (await page.locator('#ext-list .ext-source').count()) === 1);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-light.png') });
+  await page.click('#ext-own-folder');
+  check('extensions: "Load unpacked" asks the app for the folder dialog', (await said()).some(m => m.t === 'ext.own.folder'));
+  await page.click('#ext-own-file');
+  check('extensions: "Add .crx or .zip" asks for the file dialog', (await said()).some(m => m.t === 'ext.own.file'));
+  await mine.locator('.ext-reload').click();
+  check('extensions: Reload asks to copy it again, and its arrow turns', (await said()).some(m => m.t === 'ext.own.reload' && m.id === MINE.id) && (await mine.locator('.ext-reload').getAttribute('class')).includes('turn'));
+  await mine.locator('.ext-source').click();
+  check('extensions: where it came from opens its folder', (await said()).some(m => m.t === 'ext.own.show' && m.id === MINE.id));
+
+  // Being copied: the bar says so, and its card's arrow keeps turning.
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, busy: MINE.source }, items));
+  check('extensions: while one is copied the bar says so and waits', await page.locator('#ext-own-busy').isVisible() && await page.locator('#ext-own-folder').isDisabled() && await page.locator('#ext-own-file').isDisabled());
+  check('extensions: ... and its card\'s arrow turns', (await mine.locator('.ext-reload').getAttribute('class')).includes('busy'));
+  // Done: a note says so.
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, id: MINE.id, again: true }, items));
+  check('extensions: done, the bar is free again', !(await page.locator('#ext-own-busy').isVisible()) && !(await page.locator('#ext-own-folder').isDisabled()) && !(await mine.locator('.ext-reload').getAttribute('class')).includes('busy'));
+  check('extensions: ... and a note says it was reloaded', (await page.locator('#toast-text').textContent()) === V['ext.own.reloaded'].replace('{name}', MINE.name));
+  check('extensions: ... and its card lights up', (await mine.getAttribute('class')).includes('landed'));
+  // It could not be: why, in words, with the reader's own under them.
+  const failed = { source: 'C:\\Users\\An\\Desktop\\half-made', name: 'half-made', why: V['ext.own.why.manifest'], detail: 'manifest.json cannot be read: expected `,` or `}` at line 6 column 3' };
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, id: MINE.id, failed }, items));
+  check('extensions: what went wrong is said, with the details', await page.locator('#ext-own-failed').isVisible() && (await page.locator('#ext-own-failed-title').textContent()) === V['ext.own.failed'].replace('{name}', 'half-made') && (await page.locator('#ext-own-failed-detail').textContent()) === failed.detail);
+  await page.waitForTimeout(550);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-failed.png') });
+  await page.click('#ext-own-retry');
+  check('extensions: "Try again" asks again', (await said()).some(m => m.t === 'ext.own.retry'));
+  await page.click('#ext-own-dismiss');
+  check('extensions: the cross puts it away', (await said()).some(m => m.t === 'ext.own.dismiss') && !(await page.locator('#ext-own-failed').isVisible()));
+  // Off again: the bar closes, the IDs go; the person's own stays.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: false, own: OWN_IDLE } }));
+  check('extensions: off again, the bar closes and the IDs go; one\'s own keeps its Reload', !(await group.getAttribute('class')).includes(' on') && (await page.locator('.ext-dev-info').count()) === 0 && await mine.locator('.ext-reload').isVisible());
+  check('extensions (developer mode): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const failed = { source: 'C:\\x\\old-one', name: 'old-one', why: V['ext.own.why.mv2'], detail: 'the engine refused (0x80004005); manifest v2' };
+  const { page, errors, close } = await open('extensions', boot({ page: 'extensions', theme: 'dark', extensions: { ...EXTENSIONS, items: [MINE, ...EXTENSIONS.items], developer: true, own: { ...OWN_IDLE, failed } } }), { scale: 1.5 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-dark.png') });
+  check('extensions (developer mode, dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  // A new one of the person's own comes last in a long list, below the
+  // fold: the page goes down to it, and it lights up.
+  const many = [...EXTENSIONS.items, ...EXTENSIONS.items.map((e, i) => ({ ...e, id: String.fromCharCode(97 + i).repeat(32), name: e.name + ' ' + (i + 2) }))];
+  const fresh = { ...MINE, id: 'pomnlkjihgfedcbapomnlkjihgfedcba', name: 'Vừa làm xong' };
+  const dev = (own, items) => boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: true, own } });
+  const { page, errors, close } = await open('extensions', dev(OWN_IDLE, many));
+  await page.waitForTimeout(300);
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: fresh.name, id: fresh.id }, [...many, fresh]));
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-landed.png') });
+  await page.waitForTimeout(450);
+  const card = page.locator(`#ext-list .ext[data-id="${fresh.id}"]`);
+  const box = await card.evaluate(c => { const r = c.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, below: innerHeight, landed: c.classList.contains('landed') }; });
+  check('extensions: one just added below the fold is brought into sight, and lights up', box.top >= 0 && box.bottom <= box.below && box.landed && (await page.evaluate(() => scrollY)) > 0, JSON.stringify(box));
+  check('extensions: ... and a note says it was added', (await page.locator('#toast-text').textContent()) === V['ext.own.added'].replace('{name}', fresh.name));
+  check('extensions (one added below the fold): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
 // ---------- the installer (D-078) ----------
 for (const theme of ['light', 'dark']) {
   const { page, said, errors, close } = await open('setup', setupBoot({ theme }), { width: 620, height: 520 });
@@ -1495,13 +1592,13 @@ const LOGINS = [
   login(6, 'vnexpress.net', 'an@example.com', 5, { note: 'Tài khoản đọc báo' }),
 ];
 const SOURCES = [
-  { id: 'chrome/Default', browser: 'chrome', name: 'Google Chrome', profile: 'Người 1', passwords: 214, locked: 214, lock: 'app-bound', history: 5012 },
-  { id: 'edge/Default', browser: 'edge', name: 'Microsoft Edge', profile: 'Hồ sơ 1', passwords: 38, locked: 0, lock: null, history: 1288 },
-  { id: 'coccoc/Default', browser: 'coccoc', name: 'Cốc Cốc', profile: '', passwords: 12, locked: 0, lock: null, history: 340 },
-  { id: 'firefox/abc.default-release', browser: 'firefox', name: 'Mozilla Firefox', profile: 'default-release', passwords: 9, locked: 9, lock: 'primary-password', history: 77 },
+  { id: 'chrome/Default', browser: 'chrome', name: 'Google Chrome', profile: 'Người 1', passwords: 214, locked: 214, lock: 'app-bound', history: 5012, bookmarks: 7, used: NOW - 86400 * 30 },
+  { id: 'edge/Default', browser: 'edge', name: 'Microsoft Edge', profile: 'Hồ sơ 1', passwords: 38, locked: 0, lock: null, history: 1288, bookmarks: 15, used: NOW - 600 },
+  { id: 'coccoc/Default', browser: 'coccoc', name: 'Cốc Cốc', profile: '', passwords: 12, locked: 0, lock: null, history: 340, bookmarks: 0, used: NOW - 86400 * 200 },
+  { id: 'firefox/abc.default-release', browser: 'firefox', name: 'Mozilla Firefox', profile: 'default-release', passwords: 9, locked: 9, lock: 'primary-password', history: 77, bookmarks: 3, used: NOW - 86400 * 400 },
 ];
 function pw(more = {}) {
-  return { state: 'ready', items: LOGINS, never: ['https://bank.example.vn'], unlocked: false, hello: true, passkeys: [{ id: 'a1b2', site: 'google.com', user: 'an.nguyen@gmail.com', display: 'An Nguyễn', removable: true }, { id: 'c3d4', site: 'github.com', user: 'an-nguyen', display: 'an-nguyen', removable: true }], sources: null, looking: false, taking: null, result: null, undo: null, can_import_files: true, ...more };
+  return { state: 'ready', items: LOGINS, never: ['https://bank.example.vn'], unlocked: false, hello: true, passkeys: [{ id: 'a1b2', site: 'google.com', user: 'an.nguyen@gmail.com', display: 'An Nguyễn', removable: true }, { id: 'c3d4', site: 'github.com', user: 'an-nguyen', display: 'an-nguyen', removable: true }], sources: null, looking: false, taking: null, result: null, undo: null, can_import_files: true, follow: { on: false, from: '', looking: false, report: null }, ...more };
 }
 {
   const { page, said, errors, close } = await open('passwords', boot({ page: 'passwords', passwords: pw() }));
@@ -1621,10 +1718,28 @@ function pw(more = {}) {
   await page.locator('#pw-import-sheet details summary').click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(out, 'passwords-import-dark.png') });
-  await page.locator('.pw-source').nth(1).locator('input').nth(1).uncheck();
+  check('passwords: a browser\'s bookmarks bar is counted', (await page.locator('.pw-source').nth(1).locator('.hint').first().textContent()).startsWith('15 '));
+  check('passwords: one without bookmarks cannot tick them', await page.locator('.pw-source').nth(2).locator('input').nth(1).isDisabled());
+  await page.locator('.pw-source').nth(1).locator('input').nth(2).uncheck();
   await page.locator('.pw-source').nth(1).locator('button').click();
   const take = (await said()).filter(m => m.t === 'passwords.take').pop();
-  check('passwords: Import takes what is ticked', take && take.id === 'edge/Default' && take.passwords === true && take.history === false, take);
+  check('passwords: Import takes what is ticked', take && take.id === 'edge/Default' && take.passwords === true && take.bookmarks === true && take.history === false, take);
+  // Every start (D-113): off, the browser used last first in the list.
+  check('passwords: importing on every start is offered, off', await page.locator('#pw-follow-part').isVisible() && !(await page.locator('#pw-follow').isChecked()));
+  check('passwords: ... from the browser used last, first', (await page.inputValue('#pw-follow-from')) === 'edge/Default' && (await page.locator('#pw-follow-from option').count()) === 4);
+  await page.locator('#pw-follow').click();
+  check('passwords: turning it on asks the app to follow that browser', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === 'edge/Default');
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES, follow: { on: true, from: 'edge/Default', looking: false, report: { at: NOW - 120, passwords: 3, pinned: 2, visits: 41, removed: 0, locked: 0 } } }) }));
+  check('passwords: followed, its row says so', (await page.locator('.pw-source').nth(1).locator('.following').count()) === 1 && (await page.locator('.following').count()) === 1);
+  const followHint = await page.locator('#pw-follow-hint').textContent();
+  check('passwords: ... and the last look says what came', followHint.includes('Microsoft Edge') && followHint.includes('41') && followHint.includes(STRINGS.vi['passwords.import.n_bookmarks'].replace('{n}', '2')), followHint);
+  // (The switch slides on: the picture once it is there.)
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, 'passwords-follow-dark.png') });
+  await page.selectOption('#pw-follow-from', 'chrome/Default');
+  check('passwords: another browser chosen is followed instead', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === 'chrome/Default');
+  await page.locator('#pw-follow').click();
+  check('passwords: turned off, it follows none', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === '');
   await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES, taking: 'edge/Default' }) }));
   check('passwords: while one is being brought in, the others wait', await page.locator('.pw-source').nth(2).locator('button').isDisabled() && (await page.locator('.pw-source').nth(1).locator('button').textContent()) === STRINGS.vi['passwords.import.taking']);
   // A CSV file, read by the page.
@@ -1659,6 +1774,17 @@ function pw(more = {}) {
   await page.locator('[data-setting="passwords.fill"]').click();
   check('settings: a switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.fill' && m.value === false));
   await page.screenshot({ path: path.join(out, 'settings-passwords.png') });
+  // Bringing things in from Edge or Chrome (D-113): a part of its own, in
+  // the list at the side; SKANPro never asks by itself.
+  check('settings: importing has a part of its own, in the list at the side', (await page.locator('a.nav[href="#import"]').count()) === 1 && (await page.locator('#import h2').textContent()) === STRINGS.vi['settings.import']);
+  check('settings: ... with the way to the import page', (await page.locator('#import a[href="passwords#import"]').count()) === 1 && (await page.locator('#import .row .name').first().textContent()) === STRINGS.vi['settings.passwords.import']);
+  check('settings: ... and importing on every start, off', (await page.locator('#import [data-setting="passwords.follow"]').count()) === 1 && !(await page.locator('[data-setting="passwords.follow"]').isChecked()));
+  await page.locator('a.nav[href="#import"]').click();
+  await page.waitForTimeout(500);
+  await page.locator('#import [data-setting="passwords.follow"]').click();
+  check('settings: ... whose switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.follow' && m.value === true));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, 'settings-import.png') });
   await close();
 }
 
@@ -1678,6 +1804,9 @@ function fb(more = {}) {
   check('feedback: the page that was in front is on offer, with its site', await page.locator('#fb-offer').isVisible() && (await page.locator('#fb-offer-site').textContent()) === 'vnexpress.net');
   check('feedback: the line about the system is shown, ticked', (await page.locator('#fb-system-line').textContent()).startsWith('SKANPro 0.4.8') && await page.locator('#fb-system').isChecked());
   check('feedback: both rows under the card have their dot', (await page.locator('.fb-more .dot:not([hidden])').count()) === 2);
+  // Its logo is the living one of every page of ours (D-151).
+  const fbEyes = () => page.evaluate(() => { const m = SkanEyes.all.find(e => e.svg.id === 'fb-eyes'); return m ? m.state() : null; });
+  check('feedback: the logo is alive, as on the new tab page', (await fbEyes()) !== null && (await page.locator('#fb-eyes .lid.upper').count()) === 2);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(out, 'feedback-light.png') });
 
@@ -1729,15 +1858,20 @@ function fb(more = {}) {
   const words = 'Nút tải video không hiện trên YouTube Shorts.';
   await page.click('#fb-text');
   await page.keyboard.type(words);
+  await page.waitForTimeout(400);
+  const reads = await page.evaluate(() => (document.querySelector('#fb-eyes .pupil.left').style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px/) || []).slice(1).map(Number));
+  check('feedback: the eyes follow the words being written (along the line, below them)', reads.length === 2 && reads[0] > 5 && reads[1] > 0, reads);
   await page.fill('#fb-contact', 'an@example.com');
   await page.click('#fb-text');
   await page.keyboard.press('Control+Enter');
   const sent = (await said()).find(m => m.t === 'feedback.send');
   check('feedback: Ctrl+Enter sends the words, how to answer, and whether the line goes', sent && sent.message === words && sent.contact === 'an@example.com' && sent.system === true, sent);
+  check('feedback: the logo is excited while it goes', (await fbEyes()).mood === 'excited', await fbEyes());
   check('feedback: while it goes, the button says so and is not pressed twice', await page.locator('#fb-send').isDisabled() && (await page.locator('#fb-send-text').textContent()) === STRINGS.vi['feedback.sending'] && await page.evaluate(() => document.getElementById('fb-card').classList.contains('sending')));
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(out, 'feedback-sending.png') });
   await page.evaluate(d => { window.__skanproFeedback({ t: 'failed', why: 'offline' }); window.__skanproBoot(d); }, boot({ page: 'feedback', feedback: fb({ pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }] }) }));
+  check('feedback: ... sad when it could not go', (await fbEyes()).mood === 'sad', await fbEyes());
   check('feedback: without a connection it says so, and the words stay', (await page.locator('#fb-status').textContent()) === STRINGS.vi['feedback.failed.offline'] && (await page.inputValue('#fb-text')) === words && !(await page.locator('#fb-send').isDisabled()));
   await page.screenshot({ path: path.join(out, 'feedback-offline.png') });
   await page.click('#fb-send');
@@ -1745,6 +1879,7 @@ function fb(more = {}) {
   await page.evaluate(d => { window.__skanproFeedback({ t: 'sent', queued: false }); window.__skanproBoot(d); }, boot({ page: 'feedback', feedback: fb() }));
   await page.waitForTimeout(700);
   check('feedback: once it has gone, the page thanks, the words gone and the address kept', await page.locator('#fb-done').isVisible() && !(await page.locator('#fb-card').isVisible()) && (await page.locator('#fb-done-text').textContent()) === STRINGS.vi['feedback.done.delivered'] && (await page.inputValue('#fb-text')) === '' && (await page.inputValue('#fb-contact')) === 'an@example.com');
+  check('feedback: ... and loves it once it has gone', (await fbEyes()).mood === 'love', await fbEyes());
   await page.screenshot({ path: path.join(out, 'feedback-sent.png') });
   await page.click('#fb-again');
   check('feedback: "Write another" brings the card back, the caret in it', await page.locator('#fb-card').isVisible() && await page.evaluate(() => document.activeElement.id === 'fb-text') && (await page.locator('.fb-pic').count()) === 0);

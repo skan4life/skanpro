@@ -498,6 +498,12 @@ pub fn pick_folder(_window: &Window, _start: &Path, done: Box<dyn FnOnce(Option<
     done(None);
 }
 
+/// No file dialog here yet; only the extensions page asks for one (D-180),
+/// and this engine runs no extensions.
+pub fn pick_file(_window: &Window, _start: &Path, _what: &str, _patterns: &str, done: Box<dyn FnOnce(Option<PathBuf>) + std::marker::Send>) {
+    done(None);
+}
+
 pub fn save_as(_window: &Window, _suggested: &Path, done: Box<dyn FnOnce(Option<PathBuf>) + std::marker::Send>) {
     done(None);
 }

@@ -2950,6 +2950,60 @@ tabs should be dragged to reorder and should have their sites' icons.
   checks that with the switch off the box stays. Windows only for now (the
   frames of a page are not reachable in wry on Linux and macOS).
 
+## D-113 Bring in another browser at every start, as Edge does; the bookmarks bar becomes pins (accepted, my call; the owner asked for sync "khi đăng nhập tài khoản gg hay edge", and for SKANPro to copy from Edge or Chrome by itself "như mấy trình duyệt kia", showing Edge's "Nhập dữ liệu trình duyệt" page)
+
+- What Edge does: its import page reads the other browser's files on the
+  PC (as D-111 does), and "Nhập dữ liệu duyệt web mỗi lần khởi chạy" does
+  it again at every start. Its "Đăng nhập bằng Google" button in the Chrome
+  dialog is, most likely, Google's Data Portability API (my reading, not
+  said by Microsoft): an archive of Chrome's bookmarks, history and
+  autofill made by Google for a signed-in person. That API has no scope
+  for passwords, is open only to people in the EEA, Switzerland and the
+  UK, its Chrome scopes are "restricted" (an app for everyone needs
+  Google's verification and a yearly security assessment), and an app in
+  "Testing" serves at most 100 listed people, each warned that it is not
+  verified and asked again after 7 days (RESEARCH 18.6). So SKANPro does
+  not build it now: everything it could bring, the files on the PC
+  already give, without an account and without anything leaving the PC.
+  It can be added later if the owner makes a Google Cloud project for it.
+- The import page is now "Nhập dữ liệu trình duyệt", like Edge's: each
+  browser profile with what it has (passwords, bookmarks on its bar,
+  pages), ticks for passwords, bookmarks and history, and the profile
+  used last first. The bookmarks bar's links become pinned shortcuts
+  (D-093), in its order; folders on the bar are left out (a pin is one
+  page); http(s) only; never more than pins allow.
+- "Nhập mỗi lần khởi động" (`passwords.follow`, off by default): once
+  switched on, SKANPro looks at the chosen profile (or the one used
+  last) 3 s after the start, every 30 minutes, and when its window comes
+  back after 2 minutes or more, on a thread of its own. The size and time of the profile's files
+  are kept (`follow.json`): when nothing changed nothing is read. Pages
+  come in from the last one brought on; new links on the bar are pinned,
+  links taken off the bar are unpinned, a pin the person took out stays
+  out.
+- Passwords follow the other browser, without ever touching what is the
+  person's own here: a new sign-in there comes in; a changed password
+  there changes here if it was not changed here since; a sign-in taken
+  out there goes here only when every file was read whole and it was
+  missing at two looks in a row (the second 10 s after the first, reading
+  the files again, so a file caught half written cannot take anything
+  out); one taken out here is remembered and not brought back unless
+  changed there later; a sign-in saved or edited here is the person's.
+  Which sign-ins came from where is kept inside the sealed vault, not in
+  a file of its own. Switching it off forgets that, and what came stays.
+- SKANPro never asks by itself. A bubble offering it once after a start
+  was built and taken out the same night: the owner wants it in settings
+  and nothing more ("để trong setting có phần nhập dữ liệu từ edge hoặc
+  chrom qua nhé, đừng có spam người dùng thấy phiền"). Settings have a
+  part of their own for it, "Nhập dữ liệu", in the list at the side:
+  "Nhập từ Edge, Chrome và trình duyệt khác" opens the import page, and
+  the switch "Nhập dữ liệu mỗi lần khởi động" turns following on (the
+  profile used last, chosen at the first look). The same switch, with
+  the choice of profile, is on the import page.
+- Not a sync between computers: that needs a place both can reach. Asked,
+  the owner said he needs none (he keeps neither OneDrive nor Google
+  Drive, 2026-12-10). What is here follows one profile on this PC, one
+  way.
+
 ## D-150 The eyes feel what is typed: the mood is read in Rust, in the answer the box already gets (accepted, owner asked; how, my call)
 
 - The owner (2026-12-09 23:40 Berlin): "khi gõ gì đó sẽ có hiệu ứng dễ
@@ -3158,6 +3212,12 @@ tabs should be dragged to reorder and should have their sites' icons.
   (`platform::utc_offset`, GetLocalTime against GetSystemTime on Windows,
   `localtime_r` elsewhere) with `skanpro_core::clock`, no time zone
   tables shipped.
+- A row for the page already in front loads it again. The tab showed the
+  address instead of its name for good (Windows run 48436220732): sending
+  a tab somewhere puts its name aside (`Tab::set_off`), and WebView2 does
+  not say a page's name again when it has not changed. `page_started` now
+  gives the name back when the page that starts is at the address the tab
+  was on (also Enter in the address field on the same address).
 - It goes away on a press anywhere outside it, on Escape, on a tab
   change and when the window loses focus; the keyboard goes back to the
   page (the panel took it, so that a press in the page takes it back and
@@ -3230,6 +3290,77 @@ tabs should be dragged to reorder and should have their sites' icons.
   its source (`Function.prototype.toString` shows only a function's own
   body; the script is strict, so `caller` is closed).
 
+## D-180 The person's own extensions: "Load unpacked", a .crx or .zip file, and Reload, in developer mode (accepted, owner asked; how, my call)
+
+- The owner (2026-12-09, batch 2): the extensions page cannot add an
+  extension he made himself, as other browsers can. Chrome and Edge do it
+  with "Developer mode" and "Load unpacked"; SKANPro now does the same.
+- A switch, "Chế độ nhà phát triển cho tiện ích" (`ext_developer`, off by
+  default, as in Chrome and Edge), at the top of the extensions page and
+  in Settings (Browsing), with its info dot. On, the page opens a bar (it
+  springs open, its buttons pop in) with "Nạp thư mục tiện ích" and "Thêm
+  từ tệp .crx/.zip", and every card shows its id (a press copies it) and,
+  for one of the person's own, where it was loaded from (a press shows it
+  in Explorer). Off, the buttons go; what was loaded keeps running.
+- The system's own dialogs (IFileOpenDialog, the folder one with
+  `FOS_PICKFOLDERS`, the file one filtered to `*.crx;*.zip`), on a thread
+  of their own as the downloads' are, starting where the last one was
+  loaded from, else in Downloads. No command line flag: Chrome 137 took
+  `--load-extension` out of its own builds because malware used it to
+  slip extensions in (RESEARCH 23), and a switch a page or another program
+  cannot reach is the safer door.
+- WebView2 does not copy the folder it is given, and drops an extension
+  whose files change (RESEARCH 23). So the folder is copied, on the
+  extensions worker (never the main thread), into the profile's
+  `extensions/<id>/<version>/` (or `<version>.N` when that is there, so a
+  copy in use is never written over), leaving out `.git`, `.svn`, `.hg`
+  and the top-level names starting with `_` that the engine refuses
+  (`_locales` kept), with the store's limits (50,000 files, 512 MB a
+  file). The person's folder is only read. A project whose extension is
+  one folder down (a folder with one folder in it that has the manifest)
+  is found there.
+- The id: Chrome makes an unpacked extension's id from its path, but the
+  engine here sees the copy's path, which changes with every Reload. So
+  SKANPro gives the copy a `key` in its manifest, made from where the
+  person's folder is (an RSA-2048 public key whose numbers come from
+  SHA-256 of the lowercased path; only its bytes matter, Chromium never
+  checks it as a key), and the id comes from that key as Chrome makes
+  every id. The same folder always gets the same id, so what the
+  extension saved survives a Reload and a restart. A manifest with a
+  `key` of its own (a developer who wants Chrome's id) keeps it.
+- A .crx is checked as one from a store (its signature, and its id from
+  its key); a .zip is unpacked with the store's checks, from its top or
+  from the one folder in it, and gets a key made from where the file is.
+- Reload, on the card of one of the person's own: copied again from where
+  it came from, given to the engine under the same id (the engine keeps
+  the later one), its version the same or not. The copy it replaced goes
+  with the other unused folders. The panel does not pop up for one added
+  on the page; the page says it in a toast ("Đã thêm", "Đã tải lại"),
+  brings its card into sight (a new one is last, often below the fold:
+  run 71's picture showed the toast with no card in view) and lights it
+  once, a ring that springs out of it and fades (none with less motion).
+- What goes wrong is said in words in a box on the page that shakes once,
+  with the detail underneath, "Thử lại" and a close button: not there,
+  not an extension, no manifest.json, a manifest that does not read (the
+  reason from the manifest reader), Manifest V2 (the engine refuses it
+  without saying why; SKANPro looks at the manifest), a copy that fails,
+  a package that does not check out. Traced: `ext-own-asked`,
+  `ext-own-picked`, `ext-own`, `ext-own-failed`, `ext-own-reload`.
+- Registry: an extension of the person's own has `store: own` and its
+  `source`; no store page, no update checks. Removing it removes SKANPro's
+  copy only.
+- Checks: unit tests (`ext::own`: copy and key, the id following the
+  folder, a key of its own winning, the key read as RSA-2048, one folder
+  down, zips both ways, a .crx checked, plain reasons; the worker;
+  the reasons in both languages; the setting); `tools/dev/pages-e2e.sh`
+  (switch, dot, bar, buttons, card, busy, toast, failure box, off again;
+  pictures `extensions-dev-*.png`); the Windows smoke test, section 9:
+  developer mode, "Load unpacked" through the real dialog (the path
+  written into it by Windows messages) from a folder whose name has
+  Vietnamese letters and spaces, its script in a page, Reload with the
+  script changed and the version not, a .zip, a folder that is no
+  extension, both removed and the person's folder still there.
+
 ## D-190 Feedback goes to a private repository of the owner's, through a small relay on his Cloudflare that holds the token (the owner's choice; how, my call)
 
 - His ask (2026-12-09): "Thêm một mục góc í cho trình duyệt, có thể gửi
@@ -3300,3 +3431,15 @@ tabs should be dragged to reorder and should have their sites' icons.
   main-menu checks of `smoke-linux.sh`.
 - When the corner opens in front, it gets the keyboard (the page says
   `feedback.ready` once drawn): what is typed goes into its box.
+
+## D-153 The feedback corner's logo is the living one too (my call, from the owner's "every logo")
+
+- The feedback corner (D-190) drew its own glasses with pupils moved by
+  CSS. Now `#fb-eyes` is an `svg[data-logo]` like the others: pages.js
+  makes it alive after a page with its own script has drawn itself, and
+  feedback.js only tells it what happens: it follows the words along the
+  line as they are written, looks at a picture being added (curious), is
+  excited while the feedback goes, loves it once it has gone, is sad if
+  it could not go. Its old hop (a CSS animation of the svg's transform)
+  and the CSS transition on its pupils are gone: they would fight the
+  springs. Sleep, presses, the patch and the jokes come with it.

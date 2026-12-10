@@ -303,8 +303,8 @@
     if (window.SkanEyes) eyes = SkanEyes.make(document.getElementById('mascot'));
   }
   // The other logos on a page (the settings' corner, its small SKANPro,
-  // About; the installer's): made the first time the page is booted, told
-  // of every boot after.
+  // About; the installer's; the feedback corner's): made the first time the
+  // page is booted, told of every boot after.
   var logos = null;
   function bootLogos() {
     if (!window.SkanEyes) return;
@@ -2022,6 +2022,7 @@
     var card = document.createElement('article');
     card.className = 'ext';
     card.dataset.id = item.id;
+    if (item.source) card.dataset.source = item.source;
     card.classList.toggle('off', !item.enabled);
     var head = document.createElement('div');
     head.className = 'ext-head';
@@ -2044,6 +2045,13 @@
     version.className = 'ext-version';
     version.textContent = item.version;
     name.append(' ', version);
+    // One of the person's own (D-180) says so: it has no store behind it.
+    if (item.store === 'own') {
+      var badge = document.createElement('span');
+      badge.className = 'ext-badge';
+      badge.textContent = t('ext.own.badge');
+      name.append(badge);
+    }
     var about = document.createElement('span');
     about.className = 'ext-about';
     about.textContent = item.description;
@@ -2060,6 +2068,7 @@
     });
     head.append(tile, text, toggle);
     card.append(head);
+    if (developer) card.append(extDevInfo(item));
 
     if (item.waiting) {
       var wait = document.createElement('div');
@@ -2118,6 +2127,26 @@
       store.textContent = t('ext.in_store.' + item.store);
       actions.append(store);
     }
+    // One of the person's own is copied again from where it came from.
+    if (item.store === 'own' && item.source) {
+      var reload = document.createElement('button');
+      reload.type = 'button';
+      reload.className = 'btn small ext-reload';
+      reload.setAttribute('aria-label', t('ext.own.reload.label', { name: item.name }));
+      reload.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M14.4 3.6v3h-3"/></svg>';
+      var words = document.createElement('span');
+      words.textContent = t('ext.own.reload');
+      reload.append(words);
+      reload.addEventListener('animationend', function () { reload.classList.remove('turn'); });
+      reload.addEventListener('click', function () {
+        if (reload.classList.contains('busy')) return;
+        reload.classList.remove('turn');
+        void reload.offsetWidth;
+        reload.classList.add('turn');
+        post({ t: 'ext.own.reload', id: item.id });
+      });
+      actions.append(reload);
+    }
     // Removing asks twice: the first press says what the second does.
     var remove = document.createElement('button');
     remove.type = 'button';
@@ -2157,6 +2186,115 @@
     return card;
   }
 
+  // Developer mode's line on a card: the id (a press copies it) and, for
+  // one of the person's own, where it was loaded from (a press shows it in
+  // its folder).
+  var developer = false;
+  function extChip(label, value, title) {
+    var chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'ext-chip';
+    chip.title = title;
+    var b = document.createElement('b');
+    b.textContent = label;
+    var v = document.createElement('span');
+    v.textContent = value;
+    chip.append(b, v);
+    return chip;
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () { return copyByHand(text); });
+    }
+    return Promise.resolve(copyByHand(text));
+  }
+
+  function copyByHand(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.append(area);
+    area.select();
+    try { document.execCommand('copy'); } catch (e) { /* nothing more to try */ }
+    area.remove();
+  }
+
+  function extDevInfo(item) {
+    var line = document.createElement('div');
+    line.className = 'ext-dev-info';
+    var id = extChip(t('ext.id'), item.id, t('ext.id.copy'));
+    id.classList.add('ext-id');
+    id.addEventListener('click', function () {
+      copyText(item.id).then(function () {
+        id.classList.add('done');
+        setTimeout(function () { id.classList.remove('done'); }, 1200);
+        say(t('ext.id.copied'));
+      });
+    });
+    line.append(id);
+    if (item.store === 'own' && item.source) {
+      var from = extChip(t('ext.own.from'), item.source, t('ext.own.show'));
+      from.classList.add('ext-source');
+      from.addEventListener('click', function () { post({ t: 'ext.own.show', id: item.id }); });
+      line.append(from);
+    }
+    return line;
+  }
+
+  // The developer bar: open while developer mode is on; busy while a copy
+  // is being made; what went wrong, with a second try.
+  var ownSeen = null;
+  function renderOwn(data) {
+    var own = data.own || { busy: null, failed: null, done: 0 };
+    var group = document.getElementById('ext-dev-group');
+    var dev = document.getElementById('ext-dev');
+    dev.checked = !!data.developer;
+    group.classList.toggle('on', !!data.developer);
+    document.getElementById('ext-dev-bar').inert = !data.developer;
+    var busy = !!own.busy;
+    document.getElementById('ext-own-busy').hidden = !busy;
+    document.getElementById('ext-own-folder').disabled = busy;
+    document.getElementById('ext-own-file').disabled = busy;
+    var failed = document.getElementById('ext-own-failed');
+    var wasHidden = failed.hidden;
+    failed.hidden = !own.failed;
+    if (own.failed) {
+      document.getElementById('ext-own-failed-title').textContent = t('ext.own.failed', { name: own.failed.name || own.failed.source });
+      document.getElementById('ext-own-failed-why').textContent = own.failed.why;
+      // The engine's and the reader's own words, for the one who wrote it.
+      document.getElementById('ext-own-failed-detail').textContent = own.failed.why === own.failed.detail ? '' : own.failed.detail;
+      document.getElementById('ext-own-retry').disabled = busy;
+      if (wasHidden) {
+        failed.style.animation = 'none';
+        void failed.offsetWidth;
+        failed.style.animation = '';
+      }
+    }
+    document.querySelectorAll('#ext-list .ext').forEach(function (card) {
+      var reload = card.querySelector('.ext-reload');
+      if (reload) reload.classList.toggle('busy', busy && own.busy === card.dataset.source);
+    });
+    if (ownSeen !== null && own.done > ownSeen && own.last) {
+      say(t(own.again ? 'ext.own.reloaded' : 'ext.own.added', { name: own.last }));
+      var landed = own.id && document.querySelector('#ext-list .ext[data-id="' + CSS.escape(own.id) + '"]');
+      if (landed) ownLanded(landed);
+    }
+    ownSeen = own.done;
+  }
+
+  // The card of one just loaded comes into sight (a new one is last in
+  // the list, often below the fold) and lights up once, a ring that
+  // springs out from it.
+  function ownLanded(card) {
+    var box = card.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > innerHeight) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
+    card.classList.remove('landed');
+    void card.offsetWidth;
+    card.classList.add('landed');
+  }
+
   function showExtEmpty(on) {
     document.getElementById('ext-empty').hidden = !on;
     document.getElementById('ext-lede').hidden = on;
@@ -2179,6 +2317,7 @@
 
   render.extensions = function () {
     var data = state.extensions || { on: false, items: [] };
+    developer = !!data.developer;
     document.querySelectorAll('[data-needs-ext]').forEach(function (el) { el.hidden = !data.on; });
     var off = document.getElementById('ext-off');
     off.hidden = data.on;
@@ -2193,7 +2332,7 @@
     var items = data.items.filter(function (item) { return !(removing[item.id] && now - removing[item.id] < 4000); });
     var next = {};
     items.forEach(function (item, i) {
-      var key = JSON.stringify(Object.assign({}, item, { enabled: null }));
+      var key = JSON.stringify(Object.assign({}, item, { enabled: null })) + (developer ? ' dev' : '');
       var had = extCards[item.id];
       var card;
       if (had && had.key === key && had.card.isConnected) {
@@ -2221,9 +2360,30 @@
     // Nothing installed, nothing to look for.
     look.hidden = !data.on || !items.length;
     if (!data.on) document.getElementById('ext-lede').hidden = true;
+    renderOwn(data);
+    renderDots();
+    if (bubbleFor) showBubble(bubbleFor, bubblePinned, true);
   };
 
   function bindExtensions() {
+    bindDots();
+    var dev = document.getElementById('ext-dev');
+    dev.addEventListener('change', function () {
+      // At once, before the app answers: the bar opens under the finger.
+      document.getElementById('ext-dev-group').classList.toggle('on', dev.checked);
+      document.getElementById('ext-dev-bar').inert = !dev.checked;
+      post({ t: 'settings.set', key: 'ext_developer', value: dev.checked });
+    });
+    document.getElementById('ext-own-folder').addEventListener('click', function () { post({ t: 'ext.own.folder' }); });
+    document.getElementById('ext-own-file').addEventListener('click', function () { post({ t: 'ext.own.file' }); });
+    document.getElementById('ext-own-retry').addEventListener('click', function () {
+      document.getElementById('ext-own-retry').disabled = true;
+      post({ t: 'ext.own.retry' });
+    });
+    document.getElementById('ext-own-dismiss').addEventListener('click', function () {
+      document.getElementById('ext-own-failed').hidden = true;
+      post({ t: 'ext.own.dismiss' });
+    });
     var store = function () { post({ t: 'ext.store' }); };
     document.getElementById('ext-store').addEventListener('click', store);
     document.getElementById('ext-empty-store').addEventListener('click', store);
@@ -2250,8 +2410,9 @@
     // Parts with nothing behind them on this system stay hidden.
     document.querySelectorAll('[data-needs]').forEach(function (el) { el.hidden = !state.features[el.dataset.needs]; });
     if (render[page]) render[page]();
-    // A page with a script of its own (passwords.js) draws itself.
-    else if (typeof window.__skanproRender === 'function') window.__skanproRender(state, t, post);
+    // A page with a script of its own (passwords.js) draws itself; its
+    // logo, if it has one (the feedback corner), comes alive here.
+    else if (typeof window.__skanproRender === 'function') { window.__skanproRender(state, t, post); bootLogos(); }
     // Another page with rows that say what they do (feedback) gets their dots.
     if (page !== 'settings' && document.getElementById('bubble')) {
       renderDots();

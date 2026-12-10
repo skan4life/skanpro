@@ -2034,6 +2034,42 @@ right in the test.
   Looked up in `webauthn.dll` at run time: naming them in the program's
   imports would stop it starting on Windows 10.
 
+### 18.6 Bringing in at every start; signing in with Google (D-113)
+- Edge's own page (`edge://settings/profiles/importBrowsingData`): a row
+  per browser, "Import browser data on every launch" for one of them, and
+  in the Chrome dialog ticks for history, favourites, passwords and
+  autofill plus a Google sign-in button (seen in the owner's screenshots,
+  2026-12-09). Without the sign-in it reads the files on the PC, as 18.2.
+- Google's Data Portability API is the only door Google opens for another
+  program to Chrome data in an account. Its Chrome scopes are
+  `dataportability.chrome.autofill`, `.bookmarks`, `.history`
+  (restricted) and `.dictionary`, `.extensions`, `.reading_list`,
+  `.settings` (sensitive); none for passwords
+  (https://developers.google.com/data-portability/user-guide/scopes).
+  People in the EU/EEA, Switzerland and the UK only, none under 18
+  (https://support.google.com/accounts/answer/14452558,
+  https://developers.google.com/data-portability/user-guide/overview).
+  Restricted scopes need Google's verification with a security
+  assessment, renewed yearly (same overview page). An app left in
+  "Testing" works for at most 100 listed test users, who see an
+  "unverified app" warning, and their consent ends after 7 days
+  (https://support.google.com/cloud/answer/15549945). That Edge's button
+  uses this API is my reading (it only offers what the API has, and no
+  passwords); Microsoft does not say.
+- Chromium `Bookmarks` (JSON): `roots.bookmark_bar.children`, each
+  `{type: "url", name, url}` or `{type: "folder", children}`; the file is
+  written whole on every change. Firefox: `places.sqlite`, `moz_bookmarks`
+  under the folder with guid `toolbar_____`, `type` 1 a link whose `fk` is
+  the `moz_places.id`.
+- When a profile changed: the size and modified time of `Login Data`,
+  `Login Data For Account`, `History` (and their `-wal`), `Bookmarks`
+  (Firefox: `logins.json`, `key4.db`, `places.sqlite` and its `-wal`).
+  Chromium writes `History` as the person browses, so a profile in use
+  changes often; reading it is a few ms for thousands of rows with the
+  reader of 18.2.
+- Edge 158 on Windows still seals its passwords with the DPAPI key
+  (`v10`): they come over. Chrome 127+ (`v20`) do not (18.2).
+
 ## 19. What slows or breaks a long-used profile (ask 4, 2026-12-09)
 
 The owner's belief: cookies, site data and history pile up, the browser
@@ -2332,6 +2368,49 @@ runs each; the spread is the eyes' random blinks:
   added with `AddScriptToExecuteOnDocumentCreated` run before the page's
   own), and the mini-e2e test puts a sniffing function in the engine's
   place and checks the key never reaches it.
+
+## 23. An extension of one's own: what the engine does with a folder, and how ids are made (D-180, 2026-12-09)
+
+- `ICoreWebView2Profile7::AddBrowserExtension(folder)`: the folder is the
+  top of an unpacked extension, with its `manifest.json`. "During
+  installation, the content of the extension is not copied to the user
+  data folder", and "changing the content of the extension will cause the
+  extension to be removed from the installed profile". Adding from the
+  same folder again reinstalls it; "when two extensions with the same Id
+  are installed, only the later installed extension will be kept". A name
+  starting with `_` is refused (`E_ACCESSDENIED`), a folder without a
+  valid manifest gives `ERROR_FILE_NOT_FOUND`.
+  Source: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7
+  So a developer's folder cannot be given to the engine as it is (the next
+  save would remove the extension): SKANPro copies it, and Reload copies
+  it again.
+- How Chromium names an extension: 32 letters `a` to `p`, the first 16
+  bytes of a SHA-256, each half-byte a letter (`crx_file::id_util::GenerateId`,
+  components/crx_file/id_util.cc). Of the manifest's `key` when it has
+  one: base64 of the public key's DER bytes, PEM header lines allowed
+  (`Extension::ParsePEMKeyBytes`, extensions/common/extension.cc); the
+  bytes are hashed, not checked as a key. Without a key, an unpacked
+  extension is named from its folder's path (`GenerateIdForPath`, the path
+  lowercased on Windows): the copy's path would give a new id at every
+  Reload, and with it the loss of what the extension saved. Hence the key
+  SKANPro writes into the copy, made from the source folder's place
+  (`ext::own::key_for_place`): a 294-byte SubjectPublicKeyInfo of an
+  RSA-2048 key (modulus from SHA-256 in counter mode, top and low bits
+  set, exponent 65537), so that any tool reading it finds a key of the
+  usual shape. A store's package keeps its developer's key (D-079).
+- Chrome 137 (2025) stopped honouring `--load-extension` in Chrome's own
+  builds, because unwanted and malicious software used the flag to put
+  extensions into people's browsers; developers use "Load unpacked" in
+  developer mode or Chrome for Testing.
+  Source: https://groups.google.com/a/chromium.org/g/chromium-extensions/c/1-g8EFx2BBY
+  SKANPro has no such flag either: its own extensions come only through
+  the extensions page, in developer mode, by the person's hand.
+- The system's file dialog can be answered from outside, for a test: it
+  is a `#32770` window of the program that showed it; the name goes into
+  the Edit inside its field with id 1148 (WM_SETTEXT), and WM_COMMAND
+  IDOK to the dialog does what its OK button does
+  (`tools/ci/native.cs`: `DialogOf`, `Choose`, `Cancel`). What the folder
+  dialog does with a whole path written in it is noted in the run's log.
 
 ## 24. Sending feedback without a secret in the program (D-190 to D-192, 2026-12-09)
 

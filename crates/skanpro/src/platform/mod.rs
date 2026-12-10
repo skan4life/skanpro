@@ -18,7 +18,7 @@
 //!   `has_menus()` says whether this system's has been written yet
 //! - downloads (`Engine::set_download_rule()`, `download_action()`,
 //!   `answer_download()`), `clear_data()`, the file dialogs
-//!   (`pick_folder()`, `save_as()`, `has_file_dialogs()`), `open_file()`
+//!   (`pick_folder()`, `pick_file()`, `save_as()`, `has_file_dialogs()`), `open_file()`
 //!   and `show_in_folder()`
 //! - installing (D-078): `drives()`, `default_install_folder()`, the
 //!   shortcuts (`add_shortcuts()`, `remove_shortcuts()`), the entry in the

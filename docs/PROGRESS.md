@@ -441,10 +441,11 @@ Everywhere:
    8 ms of the page's main thread in 30 s, RESEARCH 19.1) and the YouTube
    measurement's `-Browsers`, page profile and look after leaving the
    site; from batch 2, the flyouts thread's D-170 to D-173 (history panel
-   on Ctrl+H, downloads panel on Ctrl+J, the switch on videos) and the
-   feedback corner's D-190 to D-192. Still to come from batch 2: the eyes,
-   the dock and pins, one's own extensions, pinned sites opening faster,
-   following another browser (who has which numbers:
+   on Ctrl+H, downloads panel on Ctrl+J, the switch on videos), the
+   feedback corner's D-190 to D-192, the eyes' D-150 to D-153, one's own
+   extensions (D-180) and following another browser at every start
+   (D-113). Still to come from batch 2: the dock and pins, pinned sites
+   opening faster (who has which numbers:
    `/mnt/project-files/plans/2026-12-09-batch-2.md`). Before it ships:
    the version bump, then one Windows run of the whole.
 Worth doing when there is a reason: telling Microsoft about the views
@@ -467,7 +468,7 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
-### 2026-12-09 (dock and pins thread, "Sửa lỗi thanh dock và ghim": branch `claude/project-thread-6zj7ga`)
+### 2026-12-10 (dock and pins thread, "Sửa lỗi thanh dock và ghim": branch `claude/project-thread-6zj7ga`)
 - The owner (2026-12-09 23:40 Berlin): a tab dragged back and forth two
   or three times in the dock stopped bouncing and stuck to the pointer;
   the pin should be a star and show without the pointer; the pins vanish
@@ -500,6 +501,13 @@ minutes; those runs are not counted here.
   the tab in front moved it a place right, judged against the pill while
   it closed up (fixed, D-162's fifth point, with a unit test that fails
   without it).
+- Run 92 (48444378630 at 2a674bc, on the integration branch's 186fe31):
+  538 passed, 1 failed, not this work (the history panel's Enter, fixed
+  by the flyouts thread in fc29c48). Every pins and dock check passed: six
+  drags each where let go (drop 2, 0, 2, 0, 2, 0), the last place, let go
+  over the page; no `press-lost` in the trace. Then the integration
+  branch at e7d215f merged in (the setting texts kept as `pins_shown`
+  beside the new `ext_developer` ones).
 
 ### 2026-12-10 (thread "Thêm góc góp ý gửi ảnh và tin nhắn": the feedback corner; branch `claude/project-thread-8kym3u`)
 - His ask, verbatim: "Thêm một mục góc í cho trình duyệt, có thể gửi ảnh,
@@ -535,6 +543,90 @@ minutes; those runs are not counted here.
 - Not done: a picture of the page in front on Linux and macOS (no capture
   there yet). The relay is not exercised by CI beyond `GET /v1/ping`
   (noted in run.log): nothing is sent to his repository from tests.
+
+### 2026-12-09 (thread "Đồng bộ từ Edge, Chrome và tài khoản": bring in another browser at every start; branch `claude/project-thread-dq1v44`)
+- His asks, verbatim: "Còn phần đồng bộ hoá cũng rất là cùi, tìm cách sao
+  đồng bộ khi đăng nhập tài khoảng đi, tài khoảng gg hay edge gì đó! xong
+  nếu máy có sẵn thì sẽ có phần dồng bộ hoá tự động sao chép từ edge hoặc
+  chrom qua cho nhanh!", then "ủa chứ không được như mấ trình duyệt kia à?
+  tự lấy dự liệu" with Edge's "Nhập dữ liệu trình duyệt" page and its
+  Chrome dialog (a Google sign-in button) as pictures.
+- Researched (RESEARCH 18.6): Edge's page reads the files on the PC and
+  can do it at every start; its Google button is most likely Google's Data
+  Portability API: bookmarks, history and autofill, no passwords, EEA,
+  Switzerland and UK only, restricted scopes (verification and a yearly
+  security assessment for an app open to everyone, 100 warned test users
+  and 7-day consents without). Not built (D-113).
+- Built (D-113): the import page is now "Nhập dữ liệu trình duyệt" with
+  passwords, bookmarks and history ticks; the bookmarks bar comes in as
+  pinned shortcuts; "Nhập mỗi lần khởi động" (`passwords.follow`, on the
+  import page and in settings' new part "Nhập dữ liệu") follows one
+  profile: a look 3 s after
+  the start, every 30 minutes and when the window comes back after 2
+  minutes, skipped when its files did not change; new and changed
+  sign-ins, new pages and the bar's links follow; a sign-in taken out
+  there goes at a second whole look 10 s later; what the person saved,
+  changed or took out here is theirs. SKANPro never asks by itself: a
+  bubble offering it after a start was built, then taken out at the
+  owner's word ("đừng có spam người dùng thấy phiền").
+- Checked: `cargo test --workspace`, clippy for Linux, Windows and macOS,
+  pages-e2e (every new check passed; the two eyes checks that fail fail
+  the same on 1d93f67, the new tab page thread's), smoke-linux. Windows
+  smoke section 11b written (TESTING, "Bringing in another browser at
+  every start"): an Edge profile made on the runner with DPAPI and
+  AES-GCM as Edge keeps it, switched on from settings.
+- Not done: Google sign-in (above); sync between two computers (the owner
+  needs none: "nếu có tôi cũng đâu cần đồng bộ", and he keeps neither
+  OneDrive nor Google Drive).
+
+### 2026-12-09 (thread "Thêm phần mở rộng tự làm": the person's own extensions, D-180; branch `claude/project-thread-fnd151`)
+- His words: the extensions page cannot add an extension he made himself,
+  as other browsers can. Built as Chrome and Edge have it (D-180): a
+  switch "Chế độ nhà phát triển cho tiện ích" (`ext_developer`, off) on the
+  extensions page and in Settings, with its dot; on, a bar springs open
+  with "Nạp thư mục tiện ích" and "Thêm từ tệp .crx/.zip" (the system's
+  dialogs), each card shows its id (copied by a press) and, for one of
+  his own, where it came from (shown in Explorer by a press), a badge
+  "Tự thêm" and "Tải lại". The folder is copied into the profile (the
+  engine drops an extension whose files change), under an id that
+  follows the folder (a key made from its place); a .crx is checked as a
+  store's is; a .zip is unpacked with the store's checks. Failures are
+  said in words in a box that shakes once, with "Thử lại".
+- New: `crates/skanpro/src/ext/own.rs`; `Store::Own`, `Installed.source`;
+  the worker's `Order::Own`; `platform::pick_file` (Windows; none on
+  macOS and Linux, where extensions do not run); locale keys
+  `settings.ext_developer*`, `ext.own.*`, `ext.id*`. No menu line changed.
+- Checks: `cargo test --workspace` and clippy (Linux, Windows target,
+  macOS) clean; pages-e2e all passed, pictures looked at (light, dark,
+  the failure box). The Windows smoke test has a part for it in section 9
+  (TESTING.md, "Extensions"): the real folder dialog answered by Windows
+  messages, a folder named with Vietnamese letters, Reload with the
+  version unchanged, a .zip, a folder that is no extension, removal.
+  RESEARCH 23 has the engine's and Chromium's facts behind it.
+- Windows run 71 (48428228748 at 8171e7d): every one of the 20 new checks
+  passed. The folder dialog went into the folder on the first OK, and
+  picked it on the second (OK with nothing written), as the test expects;
+  the file dialog took the .zip at once. 517 passed and 1 failed (the new
+  tab page's letters right after Ctrl+T inside a page: 2 of 3, a timing
+  check of that thread's), but the log's last line said "0 failed": the
+  test's own `$fails` at the script's level was the `$script:fails` that
+  `Check` counts with. Renamed, and `tools/dev/check-ps.py` now refuses a
+  variable that a function keeps as `$script:name` being set plainly at
+  the script's level.
+- Its picture 58c showed the toast "Đã thêm" with the new card out of
+  sight, last in the list: the page now brings the card into sight and
+  lights it once (D-180; pages-e2e and the smoke test check it).
+- Windows run 81 (48435751630 at 7369609): all 21 own-extension checks
+  passed, the card in sight and lit among them; 518 passed, 1 failed, and
+  the log now says "1 failed": the new tab page's letters right behind
+  Ctrl+T in the address bar (1 of 3 reached its box), that thread's
+  timing check, which passed in run 71.
+- pages-e2e: the new tab page's eyes fail two checks ("the eyes open
+  again", "the pointer wakes them", lids at -185) whenever the machine's
+  clock says 23:00 to 05:00: the eyes are sleepier at night (`night` in
+  pages.js). Same at 8171e7d without these changes; the test should fix
+  the clock. (Fixed at the merge: since 14aad5f every page in pages-e2e
+  runs in a time zone where it is about noon.)
 
 ### 2026-12-09 (thread "Mở tải xuống dạng bảng nhỏ kế bên": flyouts and the switch on videos; branch `claude/project-thread-7m0is3`)
 - His ask (batch 2, 23:40 Berlin): Ctrl+J small beside the toolbar like
@@ -600,6 +692,8 @@ minutes; those runs are not counted here.
   Christmas, new year and Tết); settings and installer logos answer what
   happens there. Same cost as the eyes before (RESEARCH 20.2).
 - D-152: About has the living logo, a motto and a short paragraph.
+- D-153: the feedback corner's logo (merged in at 186fe31) is the living
+  one too, and answers what happens there.
 - Checks: `cargo test --workspace` passed; clippy clean on Linux, Windows
   (gnu) and macOS; pages-e2e all passed (new checks in TESTING.md).
   Windows run 48432157419 at 8ac23b3: 499 of 499 passed; the logos are
@@ -607,8 +701,8 @@ minutes; those runs are not counted here.
   the installer (its pictures 01b, 40, 41, 64). Since then page-only
   commits (a new face takes the sleepy "z"s away, pages-e2e at noon),
   checked by pages-e2e.
-  The logo is on three of our pages (new tab, settings, installer), all
-  alive now; the shell itself draws no logo, and the program's icon
+  The logo is on four of our pages (new tab, settings, installer,
+  feedback), all alive now; the shell itself draws no logo, and the program's icon
   stays a picture.
 
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)

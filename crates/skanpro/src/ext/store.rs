@@ -13,6 +13,9 @@ pub enum Store {
     Edge,
     /// The tests' store (`--extension-store`, on 127.0.0.1 only).
     Local,
+    /// None: the person's own, from a folder or a file on the computer
+    /// (D-180). No store page, no package to fetch, no updates.
+    Own,
 }
 
 /// Where the store's pages and files are.
@@ -70,6 +73,7 @@ impl Stores {
             Store::Chrome => format!("https://chromewebstore.google.com/detail/{id}"),
             Store::Edge => format!("https://microsoftedge.microsoft.com/addons/detail/{id}"),
             Store::Local => format!("{}detail/test/{id}", self.local.as_deref()?),
+            Store::Own => return None,
         })
     }
 
@@ -81,6 +85,7 @@ impl Stores {
             Store::Chrome => format!("https://clients2.google.com/service/update2/crx?response=redirect&prodversion={engine}&acceptformat=crx3&x=id%3D{id}%26uc"),
             Store::Edge => format!("https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&x=id%3D{id}%26installsource%3Dondemand%26uc"),
             Store::Local => format!("{}crx/{id}.crx", self.local.as_deref()?),
+            Store::Own => return None,
         })
     }
 
@@ -91,6 +96,7 @@ impl Stores {
             Store::Chrome => format!("https://clients2.google.com/service/update2/crx?response=updatecheck&prodversion={engine}&acceptformat=crx3&x=id%3D{id}%26v%3D{version}%26uc"),
             Store::Edge => format!("https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=updatecheck&x=id%3D{id}%26v%3D{version}%26uc"),
             Store::Local => format!("{}update/{id}.xml", self.local.as_deref()?),
+            Store::Own => return None,
         })
     }
 
@@ -98,6 +104,7 @@ impl Stores {
     pub fn may_fetch(&self, store: Store, url: &str) -> bool {
         match store {
             Store::Local => self.local.as_deref().is_some_and(|base| url.starts_with(base)),
+            Store::Own => false,
             _ => url::Url::parse(url).is_ok_and(|u| u.scheme() == "https"),
         }
     }

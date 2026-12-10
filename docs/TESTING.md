@@ -746,6 +746,22 @@ Windows only (the engines of the Mac and Linux do not run them).
   `ext-popup open|shown W H|size W H|loaded|closed WHY|no size|failed`.
   The top bar's `top` line names the parts `extensions` (the puzzle) and
   `addextension` (the offer).
+- The person's own (D-180): unit tests in `ext::own` (folders, zips, a
+  .crx, the key and the id) and `pages-e2e.sh` (developer mode on the
+  extensions page, pictures `extensions-dev-light.png`, `-failed`,
+  `-dark`). In the Windows smoke test, after the Edge removal: developer
+  mode on (kept in settings.json), "Load unpacked" through the system's
+  real folder dialog (`native.cs` writes the path into its name box and
+  presses OK by Windows messages; the log's `note: the folder dialog:`
+  says what it did), from `ci-own\Dự án của tôi` (Vietnamese letters and
+  spaces), its content script in a page, Reload with the script changed
+  and the version not (`ext-updated ID 1.0`, the old copy gone), a .zip
+  made with Compress-Archive through the other button, a folder with no
+  manifest (the box's words), both removed (their copies go, the person's
+  folder and file stay), developer mode off; the new card brought into
+  sight and lit. Pictures 58a to 58e. Trace:
+  `ext-own-asked folder|file`, `ext-own-picked PATH|-`,
+  `ext-own ID VER SOURCE`, `ext-own-failed SOURCE WHY`, `ext-own-reload ID`.
 
 ## The new tab page's picture (D-081)
 - `--wallpaper-feed http://127.0.0.1:PORT/wallpaper/feed` puts a feed on
@@ -953,7 +969,8 @@ Windows only (the engines of the Mac and Linux do not run them).
   Vietnam's calendar, 2030 included); the settings page builds its three
   logos, the corner one looks and blinks, About's motto and story, happy
   at "up to date"; `eyes_feelings` row with its dot, greyed with
-  `eyes_lively` off. Lid checks take the most open of a few looks: awake
+  `eyes_lively` off; the feedback corner's logo alive, following the words,
+  excited while sending, sad on failure, loving it once sent (D-153). Lid checks take the most open of a few looks: awake
   eyes blink at random.
 - `node tools/dev/eyes-cost.mjs [pages folder]`: frames and script time
   still, with the pointer moving, during and after a face; give it an
@@ -1153,6 +1170,49 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
 - On the owner's PC only: Windows Hello's prompt, his real Edge and Chrome
   profiles, a real site's sign-in. Never with his own passwords on the
   screen: a throwaway site account, with his approval.
+
+## Bringing in another browser at every start (D-113)
+- Unit tests: `import` (the bookmarks bar of Chromium and Firefox in its
+  order, folders and other addresses left out; pages since a moment;
+  `whole` only when every file was read; the profile used last is the
+  one offered; the files' stamp changes with them), `import::follow`
+  (the bar becomes pins, a link taken off is unpinned, a pin taken out
+  here stays out), `vault` (`following_a_browser_brings_what_is_new_and_
+  follows_removals_there_only`: new, changed there, taken out there at the
+  second whole look, taken out here and not brought back, the person's
+  own untouched, another source starts afresh), `settings`.
+- `tools/dev/pages-e2e.sh`: the page "Nhập dữ liệu trình duyệt"
+  (bookmarks counted and ticked, a tick that has nothing is off, the
+  bookmarks flag sent), the follow row (off, the profile used last
+  chosen, the switch sends its id, the badge on the followed profile,
+  the last look's words, another profile chosen, off sends nothing), the
+  settings' part "Nhập dữ liệu" (in the list at the side, the link to the
+  import page, the switch sent). Pictures `passwords-import-dark.png`,
+  `passwords-follow-dark.png`, `settings-import.png`.
+- The Windows smoke test, section 11b: the runner has no browser data, so
+  `tools/ci/fake-browser.py` makes an Edge profile in
+  `%LOCALAPPDATA%\Microsoft\Edge\User Data` (Chromium's when Edge's own
+  is there): the key sealed by DPAPI for the runner's account
+  (`native.cs` `Seal`), two passwords in `v10` AES-256-GCM, two links and
+  a folder on the bar, two pages. A new profile (`ci-data-follow`): 6 s
+  with nothing asked or brought, then the switch in settings' part
+  "Nhập dữ liệu" pressed: `follow-look` with 2 sign-ins, the pages and 2
+  pins, `follow_from` written, `pins.json`, the vault and `follow.json`
+  with no password. Then that profile is changed (a
+  password changed, a sign-in taken out, a link off the bar, one on, a
+  page) and SKANPro started again: one look by itself, nothing in front
+  of the page, then the second look 10 s later takes the sign-in out;
+  the passwords page (one row, the switch on, the profile chosen), the
+  switch pressed off: what came stays. Last, the three passwords are
+  looked for in every `out\*.txt` and `out\*.log`. Pictures
+  `follow-1-settings`, `follow-2-page`.
+- Trace lines (counts only): `follow-look <browser> added N
+  updated N removed N waiting N locked N failed N whole true|false visits
+  N pinned N unpinned N`, `follow-look same|gone`, `follow-off`,
+  `follow-page <browser>` (chosen on the page), `pw-import ... pinned N`.
+- On the owner's PC: his own Edge profile with his approval (the switch,
+  what came, a bookmark added in Edge then SKANPro brought to the front
+  after 2 minutes).
 
 ## Pinned shortcuts in the top bar (D-093, D-160, D-161)
 - Unit tests: `pins` in the core (only web pages, at most 100, toggling,

@@ -94,7 +94,7 @@ mod tests {
     /// build it with, is one this handler answers.
     #[test]
     fn the_pages_with_the_logo_find_their_pictures_and_scripts() {
-        for name in ["/newtab", "/settings", "/setup", "/eyes.js"] {
+        for name in ["/newtab", "/settings", "/setup", "/feedback", "/eyes.js"] {
             let page = get(name);
             let page = std::str::from_utf8(page.body()).unwrap();
             let mut seen = 0;

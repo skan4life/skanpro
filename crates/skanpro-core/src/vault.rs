@@ -84,9 +84,53 @@ pub struct Vault {
     never: Vec<String>,
     #[serde(default)]
     next: u64,
+    /// What came from the browser SKANPro follows (D-113).
+    #[serde(default, skip_serializing_if = "Followed::is_empty")]
+    followed: Followed,
     #[serde(skip)]
     dirty: bool,
 }
+
+/// The sign-ins brought in by following another browser (D-113): which
+/// browser, what each was when it came, and what the person took out here,
+/// so that a removal there is followed here and a removal here is not
+/// undone by the next look there.
+#[derive(Serialize, Deserialize, Default, Debug, PartialEq, Clone)]
+struct Followed {
+    /// The profile followed (`edge/Default`).
+    source: String,
+    /// Id -> the sign-in's `changed` when it came. One changed here since is
+    /// the person's own from then on.
+    brought: std::collections::BTreeMap<u64, u64>,
+    /// Taken out here: origin, name, and its `changed` then. Not brought
+    /// again unless its password changes there.
+    dropped: Vec<(String, String, u64)>,
+    /// Gone from the other browser at the last look. Taken out here when
+    /// still gone at the next one (a file caught half written is not a
+    /// removal).
+    #[serde(skip)]
+    missing: std::collections::BTreeSet<u64>,
+}
+
+impl Followed {
+    fn is_empty(&self) -> bool {
+        self.source.is_empty() && self.brought.is_empty() && self.dropped.is_empty()
+    }
+}
+
+/// What a look at the followed browser did (D-113).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Follow {
+    #[serde(flatten)]
+    pub merged: Merged,
+    /// Gone there, so taken out here.
+    pub removed: usize,
+    /// Gone there at this look only: a second look settles them.
+    pub waiting: usize,
+}
+
+/// Sign-ins taken out here that are remembered as such, at most.
+const MAX_DROPPED: usize = 2000;
 
 /// Saved sign-ins at most: far more than anyone has, small enough that a
 /// file cannot make the browser crawl.
@@ -269,6 +313,14 @@ impl Vault {
     }
 
     pub fn remove(&mut self, id: u64) -> bool {
+        if let (Some(l), Some(_)) = (self.get(id).cloned(), self.followed.brought.remove(&id)) {
+            // Brought from the browser followed: not brought again (D-113).
+            self.followed.dropped.retain(|d| !(d.0 == l.origin && d.1 == l.username));
+            self.followed.dropped.push((l.origin, l.username, l.changed));
+            if self.followed.dropped.len() > MAX_DROPPED {
+                self.followed.dropped.remove(0);
+            }
+        }
         let before = self.logins.len();
         self.logins.retain(|l| l.id != id);
         let gone = self.logins.len() != before;
@@ -308,53 +360,170 @@ impl Vault {
     pub fn merge(&mut self, incoming: Vec<Incoming>, now: u64) -> Merged {
         let mut report = Merged::default();
         for item in incoming {
-            let Some(origin) = origin_of(&item.url) else {
+            self.take_in(item, now, &mut report);
+        }
+        report
+    }
+
+    /// One sign-in from elsewhere, as `merge` takes it. Returns the id it
+    /// has here and whether it is new, unless it was skipped.
+    fn take_in(&mut self, item: Incoming, now: u64, report: &mut Merged) -> Option<(u64, bool)> {
+        let Some(origin) = origin_of(&item.url) else {
+            report.skipped += 1;
+            return None;
+        };
+        if item.password.is_empty() || item.password.chars().count() > MAX_FIELD {
+            report.skipped += 1;
+            return None;
+        }
+        let username = clip(&item.username);
+        let changed = item.changed.max(item.created);
+        let full = self.logins.len() >= CAP;
+        match self.logins.iter_mut().find(|l| l.origin == origin && l.username == username) {
+            Some(l) if l.password == item.password => {
+                if l.note.is_empty() && !item.note.is_empty() {
+                    l.note = clip(&item.note);
+                    self.dirty = true;
+                }
+                report.same += 1;
+                Some((l.id, false))
+            }
+            Some(l) if changed > l.changed.max(l.created) => {
+                l.password = item.password;
+                l.changed = changed;
+                self.dirty = true;
+                report.updated += 1;
+                Some((l.id, false))
+            }
+            Some(l) => {
+                report.kept += 1;
+                Some((l.id, false))
+            }
+            None if full => {
                 report.skipped += 1;
-                continue;
+                None
+            }
+            None => {
+                let id = self.next_id();
+                let created = if item.created > 0 { item.created } else { now };
+                self.logins.push(Login {
+                    id,
+                    origin,
+                    username,
+                    password: item.password,
+                    note: clip(&item.note),
+                    created,
+                    used: item.used,
+                    changed: if changed > 0 { changed } else { now },
+                    uses: 0,
+                });
+                self.dirty = true;
+                report.added += 1;
+                Some((id, true))
+            }
+        }
+    }
+
+    /// A look at the browser SKANPro follows (D-113): what is there now
+    /// (`whole`: all of it was read). New sign-ins come in and are marked
+    /// as brought; a brought one whose password changed there changes here;
+    /// a brought one gone there at two looks in a row goes here, unless the
+    /// person changed it here since. Nothing the person saved here, or took
+    /// out here, is touched.
+    pub fn follow(&mut self, source: &str, incoming: Vec<Incoming>, whole: bool, now: u64) -> Follow {
+        if self.followed.source != source {
+            self.followed = Followed { source: source.to_string(), ..Followed::default() };
+            self.dirty = true;
+        }
+        let mut report = Follow::default();
+        let mut seen = std::collections::BTreeSet::new();
+        for item in incoming {
+            let changed = item.changed.max(item.created);
+            if let Some(origin) = origin_of(&item.url) {
+                let user = clip(&item.username);
+                let dropped = self.followed.dropped.iter().position(|d| d.0 == origin && d.1 == user);
+                match dropped {
+                    // Taken out here, and not changed there since.
+                    Some(at) if changed <= self.followed.dropped[at].2 => continue,
+                    Some(at) => {
+                        self.followed.dropped.remove(at);
+                    }
+                    None => {}
+                }
+            }
+            // Brought before and not changed here since: what is there now
+            // is the newer, whatever dates the other browser kept.
+            let untouched = origin_of(&item.url).and_then(|origin| {
+                let user = clip(&item.username);
+                self.logins.iter().position(|l| l.origin == origin && l.username == user && self.followed.brought.get(&l.id) == Some(&l.changed))
+            });
+            if let Some(at) = untouched {
+                if self.logins[at].password != item.password && !item.password.is_empty() && item.password.chars().count() <= MAX_FIELD {
+                    let l = &mut self.logins[at];
+                    l.password = item.password;
+                    l.changed = if changed > l.changed { changed } else { now };
+                    let (id, here) = (l.id, l.changed);
+                    self.followed.brought.insert(id, here);
+                    self.dirty = true;
+                    report.merged.updated += 1;
+                    seen.insert(id);
+                    continue;
+                }
+            }
+            let Some((id, new)) = self.take_in(item, now, &mut report.merged) else { continue };
+            let here = self.get(id).map_or(0, |l| l.changed);
+            let follows = match self.followed.brought.get(&id) {
+                _ if new => true,
+                // As it came, or just changed by what came now.
+                Some(&then) => here == then || here == changed,
+                // The person's own, already here before.
+                None => false,
             };
-            if item.password.is_empty() || item.password.chars().count() > MAX_FIELD {
-                report.skipped += 1;
+            if follows {
+                if self.followed.brought.insert(id, here) != Some(here) {
+                    self.dirty = true;
+                }
+                seen.insert(id);
+            }
+        }
+        let followed = &mut self.followed;
+        let mut gone = Vec::new();
+        for (&id, &changed) in &followed.brought {
+            if seen.contains(&id) {
                 continue;
             }
-            let username = clip(&item.username);
-            let changed = item.changed.max(item.created);
-            let full = self.logins.len() >= CAP;
-            match self.logins.iter_mut().find(|l| l.origin == origin && l.username == username) {
-                Some(l) if l.password == item.password => {
-                    if l.note.is_empty() && !item.note.is_empty() {
-                        l.note = clip(&item.note);
-                        self.dirty = true;
-                    }
-                    report.same += 1;
-                }
-                Some(l) if changed > l.changed.max(l.created) => {
-                    l.password = item.password;
-                    l.changed = changed;
-                    self.dirty = true;
-                    report.updated += 1;
-                }
-                Some(_) => report.kept += 1,
-                None if full => report.skipped += 1,
-                None => {
-                    let id = self.next_id();
-                    let created = if item.created > 0 { item.created } else { now };
-                    self.logins.push(Login {
-                        id,
-                        origin,
-                        username,
-                        password: item.password,
-                        note: clip(&item.note),
-                        created,
-                        used: item.used,
-                        changed: if changed > 0 { changed } else { now },
-                        uses: 0,
-                    });
-                    self.dirty = true;
-                    report.added += 1;
+            match self.logins.iter().find(|l| l.id == id) {
+                // Changed here since it came, or no longer here: not followed.
+                Some(l) if l.changed != changed => gone.push((id, false)),
+                None => gone.push((id, false)),
+                Some(_) if !whole => {}
+                Some(_) if followed.missing.contains(&id) => gone.push((id, true)),
+                Some(_) => {
+                    followed.missing.insert(id);
                 }
             }
         }
+        followed.missing.retain(|id| !seen.contains(id));
+        for (id, remove) in gone {
+            followed.brought.remove(&id);
+            followed.missing.remove(&id);
+            self.dirty = true;
+            if remove {
+                self.logins.retain(|l| l.id != id);
+                report.removed += 1;
+            }
+        }
+        report.waiting = self.followed.missing.len();
         report
+    }
+
+    /// No browser is followed any more: what came from it stays, as the
+    /// person's own.
+    pub fn unfollow(&mut self) {
+        if !self.followed.is_empty() {
+            self.followed = Followed::default();
+            self.dirty = true;
+        }
     }
 
     /// Everything, as a file other password managers read: Chrome's
@@ -673,5 +842,74 @@ mod tests {
         let mut back = Vault::from_bytes(&v.to_bytes()).unwrap();
         let id = back.save("https://a.example", "c", "1", 1);
         assert_eq!(id, 3);
+    }
+
+    #[test]
+    fn following_a_browser_brings_what_is_new_and_follows_removals_there_only() {
+        let at = |url: &str, user: &str, pass: &str, changed: u64| Incoming { changed, ..incoming(url, user, pass) };
+        let mut v = Vault::default();
+        let own = v.save("https://own.example", "me", "mine", 10);
+        let edge = "edge/Default";
+        let look = |v: &mut Vault, items: Vec<Incoming>, whole: bool| v.follow(edge, items, whole, 1000);
+        let first = look(&mut v, vec![at("https://a.example/login", "ann", "1", 100), at("https://b.example", "bob", "2", 100), at("https://own.example", "me", "mine", 5)], true);
+        assert_eq!((first.merged.added, first.merged.same, first.removed), (2, 1, 0));
+        assert_eq!(v.len(), 3);
+        let id_of = |v: &Vault, origin: &str| v.logins().iter().find(|l| l.origin == origin).map(|l| l.id);
+        // b leaves the other browser: gone here at the second look without
+        // it, not at the first (a file caught half written).
+        let later = || vec![at("https://a.example", "ann", "1", 100), at("https://own.example", "me", "mine", 5)];
+        let once = look(&mut v, later(), true);
+        assert_eq!((once.removed, once.waiting), (0, 1), "one waits for a second look");
+        assert!(id_of(&v, "https://b.example").is_some());
+        // Not all read: nothing goes.
+        assert_eq!(look(&mut v, later(), false).removed, 0);
+        let twice = look(&mut v, later(), true);
+        assert_eq!((twice.removed, twice.waiting), (1, 0));
+        assert!(id_of(&v, "https://b.example").is_none());
+        // The person's own sign-in is never taken out, though gone there.
+        for _ in 0..2 {
+            assert_eq!(look(&mut v, vec![at("https://a.example", "ann", "1", 100)], true).removed, 0);
+        }
+        assert!(v.get(own).is_some());
+        // a's password changes there: it changes here, and is still followed.
+        let changed = look(&mut v, vec![at("https://a.example", "ann", "1b", 200)], true);
+        assert_eq!(changed.merged.updated, 1);
+        let a = id_of(&v, "https://a.example").unwrap();
+        assert_eq!(v.get(a).unwrap().password, "1b");
+        // The person takes a out here: the next look does not bring it back...
+        assert!(v.remove(a));
+        assert_eq!(look(&mut v, vec![at("https://a.example", "ann", "1b", 200)], true).merged.added, 0);
+        assert!(id_of(&v, "https://a.example").is_none());
+        // ...unless its password changes there again.
+        assert_eq!(look(&mut v, vec![at("https://a.example", "ann", "1c", 300)], true).merged.added, 1);
+        // Changed here by the person: their own from then on, kept though
+        // it leaves the other browser.
+        let a = id_of(&v, "https://a.example").unwrap();
+        assert!(v.edit(a, "ann", "my own now", "", 2000));
+        for _ in 0..2 {
+            assert_eq!(look(&mut v, vec![], true).removed, 0);
+        }
+        assert_eq!(v.get(a).unwrap().password, "my own now");
+        // Kept through the seal.
+        let c = look(&mut v, vec![at("https://c.example", "cy", "3", 100), at("https://d.example", "di", "4", 100)], true);
+        assert_eq!(c.merged.added, 2);
+        assert!(v.remove(id_of(&v, "https://d.example").unwrap()));
+        assert_eq!(v.followed.dropped.len(), 1);
+        let mut back = Vault::from_bytes(&v.to_bytes()).unwrap();
+        assert_eq!(back.followed.brought, v.followed.brought);
+        assert_eq!(back.followed.dropped, v.followed.dropped);
+        for _ in 0..2 {
+            back.follow(edge, vec![], true, 3000);
+        }
+        assert!(back.logins().iter().all(|l| l.origin != "https://c.example"), "followed after a restart too");
+        // Another browser followed: what came from the first stays, unfollowed.
+        let mut other = Vault::from_bytes(&v.to_bytes()).unwrap();
+        for _ in 0..2 {
+            other.follow("chrome/Default", vec![], true, 3000);
+        }
+        assert!(other.logins().iter().any(|l| l.origin == "https://c.example"));
+        v.unfollow();
+        assert!(v.followed.is_empty());
+        assert!(!String::from_utf8(Vault::default().to_bytes()).unwrap().contains("followed"), "nothing written for those who follow nothing");
     }
 }

@@ -211,11 +211,17 @@ pub struct PasswordSettings {
     /// Under a sign-in field, show the accounts saved for the site, one
     /// press away from being filled in.
     pub fill: bool,
+    /// Bring in what is new in another browser each time SKANPro starts
+    /// (D-113): sign-ins, pages visited, the bookmarks bar as pins.
+    pub follow: bool,
+    /// The profile followed (`edge/Default`), as `import::find` names it;
+    /// empty: the one browsed in last, chosen at the next look.
+    pub follow_from: String,
 }
 
 impl Default for PasswordSettings {
     fn default() -> Self {
-        Self { offer: true, fill: true }
+        Self { offer: true, fill: true, follow: false, follow_from: String::new() }
     }
 }
 
@@ -299,6 +305,12 @@ pub struct Settings {
     /// it takes and load the page again (D-145): the cookies its scripts
     /// set, biggest first; all of them only if the server still refuses.
     pub fix_big_cookies: bool,
+    /// The extensions page's developer mode, as Chrome's and Edge's
+    /// (D-180): extensions of the person's own can be added from a folder
+    /// or a .crx/.zip file, and each card shows its id and where it came
+    /// from. Off by default, as there: a page that talks someone into
+    /// adding a file would need it turned on first.
+    pub ext_developer: bool,
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
     pub passwords: PasswordSettings,
@@ -331,6 +343,7 @@ impl Default for Settings {
             mini_button: true,
             youtube_dislikes: true,
             fix_big_cookies: true,
+            ext_developer: false,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
             passwords: PasswordSettings::default(),
@@ -397,6 +410,9 @@ impl Settings {
             self.search_engine = Self::default().search_engine;
         }
         self.discard_after_minutes = self.discard_after_minutes.clamp(5, 24 * 60);
+        if self.passwords.follow_from.len() > 300 {
+            self.passwords.follow_from.clear();
+        }
         self.zoom.default = crate::zoom::normal_default(self.zoom.default);
         self.accent = match parse_hex(self.accent.trim()) {
             Some(rgb) => format!("#{rgb:06X}"),
@@ -497,6 +513,16 @@ mod tests {
         s.set("dock_tuck", json!(false)).unwrap();
         s.set("mini_button", json!(false)).unwrap();
         assert!(!s.dock_tuck && !s.mini_button);
+    }
+
+    #[test]
+    fn developer_mode_for_extensions_starts_off_and_turns_on() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
+        assert!(!older.ext_developer && !Settings::default().ext_developer);
+        let mut s = Settings::default();
+        s.set("ext_developer", json!(true)).unwrap();
+        assert!(s.ext_developer);
+        assert!(s.set("ext_developer", json!("yes")).is_err());
     }
 
     #[test]
@@ -661,6 +687,10 @@ mod tests {
         s.set("passwords.offer", json!(false)).unwrap();
         assert!(!s.passwords.offer && s.passwords.fill);
         assert!(s.set("passwords.fill", json!("yes")).is_err());
+        // Following another browser is off until asked for (D-113).
+        assert!(!s.passwords.follow && s.passwords.follow_from.is_empty());
+        s.set("passwords.follow", json!(true)).unwrap();
+        assert!(s.passwords.follow);
         // A file from before has none: both on.
         let old: Settings = serde_json::from_str(r#"{"language":"vi"}"#).unwrap();
         assert_eq!(old.passwords, PasswordSettings::default());

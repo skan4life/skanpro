@@ -20,6 +20,38 @@
     </button>
   </header>
   <p id="ext-lede" class="ext-lede" data-i18n="ext.lede"></p>
+  <!-- Developer mode (D-180), as in Chrome and Edge: extensions of the
+       person's own, from a folder or a .crx/.zip file. The switch is the
+       same setting as on the settings page, with the same dot. -->
+  <div class="group ext-dev-group" id="ext-dev-group" data-needs-ext>
+    <label class="row" data-info="settings.ext_developer">
+      <span class="name" data-i18n="settings.ext_developer"></span>
+      <input class="switch" type="checkbox" role="switch" id="ext-dev">
+    </label>
+    <div class="ext-dev" id="ext-dev-bar"><div class="ext-dev-in">
+      <p class="ext-dev-lede" data-i18n="ext.own.lede"></p>
+      <div class="ext-dev-actions">
+        <button id="ext-own-folder" type="button" class="btn primary">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h3.2l1.6 1.8h6.2A1.5 1.5 0 0 1 17 8.3v6.2a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z"/><path d="M10 9.2v4.6M7.7 11.5h4.6"/></svg>
+          <span data-i18n="ext.own.folder"></span>
+        </button>
+        <button id="ext-own-file" type="button" class="btn">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 3H6.5A1.5 1.5 0 0 0 5 4.5v11A1.5 1.5 0 0 0 6.5 17h7a1.5 1.5 0 0 0 1.5-1.5V6.5z"/><path d="M11.5 3v3.5H15"/><path d="M10 9.5v4.5M8 12l2 2 2-2"/></svg>
+          <span data-i18n="ext.own.file"></span>
+        </button>
+        <span class="ext-own-busy" id="ext-own-busy" role="status" hidden><span class="spin" aria-hidden="true"></span><span data-i18n="ext.own.busy"></span></span>
+      </div>
+      <div class="ext-own-failed" id="ext-own-failed" role="alert" hidden>
+        <div class="ext-own-failed-text">
+          <strong id="ext-own-failed-title"></strong>
+          <span id="ext-own-failed-why"></span>
+          <code id="ext-own-failed-detail"></code>
+        </div>
+        <button id="ext-own-retry" type="button" class="btn small" data-i18n="ext.own.retry"></button>
+        <button id="ext-own-dismiss" type="button" class="drop" data-i18n-label="ext.own.dismiss"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+      </div>
+    </div></div>
+  </div>
   <div id="ext-list" class="ext-list"></div>
   <div id="ext-empty" class="ext-empty" hidden>
     <div class="ext-empty-art" aria-hidden="true">
@@ -32,6 +64,7 @@
   <p id="ext-off" class="empty" hidden></p>
 </main>
 <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span></div>
+<div id="bubble" class="bubble" role="tooltip" hidden></div>
 <script src="/pages.js"></script>
 </body>
 </html>

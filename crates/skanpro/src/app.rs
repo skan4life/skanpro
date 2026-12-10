@@ -44,6 +44,7 @@ mod feedback;
 mod flyouts;
 mod newtab;
 mod ownmenu;
+mod follow;
 mod passwords;
 mod pins;
 mod updates;
@@ -760,6 +761,8 @@ impl App {
         self.show_active();
         // The engine runs now (the first view started it).
         self.begin_extensions();
+        // Another browser followed is looked at in a moment (D-113).
+        self.follow_start();
         Ok(())
     }
 
@@ -3103,7 +3106,7 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store(), "dock_floats": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()), "video_button": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) },
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store(), "extensions": self.has_store(), "dock_floats": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()), "video_button": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) },
             "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "downloads_folder": self.download_rule().folder().to_string_lossy(),
             "sites": if self.incognito || !self.settings.newtab_shortcuts { Vec::new() } else { self.sites(theme) },
@@ -3221,6 +3224,7 @@ impl App {
         if before.dock_tuck && !self.settings.dock_tuck {
             self.show_dock("setting");
         }
+        self.follow_settings_changed(before);
         if before.mini_button != self.settings.mini_button || before.mini_on_tab_switch != self.settings.mini_on_tab_switch {
             // Pages that have asked already hear the new answer (D-100),
             // and their switches show the new state (D-172).
@@ -3462,6 +3466,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Download(news) => self.on_download(news),
             UserEvent::SavedAs(key, path) => self.saved_as(key, path),
             UserEvent::FolderPicked(path) => self.folder_picked(path),
+            UserEvent::ExtPicked(path) => self.ext_picked(path),
             UserEvent::Cleared(ok) => self.cleared(ok),
             UserEvent::CookiesTrimmed(id, asked, account) => self.cookies_trimmed(id, asked, account),
             UserEvent::HistoryFound(id, found) => self.history_found(id, found),
@@ -3562,6 +3567,11 @@ impl ApplicationHandler<UserEvent> for App {
                     if platform::focus_went_to_page(&ui.window) {
                         ui.shell.blur_address();
                     }
+                }
+                if focused {
+                    // What was just saved in a browser followed comes over
+                    // (D-113).
+                    self.follow_focus();
                 }
             }
             WindowEvent::ModifiersChanged(mods) => {
@@ -3793,6 +3803,12 @@ impl ApplicationHandler<UserEvent> for App {
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
+        }
+        if self.follow_deadline().is_some_and(|at| now >= at) {
+            self.follow_due();
+        }
+        if let Some(at) = self.follow_deadline() {
+            deadline = Some(deadline.map_or(at, |d| d.min(at)));
         }
         if let Some(wait) = platform::idle_wait() {
             deadline = Some(deadline.map_or(now + wait, |d| d.min(now + wait)));
