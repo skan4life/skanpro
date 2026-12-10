@@ -43,6 +43,11 @@ num-bigint = { version = "0.4", default-features = false, features = ["std"] }
 # address (D-081). Shield already builds this one.
 base64 = "0.22"
 
+[target.'cfg(unix)'.dependencies]
+# The wall clock's offset from UTC for the history panel's days (D-170);
+# already built for wry and winit.
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 # The same one wry uses: only to register Shield's scripts with a view.

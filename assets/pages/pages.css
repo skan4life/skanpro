@@ -48,34 +48,73 @@ body {
    a perch at the top when a picture is behind the page (D-132); the home
    keeps its room, so the search box never moves. */
 .mascot-home { position: relative; width: 188px; aspect-ratio: 1024 / 537; margin-bottom: 28px; }
-.mascot {
+.mascot-home > .mascot {
   position: absolute;
   top: 0;
   left: 0;
   display: block;
   width: 100%;
   height: auto;
+}
+/* The logo with its eyes, wherever it is (eyes.js, D-151). Brows, hats
+   and the little marks may reach out of its box. */
+.mascot {
+  overflow: visible;
   -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
   touch-action: none;
   cursor: grab;
 }
 .mascot[data-still] { cursor: default; }
 .mascot.held { cursor: grabbing; }
-.mascot .pupil.left { transform-origin: 271px 235.5px; }
-.mascot .pupil.right { transform-origin: 751px 235.5px; }
-/* The lids are drawn closed; open, they wait out of the lens. */
+.mascot .pupil.left, .mascot .shape.left { transform-origin: 271px 235.5px; }
+.mascot .pupil.right, .mascot .shape.right { transform-origin: 751px 235.5px; }
+/* The lids are drawn closed; open, they wait out of the lens. They tip
+   round the lens's middle (angry, sad). */
 .mascot .lid.upper { transform: translateY(-235px); }
+.mascot .lid.upper.left { transform-origin: 270.5px 230.5px; }
+.mascot .lid.upper.right { transform-origin: 740.5px 232.5px; }
 .mascot .lid.lower { transform: translateY(150px); }
-.mascot .lid .skin { fill: url(#lid); }
-.mascot .lid.lower { fill: url(#lid-low); stroke: #DE9AA4; stroke-width: 9; }
+.mascot .lid.lower { stroke: #DE9AA4; stroke-width: 9; }
 .mascot .lid .lash { fill: none; stroke: #5E1420; stroke-width: 13; stroke-linecap: round; }
 .mascot .glare { opacity: 0; fill: none; stroke: rgba(255, 255, 255, .55); stroke-width: 14; stroke-linecap: round; pointer-events: none; }
-.mascot .shades { opacity: 0; transform: translateY(-560px); fill: url(#shade); pointer-events: none; }
+.mascot .shades { opacity: 0; transform: translateY(-560px); pointer-events: none; }
 .mascot .glint { fill: none; stroke: rgba(255, 255, 255, .42); stroke-width: 16; stroke-linecap: round; }
 html[data-incognito] .mascot:not([data-shades="off"]) .shades,
 .mascot[data-shades="on"] .shades { opacity: 1; transform: none; }
+/* What the face shows only when it has something to say (D-150). */
+.mascot .s-heart path { fill: #E8344E; }
+.mascot .s-star path { fill: #FFC83D; stroke: #E39B00; stroke-width: 8; stroke-linejoin: round; }
+.mascot .shape .hl { fill: rgba(255, 255, 255, .78); }
+.mascot .s-spiral { fill: none; stroke: #7A1A2A; stroke-width: 13; stroke-linecap: round; }
+.mascot .s-x { fill: none; stroke: #7A1A2A; stroke-width: 24; stroke-linecap: round; }
+.mascot .wince { fill: none; stroke: #5E1420; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+.mascot .brow { fill: none; stroke: #D8424A; stroke-width: 26; stroke-linecap: round; }
+.mascot .blush ellipse { fill: #FF6F86; opacity: .5; }
+.mascot .blush path { fill: none; stroke: #EE4F69; stroke-width: 7; stroke-linecap: round; opacity: .55; }
+.mascot .tear { fill: #9ED8FF; stroke: #5BB4EA; stroke-width: 4; }
+.mascot .patch .strap { fill: none; stroke: #1D1B20; stroke-width: 16; stroke-linecap: round; }
+.mascot .patch .cloth { fill: #1F1D22; stroke: #050506; stroke-width: 4; }
+.mascot .patch .stitch { fill: none; stroke: rgba(255, 255, 255, .2); stroke-width: 6; stroke-dasharray: 14 12; }
+.mascot .fx-anger path { fill: none; stroke: #E5333B; stroke-width: 14; stroke-linecap: round; }
+.mascot .fx-sweat { fill: #9ED8FF; stroke: #5BB4EA; stroke-width: 4; }
+.mascot .fx-drool { fill: #C4E8FF; stroke: #7CC6F0; stroke-width: 4; }
+.mascot .fx-bang path, .mascot .fx-what path { fill: none; stroke: var(--ink, #1c1c22); stroke-width: 17; stroke-linecap: round; stroke-linejoin: round; }
+.mascot .fx-bang circle, .mascot .fx-what circle { fill: var(--ink, #1c1c22); }
+.mascot .fx-heart { fill: #FF5C7A; }
+.mascot .fx-sparkle { fill: #FFD35A; }
+.mascot .fx-z { font: 700 68px/1 system-ui, "Segoe UI", sans-serif; fill: var(--ink2, #6b6b74); }
+.mascot .hat-red { fill: #D93A3A; }
+.mascot .hat-white { fill: #FFFFFF; stroke: #E4DDDD; stroke-width: 3; }
+.mascot .hat-party { fill: #7B5CD6; }
+.mascot .hat-stripe { fill: none; stroke: #FFD35A; stroke-width: 12; stroke-linecap: round; }
+.mascot .hat-pom { fill: #FFD35A; }
+.mascot .hat-mai { fill: #FFCB2F; stroke: #E8A400; stroke-width: 3; }
+.mascot .hat-mai-in { fill: #E07A00; }
+.mascot .tears, .mascot .brows, .mascot .patch, .mascot .fx, .mascot .hat, .mascot .blush, .mascot .wince { pointer-events: none; }
 /* On its perch: smaller, at the top, where the picture is calmest. */
-html[data-perch] .mascot {
+html[data-perch] #mascot {
   position: fixed;
   top: 16px;
   left: calc(var(--perch-x, 50vw) - 56px);
@@ -383,6 +422,8 @@ button.link:active { transform: scale(.94); transition-duration: .08s; }
 }
 .switch:checked { background: var(--accent); }
 .switch:checked::before { transform: translateX(16px); }
+.switch:disabled { opacity: .45; cursor: default; }
+label.row:has(.switch:disabled) { cursor: default; }
 /* The knob stretches under the finger, as a real one would. */
 .switch:active::before { width: 24px; }
 .switch:checked:active::before { transform: translateX(12px); }
@@ -529,7 +570,7 @@ select:active { transform: scale(.97); transition-duration: .08s; }
   letter-spacing: -.01em;
   text-decoration: none;
 }
-.side .brand img { width: 40px; height: auto; }
+.side .brand .logo { width: 40px; height: auto; }
 .side .nav {
   position: relative;
   z-index: 1;
@@ -916,9 +957,15 @@ html[data-finding] .preview { display: none; }
   font-weight: 500;
   text-align: center;
 }
-.row.about { justify-content: flex-start; gap: 16px; }
-.row.about img { width: 76px; height: auto; }
+/* What SKANPro is (D-152): the logo, the name, one line that says it all,
+   the why in a few words, the promise. */
+.row.about { justify-content: flex-start; align-items: flex-start; gap: 18px; padding-top: 16px; padding-bottom: 16px; }
+.row.about .logo { flex: none; width: 76px; height: auto; margin-top: 4px; }
+.row.about .text { gap: 4px; }
 .row.about .name { font-size: 15px; font-weight: 600; }
+.row.about .name .state { margin-left: 6px; font-weight: 400; }
+.row.about .motto { font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
+.row.about .story { max-width: 540px; color: var(--ink2); font-size: 12.5px; line-height: 1.6; text-wrap: pretty; }
 
 .sites-paused, .log { margin: 0; padding: 0; list-style: none; }
 .sites-paused li { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 3px 0; }
@@ -1304,7 +1351,7 @@ html[data-reduce-motion] * { transition: none !important; animation: none !impor
    is in place is the window's one moment of motion. */
 .setup { display: flex; flex-direction: column; min-height: 100%; padding: 20px 26px 22px; }
 .setup-head { display: flex; align-items: center; gap: 12px; }
-.setup-head img { width: 56px; height: auto; }
+.setup-head .logo { width: 56px; height: auto; }
 .setup-head h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 .setup-head .hint { color: var(--ink3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .setup section { display: flex; flex: 1; flex-direction: column; }

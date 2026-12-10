@@ -2188,3 +2188,163 @@ video each at hd1080, a sample a minute.
   `stopped` in SKANPro as in bare, the renderer 12.9 MB (bare 11.5). So
   the attached worker runs only while the site is open and costs nothing
   after; nothing to do about it.
+
+## 20. The eyes' faces and every living logo: what they cost (D-150 to D-152, 2026-12-09, eyes thread)
+
+### 20.1 Reading a mood from what is typed, in Rust
+- `skanpro_core::mascot::mood_of`, release build, measured in its own
+  test with `Instant` (this container, 2026-12-09): a short search with no
+  mood ("thời tiết hà nội hôm nay") 3.6 µs, a short one with a mood ("chán
+  quá đi") 1.5 µs, a 540-character text 132 µs (the text is cut at 512
+  characters). The first version looked at the text once per face (about
+  150 of them): 25 µs and 540 µs; the faces are now kept by their first
+  sign and the text is looked at once.
+- What it rides on: the answer to `newtab.query` the app sends anyway, so
+  no message of its own; one `Option<&str>` more in that JSON.
+- Vietnamese typed without marks is the common case (people type fast);
+  marks typed as separate combining characters (U+0300 to U+036F, some
+  keyboards) are compared as bare letters. Short marked words are
+  ambiguous without their marks ("an" an toàn / ăn, "so" so sánh / sợ,
+  "com" .com / cơm), so they match bare only when listed as safe (`~`).
+
+### 20.2 The page side, measured in Chromium (Playwright + DevTools)
+`tools/dev/eyes-cost.mjs` (new tab page, 1280 x 760, frames counted
+through `requestAnimationFrame`, `Performance.getMetrics` script and task
+time). The eyes before this work (1d93f67's pages) against these, two
+runs each; the spread is the eyes' random blinks:
+
+| | before | now |
+|---|---|---|
+| still, 12 s: frames a second | 3.5 to 4.8 | 3.7 to 7.8 |
+| still: script ms a second | 0.70 to 1.10 | 0.64 to 1.67 |
+| pointer moving, 3 s: frames a second | 100 | 100 |
+| pointer moving: script ms a second | 18.7 to 20.6 | 19.2 to 23.0 |
+| a face playing (crying, 3 s) | (none) | 60 frames, 15 to 17 ms/s |
+| after the face, 6 s | (none) | 3.5 to 9.7 frames, 0.6 to 1.8 ms/s |
+| page script memory | 1.62 to 1.65 MB | 1.17 to 1.30 MB |
+| DOM nodes | 187 | 196 |
+
+- About 0.2 ms of script a frame either way. What it took to get there:
+  each drawn value is written only when it changed (a style write costs a
+  style pass even unchanged), the reduce-motion query is made once (it was
+  asked on every pointer move: as much time as the drawing), one timer
+  while the pointer rests on the logo (it was set again on every move),
+  one size read per move. The frames while still are blinks (every 2.6 to
+  6.8 s, 10 to 20 frames each), and, after 12 s alone, now and then a look
+  about.
+- Nothing runs while nothing moves, while the page is out of sight, or
+  with less motion or lively eyes off; a sleeping logo stops after its
+  "z"s (30 s).
+
+### 20.3 Tết by Vietnam's calendar
+- The hat's Tết dates (2027 to 2036) are computed with Hồ Ngọc Đức's
+  lunar calendar algorithm at UTC+7, the one Vietnam's calendars use
+  (https://www.informatik.uni-leipzig.de/~duc/amlich/), and checked
+  against UTC+8 (China): the same days except 2030, where Vietnam's first
+  day is 2 February and China's 3 February (the new moon falls between
+  the two midnights). 2027: 6 February, as Vietnamese calendars say
+  (thuvienphapluat.vn, "Tết 2027 vào ngày nào").
+
+## 22. Flyouts instead of tabs; a switch inside a site's video player (D-170 to D-173, 2026-12-09)
+
+### 22.1 What Edge does
+- Edge opens downloads as a flyout under its toolbar button since 2021,
+  Ctrl+J included; the full page is a link at its top
+  ([Introducing the new downloads experience](https://techcommunity.microsoft.com/t5/articles/introducing-the-new-downloads-experience/m-p/2111551)).
+  History became a hub of the same kind, with search, opened by Ctrl+H
+  ([Improvements to history in Microsoft Edge](https://techcommunity.microsoft.com/discussions/edgeinsiderannouncements/improvements-to-history-in-microsoft-edge/1896552/replies/2262142)).
+  Both go away on a press elsewhere. Chrome opens both as tabs.
+- SKANPro's other pages stay tabs: settings, passwords, extensions and
+  the task manager are places one works in, not a glance (Edge keeps them
+  as tabs too). Favourites/bookmarks do not exist in SKANPro (pins,
+  D-093, are the bar itself).
+
+### 22.2 Light dismiss in the shell
+- The panels live in a layered window of their own over the page
+  (D-064). A press in the page goes to the engine's window, not ours, so
+  the shell hears of it only as the window losing the keyboard. A panel
+  opened by a key therefore takes the keyboard (`host.focus_shell`); a
+  press in the page takes it back, `Focused(false)` comes, and the panel
+  closes. Once it has closed by Escape or a press, the keyboard goes back
+  to the page (`UiAction::FocusPage`). The handler that gives the page the
+  keyboard when the window comes back to the front must not do so while a
+  panel has it, or the panel's search box loses the keyboard at once.
+
+### 22.3 The local day without time zone data
+- `GetLocalTime` and `GetSystemTime` read at the same moment give the
+  offset (rounded to 15 minutes, which every zone in use is a multiple
+  of); `localtime_r`'s `tm_gmtoff` elsewhere. One offset for the whole
+  list is wrong by an hour for a page seen before a summer time change
+  within the last week, in its time only, not its day unless near
+  midnight; left so.
+
+### 22.4 YouTube's row of buttons
+- The player is `#movie_player` (class `html5-video-player`); its bottom
+  bar `.ytp-chrome-bottom` > `.ytp-chrome-controls` > `.ytp-right-controls`
+  holds the buttons, each `.ytp-button`: subtitles
+  (`.ytp-subtitles-button`), the settings wheel (`.ytp-settings-button`),
+  theatre (`.ytp-size-button`), full screen (`.ytp-fullscreen-button`).
+  The 2025 redesign kept these names and put the right-hand buttons in
+  rounded groups; userscripts that add a button there insert it before or
+  after one of these
+  ([YouTube Fix Bottom Right Fullscreen Button after redesign 2025](https://greasyfork.org/scripts/553562-youtube-fix-bottom-right-fullscreen-button-after-redesign-2025/code),
+  [YouTube Custom Speed Control Button](https://greasyfork.org/scripts/576018-youtube-custom-speed-control-button)).
+  Not checked against the live site from here (youtube.com is not
+  reachable from the build container): the Windows smoke test checks the
+  switch on the test's own page, and the switch falls back to the glass
+  button when the wheel is not found.
+- YouTube's player plays or pauses on a click anywhere in it, and takes
+  Space and K from the document: a control inside it must stop its own
+  events (tested with such a listener in `tools/dev/mini-e2e`).
+- The switch is copied in height from the wheel (`getComputedStyle`) and
+  takes its `float`, so it sits in the row whether the row is a flex box
+  (2025) or floats (before).
+
+### 22.5 What a page can see of what page.js sends
+- wry defines `window.ipc` as a frozen object whose `postMessage` calls
+  `window.chrome.webview.postMessage(s)` (WebView2) or
+  `window.webkit.messageHandlers.ipc.postMessage(s)` (WebKit) by name at
+  each call (wry 0.58.2, `src/webview2/mod.rs` line 1002,
+  `src/wkwebview/mod.rs` 725, `src/webkitgtk/mod.rs` 356). A page can
+  assign its own function to `chrome.webview.postMessage` and so read
+  every message page.js sends through `window.ipc`. Fine for hints; not
+  for a key. page.js binds the engine's function when it starts (scripts
+  added with `AddScriptToExecuteOnDocumentCreated` run before the page's
+  own), and the mini-e2e test puts a sniffing function in the engine's
+  place and checks the key never reaches it.
+
+## 24. Sending feedback without a secret in the program (D-190 to D-192, 2026-12-09)
+
+- A public program cannot hold a GitHub token: anyone can read it out.
+  So a relay that holds it is needed, or the person's own GitHub account.
+- Cloudflare Workers, free plan: 10 ms of CPU a request (waiting on the
+  network does not count), 100,000 requests a day; the relay parses only a
+  small JSON and never decodes a picture, so it stays far under that.
+  Sources: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
+  [pricing](https://developers.cloudflare.com/workers/platform/pricing/).
+- The rate limit binding (`ratelimit`, a `namespace_id` and `simple:
+  { limit, period }`, period 10 or 60 s) counts per key in the place the
+  request arrives, which is enough to slow one sender down. Generally
+  available since 2025-09.
+  [Rate limit binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
+- GitHub fills in the form for a new fine-grained token from the address:
+  `github.com/settings/personal-access-tokens/new?name=&description=&expires_in=none&issues=write&contents=write`
+  (the repository itself must still be picked by hand: "Only select
+  repositories"). [Template URLs for fine-grained PATs](https://github.blog/changelog/2025-08-26-template-urls-for-fine-grained-pats-and-updated-permissions-ui),
+  [managing your personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
+- And the form for a new repository: `github.com/new?name=&owner=@me&visibility=private&description=`.
+  [Pre-fill form fields when creating a new repo](https://github.blog/changelog/2023-04-27-pre-fill-form-fields-when-creating-a-new-repo).
+  This session may not create a repository in his account (`user/repos`
+  is refused for a repository outside its scope), so he made it from that
+  link.
+- An issue cannot take a picture through the API; the relay commits each
+  picture with the Contents API and links it as
+  `github.com/OWNER/REPO/blob/HEAD/PATH?raw=true`, which a private
+  repository serves to whoever may read it (its owner).
+- WebView2's `CapturePreview` gives the page in sight as a PNG (already
+  used for Lens, section 14); WebKitGTK and WKWebView glue in SKANPro have
+  none yet, so the offer is Windows only.
+- Re-encoding with the `image` crate keeps none of a JPEG's EXIF or a
+  PNG's text chunks: the corner relies on that (a test checks a JPEG with
+  EXIF comes out without it).
+

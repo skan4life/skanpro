@@ -1228,7 +1228,7 @@ function MainLines($reopen) {
     $mini = Word "menu.mini_player"
     # (Extensions have a line of their own: this window runs them, D-079.)
     # The page can be pinned, and is not (D-093).
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), (Word "menu.feedback"), "-", (Word "menu.quit")) -join " | "
 }
 # Where a line is in the main menu, counted from 0 as ClickLine counts.
 function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
@@ -1645,13 +1645,61 @@ if ($script:vb -and ($script:vb[2] -gt 0)) {
 }
 Remove-Item $videoFile -ErrorAction Ignore
 
-# ----- Chrome's and Edge's keys for the browser's own pages -----
+# ----- Chrome's and Edge's keys for the browser's own pages, as panels (D-170, D-171) -----
+# Ctrl+J and Ctrl+H open small panels beside the top bar, as Edge does, not
+# tabs. They take the keyboard (the history panel's search box has it from
+# the start); Escape, a press on the page or the same key again puts them
+# away, and nothing needs an X.
+function FlyoutSaid($kind) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    try { ($line -split "`t", 4)[3] | ConvertFrom-Json } catch { $null }
+}
+ClickPage
+[void](WaitFor 3 $InPage)
+$opened = @(Lines "downloads-panel").Count
 Ctrl "J"
-Check "Ctrl+J opens the downloads page in a tab, in front, as in Chrome and Edge" (WaitFor 8 { ((Title) -eq "$(Word 'downloads.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
-CloseExtraTab
-[void](WaitFor 5 { (Tabs) -eq "1 0" })
+Check "Ctrl+J opens the downloads panel beside the top bar, not a tab" ((WaitFor 5 { @(Lines "downloads-panel").Count -gt $opened }) -and ((Tabs) -eq "1 0")) "$(State); the app said: '$(Last 'downloads-panel')'"
+Start-Sleep -Milliseconds 600
+Shot "26d-downloads-flyout"
+Check "... with the keyboard, so that Escape reaches it" ((Last "keyboard") -eq "shell") (State)
+Press 0x1B
+Check "... and Escape puts it away, the keyboard back to the page" ((WaitFor 3 { PanelClosed }) -and (WaitFor 3 $InPage)) "$(State); panel: '$(Last 'panel')'"
+$opened = @(Lines "downloads-panel").Count
+Ctrl "J"
+[void](WaitFor 5 { @(Lines "downloads-panel").Count -gt $opened })
+ClickPage
+Check "... and a press on the page puts it away too, without an X" ((WaitFor 3 { PanelClosed }) -and ((Tabs) -eq "1 0")) "$(State); panel: '$(Last 'panel')'"
+[void](WaitFor 3 $InPage)
+$opened = @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count
 Ctrl "H"
-Check "Ctrl+H opens the history page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'history.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+Check "Ctrl+H opens the history panel beside the top bar, not a tab" ((WaitFor 5 { @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count -gt $opened }) -and ((Tabs) -eq "1 0")) "$(State); the app said: '$(Last 'history-panel')'"
+$said = FlyoutSaid "history-panel"
+Check "... with the pages seen so far, and its search box has the keyboard" ($said -and ($said.rows -ge 2) -and $said.parts.field -and ((Last "keyboard") -eq "shell")) "$(State); the app said: '$(Last 'history-panel')'"
+Start-Sleep -Milliseconds 600
+Shot "26e-history-flyout"
+$typed = Keys "shell" "text"
+TypeText "video test"
+Check "typing goes into its search box and narrows the list" ((WaitFor 3 { (Keys "shell" "text") -gt $typed }) -and (WaitFor 3 { $l = Last "history-panel"; $l -like "list *" -and (FlyoutSaid "history-panel").rows -ge 1 })) "$(State); the app said: '$(Last 'history-panel')'"
+Start-Sleep -Milliseconds 400
+Shot "26f-history-search"
+$loads = Loads
+Press 0x0D
+# (The page found is the one in front, loaded again: its title comes a
+# moment after the load starts, the address standing in for it until then.)
+Check "... and Enter opens the first page found in this tab" ((WaitFor 5 { Traced "`thistory-picked`trow0`tleft" }) -and (WaitFor 10 { (Loads) -gt $loads }) -and ((Tabs) -eq "1 0") -and (WaitFor 8 { (Title) -eq "SKANPro video test - SKANPro" })) "$(State); picked: $((Lines 'history-picked') -join '; ')"
+Check "... and the panel has gone" (PanelClosed) "panel: '$(Last 'panel')'"
+$opened = @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count
+Ctrl "H"
+[void](WaitFor 5 { @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count -gt $opened })
+Start-Sleep -Milliseconds 500
+$said = FlyoutSaid "history-panel"
+if ($said -and $said.parts.showall) {
+    $c = Center $said.parts.showall; Click $c[0] $c[1]
+    Check "its last line opens the history page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'history.title') - SKANPro") -and ((Tabs) -eq "2 1") }) "$(State); picked: $((Lines 'history-picked') -join '; ')"
+} else {
+    Check "its last line opens the history page in a tab, in front" $false "the panel has no such line: '$(Last 'history-panel')'"
+}
 Start-Sleep -Seconds 1
 Shot "26d-history"
 CloseExtraTab
@@ -2651,6 +2699,29 @@ if (($told -eq "told") -and ($v.Count -eq 4)) {
     Check "... and the video plays on in it" ((Title) -like "Mini: playing inside*") "title '$(Title)'"
     Click ($v[2] - 30) $y
     Check "... and the same button brings it back to the page" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not (MiniWindow) })) (MiniSaid)
+    # The switch above it (D-172): videos that play with sound go up by
+    # themselves when their tab is left. The press is the person's own, and
+    # its message carries the key the page never sees (D-173).
+    function AutoSaid { "switch: $((Lines 'mini-auto') -join '; ') | $(MiniSaid)" }
+    Hover (($v[0] + $v[2]) / 2) $y
+    Start-Sleep -Milliseconds 600
+    Hover ($v[2] - 30) ($y - 44)
+    Start-Sleep -Milliseconds 700
+    Shot "21f-mini-switch"
+    Click ($v[2] - 30) ($y - 44)
+    Check "the switch above the mini player's button turns on 'pop out when you switch tabs' (D-172)" (WaitFor 4 { (Last "mini-auto") -eq "on" }) (AutoSaid)
+    Start-Sleep -Milliseconds 700
+    Shot "21g-mini-switch-on"
+    Ctrl "2"
+    Check "... and leaving the tab, its video that plays with sound goes into the mini player by itself" (WaitFor 6 { ((Last "mini") -eq "0 auto opened") -and (MiniWindow) }) (AutoSaid)
+    Shot "21h-mini-by-itself"
+    Ctrl "1"
+    Check "... and back with its tab" (WaitFor 6 { -not (MiniWindow) }) (AutoSaid)
+    Hover (($v[0] + $v[2]) / 2) ($y + 10)
+    Start-Sleep -Milliseconds 600
+    Click ($v[2] - 30) ($y - 44)
+    Check "pressed again, the switch turns it off" (WaitFor 4 { (Last "mini-auto") -eq "off" }) (AutoSaid)
+    Check "... and a page's own message without the key changes nothing" ((AskPage "*mini.html*" "window.ipc.postMessage(JSON.stringify({ t: 'mini.auto', on: true, k: 'guess' })), 'sent'") -eq "sent" -and (WaitFor 3 { (Last "mini-auto") -eq "refused key" }) -and ((Last "mini-auto") -ne "on")) (AutoSaid)
     Hover 450 ((TopHeight) / 2)
 } else {
     Check "the button on the video puts it into the mini player" $false "the page was not told the clip's length ('$told'), or its video is not where it says ('$box')"
@@ -3597,6 +3668,68 @@ StopApp
 Remove-Item $fakeRoot -Recurse -Force -ErrorAction Ignore
 $leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $followA, $followA2, $followB -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
 Check "the other browser's passwords are in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$script:folder = $data
+
+# ===== 12. The feedback corner (D-190) =====
+# On a page, Alt+Shift+I opens the corner in a tab of its own, with a
+# picture of that page on offer (the engine's CapturePreview, made ready as
+# a PNG). Words are typed, the picture is taken with the keyboard (Tab
+# twice: past the add button to the offer, then Space), Ctrl+Enter sends.
+# The form goes to serve.py's stand-in for the relay (--feedback-to), which
+# says what it held: how long the words were, one PNG, the line about the
+# system. The words are made for this run and looked for in every trace and
+# log at the end: in none. The real relay (feedback.skanmine.com, on the
+# owner's Cloudflare) is only asked whether it is ready: nothing is sent
+# to it from here.
+$script:folder = Join-Path $PWD "ci-data-feedback"
+$fbWords = "Ci feedback " + [guid]::NewGuid().ToString("N").Substring(0, 10)
+function FbSaid { "the app said: $((Lines 'feedback') -join '; ')" }
+function FbRelay { try { Invoke-RestMethod "$site/feedback/last" -TimeoutSec 3 -NoProxy } catch { $null } }
+StartWatched "feedback" 9342 @("--feedback-to", "$site/feedback", "$site/long.html")
+Check "(a page to give feedback on)" (WaitFor 10 { (Title) -like "Long*" }) (State)
+ClickPage
+[Native]::Press([byte[]]@($Alt, $Shift), [byte][char]'I'); Start-Sleep -Milliseconds 300
+Check "Alt+Shift+I on a page opens the feedback corner in a tab" (WaitFor 10 { (Title) -eq "$(Word 'feedback.title') - SKANPro" }) (State)
+Check "... with a picture of that page on offer" (WaitFor 8 { (Last "feedback") -like "shot *" }) (FbSaid)
+Check "... and the keyboard in the page" (WaitFor 3 $InPage) (State)
+Start-Sleep -Milliseconds 800
+$fbPage = AskPage "*localhost/feedback*" "!document.getElementById('fb-offer').hidden + ' ' + document.activeElement.id"
+Check "... the offer shown, the caret in the box for the words" ($fbPage -eq "true fb-text") "the page: '$fbPage'"
+Shot "fb-1-open"
+TypeText $fbWords
+Press 0x09; Press 0x09; Press 0x20
+Check "Tab, Tab, Space takes the picture of the page" (WaitFor 5 { (Last "feedback") -like "added image/png *" }) (FbSaid)
+Start-Sleep -Milliseconds 700
+$fbPage = AskPage "*localhost/feedback*" "document.activeElement.id + ' ' + document.querySelectorAll('.fb-pic').length + ' ' + document.getElementById('fb-text').value.length"
+Check "... which shows among the pictures, the caret back with the words" ($fbPage -eq "fb-text 1 $($fbWords.Length)") "the page: '$fbPage'"
+Shot "fb-2-written"
+[Native]::Press([byte[]]@($Control), $Enter); Start-Sleep -Milliseconds 300
+Check "Ctrl+Enter sends it" (WaitFor 20 { (Last "feedback") -eq "sent 1 delivered" }) (FbSaid)
+$fbGot = FbRelay
+Check "... and the relay got the words, one PNG and the line about the system" ($fbGot -and $fbGot.words -eq $fbWords.Length -and @($fbGot.pictures).Count -eq 1 -and $fbGot.pictures[0].png -and $fbGot.system -and $fbGot.agent -eq "feedback") "the relay: $($fbGot | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 900
+$fbPage = AskPage "*localhost/feedback*" "!document.getElementById('fb-done').hidden + ' ' + document.getElementById('fb-text').value.length"
+Check "... and the page thanks, the words gone from the box" ($fbPage -eq "true 0") "the page: '$fbPage'"
+Shot "fb-3-sent"
+# The menu has the line too (MainLines checks where); here, that it works.
+Ctrl "W"
+Check "(the corner closed)" (WaitFor 5 { (Title) -like "Long*" }) (State)
+OpenMenu "menu"
+ClickLine (MainAt (Word "menu.feedback"))
+Check "the main menu's line opens the corner as well" (WaitFor 10 { (Title) -eq "$(Word 'feedback.title') - SKANPro" }) (State)
+Check "... with a new picture of the page on offer" (WaitFor 8 { @(Lines "feedback" | Where-Object { $_ -like "feedback shot *" }).Count -eq 2 }) (FbSaid)
+StopApp
+$leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $fbWords -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
+Check "the words are in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$mark = $Error.Count
+try {
+    $ready = Invoke-RestMethod "https://feedback.skanmine.com/v1/ping" -TimeoutSec 10
+    Say "note: the feedback relay feedback.skanmine.com answers: $($ready | ConvertTo-Json -Compress)"
+} catch {
+    Say "note: the feedback relay feedback.skanmine.com did not answer: $($_.Exception.Message)"
+}
+# (Said in the note; not one of this script's own errors.)
+while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
 $script:folder = $data
 
 # The engine's processes that failed, in every start (the app traces the

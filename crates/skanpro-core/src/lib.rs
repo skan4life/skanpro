@@ -5,6 +5,7 @@
 //! so everything is unit-tested.
 
 pub mod clicks;
+pub mod clock;
 pub mod cookie_fix;
 pub mod csv;
 pub mod dock;
@@ -12,6 +13,7 @@ pub mod downloads;
 pub mod history;
 pub mod i18n;
 pub mod import;
+pub mod mascot;
 pub mod mini;
 pub mod naps;
 pub mod omnibox;

@@ -22,7 +22,7 @@ After a change to anything Shield puts into pages, also run
 
 `tools/dev/mini-e2e.sh` runs the mini player's script
 (`assets/scripts/mini.js`) and the page script (`assets/scripts/page.js`)
-in a real Chromium (Playwright): 87 checks, about 20 s, no network. It
+in a real Chromium (Playwright): 114 checks, about 25 s, no network. It
 asks as the browser asks, through the DevTools protocol's
 `Runtime.evaluate` with `userGesture: true`, and checks that without it
 the engine refuses. A trap it had to step around: Playwright's own
@@ -881,7 +881,12 @@ Windows only (the engines of the Mac and Linux do not run them).
   and keeps what came, the page sent as the referrer. These tests make
   their streams with `ffmpeg` and check the result with `ffprobe`; with
   neither on `PATH` they say so and pass without checking.
-- `node tools/dev/mini-e2e/run.mjs`: the button on a video (under the mini
+- `node tools/dev/mini-e2e/run.mjs`: the switch "pop out when you switch
+  tabs" on a video (D-172: above the mini player's button, in YouTube's
+  row before the settings wheel on a page made like YouTube's player; the
+  press stays out of the page and carries the key, which a function the
+  page puts in the engine's place never sees, D-173; pictures in
+  `target/mini-e2e/`), the button on a video (under the mini
   player's button, none on short or silent looping videos, none on
   YouTube, the setting turns it off, a press posts `video/get`) and
   `assets/scripts/grab.js` on a test page (video tags, `<source>`, meta
@@ -931,6 +936,28 @@ Windows only (the engines of the Mac and Linux do not run them).
   `newtab-pick I`, `site-icon-look NAMED PICKED manifest|-`,
   `site-icon WxH|none`. Counts only: never what was typed.
 
+## The eyes' faces and the living logos (D-150 to D-152)
+- `cargo test -p skanpro-core mascot`: words with and without marks, a
+  marked word only with its own marks, addresses, the last thing said
+  wins, negation, swearing after a mood, typed faces and emoji, mashing,
+  questions and shouting, plain searches with none, every listed word
+  finds its own mood, combining marks, and the time it takes.
+- `tools/dev/pages-e2e.sh`: a typed mood shows after the pause and goes
+  with the word (`__skanproSuggest` with `mood`), a picture of each of the
+  20 faces (`face-<mood>.png`); on a clock of the test's own: awake at a
+  minute, drowsy at 3, asleep at 5, the pointer and typing do not wake
+  them (one eye peeks), a press does (startled), 5 minutes in the
+  background comes back asleep; hugged, swirled (dizzy), tickled (laugh);
+  pressed often: cross, angry, then the patch on the side pressed most,
+  ducking presses, the patch off after 40 s; the day's hats (Tết by
+  Vietnam's calendar, 2030 included); the settings page builds its three
+  logos, the corner one looks and blinks, About's motto and story, happy
+  at "up to date"; `eyes_feelings` row with its dot, greyed with
+  `eyes_lively` off. Lid checks take the most open of a few looks: awake
+  eyes blink at random.
+- `node tools/dev/eyes-cost.mjs [pages folder]`: frames and script time
+  still, with the pointer moving, during and after a face; give it an
+  older `assets/pages` (from `git archive`) to compare (RESEARCH 20.2).
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and
@@ -1205,6 +1232,29 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   `pin-open AT here|behind` (`more here` from the "»" menu),
   `pins-always on|off`; the chips are `pin0`, `pin1`... and `pinmore` in
   the `top` line's parts while they are out.
+
+## The feedback corner (D-190 to D-192)
+
+- The app's side: `cargo test -p skanpro feedback` (pictures made again,
+  EXIF gone, the form). It writes `tools/feedback/sample.form` (ignored by
+  git); then `node tools/feedback/test.mjs` reads it as the relay does.
+- The relay: `node tools/feedback/test.mjs` (stand-ins for KV, GitHub and
+  the rate limiter; no network).
+- The page: `tools/dev/pages-e2e.sh`, pictures `feedback-*.png`.
+- The real app: `--feedback-to URL` sends to another address in place of
+  `feedback.skanmine.com`. `tools/ci/serve.py` stands in for the relay at
+  `POST /feedback` and says what the last form held at
+  `GET /feedback/last` (lengths, picture kinds and sizes, never the
+  words). Both smoke tests use it; Windows also notes what the real relay's
+  `/v1/ping` answers (`ready` is false if the token stopped working).
+- The trace: `feedback shot WxH`, `feedback added <type> <bytes>`,
+  `feedback refused <why>`, `feedback sending <pictures> <bytes>
+  system|-`, `feedback sent <pictures> delivered|queued`,
+  `feedback failed <why>`. Never the words.
+- The deployed relay (his Cloudflare, Worker `skanpro-feedback`): this
+  container cannot reach Cloudflare-hosted sites; redeploy through the
+  Cloudflare connector and compare the uploaded script's sha256 with the
+  file's.
 
 ## Windows build by hand
 ```

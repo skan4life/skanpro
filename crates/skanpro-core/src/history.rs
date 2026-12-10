@@ -74,6 +74,58 @@ fn host_of(bare: &str) -> &str {
     &bare[..bare.find(['/', '?', '#']).unwrap_or(bare.len())]
 }
 
+/// Lower case with the Vietnamese marks taken off: "Sơn Tùng" -> "son
+/// tung", "Đà Nẵng" -> "da nang" (D-170).
+pub fn fold(text: &str) -> String {
+    const GROUPS: [(&str, char); 7] = [
+        ("àáảãạăằắẳẵặâầấẩẫậ", 'a'),
+        ("èéẻẽẹêềếểễệ", 'e'),
+        ("ìíỉĩị", 'i'),
+        ("òóỏõọôồốổỗộơờớởỡợ", 'o'),
+        ("ùúủũụưừứửữự", 'u'),
+        ("ỳýỷỹỵ", 'y'),
+        ("đ", 'd'),
+    ];
+    text.chars()
+        .flat_map(char::to_lowercase)
+        // Marks written as letters of their own (text in decomposed form).
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .map(|c| if c.is_ascii() { c } else { GROUPS.iter().find(|(from, _)| from.contains(c)).map_or(c, |&(_, to)| to) })
+        .collect()
+}
+
+/// What the history's search looks for: the words as typed, case aside;
+/// and when they carry no marks, the marks of what is searched do not
+/// count either, so "son tung" finds "Sơn Tùng" as people type without
+/// them. Typed with marks, they must match.
+pub struct Query {
+    text: String,
+    plain: bool,
+}
+
+impl Query {
+    pub fn new(query: &str) -> Self {
+        let text = query.trim().to_lowercase();
+        let plain = fold(&text) == text;
+        Self { text, plain }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    pub fn matches(&self, haystack: &str) -> bool {
+        if self.text.is_empty() {
+            return true;
+        }
+        if self.plain {
+            fold(haystack).contains(&self.text)
+        } else {
+            haystack.to_lowercase().contains(&self.text)
+        }
+    }
+}
+
 impl History {
     pub fn load(path: &Path) -> Self {
         let stored = std::fs::read_to_string(path)
@@ -206,11 +258,11 @@ impl History {
             .collect()
     }
 
-    /// Latest visits first, optionally filtered by a case-insensitive substring.
+    /// Latest visits first, optionally filtered by what was typed (case
+    /// aside, and marks aside when none were typed: `Query`).
     pub fn recent(&self, query: &str, limit: usize) -> Vec<&Visit> {
-        let q = query.trim().to_lowercase();
-        let mut out: Vec<&Visit> =
-            self.items.iter().filter(|v| q.is_empty() || v.url.to_lowercase().contains(&q) || v.title.to_lowercase().contains(&q)).collect();
+        let q = Query::new(query);
+        let mut out: Vec<&Visit> = self.items.iter().filter(|v| q.is_empty() || q.matches(&v.url) || q.matches(&v.title)).collect();
         out.sort_by_key(|v| std::cmp::Reverse(v.last));
         out.truncate(limit);
         out
@@ -332,20 +384,20 @@ pub mod archive {
     /// are at hand, with a newer visit): `take` of them after the first
     /// `from`, and whether there are more.
     pub fn search(text: &str, query: &str, skip: &HashSet<&str>, from: usize, take: usize) -> (Vec<Visit>, bool) {
-        let q = query.trim().to_lowercase();
+        let q = super::Query::new(query);
         let mut seen: HashSet<String> = HashSet::new();
         let mut out = Vec::new();
         let mut matched = 0usize;
         for line in text.lines().rev() {
             // Most lines are passed over without being read as JSON.
-            if !q.is_empty() && !line.to_lowercase().contains(&q) {
+            if !q.is_empty() && !q.matches(line) {
                 continue;
             }
             let Ok(visit) = serde_json::from_str::<Visit>(line) else { continue };
             if skip.contains(visit.url.as_str()) || !seen.insert(visit.url.clone()) {
                 continue;
             }
-            if !q.is_empty() && !visit.url.to_lowercase().contains(&q) && !visit.title.to_lowercase().contains(&q) {
+            if !q.is_empty() && !q.matches(&visit.url) && !q.matches(&visit.title) {
                 continue;
             }
             matched += 1;
@@ -523,6 +575,22 @@ mod tests {
         let h = sample();
         assert_eq!(h.recent("", 2)[0].url, "http://localhost:3000/");
         assert_eq!(h.recent("thể", 10).len(), 1);
+    }
+
+    #[test]
+    fn typed_without_marks_finds_words_with_them() {
+        assert_eq!(fold("Sơn Tùng M-TP, Đà Nẵng"), "son tung m-tp, da nang");
+        // Decomposed text: the marks are letters of their own.
+        assert_eq!(fold("Tu\u{300}ng"), "tung");
+        let mut h = History::default();
+        h.record("https://www.youtube.com/watch?v=1", "Sơn Tùng M-TP | Chúng Ta Của Tương Lai", 10);
+        h.record("https://dantri.com.vn/", "Dân trí", 20);
+        assert_eq!(h.recent("son tung", 10).len(), 1);
+        assert_eq!(h.recent("SƠN", 10).len(), 1);
+        assert_eq!(h.recent("dan tri", 10).len(), 1);
+        // Typed with marks, the marks count.
+        assert_eq!(h.recent("sởn", 10).len(), 0);
+        assert_eq!(h.recent("dân", 10).len(), 1);
     }
 
     #[test]
