@@ -48,6 +48,8 @@ pub enum Command {
     /// The pinned shortcuts stay out, or come out only when the pointer
     /// comes to the bar: Chrome's Ctrl+Shift+B.
     PinsBar,
+    /// The feedback corner (D-190): Chrome's Alt+Shift+I ("Report an issue").
+    Feedback,
     Quit,
 }
 
@@ -261,6 +263,8 @@ pub fn command_for(key: Key, m: Chord) -> Option<Command> {
         Key::Digit(0) if primary && !m.shift => ZoomReset,
         Key::Letter('D') if primary && !m.shift => Pin,
         Key::Letter('B') if primary && m.shift => PinsBar,
+        // Option+Shift+I types a character on a Mac.
+        Key::Letter('I') if m.alt && m.shift && !m.primary && !mac => Feedback,
         _ => return None,
     })
 }
@@ -309,6 +313,9 @@ mod tests {
         assert_eq!(command_for(Key::Letter('E'), P), Some(Command::Search));
         assert!(Command::Search.page_first());
         assert!(!Command::History.page_first());
+        // Chrome's "Report an issue" (D-190); Alt+I alone stays the page's.
+        assert_eq!(command_for(Key::Letter('I'), Chord { primary: false, shift: true, alt: true, ctrl: false }), Some(Command::Feedback));
+        assert_eq!(command_for(Key::Letter('I'), ALT), None);
         // Delete and Home alone are for the page.
         assert_eq!(command_for(Key::Delete, NONE), None);
         assert_eq!(command_for(Key::Home, NONE), None);

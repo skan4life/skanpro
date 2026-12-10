@@ -9,6 +9,7 @@ pub mod dockbar;
 pub mod downloadspanel;
 pub mod extpanel;
 pub mod field;
+pub mod historypanel;
 pub mod icons;
 pub mod keybox;
 pub mod menu;
@@ -24,6 +25,7 @@ pub use canvas::RectF;
 pub use dockbar::TabView;
 pub use downloadspanel::{DownloadRow, DownloadsInfo, DownloadsPart, RowState};
 pub use extpanel::{ExtInfo, ExtPart, ExtRow};
+pub use historypanel::{HistoryDay, HistoryInfo, HistoryPart, HistoryRow};
 pub use keybox::{KeyPart, KeyRow, KeyView};
 pub use menu::{MenuAnchor, MenuRow};
 pub use shelf::{PinView, ShelfHit};
@@ -40,6 +42,7 @@ use dockbar::Dock;
 use downloadspanel::DownloadsPanel;
 use extpanel::ExtPanel;
 use field::FieldEvent;
+use historypanel::{HistoryAsk, HistoryPanel};
 use keybox::KeyBox;
 use menu::{MenuKey, PopMenu};
 use shieldpanel::ShieldPanel;
@@ -182,6 +185,12 @@ pub enum UiAction {
     VideoButton,
     /// A quality in the video panel was pressed.
     Video(VideoPart),
+    /// A part of the history panel was pressed (D-170); `middle`: with the
+    /// middle button, which opens a page in a new tab behind.
+    History { part: HistoryPart, middle: bool },
+    /// The history panel's search box holds this now: the pages that
+    /// match, please.
+    HistoryQuery(String),
     Back,
     Forward,
     Reload,
@@ -291,6 +300,8 @@ enum Which {
     Downloads,
     Extensions,
     Video,
+    /// The history panel (D-170), under the main menu's button.
+    History,
     /// One of SKANPro's menus (D-089).
     Menu,
 }
@@ -335,6 +346,14 @@ pub struct Shell {
     video_panel: videopanel::VideoPanel,
     /// The extensions panel, the same.
     ext_panel: ExtPanel,
+    /// The history panel, the same (D-170).
+    hist_panel: HistoryPanel,
+    /// The button a row of the history panel was pressed with.
+    hist_button: Option<Button>,
+    /// The open panel has the keyboard (it was opened by a key, or it has
+    /// a box to type in): when a press elsewhere or Escape closes it, the
+    /// keyboard goes back to the page.
+    panel_keys: bool,
     /// The open menu, the same (D-089).
     menu: PopMenu,
     menu_button: Option<MenuButton>,
@@ -397,6 +416,9 @@ impl Shell {
             dl_panel: DownloadsPanel::default(),
             video_panel: videopanel::VideoPanel::default(),
             ext_panel: ExtPanel::default(),
+            hist_panel: HistoryPanel::default(),
+            hist_button: None,
+            panel_keys: false,
             menu: PopMenu::default(),
             menu_button: None,
             panel_px: pixmap(1.0, 1.0, 1.0),
@@ -430,6 +452,8 @@ impl Shell {
         self.dock_px = pixmap(width, self.dock.height(), scale);
         self.suggest_px = self.suggest_picture();
         self.panel.set_room(self.panel_room());
+        self.hist_panel.set_room(self.panel_room());
+        self.dl_panel.set_room(self.panel_room());
         self.panel_px = if self.panel_open() {
             let (w, h) = self.panel_size();
             pixmap(w, h, scale)
@@ -529,6 +553,7 @@ impl Shell {
         self.dl_panel.close();
         self.ext_panel.close();
         self.video_panel.close();
+        self.hist_panel.close();
         self.menu.open(rows, anchor, (self.width, self.height), &mut self.engine, self.scale, self.reduce_motion);
         self.menu_button = button;
         let (w, h) = self.menu.size();
@@ -552,6 +577,7 @@ impl Shell {
         self.dl_panel.close();
         self.ext_panel.close();
         self.video_panel.close();
+        self.hist_panel.close();
         self.panel.set_room(self.panel_room());
         self.panel.open_with(info, &mut self.engine, self.reduce_motion);
         let (w, h) = self.panel_size();
@@ -570,6 +596,8 @@ impl Shell {
         self.panel.close();
         self.ext_panel.close();
         self.video_panel.close();
+        self.hist_panel.close();
+        self.dl_panel.set_room(self.panel_room());
         self.dl_panel.open_with(info, self.reduce_motion);
         let (w, h) = self.panel_size();
         self.panel_px = pixmap(w, h, self.scale);
@@ -590,6 +618,61 @@ impl Shell {
 
     pub fn downloads_open(&self) -> bool {
         self.dl_panel.open
+    }
+
+    /// Open the history panel under the main menu's button (where the dock
+    /// floats, like the others), its search box with the keyboard. False
+    /// where it cannot open.
+    pub fn open_history(&mut self, info: HistoryInfo) -> bool {
+        if !self.dock.floating {
+            return false;
+        }
+        self.blur_address();
+        self.menu.close();
+        self.panel.close();
+        self.dl_panel.close();
+        self.ext_panel.close();
+        self.video_panel.close();
+        self.hist_panel.set_room(self.panel_room());
+        self.hist_panel.open_with(info, self.reduce_motion);
+        self.panel_keys = true;
+        let (w, h) = self.panel_size();
+        self.panel_px = pixmap(w, h, self.scale);
+        self.panel_dirty = true;
+        true
+    }
+
+    /// The pages that match the history panel's search box now.
+    pub fn update_history(&mut self, info: HistoryInfo) {
+        if self.hist_panel.open && info != self.hist_panel.info {
+            self.hist_panel.update(info);
+            self.panel_dirty = true;
+        }
+    }
+
+    /// A page was taken off the history: the panel's list without it, the
+    /// list staying where it was scrolled.
+    pub fn history_removed(&mut self, info: HistoryInfo) {
+        if self.hist_panel.open {
+            self.hist_panel.removed(info);
+            self.hist_panel.hover = None;
+            self.panel_dirty = true;
+        }
+    }
+
+    pub fn history_open(&self) -> bool {
+        self.hist_panel.open
+    }
+
+    /// What the history panel's search box holds, while it is open.
+    pub fn history_query(&self) -> Option<&str> {
+        self.hist_panel.open.then(|| self.hist_panel.field.text())
+    }
+
+    /// Text typed now goes into the shell (the address bar, or the history
+    /// panel's search box), not into the page.
+    pub fn typing(&self) -> bool {
+        self.top.focused || (self.hist_panel.open && self.hist_panel.focused)
     }
 
     /// The video button comes or goes (D-120): it is there while the page
@@ -618,6 +701,7 @@ impl Shell {
         self.panel.close();
         self.dl_panel.close();
         self.ext_panel.close();
+        self.hist_panel.close();
         self.video_panel.open_with(info, self.reduce_motion);
         let (w, h) = self.panel_size();
         self.panel_px = pixmap(w, h, self.scale);
@@ -651,6 +735,7 @@ impl Shell {
         self.panel.close();
         self.dl_panel.close();
         self.video_panel.close();
+        self.hist_panel.close();
         self.ext_panel.open_with(info, &mut self.engine, self.reduce_motion);
         let (w, h) = self.panel_size();
         self.panel_px = pixmap(w, h, self.scale);
@@ -798,6 +883,8 @@ impl Shell {
     fn which(&self) -> Option<Which> {
         if self.menu.open {
             Some(Which::Menu)
+        } else if self.hist_panel.open {
+            Some(Which::History)
         } else if self.dl_panel.open {
             Some(Which::Downloads)
         } else if self.video_panel.open {
@@ -817,6 +904,7 @@ impl Shell {
             Some(Which::Downloads) => self.dl_panel.size(),
             Some(Which::Extensions) => self.ext_panel.size(),
             Some(Which::Video) => self.video_panel.size(),
+            Some(Which::History) => self.hist_panel.size(),
             _ => self.panel.size(),
         }
     }
@@ -836,8 +924,33 @@ impl Shell {
             self.dl_panel.close();
             self.ext_panel.close();
             self.video_panel.close();
+            self.hist_panel.close();
             self.menu.close();
+            self.panel_keys = false;
             self.panel_dirty = true;
+        }
+    }
+
+    /// The app gave the keyboard to the open panel (it was opened by a
+    /// key): Escape and a press elsewhere hand it back to the page.
+    pub fn panel_takes_keyboard(&mut self) {
+        if self.panel_open() {
+            self.panel_keys = true;
+        }
+    }
+
+    /// The open panel has the keyboard.
+    pub fn panel_has_keyboard(&self) -> bool {
+        self.panel_open() && self.panel_keys
+    }
+
+    /// Close the open panel as the person asked (Escape, a press beside
+    /// it): the keyboard it had goes back to the page.
+    fn dismiss_panel(&mut self) {
+        let keys = self.panel_keys;
+        self.close_panel();
+        if keys {
+            self.actions.push(UiAction::FocusPage);
         }
     }
 
@@ -852,6 +965,7 @@ impl Shell {
             Some(Which::Downloads) => TopButton::Downloads,
             Some(Which::Extensions) => TopButton::Extensions,
             Some(Which::Video) => TopButton::Video,
+            Some(Which::History) => TopButton::Menu,
             _ => TopButton::Shield,
         }
     }
@@ -890,6 +1004,21 @@ impl Shell {
             Some(Which::Downloads) => named(self.dl_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
             Some(Which::Extensions) => named(self.ext_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
             Some(Which::Video) => named(self.video_panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
+            // Pages by their place ("row3"), never by what they say.
+            Some(Which::History) => named(
+                self.hist_panel
+                    .parts()
+                    .into_iter()
+                    .map(|(part, rect)| {
+                        let name = match part {
+                            HistoryPart::Row(i) => format!("row{i}"),
+                            HistoryPart::Remove(i) => format!("remove{i}"),
+                            other => format!("{other:?}").to_lowercase(),
+                        };
+                        (name, rect)
+                    })
+                    .collect(),
+            ),
             _ => named(self.panel.parts().into_iter().map(|(part, rect)| (format!("{part:?}").to_lowercase(), rect)).collect()),
         }
     }
@@ -900,6 +1029,7 @@ impl Shell {
             Some(Which::Downloads) => self.dl_panel.panel(),
             Some(Which::Extensions) => self.ext_panel.panel(),
             Some(Which::Video) => self.video_panel.panel(),
+            Some(Which::History) => self.hist_panel.panel(),
             _ => self.panel.panel(),
         };
         self.panel_rect().is_some_and(|r| inner.offset(r.x, r.y).contains(x, y))
@@ -916,7 +1046,7 @@ impl Shell {
             }),
             which => Some(Self::panel_button(which)),
         };
-        self.close_panel();
+        self.dismiss_panel();
         let (x, y) = self.pointer;
         band == Band::Top && own.is_some() && self.top.button_at(x, y) == own
     }
@@ -940,6 +1070,22 @@ impl Shell {
     fn video_part_at(&self, x: f32, y: f32) -> Option<VideoPart> {
         let r = self.panel_rect().filter(|_| self.video_panel.open)?;
         self.video_panel.part_at(x - r.x, y - r.y)
+    }
+
+    fn history_part_at(&self, x: f32, y: f32) -> Option<HistoryPart> {
+        let r = self.panel_rect().filter(|_| self.hist_panel.open)?;
+        self.hist_panel.part_at(x - r.x, y - r.y)
+    }
+
+    /// What the history panel asks for, as actions for the app.
+    fn history_ask(&mut self, ask: Option<HistoryAsk>) {
+        match ask {
+            Some(HistoryAsk::Query(text)) => self.actions.push(UiAction::HistoryQuery(text)),
+            Some(HistoryAsk::Open(index)) => self.actions.push(UiAction::History { part: HistoryPart::Row(index), middle: false }),
+            Some(HistoryAsk::Close) => self.dismiss_panel(),
+            None => {}
+        }
+        self.panel_dirty = true;
     }
 
     fn ext_part_at(&self, x: f32, y: f32) -> Option<ExtPart> {
@@ -1316,6 +1462,18 @@ impl Shell {
                     self.video_panel.hover = part;
                     self.panel_dirty = true;
                 }
+                let part = self.history_part_at(x, y);
+                if part != self.hist_panel.hover {
+                    self.hist_panel.hover = part;
+                    self.panel_dirty = true;
+                }
+                if self.hist_panel.open && self.hist_panel.pressed == Some(HistoryPart::Field) {
+                    if let Some(r) = self.panel_rect() {
+                        let area = self.hist_panel.text_area().offset(r.x, r.y);
+                        self.hist_panel.field.pointer_drag(x - area.x, &mut self.engine, historypanel::TEXT_SIZE, self.scale);
+                        self.panel_dirty = true;
+                    }
+                }
                 if self.menu.open {
                     // Off the rows the highlight stays where the keys or the
                     // pointer left it, as in other menus.
@@ -1347,6 +1505,28 @@ impl Shell {
                         self.menu.press(self.menu_row_at(x, y));
                         self.panel_dirty = true;
                     }
+                }
+                Band::Panel if self.hist_panel.open => {
+                    let part = self.history_part_at(x, y);
+                    match (button, part) {
+                        (Button::Left, Some(HistoryPart::Field)) => {
+                            if let Some(r) = self.panel_rect() {
+                                let area = self.hist_panel.text_area().offset(r.x, r.y);
+                                self.hist_panel.field.pointer_down(x - area.x, clicks, shift, &mut self.engine, historypanel::TEXT_SIZE, self.scale);
+                            }
+                            if !self.hist_panel.focused {
+                                self.hist_panel.focused = true;
+                                self.actions.push(UiAction::FocusAddress);
+                            }
+                            self.hist_panel.press(part, self.reduce_motion);
+                        }
+                        (Button::Left, _) | (Button::Middle, Some(HistoryPart::Row(_))) => {
+                            self.hist_panel.press(part, self.reduce_motion);
+                            self.hist_button = Some(button);
+                        }
+                        _ => {}
+                    }
+                    self.panel_dirty = true;
                 }
                 Band::Panel => {
                     if button == Button::Left {
@@ -1448,6 +1628,24 @@ impl Shell {
                     }
                     self.keys_dirty = true;
                 }
+                if self.hist_panel.open && self.hist_panel.pressed.is_some() && (self.hist_button == Some(button) || self.hist_panel.pressed == Some(HistoryPart::Field)) {
+                    self.hist_button = None;
+                    let over = self.history_part_at(x, y);
+                    self.hist_panel.field.pointer_up();
+                    if let Some(part) = self.hist_panel.release() {
+                        if over == Some(part) {
+                            match part {
+                                HistoryPart::Field => {}
+                                HistoryPart::Clear => {
+                                    let ask = self.hist_panel.clear();
+                                    self.history_ask(Some(ask));
+                                }
+                                part => self.actions.push(UiAction::History { part, middle: button == Button::Middle }),
+                            }
+                        }
+                    }
+                    self.panel_dirty = true;
+                }
                 if let (Button::Left, Some(part)) = (button, self.video_panel.pressed.take()) {
                     if self.video_part_at(x, y) == Some(part) {
                         self.actions.push(UiAction::Video(part));
@@ -1505,6 +1703,14 @@ impl Shell {
                         self.panel.hover = self.panel_part_at(x, y);
                         self.panel_dirty = true;
                     }
+                    Band::Panel if self.hist_panel.open && self.hist_panel.wheel(dy) => {
+                        self.hist_panel.hover = self.history_part_at(x, y);
+                        self.panel_dirty = true;
+                    }
+                    Band::Panel if self.dl_panel.open && self.dl_panel.wheel(dy) => {
+                        self.dl_panel.hover = self.downloads_part_at(x, y);
+                        self.panel_dirty = true;
+                    }
                     Band::Dock => {
                         self.dock.wheel(dx, dy);
                         self.dock_dirty = true;
@@ -1531,6 +1737,16 @@ impl Shell {
                         self.close_panel();
                     }
                     self.panel_dirty = true;
+                    return;
+                }
+                if self.hist_panel.open && self.hist_panel.focused && !self.top.focused {
+                    let ask = self.hist_panel.key(key, mods, clipboard);
+                    self.history_ask(ask);
+                    return;
+                }
+                // A panel without a box of its own: Escape puts it away.
+                if key == EditKey::Escape && !self.top.focused && self.panel_open() {
+                    self.dismiss_panel();
                     return;
                 }
                 if self.top.focused {
@@ -1575,7 +1791,10 @@ impl Shell {
                 }
             }
             Input::Text(s) => {
-                if self.top.focused {
+                if self.hist_panel.open && self.hist_panel.focused && !self.top.focused {
+                    let ask = self.hist_panel.text(&s);
+                    self.history_ask(ask);
+                } else if self.top.focused {
                     self.top.field.insert(&s);
                     let typed = self.top.field.typed().to_string();
                     self.actions.push(UiAction::Typed(typed.clone()));
@@ -1584,7 +1803,10 @@ impl Shell {
                 }
             }
             Input::Preedit(s) => {
-                if self.top.focused {
+                if self.hist_panel.open && self.hist_panel.focused && !self.top.focused {
+                    self.hist_panel.field.set_preedit(&s);
+                    self.panel_dirty = true;
+                } else if self.top.focused {
                     self.top.field.set_preedit(&s);
                     self.top_dirty = true;
                 }
@@ -1617,7 +1839,11 @@ impl Shell {
         let mut panel = (self.panel.open && self.panel.tick(motion_dt, self.reduce_motion))
             | (self.dl_panel.open && self.dl_panel.tick(motion_dt, self.reduce_motion))
             | (self.ext_panel.open && self.ext_panel.tick(motion_dt, self.reduce_motion))
-            | (self.video_panel.open && self.video_panel.tick(motion_dt, self.reduce_motion));
+            | (self.video_panel.open && self.video_panel.tick(motion_dt, self.reduce_motion))
+            | (self.hist_panel.open && self.hist_panel.tick(motion_dt, self.reduce_motion));
+        if self.hist_panel.open && self.hist_panel.blink(dt) {
+            self.panel_dirty = true;
+        }
         let keys = self.keys.open() && self.keys.tick(motion_dt, self.reduce_motion);
         if self.menu.open {
             // (A menu's first frame counts: its blink is timed.)
@@ -1643,7 +1869,7 @@ impl Shell {
 
     /// While the caret blinks, the app must wake up even with no input.
     pub fn idle_wake_seconds(&self) -> Option<f32> {
-        self.top.focused.then_some(0.265)
+        (self.top.focused || (self.hist_panel.open && self.hist_panel.focused)).then_some(0.265)
     }
 
     /// Something of the shell is on its way somewhere though nothing asked
@@ -1682,6 +1908,7 @@ impl Shell {
                     Some(Which::Downloads) => self.dl_panel.paint(&mut canvas, &mut self.engine, &self.theme),
                     Some(Which::Extensions) => self.ext_panel.paint(&mut canvas, &mut self.engine, &self.theme),
                     Some(Which::Video) => self.video_panel.paint(&mut canvas, &mut self.engine, &self.theme),
+                    Some(Which::History) => self.hist_panel.paint(&mut canvas, &mut self.engine, &self.theme),
                     _ => self.panel.paint(&mut canvas, &mut self.engine, &self.theme),
                 }
                 self.panel_fresh = true;
@@ -1770,6 +1997,10 @@ impl Shell {
     /// Where the caret is in window coordinates, for the IME candidate window.
     pub fn caret_rect(&mut self) -> Option<RectF> {
         if !self.top.focused {
+            if self.hist_panel.open && self.hist_panel.focused {
+                let r = self.panel_rect()?;
+                return Some(self.hist_panel.caret_rect(&mut self.engine, self.scale).offset(r.x, r.y));
+            }
             return None;
         }
         let area = self.top.text_area();

@@ -37,8 +37,16 @@ pub fn is_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
 }
 
-/// Opens a package and checks it is the extension `want`.
-pub fn open<'a>(bytes: &'a [u8], want: &str) -> Result<Package<'a>, String> {
+/// A package's parts, before any signature is checked.
+struct Parts<'a> {
+    proofs: Vec<&'a [u8]>,
+    signed_data: &'a [u8],
+    /// The extension the package says it is.
+    declared: String,
+    zip: &'a [u8],
+}
+
+fn parts(bytes: &[u8]) -> Result<Parts<'_>, String> {
     if bytes.len() < 12 || &bytes[..4] != MAGIC {
         return Err("not an extension package".into());
     }
@@ -71,6 +79,18 @@ pub fn open<'a>(bytes: &'a [u8], want: &str) -> Result<Package<'a>, String> {
     }
     let declared = declared.filter(|id| id.len() == 16).ok_or("the package names no extension")?;
     let declared: String = declared.iter().flat_map(|b| [b >> 4, b & 15]).map(|n| char::from(b'a' + n)).collect();
+    Ok(Parts { proofs, signed_data, declared, zip })
+}
+
+/// The extension a package says it is (D-180: a package the person has as
+/// a file, whose id nobody asked for). `open` then checks it is so.
+pub fn id_in(bytes: &[u8]) -> Result<String, String> {
+    parts(bytes).map(|p| p.declared)
+}
+
+/// Opens a package and checks it is the extension `want`.
+pub fn open<'a>(bytes: &'a [u8], want: &str) -> Result<Package<'a>, String> {
+    let Parts { proofs, signed_data, declared, zip } = parts(bytes)?;
     if declared != want {
         return Err(format!("the package is extension {declared}, not {want}"));
     }
@@ -214,6 +234,13 @@ fn rsa_key(spki: &[u8]) -> Option<(BigUint, BigUint)> {
     let (0x02, n, rest) = der(numbers)? else { return None };
     let (0x02, e, _) = der(rest)? else { return None };
     Some((BigUint::from_bytes_be(n), BigUint::from_bytes_be(e)))
+}
+
+/// How long an RSA key is, in bits (tests: a key SKANPro makes must read
+/// as one).
+#[cfg(test)]
+pub fn rsa_bits(spki: &[u8]) -> Option<u64> {
+    rsa_key(spki).map(|(n, _)| n.bits())
 }
 
 /// Is `signature` the key's RSA signature (PKCS #1 v1.5) of `digest`?

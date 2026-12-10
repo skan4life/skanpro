@@ -196,6 +196,75 @@ public static class Native {
         if (w == IntPtr.Zero || !GetWindowRect(w, out r)) return new int[0];
         return new int[] { r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top };
     }
+    // ----- the system's dialog for a folder or a file -----
+    // The one Windows shows for IFileOpenDialog is a "#32770" window of the
+    // program that asked; the name the person writes goes into an Edit in
+    // its "File name" (or "Folder") field, the combo box with the id 1148.
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendText(IntPtr h, uint message, IntPtr w, string l, uint flags, uint wait, out IntPtr answer);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr ReadText(IntPtr h, uint message, IntPtr w, StringBuilder l, uint flags, uint wait, out IntPtr answer);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder text, int max);
+    delegate bool ChildProc(IntPtr h, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, ChildProc proc, IntPtr data);
+    // The dialog a program (by its process number) has up; zero: none.
+    public static IntPtr DialogOf(int process) {
+        IntPtr w = IntPtr.Zero;
+        while ((w = FindWindowEx(IntPtr.Zero, w, "#32770", null)) != IntPtr.Zero) {
+            uint owner;
+            GetWindowThreadProcessId(w, out owner);
+            if (owner == (uint)process && IsWindowVisible(w)) return w;
+        }
+        return IntPtr.Zero;
+    }
+    // A window's title.
+    public static string TitleOf(IntPtr h) {
+        StringBuilder text = new StringBuilder(512);
+        GetWindowText(h, text, 512);
+        return text.ToString();
+    }
+    // The box a name is written in: the Edit inside the field with the id
+    // 1148, or else the first Edit that shows.
+    static IntPtr NameBox(IntPtr dialog) {
+        IntPtr found = IntPtr.Zero, first = IntPtr.Zero;
+        EnumChildWindows(dialog, delegate (IntPtr h, IntPtr data) {
+            StringBuilder name = new StringBuilder(64);
+            GetClassName(h, name, 64);
+            if (name.ToString() != "Edit" || !IsWindowVisible(h)) return true;
+            if (first == IntPtr.Zero) first = h;
+            for (IntPtr up = GetParent(h); up != IntPtr.Zero && up != dialog; up = GetParent(up)) {
+                if (GetDlgCtrlID(up) == 1148) { found = h; return false; }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found != IntPtr.Zero ? found : first;
+    }
+    // What that box holds.
+    public static string NameIn(IntPtr dialog) {
+        IntPtr box = NameBox(dialog), answer;
+        if (box == IntPtr.Zero) return "(no box)";
+        StringBuilder text = new StringBuilder(1024);
+        // WM_GETTEXT.
+        ReadText(box, 0x000D, (IntPtr)1024, text, 2, 2000, out answer);
+        return text.ToString();
+    }
+    // Writes a path into that box and presses the dialog's OK ("Open",
+    // "Select Folder") as its button does, by WM_COMMAND IDOK: no key or
+    // click has to land, whoever has the keyboard. Says what it did.
+    public static string Choose(IntPtr dialog, string path) {
+        IntPtr box = NameBox(dialog), answer;
+        if (box == IntPtr.Zero) return "no box to write in";
+        // WM_SETTEXT.
+        SendText(box, 0x000C, IntPtr.Zero, path, 2, 2000, out answer);
+        string held = NameIn(dialog);
+        SetForegroundWindow(dialog);
+        PostMessage(dialog, 0x0111, (IntPtr)1, GetDlgItem(dialog, 1));
+        return "wrote '" + held + "', pressed OK";
+    }
+    // Its Cancel, the same way.
+    public static void Cancel(IntPtr dialog) { PostMessage(dialog, 0x0111, (IntPtr)2, GetDlgItem(dialog, 2)); }
     static void Key(byte key, bool up, int pause) {
         keybd_event(key, (byte)MapVirtualKey(key, 0), up ? 2u : 0u, UIntPtr.Zero);
         System.Threading.Thread.Sleep(pause);
@@ -250,6 +319,23 @@ public static class Native {
     [DllImport("crypt32.dll", SetLastError = true)] static extern bool CryptUnprotectData(ref DATA_BLOB input, IntPtr description, ref DATA_BLOB entropy, IntPtr reserved, IntPtr prompt, int flags, ref DATA_BLOB output);
     [DllImport("crypt32.dll", SetLastError = true, EntryPoint = "CryptUnprotectData")] static extern bool CryptUnprotectDataBare(ref DATA_BLOB input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DATA_BLOB output);
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr mem);
+    [DllImport("crypt32.dll", SetLastError = true)] static extern bool CryptProtectData(ref DATA_BLOB input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DATA_BLOB output);
+    // Sealed for this person by Windows (DPAPI), with no words of its own:
+    // as Chromium seals the key to its passwords in `Local State`.
+    public static byte[] Seal(byte[] plain) {
+        GCHandle a = GCHandle.Alloc(plain, GCHandleType.Pinned);
+        try {
+            DATA_BLOB input = new DATA_BLOB(); input.cbData = plain.Length; input.pbData = a.AddrOfPinnedObject();
+            DATA_BLOB output = new DATA_BLOB();
+            if (!CryptProtectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, ref output)) return null;
+            byte[] sealedBytes = new byte[output.cbData];
+            Marshal.Copy(output.pbData, sealedBytes, 0, output.cbData);
+            LocalFree(output.pbData);
+            return sealedBytes;
+        } finally {
+            a.Free();
+        }
+    }
     public static byte[] Unseal(byte[] sealedBytes, byte[] entropy) {
         GCHandle a = GCHandle.Alloc(sealedBytes, GCHandleType.Pinned);
         GCHandle b = entropy != null ? GCHandle.Alloc(entropy, GCHandleType.Pinned) : default(GCHandle);

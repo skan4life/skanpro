@@ -41,6 +41,11 @@ impl TextField {
         &self.text
     }
 
+    /// Nothing typed and nothing being composed: room for a placeholder.
+    pub fn is_blank(&self) -> bool {
+        self.text.is_empty() && self.preedit.is_empty()
+    }
+
     pub fn set_text(&mut self, text: &str) {
         self.text = text.replace(['\n', '\r'], " ");
         self.cursor = self.text.len();

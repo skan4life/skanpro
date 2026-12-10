@@ -1228,7 +1228,7 @@ function MainLines($reopen) {
     $mini = Word "menu.mini_player"
     # (Extensions have a line of their own: this window runs them, D-079.)
     # The page can be pinned, and is not (D-093).
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), (Word "menu.feedback"), "-", (Word "menu.quit")) -join " | "
 }
 # Where a line is in the main menu, counted from 0 as ClickLine counts.
 function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
@@ -1645,13 +1645,61 @@ if ($script:vb -and ($script:vb[2] -gt 0)) {
 }
 Remove-Item $videoFile -ErrorAction Ignore
 
-# ----- Chrome's and Edge's keys for the browser's own pages -----
+# ----- Chrome's and Edge's keys for the browser's own pages, as panels (D-170, D-171) -----
+# Ctrl+J and Ctrl+H open small panels beside the top bar, as Edge does, not
+# tabs. They take the keyboard (the history panel's search box has it from
+# the start); Escape, a press on the page or the same key again puts them
+# away, and nothing needs an X.
+function FlyoutSaid($kind) {
+    $line = Get-Content $script:trace -ErrorAction Ignore | Where-Object { ($_ -split "`t")[1] -eq $kind } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    try { ($line -split "`t", 4)[3] | ConvertFrom-Json } catch { $null }
+}
+ClickPage
+[void](WaitFor 3 $InPage)
+$opened = @(Lines "downloads-panel").Count
 Ctrl "J"
-Check "Ctrl+J opens the downloads page in a tab, in front, as in Chrome and Edge" (WaitFor 8 { ((Title) -eq "$(Word 'downloads.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
-CloseExtraTab
-[void](WaitFor 5 { (Tabs) -eq "1 0" })
+Check "Ctrl+J opens the downloads panel beside the top bar, not a tab" ((WaitFor 5 { @(Lines "downloads-panel").Count -gt $opened }) -and ((Tabs) -eq "1 0")) "$(State); the app said: '$(Last 'downloads-panel')'"
+Start-Sleep -Milliseconds 600
+Shot "26d-downloads-flyout"
+Check "... with the keyboard, so that Escape reaches it" ((Last "keyboard") -eq "shell") (State)
+Press 0x1B
+Check "... and Escape puts it away, the keyboard back to the page" ((WaitFor 3 { PanelClosed }) -and (WaitFor 3 $InPage)) "$(State); panel: '$(Last 'panel')'"
+$opened = @(Lines "downloads-panel").Count
+Ctrl "J"
+[void](WaitFor 5 { @(Lines "downloads-panel").Count -gt $opened })
+ClickPage
+Check "... and a press on the page puts it away too, without an X" ((WaitFor 3 { PanelClosed }) -and ((Tabs) -eq "1 0")) "$(State); panel: '$(Last 'panel')'"
+[void](WaitFor 3 $InPage)
+$opened = @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count
 Ctrl "H"
-Check "Ctrl+H opens the history page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'history.title') - SKANPro") -and ((Tabs) -eq "2 1") }) (State)
+Check "Ctrl+H opens the history panel beside the top bar, not a tab" ((WaitFor 5 { @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count -gt $opened }) -and ((Tabs) -eq "1 0")) "$(State); the app said: '$(Last 'history-panel')'"
+$said = FlyoutSaid "history-panel"
+Check "... with the pages seen so far, and its search box has the keyboard" ($said -and ($said.rows -ge 2) -and $said.parts.field -and ((Last "keyboard") -eq "shell")) "$(State); the app said: '$(Last 'history-panel')'"
+Start-Sleep -Milliseconds 600
+Shot "26e-history-flyout"
+$typed = Keys "shell" "text"
+TypeText "video test"
+Check "typing goes into its search box and narrows the list" ((WaitFor 3 { (Keys "shell" "text") -gt $typed }) -and (WaitFor 3 { $l = Last "history-panel"; $l -like "list *" -and (FlyoutSaid "history-panel").rows -ge 1 })) "$(State); the app said: '$(Last 'history-panel')'"
+Start-Sleep -Milliseconds 400
+Shot "26f-history-search"
+$loads = Loads
+Press 0x0D
+# (The page found is the one in front, loaded again: its title comes a
+# moment after the load starts, the address standing in for it until then.)
+Check "... and Enter opens the first page found in this tab" ((WaitFor 5 { Traced "`thistory-picked`trow0`tleft" }) -and (WaitFor 10 { (Loads) -gt $loads }) -and ((Tabs) -eq "1 0") -and (WaitFor 8 { (Title) -eq "SKANPro video test - SKANPro" })) "$(State); picked: $((Lines 'history-picked') -join '; ')"
+Check "... and the panel has gone" (PanelClosed) "panel: '$(Last 'panel')'"
+$opened = @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count
+Ctrl "H"
+[void](WaitFor 5 { @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count -gt $opened })
+Start-Sleep -Milliseconds 500
+$said = FlyoutSaid "history-panel"
+if ($said -and $said.parts.showall) {
+    $c = Center $said.parts.showall; Click $c[0] $c[1]
+    Check "its last line opens the history page in a tab, in front" (WaitFor 8 { ((Title) -eq "$(Word 'history.title') - SKANPro") -and ((Tabs) -eq "2 1") }) "$(State); picked: $((Lines 'history-picked') -join '; ')"
+} else {
+    Check "its last line opens the history page in a tab, in front" $false "the panel has no such line: '$(Last 'history-panel')'"
+}
 Start-Sleep -Seconds 1
 Shot "26d-history"
 CloseExtraTab
@@ -2697,6 +2745,29 @@ if (($told -eq "told") -and ($v.Count -eq 4)) {
     Check "... and the video plays on in it" ((Title) -like "Mini: playing inside*") "title '$(Title)'"
     Click ($v[2] - 30) $y
     Check "... and the same button brings it back to the page" ((WaitFor 6 { (Last "mini-told") -eq "0 out" }) -and (WaitFor 4 { -not (MiniWindow) })) (MiniSaid)
+    # The switch above it (D-172): videos that play with sound go up by
+    # themselves when their tab is left. The press is the person's own, and
+    # its message carries the key the page never sees (D-173).
+    function AutoSaid { "switch: $((Lines 'mini-auto') -join '; ') | $(MiniSaid)" }
+    Hover (($v[0] + $v[2]) / 2) $y
+    Start-Sleep -Milliseconds 600
+    Hover ($v[2] - 30) ($y - 44)
+    Start-Sleep -Milliseconds 700
+    Shot "21f-mini-switch"
+    Click ($v[2] - 30) ($y - 44)
+    Check "the switch above the mini player's button turns on 'pop out when you switch tabs' (D-172)" (WaitFor 4 { (Last "mini-auto") -eq "on" }) (AutoSaid)
+    Start-Sleep -Milliseconds 700
+    Shot "21g-mini-switch-on"
+    Ctrl "2"
+    Check "... and leaving the tab, its video that plays with sound goes into the mini player by itself" (WaitFor 6 { ((Last "mini") -eq "0 auto opened") -and (MiniWindow) }) (AutoSaid)
+    Shot "21h-mini-by-itself"
+    Ctrl "1"
+    Check "... and back with its tab" (WaitFor 6 { -not (MiniWindow) }) (AutoSaid)
+    Hover (($v[0] + $v[2]) / 2) ($y + 10)
+    Start-Sleep -Milliseconds 600
+    Click ($v[2] - 30) ($y - 44)
+    Check "pressed again, the switch turns it off" (WaitFor 4 { (Last "mini-auto") -eq "off" }) (AutoSaid)
+    Check "... and a page's own message without the key changes nothing" ((AskPage "*mini.html*" "window.ipc.postMessage(JSON.stringify({ t: 'mini.auto', on: true, k: 'guess' })), 'sent'") -eq "sent" -and (WaitFor 3 { (Last "mini-auto") -eq "refused key" }) -and ((Last "mini-auto") -ne "on")) (AutoSaid)
     Hover 450 ((TopHeight) / 2)
 } else {
     Check "the button on the video puts it into the mini player" $false "the page was not told the clip's length ('$told'), or its video is not where it says ('$box')"
@@ -3253,6 +3324,154 @@ if (AddFromStore "https://microsoftedge.microsoft.com/addons/detail/dark-reader/
     Say "note: after the removal: the engine's windows '$(EngineWindows)'; the window in front '$(Title)'; tabs $(Tabs)"
     Shot "58-ext-edge-removed"
 }
+
+# ----- the person's own extensions (D-180) -----
+# Made on this computer, as a developer makes one: a folder with a manifest
+# and a script, loaded in developer mode with the extensions page's "Load
+# unpacked" through the system's own dialog (the path written into its name
+# box and its OK pressed, by Windows messages). The folder has Vietnamese
+# letters and spaces in its name, as the owner's do. Then changed and
+# loaded again with "Reload", a .zip of another one through "Add from a
+# .crx or .zip file", a folder that holds no extension, and both removed.
+function OwnExtension($folder, $name, $version, $mark, $value) {
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    $manifest = "{ `"manifest_version`": 3, `"name`": `"$name`", `"version`": `"$version`", `"content_scripts`": [ { `"matches`": [ `"<all_urls>`" ], `"js`": [ `"mark.js`" ], `"run_at`": `"document_start`" } ] }"
+    [System.IO.File]::WriteAllText((Join-Path $folder "manifest.json"), $manifest)
+    [System.IO.File]::WriteAllText((Join-Path $folder "mark.js"), "document.documentElement.dataset.$mark = '$value';")
+}
+# Answers the dialog SKANPro has up with a path. A folder dialog may go into
+# the folder rather than pick it: then OK with nothing written picks the
+# folder it shows. A dialog still up after that is cancelled.
+function AnswerDialog($path, $shot) {
+    $script:dialog = [IntPtr]::Zero
+    if (-not (WaitFor 10 { $script:dialog = [Native]::DialogOf($script:p.Id); $script:dialog -ne [IntPtr]::Zero })) { return "no dialog came" }
+    Start-Sleep -Milliseconds 900
+    $said = "'$([Native]::TitleOf($script:dialog))': "
+    if ($shot) { Shot $shot }
+    $said += [Native]::Choose($script:dialog, $path)
+    if (WaitFor 4 { [Native]::DialogOf($script:p.Id) -eq [IntPtr]::Zero }) { return $said }
+    $d = [Native]::DialogOf($script:p.Id)
+    $said += "; still up, holding '$([Native]::NameIn($d))'; again with nothing written: $([Native]::Choose($d, ''))"
+    if (WaitFor 4 { [Native]::DialogOf($script:p.Id) -eq [IntPtr]::Zero }) { return $said }
+    [Native]::Cancel([Native]::DialogOf($script:p.Id))
+    [void](WaitFor 4 { [Native]::DialogOf($script:p.Id) -eq [IntPtr]::Zero })
+    return "$said; still up, so cancelled"
+}
+# What the page at the test address says the person's own scripts did.
+$OwnMarks = "(document.documentElement.dataset.skanproOwn || 'none') + ' ' + (document.documentElement.dataset.skanproOwnZip || 'none')"
+function OwnMarksNow {
+    Ctrl "2"
+    GoAndWait "$site/long.html" 15
+    Start-Sleep -Milliseconds 500
+    $seen = AskPage "*/long.html" $OwnMarks
+    Ctrl "1"
+    [void](WaitFor 5 { (Title) -eq "$(Word 'ext.title') - SKANPro" })
+    Start-Sleep -Milliseconds 500
+    return $seen
+}
+# The card of an extension on the page: its version, whether it has the
+# "Added by you" badge and the Reload button, and the start of its chips.
+function OwnCard($id) {
+    ExtPage "(function () { var c = document.querySelector('#ext-list .ext[data-id=$id]'); if (!c) return 'none'; return c.querySelector('.ext-version').textContent + ' ' + !!c.querySelector('.ext-badge') + ' ' + !!c.querySelector('.ext-reload') + ' ' + c.querySelectorAll('.ext-chip').length; })()"
+}
+$ownRoot = Join-Path $PWD "ci-own"
+$ownName = "SKANPro t$([char]0x1EF1) l$([char]0xE0)m"
+$ownDir = Join-Path $ownRoot "D$([char]0x1EF1) $([char]0xE1)n c$([char]0x1EE7)a t$([char]0xF4)i"
+$zipDir = Join-Path $ownRoot "zip-source"
+$zipFile = Join-Path $ownRoot "own-test.zip"
+$noneDir = Join-Path $ownRoot "not an extension"
+Remove-Item $ownRoot -Recurse -Force -ErrorAction Ignore
+OwnExtension $ownDir $ownName "1.0" "skanproOwn" "first"
+OwnExtension $zipDir "SKANPro zip" "2.0" "skanproOwnZip" "zip"
+Compress-Archive -Path (Join-Path $zipDir "*") -DestinationPath $zipFile -Force
+New-Item -ItemType Directory -Path $noneDir -Force | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $noneDir "readme.txt"), "Nothing to load here.")
+# The extensions page in the first tab, the test page in the second.
+[void][Native]::SetForegroundWindow($script:h)
+CloseExtraTabs
+Go "skanpro://extensions"
+[void](WaitFor 10 { (Title) -eq "$(Word 'ext.title') - SKANPro" })
+Ctrl "T"
+[void](WaitFor 10 { (TabCount) -eq 2 })
+GoAndWait "$site/long.html" 15
+Ctrl "1"
+[void](WaitFor 5 { (Title) -eq "$(Word 'ext.title') - SKANPro" })
+Start-Sleep -Seconds 1
+# How tall the bar with the buttons is, and whether a press can reach them.
+$OwnBar = "(function () { var b = document.getElementById('ext-dev-bar'); return b ? Math.round(b.getBoundingClientRect().height) + ' ' + (b.inert ? 'shut' : 'open') : 'none'; })()"
+$hidden = ExtPage $OwnBar
+[void](ExtPage "(function () { var s = document.getElementById('ext-dev'); if (!s.checked) s.click(); return s.checked; })()")
+$script:bar = ""
+$shown = WaitFor 5 { $script:bar = ExtPage $OwnBar; $script:bar -match '^([4-9]\d|\d{3}) open$' }
+Check "own extensions: the buttons for them are hidden until developer mode is on, and show when it is" ($hidden -match '^[01] shut$' -and $shown) "the bar before: '$hidden', after: '$($script:bar)'"
+Start-Sleep -Milliseconds 600
+Shot "58a-ext-own-developer"
+Check "... and the switch is kept in the settings" (WaitFor 5 { (Get-Content (Join-Path $script:folder "settings.json") -Raw -ErrorAction Ignore) -match '"ext_developer":\s*true' }) "settings.json: $((Get-Content (Join-Path $script:folder 'settings.json') -Raw -ErrorAction Ignore) -replace '\s+', ' ')"
+
+[void](ExtPage "document.getElementById('ext-own-folder').click()")
+$asked = WaitFor 5 { Traced "ext-own-asked`tfolder" }
+$answered = AnswerDialog $ownDir "58b-ext-own-dialog"
+Say "note: the folder dialog: $answered"
+$loaded = WaitFor 30 { Traced "ext-own`t" }
+$ownId = ((Last "ext-own") -split " ")[0]
+$added = $ownId -and (WaitFor 20 { Traced "ext-added`t$ownId" })
+Check "'Load unpacked' asks the system's folder dialog, and the folder picked there goes in" ($asked -and $loaded -and $added) "asked: $asked; the dialog: $answered; picked: $((Lines 'ext-own-picked') -join '; '); copied: $((Lines 'ext-own') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
+Check "... copied into SKANPro's own folder, under an id made from where it is" ($ownId -match '^[a-p]{32}$' -and (Test-Path (Join-Path $script:folder "extensions\$ownId\1.0\manifest.json"))) "id '$ownId'; there: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$ownId") -Recurse -Name -ErrorAction Ignore) -join ', ')"
+Check "... while the person's folder is left as it was" (-not (Select-String -Path (Join-Path $ownDir "manifest.json") -Pattern '"key"' -Quiet) -and @(Get-ChildItem $ownDir -Name).Count -eq 2) "in it: $(@(Get-ChildItem $ownDir -Name) -join ', ')"
+Start-Sleep -Seconds 1
+$card = OwnCard $ownId
+Check "... its card says it was added by the person, and has Reload, its id and where it is from" ($card -eq "1.0 true true 2") "the card: '$card'"
+$sight = ExtPage "(function () { var c = document.querySelector('#ext-list .ext[data-id=$ownId]'); if (!c) return 'none'; var r = c.getBoundingClientRect(); return String(r.top >= 0 && r.bottom <= innerHeight) + ' ' + c.classList.contains('landed'); })()"
+Check "... and the page brings that card into sight, lit up" ($sight -eq "true true") "the card in sight, lit: '$sight'"
+Shot "58c-ext-own-card"
+$seen = OwnMarksNow
+Check "... and its script runs in web pages" ($seen -eq "first none") "the page says: '$seen'"
+
+# Its script changed where it is, its version not (as a developer works),
+# and loaded again: the same id.
+OwnExtension $ownDir $ownName "1.0" "skanproOwn" "changed"
+[void](ExtPage "document.querySelector('#ext-list .ext[data-id=$ownId] .ext-reload').click()")
+$again = WaitFor 30 { Traced "ext-updated`t$ownId`t1.0" }
+Check "'Reload' on its card copies the changed folder again, under the same id, its version unchanged" ($again -and (Traced "ext-own-reload`t$ownId")) "reload: $((Lines 'ext-own-reload') -join '; '); copied: $((Lines 'ext-own') -join '; '); updated: $((Lines 'ext-updated') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
+$seen = OwnMarksNow
+Check "... and pages get the changed script" ($seen -eq "changed none") "the page says: '$seen'"
+Check "... and the copy it replaced is gone" (WaitFor 10 { @(Get-ChildItem (Join-Path $script:folder "extensions\$ownId") -Directory -Name -ErrorAction Ignore).Count -eq 1 }) "there: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$ownId") -Name -ErrorAction Ignore) -join ', ')"
+
+# A .zip, through the other button.
+$before = @(Lines "ext-own").Count
+[void](ExtPage "document.getElementById('ext-own-file').click()")
+$asked = WaitFor 5 { Traced "ext-own-asked`tfile" }
+$answered = AnswerDialog $zipFile "58d-ext-own-file-dialog"
+Say "note: the file dialog: $answered"
+[void](WaitFor 30 { (@(Lines "ext-own").Count -gt $before) -or (Traced "ext-own-failed`t") })
+$zipId = ((Last "ext-own") -split " ")[0]
+$added = $zipId -and $zipId -ne $ownId -and (WaitFor 20 { Traced "ext-added`t$zipId" })
+Check "'Add from a .crx or .zip file' takes a .zip of one" ($asked -and $added) "asked: $asked; the dialog: $answered; picked: $((Lines 'ext-own-picked') -join '; '); copied: $((Lines 'ext-own') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
+$seen = OwnMarksNow
+Check "... and its script runs too" ($seen -eq "changed zip") "the page says: '$seen'"
+
+# A folder with no extension in it: said on the page, in words.
+$ownFails = @(Lines "ext-own-failed").Count
+[void](ExtPage "document.getElementById('ext-own-folder').click()")
+$answered = AnswerDialog $noneDir ""
+$failed = WaitFor 15 { @(Lines "ext-own-failed").Count -gt $ownFails }
+Start-Sleep -Seconds 1
+$box = ExtPage "(function () { var b = document.getElementById('ext-own-failed'); return b.hidden ? 'hidden' : document.getElementById('ext-own-failed-why').textContent; })()"
+Check "a folder with no extension in it is refused, and the page says why in words" ($failed -and $box -eq (Word 'ext.own.why.no_manifest')) "the dialog: $answered; failed: $((Lines 'ext-own-failed') -join '; '); the page: '$box'"
+Shot "58e-ext-own-failed"
+[void](ExtPage "document.getElementById('ext-own-dismiss').click()")
+Check "... until it is put away" (WaitFor 5 { (ExtPage "String(document.getElementById('ext-own-failed').hidden)") -eq "true" }) ""
+
+# Both removed: their copies go, the person's folders stay.
+foreach ($id in @($ownId, $zipId)) {
+    if (-not $id) { continue }
+    $pressed = ExtPage "(function () { var b = document.querySelector('#ext-list .ext[data-id=$id] .btn.danger'); if (!b) return 'none'; b.click(); b.click(); return 'pressed twice'; })()"
+    Check "Remove takes the person's own one out ($id)" ((WaitFor 10 { Traced "ext-removed`t$id" }) -and $pressed -eq "pressed twice") "the page: '$pressed'; $((Lines 'ext-removed') -join '; ')"
+    Check "... its copy goes" (WaitFor 15 { -not (Test-Path (Join-Path $script:folder "extensions\$id")) }) "left: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$id") -Recurse -Name -ErrorAction Ignore) -join ', ')"
+}
+Check "... and the person's own folder and file are still there" ((Test-Path (Join-Path $ownDir "manifest.json")) -and (Test-Path $zipFile)) ""
+[void](ExtPage "(function () { var s = document.getElementById('ext-dev'); if (s.checked) s.click(); return s.checked; })()")
+CloseExtraTabs
 Say "note: the extensions the engine had at the end: $((Lines 'ext-engine') -join '; '); added $((Lines 'ext-added') -join '; '); updated $((Lines 'ext-updated') -join '; '); failed $((Lines 'ext-add-failed') -join '; ') $((Lines 'ext-failed') -join '; ')"
 
 # What three extensions cost: the same pages as before, and the browser
@@ -3536,6 +3755,175 @@ Shot "pw-5-page-hello"
 StopApp
 $leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $pwSecret -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
 Check "the password is in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$script:folder = $data
+
+# ===== 11b. Bringing in another browser at every start (D-113) =====
+# As Edge's "import browser data at every start": switched on in settings
+# (the part "Nhập dữ liệu"), SKANPro brings in what another browser on
+# this computer has (its sign-ins, its history, the links on its bookmarks
+# bar as pinned shortcuts) and looks again at every start and every half
+# hour. It never asks by itself (the owner: no nagging). The runner has no
+# browser data of its own, so the test makes a profile the way Edge keeps
+# one: `Local State` with the key to its passwords sealed by Windows for
+# this person (DPAPI), each password "v10" + AES-256-GCM in `Login Data`,
+# `Bookmarks`, `History` (tools\ci\fake-browser.py writes the files).
+# Then: nothing asked at the start; the switch in settings and what came;
+# a change there (a password changed, a sign-in taken out, the bar
+# changed) followed at the next start, the taking out at a second look;
+# switching it off on the passwords page.
+$fakeBrowser = "edge"; $fakeRoot = Join-Path $env:LOCALAPPDATA "Microsoft\Edge\User Data"
+if (Test-Path $fakeRoot) {
+    # Edge's own data is here: a browser of the same kind that is not.
+    Say "note: this machine has Edge's own data ($(@(Get-ChildItem $fakeRoot -Name -ErrorAction Ignore).Count) entries): the test's browser is Chromium instead"
+    $fakeBrowser = "chromium"; $fakeRoot = Join-Path $env:LOCALAPPDATA "Chromium\User Data"
+}
+$script:fakeKey = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+$sealedFake = [Native]::Seal($script:fakeKey)
+Check "(Windows seals the other browser's key for this person)" ($null -ne $sealedFake)
+$script:fakeKeyText = if ($sealedFake) { [Convert]::ToBase64String([byte[]]([System.Text.Encoding]::ASCII.GetBytes("DPAPI") + $sealedFake)) } else { "" }
+# A password as Chromium seals it on Windows: "v10", a nonce of 12, the
+# text in AES-256-GCM, its tag of 16.
+function SealLikeChromium($text) {
+    $plain = [System.Text.Encoding]::UTF8.GetBytes($text)
+    $nonce = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(12)
+    $cipher = [byte[]]::new($plain.Length); $tag = [byte[]]::new(16)
+    $gcm = [System.Security.Cryptography.AesGcm]::new($script:fakeKey, 16)
+    $gcm.Encrypt($nonce, $plain, $cipher, $tag, [byte[]]::new(0))
+    $gcm.Dispose()
+    [Convert]::ToHexString([byte[]]([System.Text.Encoding]::ASCII.GetBytes("v10") + $nonce + $cipher + $tag))
+}
+function FakeBrowser($bar, $logins, $visits) {
+    $spec = [ordered]@{ root = $fakeRoot; key = $script:fakeKeyText; name = "Ci"; now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); bar = $bar; logins = $logins; visits = $visits }
+    $file = Join-Path ([System.IO.Path]::GetTempPath()) "skanpro-fake-browser.json"
+    [System.IO.File]::WriteAllText($file, ($spec | ConvertTo-Json -Depth 6 -Compress))
+    $said = "$(& python -I tools\ci\fake-browser.py $file 2>&1)"
+    $ok = $LASTEXITCODE -eq 0
+    Remove-Item $file -ErrorAction Ignore
+    Say "note: the other browser: $said"
+    $ok
+}
+function FollowSaid { "the app said: $(@((Lines 'follow-look') + (Lines 'follow-off') + (Lines 'pw-box')) -join '; ')" }
+function FollowSettings { "$(Get-Content (Join-Path $script:folder 'settings.json') -Raw -ErrorAction Ignore)" }
+$followA = "Ci-follow-a-" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+$followA2 = "Ci-follow-a2-" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+$followB = "Ci-follow-b-" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+$hourAgo = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 3600
+$made = FakeBrowser @(@("$site/login.html", "Ci sign-in"), @("$site/menu.html", "Ci menu")) @(@("http://follow-a.example/", "duy", (SealLikeChromium $followA)), @("http://follow-b.example/", "minh", (SealLikeChromium $followB))) @(@("$site/long.html", "Ci long", 3, $hourAgo), @("$site/zoom.html", "Ci zoom", 1, ($hourAgo + 60)))
+Check "(a profile of another browser, as Edge keeps one: two sign-ins, two links on the bar, two pages)" $made
+
+$script:folder = Join-Path $PWD "ci-data-follow"
+StartWatched "follow-1" 9342 @("$site/long.html")
+Start-Sleep -Seconds 6
+Check "with another browser on the computer, a new profile asks nothing and brings in nothing by itself" ((@(Lines "follow-look").Count -eq 0) -and (@(Lines "pw-box").Count -eq 0) -and -not (Test-Path (Join-Path $script:folder "pins.json"))) (FollowSaid)
+Go "skanpro://settings"
+Check "(the settings page)" (WaitFor 10 { (Title) -eq "$(Word 'settings.title') - SKANPro" }) (State)
+Start-Sleep -Seconds 1
+$followSwitch = "Array.from(document.querySelectorAll('#import input')).find(function (i) { return i.dataset.setting === 'passwords.follow'; })"
+$seen = AskPage "*://localhost/settings*" "(function () { var nav = Array.from(document.querySelectorAll('a.nav')).some(function (a) { return a.getAttribute('href') === '#import'; }); var go = Array.from(document.querySelectorAll('#import a')).some(function (a) { return a.getAttribute('href') === 'passwords#import'; }); var sw = $followSwitch; return nav && go && !!sw && !sw.checked; })()"
+Check "the settings have a part for bringing things in from Edge or Chrome, with its switch off" ($seen -eq "True") "the page: '$seen'"
+[void](AskPage "*://localhost/settings*" "document.getElementById('import').scrollIntoView(); $followSwitch.click()" $true)
+Check "switching it on brings in both sign-ins (their passwords opened with the key Windows keeps), the pages, the bar's two links as pins" (WaitFor 15 { (Last "follow-look") -match "^$fakeBrowser added 2 updated 0 removed 0 waiting 0 locked 0 failed 0 whole true visits [1-9]\d* pinned 2 unpinned 0$" }) (FollowSaid)
+Check "... from the browser used last, which it then follows" (WaitFor 5 { (FollowSettings) -match '"follow"\s*:\s*true' -and (FollowSettings) -match ('"follow_from"\s*:\s*"' + $fakeBrowser + '/Default"') }) "settings.json: $(FollowSettings)"
+Start-Sleep -Milliseconds 600
+Shot "follow-1-settings"
+function PinsKept { "$(Get-Content (Join-Path $script:folder 'pins.json') -Raw -ErrorAction Ignore)" -replace '\s+', ' ' }
+Check "... the bar's links pinned and kept at once, not the link inside a folder on it" (WaitFor 3 { (PinsKept) -like "*login.html*" -and (PinsKept) -like "*menu.html*" -and (PinsKept) -notlike "*long.html*" }) "pins.json: $(PinsKept)"
+$vaultFile = Join-Path $script:folder "passwords.vault"
+$vaultText = if (Test-Path $vaultFile) { [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($vaultFile)) } else { "" }
+$stateText = "$(Get-Content (Join-Path $script:folder 'follow.json') -Raw -ErrorAction Ignore)"
+Check "... the sign-ins kept sealed in SKANPro's own vault; what was brought written down without them" ($vaultText -and -not $vaultText.Contains($followA) -and $stateText -and -not $stateText.Contains($followA) -and -not $stateText.Contains("follow-a.example")) "the vault: $($vaultText.Length) bytes; follow.json: $stateText"
+StopApp
+
+# In the other browser: a password changed, a sign-in taken out, a link
+# off the bar and another on it, a page visited.
+$made = FakeBrowser @(@("$site/menu.html", "Ci menu"), @("$site/zoom.html", "Ci zoom")) @(, @("http://follow-a.example/", "duy", (SealLikeChromium $followA2))) @(@("$site/long.html", "Ci long", 3, $hourAgo), @("$site/zoom.html", "Ci zoom", 1, ($hourAgo + 60)), @("$site/menu.html", "Ci menu", 1, ($hourAgo + 120)))
+Check "(then, in that browser: a password changed, a sign-in taken out, the bar changed, a page visited)" $made
+StartWatched "follow-2" 9342 @("$site/long.html")
+Check "at the next start SKANPro looks by itself: the changed password, the new page, the bar" (WaitFor 15 { (Last "follow-look") -match "^$fakeBrowser added 0 updated 1 removed 0 waiting 1 locked 0 failed 0 whole true visits 1 pinned 1 unpinned 1$" }) (FollowSaid)
+Check "... with nothing put in front of the page" (@(Lines "pw-box").Count -eq 0) (FollowSaid)
+Check "... the sign-in taken out there goes here at a second look, seconds later" (WaitFor 25 { (Last "follow-look") -match "^$fakeBrowser added 0 updated 0 removed 1 waiting 0 " }) (FollowSaid)
+Check "... the link taken off the bar is no longer pinned, the new one is" (WaitFor 3 { (PinsKept) -like "*zoom.html*" -and (PinsKept) -like "*menu.html*" -and (PinsKept) -notlike "*login.html*" }) "pins.json: $(PinsKept)"
+# (Typed, an address of SKANPro's own is a page's name alone: the import
+# sheet is opened as its button opens it.)
+Go "skanpro://passwords"
+Check "(the passwords page)" (WaitFor 10 { (Title) -eq "$(Word 'passwords.title') - SKANPro" }) (State)
+Start-Sleep -Seconds 1
+[void](AskPage "*localhost/passwords*" "document.getElementById('pw-import').click()" $true)
+Start-Sleep -Milliseconds 700
+$seen = AskPage "*localhost/passwords*" "document.querySelectorAll('.pw-row').length + ' ' + document.querySelector('.pw-row .host').textContent + ' ' + document.getElementById('pw-follow').checked + ' ' + document.getElementById('pw-follow-from').value + ' ' + document.body.innerHTML.includes('$followA2')"
+Check "the passwords page lists the one sign-in, says what it follows, and shows no password" ($seen -eq "1 follow-a.example true $fakeBrowser/Default false") "the page: '$seen'"
+Shot "follow-2-page"
+[void](AskPage "*localhost/passwords*" "document.getElementById('pw-follow').click()" $true)
+Check "switching it off there stops following" ((WaitFor 5 { Traced "`tfollow-off" }) -and (WaitFor 5 { (FollowSettings) -match '"follow"\s*:\s*false' })) "$(FollowSaid); settings.json: $(FollowSettings)"
+Start-Sleep -Milliseconds 800
+$seen = AskPage "*localhost/passwords*" "document.querySelectorAll('.pw-row').length + ' ' + document.getElementById('pw-follow').checked"
+Check "... and what came stays, as the person's own" ($seen -eq "1 false") "the page: '$seen'"
+StopApp
+Remove-Item $fakeRoot -Recurse -Force -ErrorAction Ignore
+$leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $followA, $followA2, $followB -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
+Check "the other browser's passwords are in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$script:folder = $data
+
+# ===== 12. The feedback corner (D-190) =====
+# On a page, Alt+Shift+I opens the corner in a tab of its own, with a
+# picture of that page on offer (the engine's CapturePreview, made ready as
+# a PNG). Words are typed, the picture is taken with the keyboard (Tab
+# twice: past the add button to the offer, then Space), Ctrl+Enter sends.
+# The form goes to serve.py's stand-in for the relay (--feedback-to), which
+# says what it held: how long the words were, one PNG, the line about the
+# system. The words are made for this run and looked for in every trace and
+# log at the end: in none. The real relay (feedback.skanmine.com, on the
+# owner's Cloudflare) is only asked whether it is ready: nothing is sent
+# to it from here.
+$script:folder = Join-Path $PWD "ci-data-feedback"
+$fbWords = "Ci feedback " + [guid]::NewGuid().ToString("N").Substring(0, 10)
+function FbSaid { "the app said: $((Lines 'feedback') -join '; ')" }
+function FbRelay { try { Invoke-RestMethod "$site/feedback/last" -TimeoutSec 3 -NoProxy } catch { $null } }
+StartWatched "feedback" 9342 @("--feedback-to", "$site/feedback", "$site/long.html")
+Check "(a page to give feedback on)" (WaitFor 10 { (Title) -like "Long*" }) (State)
+ClickPage
+[Native]::Press([byte[]]@($Alt, $Shift), [byte][char]'I'); Start-Sleep -Milliseconds 300
+Check "Alt+Shift+I on a page opens the feedback corner in a tab" (WaitFor 10 { (Title) -eq "$(Word 'feedback.title') - SKANPro" }) (State)
+Check "... with a picture of that page on offer" (WaitFor 8 { (Last "feedback") -like "shot *" }) (FbSaid)
+Check "... and the keyboard in the page" (WaitFor 3 $InPage) (State)
+Start-Sleep -Milliseconds 800
+$fbPage = AskPage "*localhost/feedback*" "!document.getElementById('fb-offer').hidden + ' ' + document.activeElement.id"
+Check "... the offer shown, the caret in the box for the words" ($fbPage -eq "true fb-text") "the page: '$fbPage'"
+Shot "fb-1-open"
+TypeText $fbWords
+Press 0x09; Press 0x09; Press 0x20
+Check "Tab, Tab, Space takes the picture of the page" (WaitFor 5 { (Last "feedback") -like "added image/png *" }) (FbSaid)
+Start-Sleep -Milliseconds 700
+$fbPage = AskPage "*localhost/feedback*" "document.activeElement.id + ' ' + document.querySelectorAll('.fb-pic').length + ' ' + document.getElementById('fb-text').value.length"
+Check "... which shows among the pictures, the caret back with the words" ($fbPage -eq "fb-text 1 $($fbWords.Length)") "the page: '$fbPage'"
+Shot "fb-2-written"
+[Native]::Press([byte[]]@($Control), $Enter); Start-Sleep -Milliseconds 300
+Check "Ctrl+Enter sends it" (WaitFor 20 { (Last "feedback") -eq "sent 1 delivered" }) (FbSaid)
+$fbGot = FbRelay
+Check "... and the relay got the words, one PNG and the line about the system" ($fbGot -and $fbGot.words -eq $fbWords.Length -and @($fbGot.pictures).Count -eq 1 -and $fbGot.pictures[0].png -and $fbGot.system -and $fbGot.agent -eq "feedback") "the relay: $($fbGot | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 900
+$fbPage = AskPage "*localhost/feedback*" "!document.getElementById('fb-done').hidden + ' ' + document.getElementById('fb-text').value.length"
+Check "... and the page thanks, the words gone from the box" ($fbPage -eq "true 0") "the page: '$fbPage'"
+Shot "fb-3-sent"
+# The menu has the line too (MainLines checks where); here, that it works.
+Ctrl "W"
+Check "(the corner closed)" (WaitFor 5 { (Title) -like "Long*" }) (State)
+OpenMenu "menu"
+ClickLine (MainAt (Word "menu.feedback"))
+Check "the main menu's line opens the corner as well" (WaitFor 10 { (Title) -eq "$(Word 'feedback.title') - SKANPro" }) (State)
+Check "... with a new picture of the page on offer" (WaitFor 8 { @(Lines "feedback" | Where-Object { $_ -like "feedback shot *" }).Count -eq 2 }) (FbSaid)
+StopApp
+$leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $fbWords -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
+Check "the words are in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$mark = $Error.Count
+try {
+    $ready = Invoke-RestMethod "https://feedback.skanmine.com/v1/ping" -TimeoutSec 10
+    Say "note: the feedback relay feedback.skanmine.com answers: $($ready | ConvertTo-Json -Compress)"
+} catch {
+    Say "note: the feedback relay feedback.skanmine.com did not answer: $($_.Exception.Message)"
+}
+# (Said in the note; not one of this script's own errors.)
+while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
 $script:folder = $data
 
 # The engine's processes that failed, in every start (the app traces the

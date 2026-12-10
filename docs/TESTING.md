@@ -22,7 +22,7 @@ After a change to anything Shield puts into pages, also run
 
 `tools/dev/mini-e2e.sh` runs the mini player's script
 (`assets/scripts/mini.js`) and the page script (`assets/scripts/page.js`)
-in a real Chromium (Playwright): 87 checks, about 20 s, no network. It
+in a real Chromium (Playwright): 114 checks, about 25 s, no network. It
 asks as the browser asks, through the DevTools protocol's
 `Runtime.evaluate` with `userGesture: true`, and checks that without it
 the engine refuses. A trap it had to step around: Playwright's own
@@ -746,6 +746,22 @@ Windows only (the engines of the Mac and Linux do not run them).
   `ext-popup open|shown W H|size W H|loaded|closed WHY|no size|failed`.
   The top bar's `top` line names the parts `extensions` (the puzzle) and
   `addextension` (the offer).
+- The person's own (D-180): unit tests in `ext::own` (folders, zips, a
+  .crx, the key and the id) and `pages-e2e.sh` (developer mode on the
+  extensions page, pictures `extensions-dev-light.png`, `-failed`,
+  `-dark`). In the Windows smoke test, after the Edge removal: developer
+  mode on (kept in settings.json), "Load unpacked" through the system's
+  real folder dialog (`native.cs` writes the path into its name box and
+  presses OK by Windows messages; the log's `note: the folder dialog:`
+  says what it did), from `ci-own\Dự án của tôi` (Vietnamese letters and
+  spaces), its content script in a page, Reload with the script changed
+  and the version not (`ext-updated ID 1.0`, the old copy gone), a .zip
+  made with Compress-Archive through the other button, a folder with no
+  manifest (the box's words), both removed (their copies go, the person's
+  folder and file stay), developer mode off; the new card brought into
+  sight and lit. Pictures 58a to 58e. Trace:
+  `ext-own-asked folder|file`, `ext-own-picked PATH|-`,
+  `ext-own ID VER SOURCE`, `ext-own-failed SOURCE WHY`, `ext-own-reload ID`.
 
 ## The new tab page's picture (D-081)
 - `--wallpaper-feed http://127.0.0.1:PORT/wallpaper/feed` puts a feed on
@@ -881,7 +897,12 @@ Windows only (the engines of the Mac and Linux do not run them).
   and keeps what came, the page sent as the referrer. These tests make
   their streams with `ffmpeg` and check the result with `ffprobe`; with
   neither on `PATH` they say so and pass without checking.
-- `node tools/dev/mini-e2e/run.mjs`: the button on a video (under the mini
+- `node tools/dev/mini-e2e/run.mjs`: the switch "pop out when you switch
+  tabs" on a video (D-172: above the mini player's button, in YouTube's
+  row before the settings wheel on a page made like YouTube's player; the
+  press stays out of the page and carries the key, which a function the
+  page puts in the engine's place never sees, D-173; pictures in
+  `target/mini-e2e/`), the button on a video (under the mini
   player's button, none on short or silent looping videos, none on
   YouTube, the setting turns it off, a press posts `video/get`) and
   `assets/scripts/grab.js` on a test page (video tags, `<source>`, meta
@@ -931,6 +952,29 @@ Windows only (the engines of the Mac and Linux do not run them).
   `newtab-pick I`, `site-icon-look NAMED PICKED manifest|-`,
   `site-icon WxH|none`. Counts only: never what was typed.
 
+## The eyes' faces and the living logos (D-150 to D-152)
+- `cargo test -p skanpro-core mascot`: words with and without marks, a
+  marked word only with its own marks, addresses, the last thing said
+  wins, negation, swearing after a mood, typed faces and emoji, mashing,
+  questions and shouting, plain searches with none, every listed word
+  finds its own mood, combining marks, and the time it takes.
+- `tools/dev/pages-e2e.sh`: a typed mood shows after the pause and goes
+  with the word (`__skanproSuggest` with `mood`), a picture of each of the
+  20 faces (`face-<mood>.png`); on a clock of the test's own: awake at a
+  minute, drowsy at 3, asleep at 5, the pointer and typing do not wake
+  them (one eye peeks), a press does (startled), 5 minutes in the
+  background comes back asleep; hugged, swirled (dizzy), tickled (laugh);
+  pressed often: cross, angry, then the patch on the side pressed most,
+  ducking presses, the patch off after 40 s; the day's hats (Tết by
+  Vietnam's calendar, 2030 included); the settings page builds its three
+  logos, the corner one looks and blinks, About's motto and story, happy
+  at "up to date"; `eyes_feelings` row with its dot, greyed with
+  `eyes_lively` off; the feedback corner's logo alive, following the words,
+  excited while sending, sad on failure, loving it once sent (D-153). Lid checks take the most open of a few looks: awake
+  eyes blink at random.
+- `node tools/dev/eyes-cost.mjs [pages folder]`: frames and script time
+  still, with the pointer moving, during and after a face; give it an
+  older `assets/pages` (from `git archive`) to compare (RESEARCH 20.2).
 ## Measuring memory on Windows (RESEARCH 11)
 
 Both are `build.yml` targets, dispatched by hand like the smoke test, and
@@ -1147,6 +1191,49 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   profiles, a real site's sign-in. Never with his own passwords on the
   screen: a throwaway site account, with his approval.
 
+## Bringing in another browser at every start (D-113)
+- Unit tests: `import` (the bookmarks bar of Chromium and Firefox in its
+  order, folders and other addresses left out; pages since a moment;
+  `whole` only when every file was read; the profile used last is the
+  one offered; the files' stamp changes with them), `import::follow`
+  (the bar becomes pins, a link taken off is unpinned, a pin taken out
+  here stays out), `vault` (`following_a_browser_brings_what_is_new_and_
+  follows_removals_there_only`: new, changed there, taken out there at the
+  second whole look, taken out here and not brought back, the person's
+  own untouched, another source starts afresh), `settings`.
+- `tools/dev/pages-e2e.sh`: the page "Nhập dữ liệu trình duyệt"
+  (bookmarks counted and ticked, a tick that has nothing is off, the
+  bookmarks flag sent), the follow row (off, the profile used last
+  chosen, the switch sends its id, the badge on the followed profile,
+  the last look's words, another profile chosen, off sends nothing), the
+  settings' part "Nhập dữ liệu" (in the list at the side, the link to the
+  import page, the switch sent). Pictures `passwords-import-dark.png`,
+  `passwords-follow-dark.png`, `settings-import.png`.
+- The Windows smoke test, section 11b: the runner has no browser data, so
+  `tools/ci/fake-browser.py` makes an Edge profile in
+  `%LOCALAPPDATA%\Microsoft\Edge\User Data` (Chromium's when Edge's own
+  is there): the key sealed by DPAPI for the runner's account
+  (`native.cs` `Seal`), two passwords in `v10` AES-256-GCM, two links and
+  a folder on the bar, two pages. A new profile (`ci-data-follow`): 6 s
+  with nothing asked or brought, then the switch in settings' part
+  "Nhập dữ liệu" pressed: `follow-look` with 2 sign-ins, the pages and 2
+  pins, `follow_from` written, `pins.json`, the vault and `follow.json`
+  with no password. Then that profile is changed (a
+  password changed, a sign-in taken out, a link off the bar, one on, a
+  page) and SKANPro started again: one look by itself, nothing in front
+  of the page, then the second look 10 s later takes the sign-in out;
+  the passwords page (one row, the switch on, the profile chosen), the
+  switch pressed off: what came stays. Last, the three passwords are
+  looked for in every `out\*.txt` and `out\*.log`. Pictures
+  `follow-1-settings`, `follow-2-page`.
+- Trace lines (counts only): `follow-look <browser> added N
+  updated N removed N waiting N locked N failed N whole true|false visits
+  N pinned N unpinned N`, `follow-look same|gone`, `follow-off`,
+  `follow-page <browser>` (chosen on the page), `pw-import ... pinned N`.
+- On the owner's PC: his own Edge profile with his approval (the switch,
+  what came, a bookmark added in Edge then SKANPro brought to the front
+  after 2 minutes).
+
 ## Pinned shortcuts in the top bar (D-093)
 - Unit tests: `pins` in the core (only web pages, at most 100, toggling,
   icons taken from the page, an incognito window changes nothing, a
@@ -1182,6 +1269,29 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   `pin-open AT here|behind` (`more here` from the "»" menu),
   `pins-always on|off`; the chips are `pin0`, `pin1`... and `pinmore` in
   the `top` line's parts while they are out.
+
+## The feedback corner (D-190 to D-192)
+
+- The app's side: `cargo test -p skanpro feedback` (pictures made again,
+  EXIF gone, the form). It writes `tools/feedback/sample.form` (ignored by
+  git); then `node tools/feedback/test.mjs` reads it as the relay does.
+- The relay: `node tools/feedback/test.mjs` (stand-ins for KV, GitHub and
+  the rate limiter; no network).
+- The page: `tools/dev/pages-e2e.sh`, pictures `feedback-*.png`.
+- The real app: `--feedback-to URL` sends to another address in place of
+  `feedback.skanmine.com`. `tools/ci/serve.py` stands in for the relay at
+  `POST /feedback` and says what the last form held at
+  `GET /feedback/last` (lengths, picture kinds and sizes, never the
+  words). Both smoke tests use it; Windows also notes what the real relay's
+  `/v1/ping` answers (`ready` is false if the token stopped working).
+- The trace: `feedback shot WxH`, `feedback added <type> <bytes>`,
+  `feedback refused <why>`, `feedback sending <pictures> <bytes>
+  system|-`, `feedback sent <pictures> delivered|queued`,
+  `feedback failed <why>`. Never the words.
+- The deployed relay (his Cloudflare, Worker `skanpro-feedback`): this
+  container cannot reach Cloudflare-hosted sites; redeploy through the
+  Cloudflare connector and compare the uploaded script's sha256 with the
+  file's.
 
 ## Windows build by hand
 ```

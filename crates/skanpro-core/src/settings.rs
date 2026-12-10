@@ -211,11 +211,17 @@ pub struct PasswordSettings {
     /// Under a sign-in field, show the accounts saved for the site, one
     /// press away from being filled in.
     pub fill: bool,
+    /// Bring in what is new in another browser each time SKANPro starts
+    /// (D-113): sign-ins, pages visited, the bookmarks bar as pins.
+    pub follow: bool,
+    /// The profile followed (`edge/Default`), as `import::find` names it;
+    /// empty: the one browsed in last, chosen at the next look.
+    pub follow_from: String,
 }
 
 impl Default for PasswordSettings {
     fn default() -> Self {
-        Self { offer: true, fill: true }
+        Self { offer: true, fill: true, follow: false, follow_from: String::new() }
     }
 }
 
@@ -243,9 +249,14 @@ pub struct Settings {
     /// The new tab page shows the most visited sites under its search box.
     /// Off: only the eyes and the box (D-133).
     pub newtab_shortcuts: bool,
-    /// The eyes on the new tab page follow the pointer and the text, blink,
-    /// doze and react (D-132). Off: they stay still, as with less motion.
+    /// The eyes on the new tab page, and the logo wherever it is on our
+    /// pages, follow the pointer and the text, blink, doze and react
+    /// (D-132, D-151). Off: they stay still, as with less motion.
     pub eyes_lively: bool,
+    /// The eyes make a face for what is typed in the new tab page's box
+    /// (D-150): read on this machine from a list of words, nothing sent.
+    /// Off: they only follow the text.
+    pub eyes_feelings: bool,
     /// The new tab page's tiles show each site's big icon, fetched from the
     /// site once a month (D-131). Off: the tab's small icon, and nothing
     /// fetched.
@@ -291,6 +302,12 @@ pub struct Settings {
     /// it takes and load the page again (D-145): the cookies its scripts
     /// set, biggest first; all of them only if the server still refuses.
     pub fix_big_cookies: bool,
+    /// The extensions page's developer mode, as Chrome's and Edge's
+    /// (D-180): extensions of the person's own can be added from a folder
+    /// or a .crx/.zip file, and each card shows its id and where it came
+    /// from. Off by default, as there: a page that talks someone into
+    /// adding a file would need it turned on first.
+    pub ext_developer: bool,
     pub shield: ShieldSettings,
     pub downloads: DownloadSettings,
     pub passwords: PasswordSettings,
@@ -310,6 +327,7 @@ impl Default for Settings {
             dock_tuck: true,
             newtab_shortcuts: true,
             eyes_lively: true,
+            eyes_feelings: true,
             sharp_site_icons: true,
             reduce_motion: false,
             top_follows_page: true,
@@ -322,6 +340,7 @@ impl Default for Settings {
             mini_button: true,
             youtube_dislikes: true,
             fix_big_cookies: true,
+            ext_developer: false,
             shield: ShieldSettings::default(),
             downloads: DownloadSettings::default(),
             passwords: PasswordSettings::default(),
@@ -388,6 +407,9 @@ impl Settings {
             self.search_engine = Self::default().search_engine;
         }
         self.discard_after_minutes = self.discard_after_minutes.clamp(5, 24 * 60);
+        if self.passwords.follow_from.len() > 300 {
+            self.passwords.follow_from.clear();
+        }
         self.zoom.default = crate::zoom::normal_default(self.zoom.default);
         self.accent = match parse_hex(self.accent.trim()) {
             Some(rgb) => format!("#{rgb:06X}"),
@@ -436,8 +458,10 @@ mod tests {
         assert!(!s.mini_on_tab_switch);
         // "Hiện lại nút dislike youtube"
         assert!(s.youtube_dislikes);
-        // Lively eyes and sharp tiles (2026-12-09, asks 10 and 11).
-        assert!(s.eyes_lively && s.sharp_site_icons);
+        // Lively eyes and sharp tiles (2026-12-09, asks 10 and 11), faces
+        // for what is typed ("khi gõ gì đó sẽ có hiệu ứng dễ thương, hoặc
+        // tức giận...", 2026-12-09 23:40).
+        assert!(s.eyes_lively && s.sharp_site_icons && s.eyes_feelings);
         // Shortcuts shown unless he turns them off (2026-12-09 18:16).
         assert!(s.newtab_shortcuts);
         // "nếu tắt thì tắt hết luôn, tại sao mấy tab tôi mở, khi đóng trình
@@ -448,7 +472,7 @@ mod tests {
     #[test]
     fn a_file_from_before_the_eyes_and_icons_switches_has_them_on() {
         let older: Settings = serde_json::from_str(r#"{"dock_size":"small","reduce_motion":false}"#).unwrap();
-        assert!(older.eyes_lively && older.sharp_site_icons && older.newtab_shortcuts);
+        assert!(older.eyes_lively && older.sharp_site_icons && older.newtab_shortcuts && older.eyes_feelings);
         let mut s = older;
         s.set("eyes_lively", json!(false)).unwrap();
         s.set("sharp_site_icons", json!(false)).unwrap();
@@ -486,6 +510,16 @@ mod tests {
         s.set("dock_tuck", json!(false)).unwrap();
         s.set("mini_button", json!(false)).unwrap();
         assert!(!s.dock_tuck && !s.mini_button);
+    }
+
+    #[test]
+    fn developer_mode_for_extensions_starts_off_and_turns_on() {
+        let older: Settings = serde_json::from_str(r#"{"dock_size":"small"}"#).unwrap();
+        assert!(!older.ext_developer && !Settings::default().ext_developer);
+        let mut s = Settings::default();
+        s.set("ext_developer", json!(true)).unwrap();
+        assert!(s.ext_developer);
+        assert!(s.set("ext_developer", json!("yes")).is_err());
     }
 
     #[test]
@@ -650,6 +684,10 @@ mod tests {
         s.set("passwords.offer", json!(false)).unwrap();
         assert!(!s.passwords.offer && s.passwords.fill);
         assert!(s.set("passwords.fill", json!("yes")).is_err());
+        // Following another browser is off until asked for (D-113).
+        assert!(!s.passwords.follow && s.passwords.follow_from.is_empty());
+        s.set("passwords.follow", json!(true)).unwrap();
+        assert!(s.passwords.follow);
         // A file from before has none: both on.
         let old: Settings = serde_json::from_str(r#"{"language":"vi"}"#).unwrap();
         assert_eq!(old.passwords, PasswordSettings::default());

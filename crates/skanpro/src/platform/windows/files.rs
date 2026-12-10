@@ -22,13 +22,14 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED, COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
 };
 use webview2_com::{take_pwstr, BytesReceivedChangedEventHandler, ClearBrowsingDataCompletedHandler, DownloadStartingEventHandler, StateChangedEventHandler};
-use windows::core::{Interface, BOOL, HSTRING, PWSTR};
+use windows::core::{Interface, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IBindCtx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::UI::Shell::{
     FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, IShellItem, ILCreateFromPathW, ILFree, SHCreateItemFromParsingName, SHGetKnownFolderPath, SHOpenFolderAndSelectItems,
-    ShellExecuteW, FOLDERID_Downloads, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
+    ShellExecuteW, FOLDERID_Downloads, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
 };
+use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use winit::window::Window;
 use wry::{WebView, WebViewExtWindows};
@@ -290,6 +291,15 @@ pub fn save_as(window: &Window, suggested: &Path, done: Box<dyn FnOnce(Option<Pa
     on_own_thread(window, move |owner| unsafe { ask_save(owner, &suggested) }, done);
 }
 
+/// Ask for a file of one kind (`what`, its name in the dialog, and
+/// `patterns`, `*.crx;*.zip`), starting in `start`. `done` runs on
+/// another thread.
+pub fn pick_file(window: &Window, start: &Path, what: &str, patterns: &str, done: Box<dyn FnOnce(Option<PathBuf>) + std::marker::Send>) {
+    let start = start.to_path_buf();
+    let (what, patterns) = (what.to_string(), patterns.to_string());
+    on_own_thread(window, move |owner| unsafe { ask_file(owner, &start, &what, &patterns) }, done);
+}
+
 pub fn has_file_dialogs() -> bool {
     true
 }
@@ -338,6 +348,23 @@ unsafe fn ask_folder(owner: Option<HWND>, start: &Path) -> windows::core::Result
             let _ = dialog.SetFolder(&item);
         }
         // An error here is the person closing the dialog.
+        if dialog.Show(owner).is_err() {
+            return Ok(None);
+        }
+        let path = take_pwstr(dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?);
+        Ok(Some(PathBuf::from(path)))
+    }
+}
+
+unsafe fn ask_file(owner: Option<HWND>, start: &Path, what: &str, patterns: &str) -> windows::core::Result<Option<PathBuf>> {
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST)?;
+        let (name, spec) = (HSTRING::from(format!("{what} ({})", patterns.replace(';', ", "))), HSTRING::from(patterns));
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(spec.as_ptr()) }])?;
+        if let Some(item) = shell_item(start) {
+            let _ = dialog.SetFolder(&item);
+        }
         if dialog.Show(owner).is_err() {
             return Ok(None);
         }

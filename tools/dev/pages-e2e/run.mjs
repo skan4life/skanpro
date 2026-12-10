@@ -26,6 +26,12 @@ function check(name, ok, detail) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || detail === undefined ? '' : '  ' + JSON.stringify(detail)}`);
 }
 
+// The picture of a logo and what is around it (brows, hats, marks).
+async function clipOf(page, selector = '#mascot', pad = 0.45) {
+  const b = await page.locator(selector).boundingBox();
+  return { x: Math.max(0, b.x - b.width * pad), y: Math.max(0, b.y - b.height * pad * 1.6), width: b.width * (1 + 2 * pad), height: b.height * (1 + 3.2 * pad) };
+}
+
 // The shell's two themes (crates/skanpro-ui/src/theme.rs), as page_data sends them.
 const THEMES = {
   light: { dark: false, bg: '#F4F4F6', surface: '#FFFFFF', ink: '#1B1B1F', ink2: '#62626B', ink3: '#9898A1', hairline: 'rgba(27,27,31,0.09)', hover: 'rgba(27,27,31,0.06)', accent: '#0067C0', danger: '#D93025', on_accent: '#FFFFFF' },
@@ -46,12 +52,12 @@ const SITES = ['vnexpress.net', 'github.com', 'wikipedia.org', 'chatgpt.com', 't
 function settings({ lang = 'vi', reduce = false, accent = '', wallpaper = 'off', store_theme = null, lively = true, shortcuts = true } = {}) {
   return {
     language: lang, theme: 'system', accent, wallpaper, store_theme, dock_size: 'medium', dock_compact: false, dock_tuck: true, reduce_motion: reduce,
-    eyes_lively: lively, sharp_site_icons: true, newtab_shortcuts: shortcuts,
+    eyes_lively: lively, eyes_feelings: true, sharp_site_icons: true, newtab_shortcuts: shortcuts,
     search_engine: 'google', reopen_tabs: false, pins_always: false, sleep_tabs: true, discard_after_minutes: 30,
     mini_on_tab_switch: false, mini_button: true, youtube_dislikes: true, fix_big_cookies: true,
     shield: { enabled: true, youtube_guard: true, accept_cookies: true, lists: {}, allowlist: [], diagnostics: false },
     downloads: { folder: '', ask: false },
-    passwords: { offer: true, fill: true },
+    passwords: { offer: true, fill: true, follow: false, follow_from: '' },
     zoom: { default: 100, per_site: true },
   };
 }
@@ -74,7 +80,7 @@ const SHIELD = {
   log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
 };
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, lively = true, shortcuts = true, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true, passwords = null } = {}) {
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, lively = true, shortcuts = true, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true, passwords = null, feedback = null } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
@@ -83,7 +89,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     settings: settings({ lang, reduce, lively, shortcuts, accent, wallpaper: mode, store_theme: store }),
     languages: [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }],
     engines: [{ id: 'google', name: 'Google' }, { id: 'bing', name: 'Bing' }],
-    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, dock_floats: true, video_button: true },
+    features: { shield: true, sleep: true, mini: true, pick_folder: pick, wallpaper: !incognito, store_themes: themes && !incognito, extensions: themes && !incognito, dock_floats: true, video_button: true },
     platform: 'windows',
     downloads_folder: 'C:\\Users\\An\\Downloads',
     sites,
@@ -94,6 +100,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     downloads: page === 'downloads' ? downloads : null,
     extensions: page === 'extensions' ? extensions : null,
     passwords: page === 'passwords' ? passwords : null,
+    feedback: page === 'feedback' ? feedback : null,
     update: { on: true, state: 'idle', version: '', pct: 0, current: '0.1.0' },
     wallpaper,
     wallpaper_own: own,
@@ -186,7 +193,7 @@ function setupBoot({ mode = 'install', theme = 'light', installed = null, lang =
   };
 }
 
-const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/passwords': 'passwords.html', '/setup': 'setup.html' };
+const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/passwords': 'passwords.html', '/feedback': 'feedback.html', '/setup': 'setup.html' };
 const browser = await chromium.launch();
 
 // Our pages read the clock where they run: the history and downloads pages
@@ -202,7 +209,7 @@ const zoneAt = hour => {
 const NOON = zoneAt(12);
 
 /** A page of ours, booted with `data`. */
-async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference', clock = false, zone = NOON } = {}) {
+async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference', clock = false, zone = clock ? 'Etc/UTC' : NOON } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion, timezoneId: zone });
   await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(JSON.parse(s)); } }) });");
   await context.route('http://skanpro.localhost/**', route => {
@@ -220,7 +227,9 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   // A clock of the test's own (the eyes' moods take minutes): the page is
   // booted without waiting on its frames, which this clock holds.
   if (clock) {
-    await page.clock.install();
+    // (At noon where the page runs, UTC unless asked: at night the lids
+    // hang a little lower.)
+    await page.clock.install({ time: new Date(Date.UTC(2026, 11, 9, 12, 0, 0)) });
     await page.goto(`http://skanpro.localhost/${name}`);
     await page.evaluate(d => window.__skanproBoot(d), data);
     return { page, said: () => page.evaluate(() => window.__said), errors: [], close: () => context.close() };
@@ -343,10 +352,11 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   const shut = await lidAt();
   await page.mouse.up();
   check('a press on the logo makes it blink', shut > 0, shut);
-  // (A blink of their own may come along: they open again within a moment.)
-  await page.waitForFunction(() => Number((document.querySelector('.lid.upper.right').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) < -200, null, { timeout: 1500 }).catch(() => {});
+  // (A blink of their own may come along: they open again within a moment;
+  // at night they stay a little lower.)
+  await page.waitForFunction(() => Number((document.querySelector('.lid.upper.right').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) < -150, null, { timeout: 1500 }).catch(() => {});
   const open_ = await lidAt();
-  check('and the eyes open again', open_ < -200, open_);
+  check('and the eyes open again', open_ < -150, open_);
 
   // Pulled, the glasses stretch toward the pointer, but not far; let go, they spring back.
   const bodyAt = () => page.evaluate(() => { const m = document.getElementById('mascot').style.transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)\s*scale\(([-\d.]+),\s*([-\d.]+)\)/); return m ? m.slice(1).map(Number) : null; });
@@ -381,20 +391,64 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   for (let i = 0; i < 4; i++) { await page.mouse.click(box.x + 20, box.y + box.height / 2); await page.waitForTimeout(120); }
   await page.waitForTimeout(250);
   const dizzy = await page.evaluate(() => ['left', 'right'].map(s => document.querySelector('.pupil.' + s).style.transform));
-  check('four presses running make them dizzy', dizzy[0] !== dizzy[1], dizzy);
+  const spiral = await page.evaluate(() => SkanEyes.all[0].state().shapes);
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-dizzy.png'), clip: await clipOf(page) });
+  check('four presses running make them dizzy', dizzy[0] !== dizzy[1] && spiral[0] === 'spiral' && spiral[1] === 'spiral', [dizzy, spiral]);
   await page.waitForTimeout(1800);
-  const steady = await page.evaluate(() => ['left', 'right'].map(s => document.querySelector('.pupil.' + s).style.transform));
-  check('... for a moment', steady[0] === steady[1], steady);
+  const steady = await page.evaluate(() => SkanEyes.all[0].state().shapes);
+  check('... for a moment', steady[0] === 'pupil' && steady[1] === 'pupil', steady);
 
   // A search that goes makes them smile: the lower lids come up.
   await page.fill('#q', 'vui');
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(250);
-  const smile = await page.evaluate(() => Number((document.querySelector('.lid.lower.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
+  // The lid on its way up, waited for (a fixed wait missed it once on a busy machine).
+  const lowerLid = () => Number((document.querySelector('.lid.lower.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]);
+  await page.waitForFunction(() => Number((document.querySelector('.lid.lower.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) < 60, null, { timeout: 1500 }).catch(() => {});
+  const smile = await page.evaluate(lowerLid);
   check('a search that goes makes the eyes smile', smile < 60, smile);
   await page.screenshot({ path: path.join(out, 'newtab-eyes-happy.png') });
   await page.fill('#q', '');
   await page.waitForTimeout(800);
+
+  // A word with a mood typed in the box (D-150): the app reads it with the
+  // rows and the eyes make its face once the typing pauses.
+  const eyeState = () => page.evaluate(() => SkanEyes.all[0].state());
+  await page.mouse.move(640, 700);
+  await page.click('#q');
+  await page.keyboard.type('phim buồn');
+  await page.evaluate(() => window.__skanproSuggest({ q: 'phim buồn', rows: [], mood: 'sad' }));
+  await page.waitForTimeout(150);
+  check('a typed mood waits for the typing to pause', (await eyeState()).mood === null, await eyeState());
+  await page.waitForTimeout(600);
+  const sad = await page.evaluate(() => ({ s: SkanEyes.all[0].state(), lid: document.querySelector('.lid.upper.left').style.transform, brow: Number(document.querySelector('.brow.left').getAttribute('opacity')) }));
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-sad.png'), clip: await clipOf(page) });
+  check('"buồn" makes them sad: lids tipped down outwards, brows up in the middle', sad.s.mood === 'sad' && /rotate\(-/.test(sad.lid) && sad.brow > 0.5, sad);
+  await page.evaluate(() => window.__skanproSuggest({ q: 'phim buồn', rows: [], mood: 'sad' }));
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  check('... and the face goes with the word', (await eyeState()).mood === null, await eyeState());
+  await page.keyboard.type('yêu');
+  await page.evaluate(() => window.__skanproSuggest({ q: 'yêu', rows: [], mood: 'love' }));
+  await page.waitForTimeout(700);
+  check('"yêu" shows hearts for pupils', (await eyeState()).shapes.join() === 'heart,heart', await eyeState());
+  const lidsNow = () => page.evaluate(() => [...document.querySelectorAll('#mascot .lid')].map(l => l.style.transform).join());
+  const lidsSettled = async () => { for (let i = 0; i < 12; i++) { const a = await lidsNow(); await page.waitForTimeout(60); if (a === await lidsNow()) return; } };
+  await lidsSettled();
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-love.png'), clip: await clipOf(page) });
+  await page.fill('#q', '');
+  await page.waitForTimeout(300);
+  // Every face, one picture each, for a person to look at; not in the
+  // middle of one of their random blinks.
+  for (const mood of ['happy', 'laugh', 'love', 'cute', 'shy', 'wink', 'excited', 'yummy', 'proud', 'surprised', 'scared', 'nervous', 'sad', 'cry', 'annoyed', 'angry', 'curious', 'confused', 'sleepy', 'dizzy']) {
+    await page.evaluate(m => SkanEyes.all[0].feel(m, 5000), mood);
+    await page.waitForTimeout(mood === 'wink' ? 350 : 650);
+    await lidsSettled();
+    await page.screenshot({ path: path.join(out, `face-${mood}.png`), clip: await clipOf(page) });
+  }
+  await page.evaluate(() => SkanEyes.all[0].feel(null));
+  check('a face of each kind was drawn', fs.readdirSync(out).filter(f => f.startsWith('face-')).length >= 20);
+  await page.waitForTimeout(500);
 
   // Taking a tile off, and putting it back.
   await page.locator('.site').nth(1).hover();
@@ -415,27 +469,152 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await close();
 }
 
-// Nobody does anything: the eyes droop after 45 s and close after two
-// minutes; the pointer wakes them.
+// Nobody does anything: the eyes droop after three minutes and fall asleep
+// after five ("để lâu tầm 5p thì nó sẽ ngủ"); then neither the pointer nor
+// typing wakes them, only a press ("quay lại đánh nó mới thức").
 {
   const { page, close } = await open('newtab', boot(), { clock: true });
   const lid = () => page.evaluate(() => Number((document.querySelector('.lid.upper.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
-  const shot = name => page.screenshot({ path: path.join(out, name), clip: { x: 520, y: 80, width: 240, height: 130 } });
+  const sleep = () => page.evaluate(() => SkanEyes.all[0].state().sleep);
+  // Awake eyes blink at random: the most open of a few looks 120 ms apart.
+  const openLid = async () => { let most = Infinity; for (let i = 0; i < 4; i++) { most = Math.min(most, await lid()); await page.clock.runFor(120); } return most; };
+  const shot = name => page.screenshot({ path: path.join(out, name), clip: { x: 500, y: 40, width: 280, height: 170 } });
   await page.mouse.move(700, 300);
   await page.clock.runFor(1000);
-  await page.clock.runFor(46000);
-  const drowsy = await lid();
-  await shot('newtab-eyes-drowsy.png');
-  check('nobody there for 45 s: the eyes droop', drowsy > -150 && drowsy < -40, drowsy);
-  await page.clock.runFor(80000);
+  await page.clock.runFor(60000);
+  const alone = await openLid();
+  check('a minute alone: still awake', alone < -200 && (await sleep()) === 'awake', alone);
+  await page.clock.runFor(121000);
   await page.clock.runFor(1500);
+  const drowsy = await openLid();
+  await shot('newtab-eyes-drowsy.png');
+  check('three minutes alone: the eyes droop', drowsy > -150 && drowsy < -40, drowsy);
+  await page.clock.runFor(120000);
+  await page.clock.runFor(2500);
   const asleep = await lid();
   await shot('newtab-eyes-asleep.png');
-  check('... and after two minutes they close', asleep > 70, asleep);
+  check('... and after five minutes they sleep', asleep > 70 && (await sleep()) === 'asleep', asleep);
   await page.mouse.move(650, 320);
+  await page.mouse.move(600, 300);
   await page.clock.runFor(1500);
-  const woken = await lid();
-  check('the pointer wakes them', woken < -200, woken);
+  check('the pointer does not wake them', (await lid()) > 70 && (await sleep()) === 'asleep', await lid());
+  await page.keyboard.type('a');
+  await page.evaluate(() => window.__skanproSuggest({ q: 'a', rows: [], mood: null }));
+  await page.clock.runFor(500);
+  const peek = await page.evaluate(() => Number((document.querySelector('.lid.upper.right').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
+  await shot('newtab-eyes-peek.png');
+  check('typing makes one eye peek ...', peek < 60, peek);
+  await page.clock.runFor(3000);
+  check('... and they sleep on', (await lid()) > 70 && (await sleep()) === 'asleep', await sleep());
+  const box = await page.locator('#mascot').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.clock.runFor(300);
+  check('a press wakes them, with a start', (await sleep()) === 'awake' && (await page.evaluate(() => SkanEyes.all[0].state().mood)) === 'surprised');
+  await page.clock.runFor(3000);
+  const woken = await openLid();
+  check('... and they are awake again', woken < -150, woken);
+  // Hidden for five minutes (another tab in front), they are asleep when
+  // the tab comes back, and stay so.
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.clock.runFor(310000);
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.clock.runFor(3000);
+  check('back after five minutes in the background: asleep', (await sleep()) === 'asleep' && (await lid()) > 70, await lid());
+  await close();
+}
+
+// Pressed far too often, the eye on the side pressed most gets a pirate's
+// patch ("đánh nhiều quá thì nó sẽ bị đui mắt, đui một bên mang bịt mắt
+// cướp biển"); pressed again, they duck; held still, it is a hug; two quick
+// turns round them make them dizzy, rubbing them tickles.
+{
+  const { page, errors, close } = await open('newtab', boot());
+  const st = () => page.evaluate(() => SkanEyes.all[0].state());
+  const box = await page.locator('#mascot').boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  // Held still a second: a hug, blushing.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.waitForTimeout(1200);
+  const hug = await page.evaluate(() => ({ s: SkanEyes.all[0].state(), blush: Number(document.querySelector('#mascot .blush').getAttribute('opacity')) }));
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-hug.png'), clip: await clipOf(page) });
+  await page.mouse.up();
+  check('held still, the logo is hugged and blushes', hug.s.mood === 'hug' && hug.blush > 0.5, hug);
+  await page.waitForTimeout(1500);
+  // Round and round.
+  await page.mouse.move(cx + 160, cy);
+  for (let i = 0; i <= 40; i++) {
+    const a = i / 40 * Math.PI * 5;
+    await page.mouse.move(cx + Math.cos(a) * 160, cy + Math.sin(a) * 110);
+    await page.waitForTimeout(16);
+  }
+  check('two quick turns round them make them dizzy', (await st()).mood === 'dizzy', await st());
+  await page.waitForTimeout(2200);
+  // Back and forth over them.
+  for (let i = 0; i < 10; i++) { await page.mouse.move(cx + (i % 2 ? 50 : -50), cy, { steps: 2 }); await page.waitForTimeout(25); }
+  check('rubbing them makes them laugh', (await st()).mood === 'laugh', await st());
+  await page.mouse.move(640, 700);
+  await page.waitForTimeout(2600);
+  // Pressed on the left lens, again and again.
+  const lx = box.x + box.width * 270 / 1024, ly = box.y + box.height * 230 / 537;
+  let crossAt = null;
+  for (let i = 0; i < 13; i++) {
+    await page.mouse.click(lx, ly);
+    await page.waitForTimeout(70);
+    const now = await st();
+    if (!crossAt && (now.mood === 'ouch' || now.mood === 'angry')) crossAt = i + 1;
+  }
+  check('pressed often they get cross first', crossAt !== null && crossAt < 12, crossAt);
+  await page.waitForTimeout(1100);
+  const blind = await st();
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-patch.png'), clip: await clipOf(page) });
+  check('... then the left eye gets a pirate\'s patch', blind.patch === 'left' && Number(await page.evaluate(() => document.querySelector('#mascot .patch').getAttribute('opacity'))) > 0.9, blind);
+  await page.waitForTimeout(800);
+  await page.mouse.click(cx, cy);
+  await page.waitForTimeout(40);
+  const ducked = await page.evaluate(() => Number((document.getElementById('mascot').style.transform.match(/translate\(([-\d.]+)px/) || [])[1]));
+  check('patched, a press makes them duck out of the way', Math.abs(ducked) > 6, ducked);
+  check('no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
+// The patch comes off by itself after a while.
+{
+  const { page, close } = await open('newtab', boot(), { clock: true });
+  const box = await page.locator('#mascot').boundingBox();
+  const rx = box.x + box.width * 740 / 1024, ry = box.y + box.height * 232 / 537;
+  await page.mouse.move(rx, ry);
+  await page.clock.runFor(500);
+  for (let i = 0; i < 14; i++) { await page.mouse.click(rx, ry); await page.clock.runFor(60); }
+  await page.clock.runFor(1500);
+  check('the right lens pressed most: the patch goes on the right', (await page.evaluate(() => SkanEyes.all[0].state().patch)) === 'right');
+  await page.mouse.move(640, 700);
+  await page.clock.runFor(42000);
+  check('... and comes off by itself after 40 s', (await page.evaluate(() => SkanEyes.all[0].state().patch)) === null);
+  await close();
+}
+
+// The day's hat: Christmas, the new year, Tết.
+{
+  const { page, close } = await open('newtab', boot());
+  // Tết 2030 is 2 February in Vietnam (3 February in China): the 6th is its
+  // fifth day, no hat.
+  const hats = await page.evaluate(() => [new Date(2026, 11, 24), new Date(2026, 11, 31), new Date(2027, 1, 6), new Date(2027, 1, 8), new Date(2026, 11, 9),
+    new Date(2027, 1, 5), new Date(2027, 1, 10), new Date(2030, 1, 1), new Date(2030, 1, 6)].map(d => SkanEyes.occasion(d)));
+  check('hats: Christmas, new year, Tết (from its eve to the fourth day, by Vietnam\'s calendar), none on an ordinary day', hats.join() === 'noel,new_year,tet,tet,,tet,,tet,', hats);
+  await close();
+}
+{
+  const { page, close } = await open('newtab', boot(), { zone: 'Etc/UTC' });
+  await page.clock.setFixedTime(new Date(Date.UTC(2026, 11, 24, 15, 0, 0)));
+  await page.evaluate(d => window.__skanproBoot(d), boot());
+  await page.waitForTimeout(500);
+  check('on Christmas Eve the logo wears a hat', (await page.evaluate(() => SkanEyes.all[0].state().hat)) === 'noel');
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-noel.png'), clip: await clipOf(page) });
+  await page.clock.setFixedTime(new Date(Date.UTC(2027, 1, 6, 9, 0, 0)));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark' }));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, 'newtab-eyes-tet.png'), clip: await clipOf(page) });
   await close();
 }
 
@@ -631,7 +810,7 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   check('settings: a paused site has a button that looks like one', (await page.locator('#shield-paused-list .btn.small').count()) === 1);
   // The new tab page's eyes and icons, each a switch with a dot that says
   // what on and off do.
-  for (const key of ['newtab_shortcuts', 'eyes_lively', 'sharp_site_icons']) {
+  for (const key of ['newtab_shortcuts', 'eyes_lively', 'eyes_feelings', 'sharp_site_icons']) {
     const sw = page.locator(`[data-setting="${key}"]`);
     const row = page.locator(`label.row[data-info="settings.${key}"]`);
     const words = STRINGS.vi[`settings.${key}.on`] || '';
@@ -644,6 +823,30 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await page.evaluate(() => scrollTo(0, 0));
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(out, 'settings-light.png') });
+
+  // Every logo on the page has living eyes (D-151): the corner's, the small
+  // SKANPro's, About's. They look where the pointer is.
+  check('settings: three logos, each built with its eyes', await page.evaluate(() => [...document.querySelectorAll('svg[data-logo]')].every(svg => svg.querySelectorAll('image').length === 3) && SkanEyes.all.length === 3));
+  await page.mouse.move(1200, 60);
+  await page.waitForTimeout(700);
+  const corner = await page.evaluate(() => Number((document.querySelector('.brand .pupil.left').style.transform.match(/translate\(([-\d.]+)px/) || [])[1]));
+  check('settings: the corner\'s logo looks at the pointer', corner > 15, corner);
+  await page.locator('.brand svg').click();
+  // The lid on its way down, waited for (a fixed 60 ms missed it on a busy machine).
+  await page.waitForFunction(() => Number((document.querySelector('.brand .lid.upper.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) > -100, null, { timeout: 600 }).catch(() => {});
+  const pressed = await page.evaluate(() => document.querySelector('.brand .lid.upper.left').style.transform);
+  check('settings: ... and blinks when pressed', /translateY\((\d|[1-9]\d)/.test(pressed) || /translateY\(-([0-9]|[1-9][0-9])\./.test(pressed), pressed);
+  // About (D-152): the motto, the why, the promise, under a living logo.
+  await page.locator('#about').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  check('about: the motto and the story are there', (await page.locator('#about .motto').textContent()) === STRINGS.vi['settings.about.motto'] && (await page.locator('#about .story').textContent()).includes('Rust'));
+  await page.evaluate(() => window.__skanproUpdate({ on: true, state: 'looking', version: '', pct: 0 }));
+  await page.evaluate(() => window.__skanproUpdate({ on: true, state: 'latest', version: '', pct: 0 }));
+  await page.waitForTimeout(300);
+  check('about: the logos are glad when SKANPro is up to date', await page.evaluate(() => SkanEyes.all.every(m => m.state().mood === 'happy')));
+  await page.screenshot({ path: path.join(out, 'settings-about.png'), clip: await clipOf(page, '#about', 0.05) });
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForTimeout(300);
 
   // The tabs of the last time (D-140) and cookie boxes (D-143), each with
   // its dot saying what on and off do.
@@ -1208,6 +1411,102 @@ const EXTENSIONS = {
   await close();
 }
 
+// Developer mode and the person's own extensions (D-180).
+const MINE = {
+  id: 'kpbhnjcmmbdpkkjdpaeabfneehbgoaak', name: 'Bộ đếm chữ của tôi', version: '0.3.1',
+  description: 'Đếm chữ trên trang đang mở.', enabled: true, popup: true, options: false, store: 'own', page: null,
+  icon: null, perms: [V['ext.perm.tabs']], partly: false, waiting: null, source: 'E:\\Tạo Web SKANPro\\my-extension',
+};
+const OWN_IDLE = { busy: null, failed: null, done: 0, last: null, id: null, again: false };
+{
+  const { page, said, errors, close } = await open('extensions', boot({ page: 'extensions', extensions: EXTENSIONS }));
+  const group = page.locator('#ext-dev-group');
+  check('extensions: developer mode is a row with its switch, off', await group.isVisible() && !(await page.locator('#ext-dev').isChecked()) && !(await group.getAttribute('class')).includes(' on'));
+  check('extensions: ... closed, its buttons out of reach', await page.locator('#ext-dev-bar').evaluate(b => b.inert && b.getBoundingClientRect().height < 2));
+  check('extensions: ... with a dot that says what it does', await group.locator('.dot').isVisible());
+  await group.locator('.dot').click();
+  const bubble = await page.locator('#bubble').textContent();
+  check('extensions: the dot tells what on and off do', bubble.includes(V['settings.ext_developer.on']) && bubble.includes(V['settings.ext_developer.off']), bubble);
+  await page.keyboard.press('Escape');
+  check('extensions: no ID on the cards while it is off', (await page.locator('.ext-dev-info').count()) === 0);
+  await page.locator('#ext-dev').click();
+  check('extensions: the switch turns developer mode on', (await said()).some(m => m.t === 'settings.set' && m.key === 'ext_developer' && m.value === true));
+  check('extensions: ... and the bar opens at once', (await group.getAttribute('class')).includes('on') && !(await page.locator('#ext-dev-bar').evaluate(b => b.inert)));
+  await page.waitForTimeout(600);
+  check('extensions: ... with its two ways in', await page.locator('#ext-own-folder').isVisible() && (await page.locator('#ext-own-folder').textContent()).trim() === V['ext.own.folder'] && (await page.locator('#ext-own-file').textContent()).trim() === V['ext.own.file']);
+
+  // The app's answer: developer mode on, one of the person's own among them.
+  const dev = (own, items) => boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: true, own } });
+  const items = [MINE, ...EXTENSIONS.items];
+  await page.evaluate(d => window.__skanproBoot(d), dev(OWN_IDLE, items));
+  const mine = page.locator('#ext-list .ext').first();
+  check('extensions: one of the person\'s own says so', (await mine.locator('.ext-badge').textContent()) === V['ext.own.badge'] && (await page.locator('#ext-list .ext-badge').count()) === 1);
+  check('extensions: ... has no store link, and a Reload', (await mine.locator('.quiet-link').count()) === 0 && await mine.locator('.ext-reload').isVisible());
+  check('extensions: in developer mode every card shows its ID', (await page.locator('#ext-list .ext-id').count()) === 4 && (await mine.locator('.ext-id span').textContent()) === MINE.id);
+  check('extensions: ... and one of the person\'s own where it came from', (await mine.locator('.ext-source span').textContent()) === MINE.source && (await page.locator('#ext-list .ext-source').count()) === 1);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-light.png') });
+  await page.click('#ext-own-folder');
+  check('extensions: "Load unpacked" asks the app for the folder dialog', (await said()).some(m => m.t === 'ext.own.folder'));
+  await page.click('#ext-own-file');
+  check('extensions: "Add .crx or .zip" asks for the file dialog', (await said()).some(m => m.t === 'ext.own.file'));
+  await mine.locator('.ext-reload').click();
+  check('extensions: Reload asks to copy it again, and its arrow turns', (await said()).some(m => m.t === 'ext.own.reload' && m.id === MINE.id) && (await mine.locator('.ext-reload').getAttribute('class')).includes('turn'));
+  await mine.locator('.ext-source').click();
+  check('extensions: where it came from opens its folder', (await said()).some(m => m.t === 'ext.own.show' && m.id === MINE.id));
+
+  // Being copied: the bar says so, and its card's arrow keeps turning.
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, busy: MINE.source }, items));
+  check('extensions: while one is copied the bar says so and waits', await page.locator('#ext-own-busy').isVisible() && await page.locator('#ext-own-folder').isDisabled() && await page.locator('#ext-own-file').isDisabled());
+  check('extensions: ... and its card\'s arrow turns', (await mine.locator('.ext-reload').getAttribute('class')).includes('busy'));
+  // Done: a note says so.
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, id: MINE.id, again: true }, items));
+  check('extensions: done, the bar is free again', !(await page.locator('#ext-own-busy').isVisible()) && !(await page.locator('#ext-own-folder').isDisabled()) && !(await mine.locator('.ext-reload').getAttribute('class')).includes('busy'));
+  check('extensions: ... and a note says it was reloaded', (await page.locator('#toast-text').textContent()) === V['ext.own.reloaded'].replace('{name}', MINE.name));
+  check('extensions: ... and its card lights up', (await mine.getAttribute('class')).includes('landed'));
+  // It could not be: why, in words, with the reader's own under them.
+  const failed = { source: 'C:\\Users\\An\\Desktop\\half-made', name: 'half-made', why: V['ext.own.why.manifest'], detail: 'manifest.json cannot be read: expected `,` or `}` at line 6 column 3' };
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: MINE.name, id: MINE.id, failed }, items));
+  check('extensions: what went wrong is said, with the details', await page.locator('#ext-own-failed').isVisible() && (await page.locator('#ext-own-failed-title').textContent()) === V['ext.own.failed'].replace('{name}', 'half-made') && (await page.locator('#ext-own-failed-detail').textContent()) === failed.detail);
+  await page.waitForTimeout(550);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-failed.png') });
+  await page.click('#ext-own-retry');
+  check('extensions: "Try again" asks again', (await said()).some(m => m.t === 'ext.own.retry'));
+  await page.click('#ext-own-dismiss');
+  check('extensions: the cross puts it away', (await said()).some(m => m.t === 'ext.own.dismiss') && !(await page.locator('#ext-own-failed').isVisible()));
+  // Off again: the bar closes, the IDs go; the person's own stays.
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: false, own: OWN_IDLE } }));
+  check('extensions: off again, the bar closes and the IDs go; one\'s own keeps its Reload', !(await group.getAttribute('class')).includes(' on') && (await page.locator('.ext-dev-info').count()) === 0 && await mine.locator('.ext-reload').isVisible());
+  check('extensions (developer mode): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const failed = { source: 'C:\\x\\old-one', name: 'old-one', why: V['ext.own.why.mv2'], detail: 'the engine refused (0x80004005); manifest v2' };
+  const { page, errors, close } = await open('extensions', boot({ page: 'extensions', theme: 'dark', extensions: { ...EXTENSIONS, items: [MINE, ...EXTENSIONS.items], developer: true, own: { ...OWN_IDLE, failed } } }), { scale: 1.5 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-dark.png') });
+  check('extensions (developer mode, dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  // A new one of the person's own comes last in a long list, below the
+  // fold: the page goes down to it, and it lights up.
+  const many = [...EXTENSIONS.items, ...EXTENSIONS.items.map((e, i) => ({ ...e, id: String.fromCharCode(97 + i).repeat(32), name: e.name + ' ' + (i + 2) }))];
+  const fresh = { ...MINE, id: 'pomnlkjihgfedcbapomnlkjihgfedcba', name: 'Vừa làm xong' };
+  const dev = (own, items) => boot({ page: 'extensions', extensions: { ...EXTENSIONS, items, developer: true, own } });
+  const { page, errors, close } = await open('extensions', dev(OWN_IDLE, many));
+  await page.waitForTimeout(300);
+  await page.evaluate(d => window.__skanproBoot(d), dev({ ...OWN_IDLE, done: 1, last: fresh.name, id: fresh.id }, [...many, fresh]));
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(out, 'extensions-dev-landed.png') });
+  await page.waitForTimeout(450);
+  const card = page.locator(`#ext-list .ext[data-id="${fresh.id}"]`);
+  const box = await card.evaluate(c => { const r = c.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, below: innerHeight, landed: c.classList.contains('landed') }; });
+  check('extensions: one just added below the fold is brought into sight, and lights up', box.top >= 0 && box.bottom <= box.below && box.landed && (await page.evaluate(() => scrollY)) > 0, JSON.stringify(box));
+  check('extensions: ... and a note says it was added', (await page.locator('#toast-text').textContent()) === V['ext.own.added'].replace('{name}', fresh.name));
+  check('extensions (one added below the fold): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+
 // ---------- the installer (D-078) ----------
 for (const theme of ['light', 'dark']) {
   const { page, said, errors, close } = await open('setup', setupBoot({ theme }), { width: 620, height: 520 });
@@ -1293,13 +1592,13 @@ const LOGINS = [
   login(6, 'vnexpress.net', 'an@example.com', 5, { note: 'Tài khoản đọc báo' }),
 ];
 const SOURCES = [
-  { id: 'chrome/Default', browser: 'chrome', name: 'Google Chrome', profile: 'Người 1', passwords: 214, locked: 214, lock: 'app-bound', history: 5012 },
-  { id: 'edge/Default', browser: 'edge', name: 'Microsoft Edge', profile: 'Hồ sơ 1', passwords: 38, locked: 0, lock: null, history: 1288 },
-  { id: 'coccoc/Default', browser: 'coccoc', name: 'Cốc Cốc', profile: '', passwords: 12, locked: 0, lock: null, history: 340 },
-  { id: 'firefox/abc.default-release', browser: 'firefox', name: 'Mozilla Firefox', profile: 'default-release', passwords: 9, locked: 9, lock: 'primary-password', history: 77 },
+  { id: 'chrome/Default', browser: 'chrome', name: 'Google Chrome', profile: 'Người 1', passwords: 214, locked: 214, lock: 'app-bound', history: 5012, bookmarks: 7, used: NOW - 86400 * 30 },
+  { id: 'edge/Default', browser: 'edge', name: 'Microsoft Edge', profile: 'Hồ sơ 1', passwords: 38, locked: 0, lock: null, history: 1288, bookmarks: 15, used: NOW - 600 },
+  { id: 'coccoc/Default', browser: 'coccoc', name: 'Cốc Cốc', profile: '', passwords: 12, locked: 0, lock: null, history: 340, bookmarks: 0, used: NOW - 86400 * 200 },
+  { id: 'firefox/abc.default-release', browser: 'firefox', name: 'Mozilla Firefox', profile: 'default-release', passwords: 9, locked: 9, lock: 'primary-password', history: 77, bookmarks: 3, used: NOW - 86400 * 400 },
 ];
 function pw(more = {}) {
-  return { state: 'ready', items: LOGINS, never: ['https://bank.example.vn'], unlocked: false, hello: true, passkeys: [{ id: 'a1b2', site: 'google.com', user: 'an.nguyen@gmail.com', display: 'An Nguyễn', removable: true }, { id: 'c3d4', site: 'github.com', user: 'an-nguyen', display: 'an-nguyen', removable: true }], sources: null, looking: false, taking: null, result: null, undo: null, can_import_files: true, ...more };
+  return { state: 'ready', items: LOGINS, never: ['https://bank.example.vn'], unlocked: false, hello: true, passkeys: [{ id: 'a1b2', site: 'google.com', user: 'an.nguyen@gmail.com', display: 'An Nguyễn', removable: true }, { id: 'c3d4', site: 'github.com', user: 'an-nguyen', display: 'an-nguyen', removable: true }], sources: null, looking: false, taking: null, result: null, undo: null, can_import_files: true, follow: { on: false, from: '', looking: false, report: null }, ...more };
 }
 {
   const { page, said, errors, close } = await open('passwords', boot({ page: 'passwords', passwords: pw() }));
@@ -1419,10 +1718,28 @@ function pw(more = {}) {
   await page.locator('#pw-import-sheet details summary').click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(out, 'passwords-import-dark.png') });
-  await page.locator('.pw-source').nth(1).locator('input').nth(1).uncheck();
+  check('passwords: a browser\'s bookmarks bar is counted', (await page.locator('.pw-source').nth(1).locator('.hint').first().textContent()).startsWith('15 '));
+  check('passwords: one without bookmarks cannot tick them', await page.locator('.pw-source').nth(2).locator('input').nth(1).isDisabled());
+  await page.locator('.pw-source').nth(1).locator('input').nth(2).uncheck();
   await page.locator('.pw-source').nth(1).locator('button').click();
   const take = (await said()).filter(m => m.t === 'passwords.take').pop();
-  check('passwords: Import takes what is ticked', take && take.id === 'edge/Default' && take.passwords === true && take.history === false, take);
+  check('passwords: Import takes what is ticked', take && take.id === 'edge/Default' && take.passwords === true && take.bookmarks === true && take.history === false, take);
+  // Every start (D-113): off, the browser used last first in the list.
+  check('passwords: importing on every start is offered, off', await page.locator('#pw-follow-part').isVisible() && !(await page.locator('#pw-follow').isChecked()));
+  check('passwords: ... from the browser used last, first', (await page.inputValue('#pw-follow-from')) === 'edge/Default' && (await page.locator('#pw-follow-from option').count()) === 4);
+  await page.locator('#pw-follow').click();
+  check('passwords: turning it on asks the app to follow that browser', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === 'edge/Default');
+  await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES, follow: { on: true, from: 'edge/Default', looking: false, report: { at: NOW - 120, passwords: 3, pinned: 2, visits: 41, removed: 0, locked: 0 } } }) }));
+  check('passwords: followed, its row says so', (await page.locator('.pw-source').nth(1).locator('.following').count()) === 1 && (await page.locator('.following').count()) === 1);
+  const followHint = await page.locator('#pw-follow-hint').textContent();
+  check('passwords: ... and the last look says what came', followHint.includes('Microsoft Edge') && followHint.includes('41') && followHint.includes(STRINGS.vi['passwords.import.n_bookmarks'].replace('{n}', '2')), followHint);
+  // (The switch slides on: the picture once it is there.)
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, 'passwords-follow-dark.png') });
+  await page.selectOption('#pw-follow-from', 'chrome/Default');
+  check('passwords: another browser chosen is followed instead', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === 'chrome/Default');
+  await page.locator('#pw-follow').click();
+  check('passwords: turned off, it follows none', (await said()).filter(m => m.t === 'passwords.follow').pop()?.id === '');
   await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark', page: 'passwords', passwords: pw({ items: [], never: [], passkeys: null, sources: SOURCES, taking: 'edge/Default' }) }));
   check('passwords: while one is being brought in, the others wait', await page.locator('.pw-source').nth(2).locator('button').isDisabled() && (await page.locator('.pw-source').nth(1).locator('button').textContent()) === STRINGS.vi['passwords.import.taking']);
   // A CSV file, read by the page.
@@ -1457,6 +1774,139 @@ function pw(more = {}) {
   await page.locator('[data-setting="passwords.fill"]').click();
   check('settings: a switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.fill' && m.value === false));
   await page.screenshot({ path: path.join(out, 'settings-passwords.png') });
+  // Bringing things in from Edge or Chrome (D-113): a part of its own, in
+  // the list at the side; SKANPro never asks by itself.
+  check('settings: importing has a part of its own, in the list at the side', (await page.locator('a.nav[href="#import"]').count()) === 1 && (await page.locator('#import h2').textContent()) === STRINGS.vi['settings.import']);
+  check('settings: ... with the way to the import page', (await page.locator('#import a[href="passwords#import"]').count()) === 1 && (await page.locator('#import .row .name').first().textContent()) === STRINGS.vi['settings.passwords.import']);
+  check('settings: ... and importing on every start, off', (await page.locator('#import [data-setting="passwords.follow"]').count()) === 1 && !(await page.locator('[data-setting="passwords.follow"]').isChecked()));
+  await page.locator('a.nav[href="#import"]').click();
+  await page.waitForTimeout(500);
+  await page.locator('#import [data-setting="passwords.follow"]').click();
+  check('settings: ... whose switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.follow' && m.value === true));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, 'settings-import.png') });
+  await close();
+}
+
+// ---------- the feedback corner (D-190) ----------
+// As app/feedback.rs `feedback_view` sends it. The pictures' small copies
+// are data: addresses (JPEG), as the app makes them.
+const FB_THUMB = 'data:image/jpeg;base64,' + fs.readFileSync(BUSY_PICTURE).toString('base64');
+const FB_THUMB2 = 'data:image/jpeg;base64,' + fs.readFileSync(PICTURE).toString('base64');
+function fb(more = {}) {
+  return { pictures: [], shot: null, making: 0, sending: false, system: 'SKANPro 0.4.8 · Windows 11 24H2 (26100.4349) · 143.0.3650.75 · vi', most: { text: 5000, contact: 200, pictures: 4 }, ...more };
+}
+{
+  const { page, said, errors, close } = await open('feedback', boot({ page: 'feedback', feedback: fb({ shot: { thumb: FB_THUMB, site: 'vnexpress.net' } }) }), { width: 1100, height: 820 });
+  await page.waitForTimeout(100);
+  check('feedback: the caret waits in the box for the words', await page.evaluate(() => document.activeElement.id === 'fb-text'));
+  check('feedback: the page tells the app it is drawn (the app gives it the keyboard)', (await said()).some(m => m.t === 'feedback.ready'));
+  check('feedback: the page that was in front is on offer, with its site', await page.locator('#fb-offer').isVisible() && (await page.locator('#fb-offer-site').textContent()) === 'vnexpress.net');
+  check('feedback: the line about the system is shown, ticked', (await page.locator('#fb-system-line').textContent()).startsWith('SKANPro 0.4.8') && await page.locator('#fb-system').isChecked());
+  check('feedback: both rows under the card have their dot', (await page.locator('.fb-more .dot:not([hidden])').count()) === 2);
+  // Its logo is the living one of every page of ours (D-151).
+  const fbEyes = () => page.evaluate(() => { const m = SkanEyes.all.find(e => e.svg.id === 'fb-eyes'); return m ? m.state() : null; });
+  check('feedback: the logo is alive, as on the new tab page', (await fbEyes()) !== null && (await page.locator('#fb-eyes .lid.upper').count()) === 2);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, 'feedback-light.png') });
+
+  await page.click('#fb-send');
+  check('feedback: with nothing written, Send says so and sends nothing', (await page.locator('#fb-status').textContent()) === STRINGS.vi['feedback.empty'] && !(await said()).some(m => m.t === 'feedback.send'));
+  check('feedback: ... and the caret is back in the box', await page.evaluate(() => document.activeElement.id === 'fb-text'));
+
+  await page.click('#fb-offer-take');
+  await page.waitForTimeout(250);
+  check('feedback: taking the offer asks the app for it', (await said()).some(m => m.t === 'feedback.shot'));
+  check('feedback: ... and the caret goes back to the words', await page.evaluate(() => document.activeElement.id === 'fb-text'));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'feedback', feedback: fb({ pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }] }) }));
+  check('feedback: the picture shows among the pictures, the offer gone', (await page.locator('.fb-pic').count()) === 1 && !(await page.locator('#fb-offer').isVisible()));
+
+  await page.setInputFiles('#fb-file', { name: 'band.png', mimeType: 'image/png', buffer: fs.readFileSync(THEME_PICTURE) });
+  await page.waitForFunction(() => window.__said.some(m => m.t === 'feedback.add'));
+  const picked = (await said()).find(m => m.t === 'feedback.add');
+  check('feedback: a picked file goes to the app, as a data address', picked && picked.data.startsWith('data:image/png;base64,'));
+  await page.evaluate(async () => {
+    const blob = await (await fetch('/logo.webp')).blob();
+    const carried = new DataTransfer();
+    carried.items.add(new File([blob], 'pasted.webp', { type: 'image/webp' }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carried, bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(150);
+  check('feedback: a pasted picture goes too', (await said()).filter(m => m.t === 'feedback.add').length === 2);
+  const zone = await page.evaluate(async () => {
+    const blob = await (await fetch('/logo.webp')).blob();
+    const carried = new DataTransfer();
+    carried.items.add(new File([blob], 'dropped.webp', { type: 'image/webp' }));
+    document.body.dispatchEvent(new DragEvent('dragenter', { dataTransfer: carried, bubbles: true, cancelable: true }));
+    const shown = !document.getElementById('fb-dropzone').hidden;
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: carried, bubbles: true, cancelable: true }));
+    return shown + ' ' + !document.getElementById('fb-dropzone').hidden;
+  });
+  await page.waitForTimeout(150);
+  check('feedback: a picture carried over the page shows where to drop it, and goes when dropped', zone === 'true false' && (await said()).filter(m => m.t === 'feedback.add').length === 3, zone);
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'feedback', feedback: fb({ pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }, { id: 2, thumb: FB_THUMB2, w: 1200, h: 360, kb: 88 }], making: 1 }) }));
+  check('feedback: pictures being made ready hold their place', (await page.locator('.fb-pic').count()) === 2 && (await page.locator('.fb-pic-wait').count()) === 1 && await page.locator('#fb-add').isVisible());
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'feedback', feedback: fb({ pictures: [1, 2, 3, 4].map(id => ({ id, thumb: id % 2 ? FB_THUMB : FB_THUMB2, w: 1920, h: 1080, kb: 300 })) }) }));
+  check('feedback: with four pictures there is no room for more', (await page.locator('.fb-pic').count()) === 4 && !(await page.locator('#fb-add').isVisible()));
+  await page.evaluate(() => window.__skanproFeedback({ t: 'refused', why: 'full' }));
+  check('feedback: what the app refuses is said in a note', (await page.locator('#fb-toast').textContent()) === STRINGS.vi['feedback.refused.full']);
+  await page.locator('.fb-pic').nth(3).hover();
+  await page.locator('.fb-pic').nth(3).locator('.fb-pic-x').click();
+  await page.waitForTimeout(250);
+  check('feedback: the cross on a picture takes it away', (await said()).some(m => m.t === 'feedback.remove' && m.id === 4));
+
+  const words = 'Nút tải video không hiện trên YouTube Shorts.';
+  await page.click('#fb-text');
+  await page.keyboard.type(words);
+  await page.waitForTimeout(400);
+  const reads = await page.evaluate(() => (document.querySelector('#fb-eyes .pupil.left').style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px/) || []).slice(1).map(Number));
+  check('feedback: the eyes follow the words being written (along the line, below them)', reads.length === 2 && reads[0] > 5 && reads[1] > 0, reads);
+  await page.fill('#fb-contact', 'an@example.com');
+  await page.click('#fb-text');
+  await page.keyboard.press('Control+Enter');
+  const sent = (await said()).find(m => m.t === 'feedback.send');
+  check('feedback: Ctrl+Enter sends the words, how to answer, and whether the line goes', sent && sent.message === words && sent.contact === 'an@example.com' && sent.system === true, sent);
+  check('feedback: the logo is excited while it goes', (await fbEyes()).mood === 'excited', await fbEyes());
+  check('feedback: while it goes, the button says so and is not pressed twice', await page.locator('#fb-send').isDisabled() && (await page.locator('#fb-send-text').textContent()) === STRINGS.vi['feedback.sending'] && await page.evaluate(() => document.getElementById('fb-card').classList.contains('sending')));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, 'feedback-sending.png') });
+  await page.evaluate(d => { window.__skanproFeedback({ t: 'failed', why: 'offline' }); window.__skanproBoot(d); }, boot({ page: 'feedback', feedback: fb({ pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }] }) }));
+  check('feedback: ... sad when it could not go', (await fbEyes()).mood === 'sad', await fbEyes());
+  check('feedback: without a connection it says so, and the words stay', (await page.locator('#fb-status').textContent()) === STRINGS.vi['feedback.failed.offline'] && (await page.inputValue('#fb-text')) === words && !(await page.locator('#fb-send').isDisabled()));
+  await page.screenshot({ path: path.join(out, 'feedback-offline.png') });
+  await page.click('#fb-send');
+  check('feedback: Send tries again', (await said()).filter(m => m.t === 'feedback.send').length === 2);
+  await page.evaluate(d => { window.__skanproFeedback({ t: 'sent', queued: false }); window.__skanproBoot(d); }, boot({ page: 'feedback', feedback: fb() }));
+  await page.waitForTimeout(700);
+  check('feedback: once it has gone, the page thanks, the words gone and the address kept', await page.locator('#fb-done').isVisible() && !(await page.locator('#fb-card').isVisible()) && (await page.locator('#fb-done-text').textContent()) === STRINGS.vi['feedback.done.delivered'] && (await page.inputValue('#fb-text')) === '' && (await page.inputValue('#fb-contact')) === 'an@example.com');
+  check('feedback: ... and loves it once it has gone', (await fbEyes()).mood === 'love', await fbEyes());
+  await page.screenshot({ path: path.join(out, 'feedback-sent.png') });
+  await page.click('#fb-again');
+  check('feedback: "Write another" brings the card back, the caret in it', await page.locator('#fb-card').isVisible() && await page.evaluate(() => document.activeElement.id === 'fb-text') && (await page.locator('.fb-pic').count()) === 0);
+  await page.locator('.fb-more .dot').nth(1).click();
+  await page.waitForTimeout(400);
+  check('feedback: the dot says what the system line holds, and what on and off do', await page.locator('#bubble').isVisible() && (await page.locator('#bubble .case').count()) === 2 && (await page.locator('#bubble p').textContent()) === STRINGS.vi['feedback.system.hint']);
+  await page.screenshot({ path: path.join(out, 'feedback-dot.png') });
+  await page.keyboard.press('Escape');
+  await page.locator('#fb-system-line').click();
+  check('feedback: a press on the row unticks the line, which is struck through', !(await page.locator('#fb-system').isChecked()) && await page.evaluate(() => document.getElementById('fb-system-line').classList.contains('off')));
+  check('feedback: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, errors, close } = await open('feedback', boot({ page: 'feedback', lang: 'en', theme: 'dark', feedback: fb({ shot: { thumb: FB_THUMB2, site: 'github.com' }, pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }] }) }), { width: 900, height: 760 });
+  check('feedback (en, dark): its title and words are English', (await page.title()) === 'Feedback' && (await page.locator('h1').textContent()) === 'Feedback');
+  await page.keyboard.type('The download button is missing on Shorts.');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, 'feedback-dark-en.png') });
+  check('feedback (en, dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, errors, close } = await open('feedback', boot({ page: 'feedback', feedback: fb() }), { width: 420, height: 760, scale: 2 });
+  await page.screenshot({ path: path.join(out, 'feedback-narrow.png') });
+  check('feedback (narrow): nothing wider than the window', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  check('feedback (narrow): no errors in the page', errors.length === 0, errors);
   await close();
 }
 

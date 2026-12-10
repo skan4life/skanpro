@@ -292,7 +292,7 @@ impl App {
         }
     }
 
-    fn trace_downloads_panel(&self) {
+    pub(super) fn trace_downloads_panel(&self) {
         if !trace::on() {
             return;
         }

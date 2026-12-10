@@ -125,6 +125,8 @@ pub fn main(t: &I18n, can_reopen: bool, mini: MiniLine, extensions: bool, video:
         line(t.t("menu.shield"), "", Pick::OpenShield),
         line(t.t("menu.tasks"), "Shift+Esc", Pick::Run(Command::TaskManager)),
         line(t.t("menu.settings"), "Ctrl+,", Pick::Run(Command::Settings)),
+        // The feedback corner (D-190), with Chrome's "Report an issue" keys.
+        line(t.t("menu.feedback"), if cfg!(target_os = "macos") { "" } else { "Alt+Shift+I" }, Pick::Run(Command::Feedback)),
         Entry::Rule,
         line(t.t("menu.quit"), "Alt+F4", Pick::Run(Command::Quit)),
     ]);
@@ -470,10 +472,15 @@ mod tests {
                 "SKANFkinAD (ad blocker)",
                 "Task manager",
                 "Settings",
+                "Send feedback",
                 "-",
                 "Quit SKANPro"
             ]
         );
+        let feedback = menu.iter().find(|e| matches!(e, Entry::Line { pick: Pick::Run(Command::Feedback), .. })).unwrap();
+        assert!(matches!(feedback, Entry::Line { enabled: true, .. }));
+        #[cfg(not(target_os = "macos"))]
+        assert!(matches!(feedback, Entry::Line { keys, .. } if keys == "Alt+Shift+I"));
         assert_eq!(menu[0], Entry::Line { label: "New tab".into(), keys: "Ctrl+T".into(), pick: Pick::Run(Command::NewTab), enabled: true, checked: false });
         assert_eq!(menu[4], Entry::Line { label: "History".into(), keys: "Ctrl+H".into(), pick: Pick::Run(Command::History), enabled: true, checked: false });
         // Nothing to reopen: the line is there, and cannot be picked.

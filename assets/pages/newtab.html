@@ -14,54 +14,13 @@
 <div id="placed" class="backdrop placed"></div>
 <div class="veil"></div>
 <main class="newtab">
-  <!-- The logo in layers: the glasses, the pupils, which look where the
-       pointer is, and the lids, which blink, droop and smile (pages.js,
-       D-072, D-132). Coordinates are the logo's own at 1024 px wide; the
-       lenses' insides clip pupils and lids. The lids are drawn closed and
-       lifted out of the lens by the script. -->
+  <!-- The logo. eyes.js builds it in layers (D-072, D-132, D-150): the
+       glasses, the pupils, which look where the pointer is, the lids,
+       which blink, droop, smile and frown, and brows, blush, tears and the
+       rest, which only show when there is a face to make. Until then it is
+       the plain logo. -->
   <div id="mascot-home" class="mascot-home">
-  <svg id="mascot" class="mascot" viewBox="0 0 1024 537" role="img" aria-label="SKANPro">
-    <defs>
-      <clipPath id="lens-left"><ellipse cx="270.5" cy="230.5" rx="180" ry="173"/></clipPath>
-      <clipPath id="lens-right"><ellipse cx="740.5" cy="232.5" rx="182" ry="175"/></clipPath>
-      <linearGradient id="shade" x1="0" y1="0" x2="0.35" y2="1">
-        <stop offset="0" stop-color="#3a3a46" stop-opacity=".9"/>
-        <stop offset="1" stop-color="#0c0c12" stop-opacity=".94"/>
-      </linearGradient>
-      <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1">
-        <stop offset=".55" stop-color="#F7D9DC"/>
-        <stop offset="1" stop-color="#EDBFC5"/>
-      </linearGradient>
-      <linearGradient id="lid-low" x1="0" y1="1" x2="0" y2="0">
-        <stop offset=".55" stop-color="#F9E1E4"/>
-        <stop offset="1" stop-color="#EFC3C9"/>
-      </linearGradient>
-    </defs>
-    <image href="/logo-lens.webp" width="1024" height="537"/>
-    <g clip-path="url(#lens-left)">
-      <image class="pupil left" href="/logo-pupils.webp" width="1024" height="537"/>
-      <g class="lid upper left"><path class="skin" d="M60 -402H480V234Q270 331 60 234Z"/><path class="lash" d="M60 234Q270 331 480 234"/></g>
-      <path class="lid lower left" d="M60 864H480V386Q270 144 60 386Z"/>
-    </g>
-    <g clip-path="url(#lens-right)">
-      <image class="pupil right" href="/logo-pupils.webp" width="1024" height="537"/>
-      <g class="lid upper right"><path class="skin" d="M528 -402H952V236Q740 334 528 236Z"/><path class="lash" d="M528 236Q740 334 952 236"/></g>
-      <path class="lid lower right" d="M528 868H952V390Q740 145 528 390Z"/>
-    </g>
-    <!-- The glass in front of a lid keeps its shine. -->
-    <g class="glare">
-      <path d="M150 150 Q190 95 260 82"/>
-      <path d="M620 152 Q660 97 730 84"/>
-    </g>
-    <!-- Sunglasses: always in an incognito window, and for anyone who
-         double-clicks the glasses. -->
-    <g class="shades">
-      <ellipse cx="270.5" cy="230.5" rx="184" ry="177"/>
-      <ellipse cx="740.5" cy="232.5" rx="186" ry="179"/>
-      <path class="glint" d="M150 150 Q190 95 260 82"/>
-      <path class="glint" d="M620 152 Q660 97 730 84"/>
-    </g>
-  </svg>
+  <svg id="mascot" class="mascot" viewBox="0 0 1024 537" role="img" aria-label="SKANPro"><image href="/logo.webp" width="1024" height="537"/></svg>
   </div>
   <!-- The search box works where it is (D-130): what is typed stays here,
        the address bar's suggestions open under it, Enter goes. -->
@@ -90,6 +49,7 @@
     <button id="toast-undo" class="link" type="button" data-i18n="newtab.undo"></button>
   </div>
 </main>
+<script src="/eyes.js"></script>
 <script src="/pages.js"></script>
 </body>
 </html>

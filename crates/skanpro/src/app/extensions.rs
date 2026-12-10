@@ -1,8 +1,9 @@
 //! The window's side of extensions (D-079): the puzzle button and its
 //! panel, the offer on an extension's page in a store, the question before
 //! one is added, the engine's list kept in step with SKANPro's, the
-//! extensions page, an extension's window under the button, and newer
-//! versions going in.
+//! extensions page, an extension's window under the button, newer
+//! versions going in, and the person's own extensions from a folder or a
+//! file (D-180).
 
 use super::*;
 use crate::ext::manifest::{self, Warning};
@@ -57,6 +58,14 @@ struct Stray {
     next: Instant,
 }
 
+/// One of the person's own that just went in (D-180).
+struct OwnDone {
+    id: String,
+    name: String,
+    /// Loaded again, rather than new.
+    again: bool,
+}
+
 /// The extension window open now.
 struct Open {
     number: u64,
@@ -101,6 +110,18 @@ pub(super) struct Extensions {
     /// The engine's profile, where it keeps its preferences.
     profile: PathBuf,
     stray: Option<Stray>,
+    /// The person's own extensions (D-180): the one being copied now, from
+    /// where.
+    own_busy: Option<PathBuf>,
+    /// The last one that could not go in: from where, and why.
+    own_failed: Option<(PathBuf, String)>,
+    /// How many went in, and the last one: the page says so each time the
+    /// count moves, and brings its card into sight.
+    own_done: (u64, Option<OwnDone>),
+    /// Copied before the engine said what it has: added once it has.
+    own_waiting: Vec<Staged>,
+    /// Where the last dialog found one, for the next dialog to start.
+    own_dir: Option<PathBuf>,
 }
 
 /// Extensions in this window: never in an incognito one, and only where
@@ -129,6 +150,11 @@ pub(super) fn start(args: &Args, incognito: bool, dirs: &DataDirs) -> Option<Ext
         traced_pill: String::new(),
         profile: dirs.webview().join("EBWebView").join("Default"),
         stray: None,
+        own_busy: None,
+        own_failed: None,
+        own_done: (0, None),
+        own_waiting: Vec::new(),
+        own_dir: None,
     })
 }
 
@@ -187,6 +213,38 @@ pub(super) fn reason_key(why: &str) -> &'static str {
     }
 }
 
+/// Why an extension of the person's own could not go in (D-180), as a key
+/// of the person's words. The reasons come in English from `ext::own`, the
+/// manifest's reader and the engine.
+pub(super) fn own_reason_key(why: &str) -> &'static str {
+    let why = why.to_lowercase();
+    if why.contains("manifest v2") {
+        "ext.own.why.mv2"
+    } else if why.contains("engine") {
+        "ext.why.engine"
+    } else if why.contains("not there") {
+        "ext.own.why.gone"
+    } else if why.starts_with("not an extension") {
+        "ext.own.why.kind"
+    } else if why.contains("no manifest.json") {
+        "ext.own.why.no_manifest"
+    } else if why.contains("manifest") || why.contains("no name") || why.contains("no version") {
+        "ext.own.why.manifest"
+    } else if why.contains("larger than") {
+        "ext.why.too_big"
+    } else if ["copying", "reading", "making", "putting", "writing"].iter().any(|w| why.starts_with(w)) {
+        "ext.own.why.copy"
+    } else {
+        "ext.own.why.package"
+    }
+}
+
+/// The manifest version an unpacked extension says it is written for.
+fn manifest_version(folder: &Path) -> Option<u64> {
+    let text = std::fs::read_to_string(folder.join("manifest.json")).ok()?;
+    manifest::lenient_json(&text).ok()?.get("manifest_version")?.as_u64()
+}
+
 /// An extension's icon, from its folder.
 fn read_icon(folder: &Path, icons: &[(u32, String)], px: u32) -> Option<skanpro_ui::Pixmap> {
     let file = manifest::icon_for(icons, px)?;
@@ -199,6 +257,7 @@ fn store_name(store: Store) -> &'static str {
         Store::Chrome => "chrome",
         Store::Edge => "edge",
         Store::Local => "local",
+        Store::Own => "own",
     }
 }
 
@@ -349,6 +408,10 @@ impl App {
         for staged in updates {
             self.engine_call(Call::Add { staged: Box::new(staged), new: false });
         }
+        let own = self.extensions.as_mut().map(|ext| std::mem::take(&mut ext.own_waiting)).unwrap_or_default();
+        for staged in own {
+            self.own_to_engine(staged);
+        }
         self.sweep_extensions();
         self.extensions_changed();
     }
@@ -372,6 +435,7 @@ impl App {
                 Err(format!("the engine gave it another id ({})", engine.id))
             }
         });
+        let own = staged.store == Store::Own;
         match result {
             Ok(_) => {
                 let before = ext.registry.get(&staged.id).map(|e| e.enabled);
@@ -383,12 +447,22 @@ impl App {
                     ext.failed = None;
                 }
                 trace::note(&format!("{}\t{}\t{}", if new { "ext-added" } else { "ext-updated" }, staged.id, staged.manifest.version));
+                if own {
+                    ext.own_failed = None;
+                    ext.own_done = (ext.own_done.0 + 1, Some(OwnDone { id: staged.id.clone(), name: staged.manifest.name.clone(), again: !new }));
+                }
+                // Its window shows a page of the version that just went.
+                if !new && ext.open.as_ref().is_some_and(|o| o.id == staged.id) {
+                    self.close_ext_popup("a new version");
+                }
                 if !enabled {
                     // The engine turns a new version on.
                     self.engine_call(Call::Enable { id: staged.id.clone(), on: false });
                 }
                 self.sweep_extensions();
-                if new {
+                // One of the person's own is added on the extensions page,
+                // which shows it there: the panel would cover it.
+                if new && !own {
                     let info = self.ext_list_info();
                     let opened = self.ui.as_mut().is_some_and(|ui| ui.shell.open_extensions(info));
                     if opened {
@@ -398,9 +472,15 @@ impl App {
             }
             Err(why) => {
                 trace::note(&format!("ext-add-failed\t{}\t{why}", staged.id));
+                // An engine that no longer runs extensions written for
+                // Manifest V2 refuses one without saying why: the
+                // developer is told.
+                let why = if own && manifest_version(&staged.folder) == Some(2) { format!("{why}; manifest v2") } else { why };
                 let folder = staged.folder.clone();
                 let _ = std::thread::Builder::new().name("skanpro-ext-sweep".into()).spawn(move || std::fs::remove_dir_all(folder));
-                if new {
+                if own {
+                    ext.own_failed = Some((staged.source.clone().unwrap_or_default(), why));
+                } else if new {
                     ext.failed = Some((staged.id.clone(), why));
                     self.show_ext_failed();
                 } else if let Some(e) = ext.registry.get_mut(&staged.id) {
@@ -460,8 +540,98 @@ impl App {
                 ext.looking = false;
                 self.extensions_changed();
             }
+            News::Own(staged) => {
+                ext.own_busy = None;
+                if let Some(dir) = staged.source.as_ref().and_then(|s| s.parent()) {
+                    ext.own_dir = Some(dir.to_path_buf());
+                }
+                if staged.theme.is_some() {
+                    // A theme of the person's own: used at once, as one from
+                    // the store is once the person says yes (D-082).
+                    self.use_store_theme(staged);
+                } else if ext.ready {
+                    self.own_to_engine(staged);
+                } else {
+                    ext.own_waiting.push(staged);
+                }
+                self.extensions_changed();
+            }
+            News::OwnFailed { source, why } => {
+                ext.own_busy = None;
+                ext.own_failed = Some((source, why));
+                self.extensions_changed();
+            }
         }
         self.refresh_add_pill();
+    }
+
+    // ----- the person's own (D-180) -----
+
+    /// An extension of the person's own, copied: to the engine, as a new
+    /// one or in place of the copy before.
+    fn own_to_engine(&mut self, staged: Staged) {
+        let Some(ext) = &self.extensions else { return };
+        let new = ext.registry.get(&staged.id).is_none();
+        self.engine_call(Call::Add { staged: Box::new(staged), new });
+    }
+
+    /// "Load unpacked" (`folder`) or "Add from a file" on the extensions
+    /// page: the system's dialog, in developer mode only.
+    fn pick_own(&mut self, folder: bool) {
+        let (Some(ext), Some(ui)) = (&self.extensions, &self.ui) else { return };
+        if ext.broken || !self.settings.ext_developer || ext.own_busy.is_some() {
+            return;
+        }
+        let start = ext.own_dir.clone().unwrap_or_else(platform::downloads_folder);
+        let proxy = self.proxy.clone();
+        let done: Box<dyn FnOnce(Option<PathBuf>) + Send> = Box::new(move |path| {
+            let _ = proxy.send_event(UserEvent::ExtPicked(path));
+        });
+        trace::note(&format!("ext-own-asked\t{}", if folder { "folder" } else { "file" }));
+        if folder {
+            platform::pick_folder(&ui.window, &start, done);
+        } else {
+            platform::pick_file(&ui.window, &start, self.i18n.t("ext.own.file_kind"), "*.crx;*.zip", done);
+        }
+    }
+
+    /// The dialog's answer.
+    pub(super) fn ext_picked(&mut self, path: Option<PathBuf>) {
+        trace::note(&format!("ext-own-picked\t{}", path.as_ref().map_or_else(|| "-".to_string(), |p| p.display().to_string())));
+        if let Some(path) = path {
+            self.load_own(path);
+        }
+    }
+
+    /// Copies the person's extension at `source` for the engine (the
+    /// worker does it), new or again.
+    fn load_own(&mut self, source: PathBuf) {
+        let Some(ext) = &mut self.extensions else { return };
+        let Some(worker) = &ext.worker else { return };
+        ext.own_failed = None;
+        ext.own_busy = Some(source.clone());
+        worker.send(Order::Own { source });
+        self.extensions_changed();
+    }
+
+    /// What the extensions page shows of the person's own.
+    fn own_view(&self, ext: &Extensions) -> Value {
+        let failed = ext.own_failed.as_ref().map(|(source, why)| {
+            json!({
+                "source": source.to_string_lossy(),
+                "name": source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                "why": self.i18n.t(own_reason_key(why)),
+                "detail": why,
+            })
+        });
+        json!({
+            "busy": ext.own_busy.as_ref().map(|p| p.to_string_lossy().into_owned()),
+            "failed": failed,
+            "done": ext.own_done.0,
+            "last": ext.own_done.1.as_ref().map(|d| d.name.as_str()),
+            "id": ext.own_done.1.as_ref().map(|d| d.id.as_str()),
+            "again": ext.own_done.1.as_ref().is_some_and(|d| d.again),
+        })
     }
 
     /// Something about the extensions changed: the panel and the pages
@@ -965,10 +1135,11 @@ impl App {
                     "perms": warning_words(&self.i18n, &e.warnings),
                     "partly": e.partly,
                     "waiting": waiting,
+                    "source": e.source,
                 })
             })
             .collect();
-        json!({ "on": true, "ready": ext.ready, "looking": ext.looking, "items": items })
+        json!({ "on": true, "ready": ext.ready, "looking": ext.looking, "items": items, "developer": self.settings.ext_developer, "own": self.own_view(ext) })
     }
 
     /// The extensions page asks for something.
@@ -1001,7 +1172,8 @@ impl App {
                 let folder = ext.registry.dir.join(&waiting.folder);
                 match manifest::read(&folder, self.i18n.lang()) {
                     Ok(m) => {
-                        let staged = Staged { id, store, manifest: m, folder_name: waiting.folder, folder, theme: None };
+                        let source = e.source.as_ref().map(PathBuf::from);
+                        let staged = Staged { id, store, manifest: m, folder_name: waiting.folder, folder, theme: None, source };
                         self.engine_call(Call::Add { staged: Box::new(staged), new: false });
                     }
                     Err(why) => {
@@ -1024,6 +1196,30 @@ impl App {
             }
             ("ext.store", _) => self.open_address(STORE_HOME),
             ("ext.themes", _) => self.open_address(STORE_THEMES),
+            ("ext.own.folder", _) => self.pick_own(true),
+            ("ext.own.file", _) => self.pick_own(false),
+            ("ext.own.reload", Some(id)) => {
+                if ext.own_busy.is_some() {
+                    return;
+                }
+                let Some(source) = ext.registry.get(&id).and_then(|e| e.source.clone()) else { return };
+                trace::note(&format!("ext-own-reload\t{id}"));
+                self.load_own(PathBuf::from(source));
+            }
+            ("ext.own.retry", _) => {
+                if let Some((source, _)) = ext.own_failed.clone().filter(|_| ext.own_busy.is_none()) {
+                    self.load_own(source);
+                }
+            }
+            ("ext.own.dismiss", _) => {
+                ext.own_failed = None;
+                self.extensions_changed();
+            }
+            ("ext.own.show", Some(id)) => {
+                if let Some(source) = ext.registry.get(&id).and_then(|e| e.source.as_ref()) {
+                    platform::show_in_folder(Path::new(source));
+                }
+            }
             _ => {}
         }
     }
@@ -1065,6 +1261,36 @@ mod tests {
                 assert!(!said.contains('{'), "{lang}: {said}");
             }
             assert!(words[2].contains("a.example, b.example, c.example") && words[2].contains('2'), "{lang}: {}", words[2]);
+        }
+    }
+
+    #[test]
+    fn why_ones_own_extension_did_not_go_in_is_said_in_words() {
+        let cases = [
+            ("the folder or file is not there", "ext.own.why.gone"),
+            ("not an extension: its folder, or a .crx or .zip file, is wanted", "ext.own.why.kind"),
+            ("the extension has no manifest.json", "ext.own.why.no_manifest"),
+            ("manifest.json cannot be read: expected `,` at line 5 column 3", "ext.own.why.manifest"),
+            ("the extension has no name", "ext.own.why.manifest"),
+            ("the extension has no version", "ext.own.why.manifest"),
+            ("manifest.json has a \"key\" that is not a key", "ext.own.why.manifest"),
+            ("the extension is larger than SKANPro takes", "ext.why.too_big"),
+            ("the extension has more than 50000 files: larger than SKANPro takes", "ext.why.too_big"),
+            ("copying C:\\x\\a.js: access denied", "ext.own.why.copy"),
+            ("the engine found no manifest it can read", "ext.why.engine"),
+            ("the engine refused (0x80004005: Unspecified error); manifest v2", "ext.own.why.mv2"),
+            ("the package's signature is not good", "ext.own.why.package"),
+            ("the package's zip is damaged", "ext.own.why.package"),
+        ];
+        for (why, key) in cases {
+            assert_eq!(own_reason_key(why), key, "{why}");
+        }
+        for lang in ["en", "vi"] {
+            let i18n = I18n::new(lang);
+            for (_, key) in cases {
+                assert_ne!(i18n.t(key), key, "{lang}: {key}");
+            }
+            assert_ne!(i18n.t("ext.own.file_kind"), "ext.own.file_kind", "{lang}");
         }
     }
 

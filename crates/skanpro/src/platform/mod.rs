@@ -18,7 +18,7 @@
 //!   `has_menus()` says whether this system's has been written yet
 //! - downloads (`Engine::set_download_rule()`, `download_action()`,
 //!   `answer_download()`), `clear_data()`, the file dialogs
-//!   (`pick_folder()`, `save_as()`, `has_file_dialogs()`), `open_file()`
+//!   (`pick_folder()`, `pick_file()`, `save_as()`, `has_file_dialogs()`), `open_file()`
 //!   and `show_in_folder()`
 //! - installing (D-078): `drives()`, `default_install_folder()`, the
 //!   shortcuts (`add_shortcuts()`, `remove_shortcuts()`), the entry in the
@@ -40,6 +40,34 @@ pub use self::windows::*;
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
+
+/// How far the system's clock is ahead of UTC now, in seconds: the
+/// history panel's days and times (D-170).
+pub fn utc_offset() -> i64 {
+    #[cfg(windows)]
+    {
+        use ::windows::Win32::Foundation::SYSTEMTIME;
+        use ::windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
+        let (local, utc) = unsafe { (GetLocalTime(), GetSystemTime()) };
+        let read = |t: SYSTEMTIME| (i64::from(t.wYear), u32::from(t.wMonth), u32::from(t.wDay), u32::from(t.wHour), u32::from(t.wMinute), u32::from(t.wSecond));
+        skanpro_core::clock::offset_between(read(local), read(utc))
+    }
+    #[cfg(unix)]
+    {
+        // SAFETY: `time` with a null pointer only returns the time;
+        // `localtime_r` writes into the `tm` given and nothing else.
+        unsafe {
+            let now = libc::time(std::ptr::null_mut());
+            let mut tm: libc::tm = std::mem::zeroed();
+            if libc::localtime_r(&now, &mut tm).is_null() {
+                0
+            } else {
+                // (`c_long`: 64 bits on every system SKANPro runs on.)
+                tm.tm_gmtoff
+            }
+        }
+    }
+}
 
 /// Told the engine's cookies, as `(address, "name=value; ...")` (D-120).
 pub type CookiesDone = Box<dyn FnOnce(Vec<(String, String)>)>;

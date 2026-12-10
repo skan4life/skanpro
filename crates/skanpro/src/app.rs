@@ -40,8 +40,11 @@ pub(crate) mod archive;
 pub(crate) mod cookies;
 mod downloads;
 mod extensions;
+mod feedback;
+mod flyouts;
 mod newtab;
 mod ownmenu;
+mod follow;
 mod passwords;
 mod pin_link;
 mod pins;
@@ -83,7 +86,7 @@ const MAX_OUR_IPC: usize = 4 * crate::wallpaper::MOST_OWN / 3 + 1024;
 /// Tiles on the new tab page: two rows of four.
 const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
-pub(crate) const INTERNAL_PAGES: [&str; 7] = ["newtab", "settings", "tasks", "history", "downloads", "extensions", "passwords"];
+pub(crate) const INTERNAL_PAGES: [&str; 8] = ["newtab", "settings", "tasks", "history", "downloads", "extensions", "passwords", "feedback"];
 /// Visits the history page shows at a time.
 const HISTORY_PAGE: usize = 150;
 
@@ -156,8 +159,14 @@ pub struct App {
     /// The engine's keys of the downloads it still has, to our ids.
     download_keys: HashMap<u64, u64>,
     /// The top bar's downloads button is there (from the first download
-    /// since the window opened).
+    /// since the window opened, or Ctrl+J).
     downloads_shown: bool,
+    /// What the history panel's rows stand for (D-170).
+    history_panel: flyouts::HistoryPanelState,
+    /// What a page's script carries to show that a message came from
+    /// SKANPro's own switch on a video (D-173): made anew at each start,
+    /// never seen by the pages' own scripts.
+    page_key: String,
     /// When the downloads page last heard of progress.
     downloads_told_at: Option<Instant>,
     /// What the downloads page searches for.
@@ -302,6 +311,8 @@ pub struct App {
     /// A form the browser posts as a new tab's first page (D-091), until
     /// the tab's view is made.
     first_post: Option<(TabId, crate::web::Post)>,
+    /// The feedback corner's pictures and state (D-190).
+    corner: feedback::Corner,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -319,11 +330,12 @@ fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// What a page is told about the mini player's button on its videos
-/// (page.js asks once per document, and hears again when the setting
-/// changes).
-fn mini_button_answer(on: bool) -> String {
-    format!("window.__skanproMiniButton && window.__skanproMiniButton({on});")
+/// What a page is told about the mini player's button on its videos, and
+/// whether its videos go up by themselves when their tab is left, for the
+/// switch beside it (page.js asks once per document, and hears again when
+/// either setting changes).
+fn mini_button_answer(settings: &Settings) -> String {
+    format!("window.__skanproMiniButton && window.__skanproMiniButton({}, {});", settings.mini_button, settings.mini_on_tab_switch)
 }
 
 /// A colour a page told (D-092): exactly `#rrggbb`, nothing else. Any page
@@ -348,6 +360,7 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
         Some("downloads") => i18n.t("downloads.title").to_string(),
         Some("extensions") => i18n.t("ext.title").to_string(),
         Some("passwords") => i18n.t("passwords.title").to_string(),
+        Some("feedback") => i18n.t("feedback.title").to_string(),
         Some(page) => page.to_string(),
         None => tab.label(),
     }
@@ -510,6 +523,8 @@ impl App {
             downloads,
             download_keys: HashMap::new(),
             downloads_shown: false,
+            history_panel: Default::default(),
+            page_key: crate::wallpaper::token(),
             downloads_told_at: None,
             downloads_query: String::new(),
             retry_tabs: Vec::new(),
@@ -580,6 +595,7 @@ impl App {
             update_news: None,
             extensions,
             wallpapers: Default::default(),
+            corner: Default::default(),
             passwords: Default::default(),
             video: Default::default(),
             tab_videos: HashMap::new(),
@@ -662,6 +678,20 @@ impl App {
         let presenter = Presenter::new(window.clone()).map_err(|e| e.to_string())?;
         trace::note("surface-ready");
         let mut labels = json!({ "open": self.i18n.t("mini.button.open"), "back": self.i18n.t("mini.button.back") });
+        // The switch on videos (D-172), where there is a mini player: its
+        // words, the colour it shows when on, and the key (D-173).
+        if platform::has_mini_player() {
+            if let Some(labels) = labels.as_object_mut() {
+                let accent = self.accent(true).map_or_else(String::new, |c| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2));
+                labels.extend([
+                    ("auto".to_string(), json!(self.i18n.t("mini.auto"))),
+                    ("auto_on".to_string(), json!(self.i18n.t("mini.auto.on"))),
+                    ("auto_off".to_string(), json!(self.i18n.t("mini.auto.off"))),
+                    ("accent".to_string(), json!(accent)),
+                    ("key".to_string(), json!(self.page_key)),
+                ]);
+            }
+        }
         if let (Some(labels), Value::Object(video)) = (labels.as_object_mut(), self.video_labels(overlay.is_some())) {
             labels.extend(video);
         }
@@ -730,6 +760,8 @@ impl App {
         self.show_active();
         // The engine runs now (the first view started it).
         self.begin_extensions();
+        // Another browser followed is looked at in a moment (D-113).
+        self.follow_start();
         Ok(())
     }
 
@@ -1431,6 +1463,7 @@ impl App {
             ui.host.destroy(id);
         }
         self.zoom.gone(id);
+        self.feedback_tab_gone();
         if outcome.now_active.is_some() {
             self.show_active();
         } else {
@@ -1550,7 +1583,8 @@ impl App {
         let primary = if mac { m.super_key() } else { m.control_key() };
         let chord = Chord { primary, shift: m.shift_key(), alt: m.alt_key(), ctrl: m.control_key() };
         let key = key_of(event);
-        let editing = self.ui.as_ref().is_some_and(|ui| ui.shell.address_focused());
+        // The address bar or the history panel's search box (D-170).
+        let editing = self.ui.as_ref().is_some_and(|ui| ui.shell.typing());
 
         // A menu of ours is up: the arrows walk it, Enter picks, Escape
         // puts it away (D-089).
@@ -1560,6 +1594,13 @@ impl App {
                 self.input(Input::Key { key: edit, mods: Mods { shift: m.shift_key(), primary, word: false } });
                 return;
             }
+        }
+        // A panel opened by a key (Ctrl+J, D-171) has the keyboard: Escape
+        // puts it away and gives the keyboard back to the page.
+        if !editing && key == Some(keys::Key::Escape) && self.ui.as_ref().is_some_and(|ui| ui.shell.panel_has_keyboard()) {
+            self.trace_key("shell", format_args!("panel Escape"));
+            self.input(Input::Key { key: EditKey::Escape, mods: Mods::default() });
+            return;
         }
         if editing {
             if let Some(edit) = edit_key(event, key, chord) {
@@ -1628,8 +1669,9 @@ impl App {
             }
             Command::Settings => self.open_internal("settings"),
             Command::TaskManager => self.open_internal("tasks"),
-            Command::History => self.open_internal("history"),
-            Command::Downloads => self.open_internal("downloads"),
+            Command::History => self.history_flyout(),
+            Command::Downloads => self.downloads_flyout(),
+            Command::Feedback => self.open_feedback(),
             // The mini player arrives with its milestone.
             Command::MiniPlayer => {
                 let Some(front) = self.tabs.active() else { return };
@@ -1749,6 +1791,8 @@ impl App {
             UiAction::Extensions(part) => self.extensions_part(part),
             UiAction::VideoButton => self.video_button(),
             UiAction::Video(part) => self.video_part(part),
+            UiAction::History { part, middle } => self.history_part(part, middle),
+            UiAction::HistoryQuery(query) => self.history_query(query),
             UiAction::TabMenu(id) => self.show_menu(el, Menu::Tab(id)),
             UiAction::MenuPick(row) => self.menu_picked(el, row),
             UiAction::CloseWindow => self.quit(el),
@@ -2651,7 +2695,27 @@ impl App {
             // whether to show it (the setting may change while it is open).
             "mini.button" => {
                 if let Some(ui) = &self.ui {
-                    ui.host.eval(id, &mini_button_answer(self.settings.mini_button));
+                    ui.host.eval(id, &mini_button_answer(&self.settings));
+                }
+            }
+            // The switch on a video (D-172), pressed by the person: videos
+            // go up by themselves when their tab is left, or no longer. Only
+            // with the key that page.js keeps from the page's own scripts,
+            // from a web page, from the tab in front. The tab hears the
+            // truth again either way.
+            "mini.auto" => {
+                let on = message.get("on").and_then(Value::as_bool);
+                let ours = text("k").is_some_and(|k| !self.page_key.is_empty() && k == self.page_key);
+                let front = self.tabs.active() == Some(id);
+                match on {
+                    Some(on) if ours && front && omnibox::is_web(source) && platform::has_mini_player() => {
+                        trace::note(&format!("mini-auto\t{}", if on { "on" } else { "off" }));
+                        self.change_setting("mini_on_tab_switch", json!(on));
+                    }
+                    _ => trace::note(&format!("mini-auto\trefused\t{}", if ours { "place" } else { "key" })),
+                }
+                if let Some(ui) = &self.ui {
+                    ui.host.eval(id, &mini_button_answer(&self.settings));
                 }
             }
             // A YouTube page names the video it shows: it gets the dislike
@@ -2851,6 +2915,7 @@ impl App {
                     kind if kind.starts_with("downloads.") => self.downloads_page(id, kind, &message),
                     kind if kind.starts_with("ext.") => self.extensions_page(kind, &message),
                     kind if kind.starts_with("passwords.") => self.passwords_page(id, kind, &message),
+                    kind if kind.starts_with("feedback.") => self.feedback_page(id, kind, &message),
                     // A group of filter lists on or off.
                     "shield.group" => {
                         let on = message.get("on").and_then(Value::as_bool);
@@ -3019,7 +3084,7 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store(), "dock_floats": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()), "video_button": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) },
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store(), "extensions": self.has_store(), "dock_floats": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()), "video_button": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) },
             "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "downloads_folder": self.download_rule().folder().to_string_lossy(),
             "sites": if self.incognito || !self.settings.newtab_shortcuts { Vec::new() } else { self.sites(theme) },
@@ -3036,6 +3101,7 @@ impl App {
             "passwords": if page == "passwords" { self.passwords_view(theme) } else { Value::Null },
             "zoom": if page == "settings" { self.zoom_view() } else { Value::Null },
             "pins": if page == "settings" { self.pins_view() } else { Value::Null },
+            "feedback": if page == "feedback" { self.feedback_view() } else { Value::Null },
         })
     }
 
@@ -3136,10 +3202,12 @@ impl App {
         if before.dock_tuck && !self.settings.dock_tuck {
             self.show_dock("setting");
         }
-        if before.mini_button != self.settings.mini_button {
-            // Pages that have asked already hear the new answer (D-100).
+        self.follow_settings_changed(before);
+        if before.mini_button != self.settings.mini_button || before.mini_on_tab_switch != self.settings.mini_on_tab_switch {
+            // Pages that have asked already hear the new answer (D-100),
+            // and their switches show the new state (D-172).
             if let Some(ui) = &self.ui {
-                let script = mini_button_answer(self.settings.mini_button);
+                let script = mini_button_answer(&self.settings);
                 for id in ui.host.ids() {
                     ui.host.eval(id, &script);
                 }
@@ -3351,6 +3419,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Download(news) => self.on_download(news),
             UserEvent::SavedAs(key, path) => self.saved_as(key, path),
             UserEvent::FolderPicked(path) => self.folder_picked(path),
+            UserEvent::ExtPicked(path) => self.ext_picked(path),
             UserEvent::Cleared(ok) => self.cleared(ok),
             UserEvent::CookiesTrimmed(id, asked, account) => self.cookies_trimmed(id, asked, account),
             UserEvent::HistoryFound(id, found) => self.history_found(id, found),
@@ -3362,6 +3431,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Video(news) => self.on_video(news),
             UserEvent::Lens(tab, step) => self.lens_step(tab, *step),
             UserEvent::PinLink(tab, number, said) => self.pin_link_said(tab, number, said),
+            UserEvent::Feedback(news) => self.on_feedback(*news),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
             UserEvent::Popup(number, event) => self.on_popup(number, event),
@@ -3438,8 +3508,8 @@ impl ApplicationHandler<UserEvent> for App {
                 if focused {
                     // Windows gives the keyboard back to the window itself,
                     // not to the page that had it. A menu of ours keeps it
-                    // while it is up.
-                    if !ui.shell.address_focused() && !ui.shell.menu_open() {
+                    // while it is up, and so does a panel that has it.
+                    if !ui.shell.typing() && !ui.shell.menu_open() && !ui.shell.panel_has_keyboard() {
                         self.give_keyboard();
                     }
                 } else {
@@ -3451,6 +3521,11 @@ impl ApplicationHandler<UserEvent> for App {
                     if platform::focus_went_to_page(&ui.window) {
                         ui.shell.blur_address();
                     }
+                }
+                if focused {
+                    // What was just saved in a browser followed comes over
+                    // (D-113).
+                    self.follow_focus();
                 }
             }
             WindowEvent::ModifiersChanged(mods) => {
@@ -3677,6 +3752,12 @@ impl ApplicationHandler<UserEvent> for App {
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
+        }
+        if self.follow_deadline().is_some_and(|at| now >= at) {
+            self.follow_due();
+        }
+        if let Some(at) = self.follow_deadline() {
+            deadline = Some(deadline.map_or(at, |d| d.min(at)));
         }
         if let Some(wait) = platform::idle_wait() {
             deadline = Some(deadline.map_or(now + wait, |d| d.min(now + wait)));

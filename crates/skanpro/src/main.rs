@@ -9,6 +9,7 @@ mod dislikes;
 mod download;
 mod ending;
 mod ext;
+mod feedback;
 mod incognito;
 mod instance;
 mod keys;
@@ -72,6 +73,9 @@ pub enum UserEvent {
     Download(download::News),
     /// The folder the person picked for downloads, if they did.
     FolderPicked(Option<PathBuf>),
+    /// The folder or file of an extension of the person's own, picked on
+    /// the extensions page (D-180), if one was.
+    ExtPicked(Option<PathBuf>),
     /// Where the person said a download goes (`None`: nowhere).
     SavedAs(u64, Option<PathBuf>),
     /// The engine is done clearing its data, and whether it could.
@@ -111,6 +115,8 @@ pub enum UserEvent {
     /// What a tab's page did with a pin's press handed to it (D-200,
     /// `app/pin_link.rs`): the press's number and the script's answer.
     PinLink(TabId, u64, Option<String>),
+    /// The feedback corner: a picture made ready, or the form sent (D-190).
+    Feedback(Box<feedback::News>),
 }
 
 /// What the pointer does over our maximise button on Windows. The system
@@ -196,6 +202,9 @@ pub struct Args {
     /// (`http://127.0.0.1:PORT/...`), in place of Bing's own (D-081). For
     /// tests.
     pub wallpaper_feed: Option<String>,
+    /// Send the feedback corner's form here instead of to SKANPro's relay
+    /// (D-190). For tests, with a server of their own.
+    pub feedback_to: Option<String>,
     /// Pace the shell's frames with a timer at the screen's rate, as before
     /// D-085, even where the system says when the screen refreshes. For
     /// measurements, which compare the two.
@@ -221,6 +230,7 @@ fn needs_value(flag: &str) -> Option<&'static str> {
         "--uninstall-finish" => "--uninstall-finish needs a folder",
         "--extension-store" => "--extension-store needs an address on this computer",
         "--wallpaper-feed" => "--wallpaper-feed needs an address on this computer",
+        "--feedback-to" => "--feedback-to needs an address",
         _ => return None,
     })
 }
@@ -260,6 +270,7 @@ impl Args {
                 "--uninstall-finish" => out.uninstall_finish = Some(value.clone().into()),
                 "--extension-store" => out.extension_store = Some(value.clone()),
                 "--wallpaper-feed" => out.wallpaper_feed = Some(value.clone()),
+                "--feedback-to" => out.feedback_to = Some(value.clone()),
                 "--frame-timer" => out.frame_timer = true,
                 "--nap-quiet" => out.nap_quiet = true,
                 flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
