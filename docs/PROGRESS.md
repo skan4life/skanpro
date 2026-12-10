@@ -440,10 +440,13 @@ Everywhere:
    YouTube's player made cheap (aa4fee3, the long-use thread: 71 ms ->
    8 ms of the page's main thread in 30 s, RESEARCH 19.1) and the YouTube
    measurement's `-Browsers`, page profile and look after leaving the
-   site. Waiting to come in from the threads of batch 2: the flyouts
-   thread's D-170 to D-173 (history panel on Ctrl+H, downloads panel on
-   Ctrl+J, the switch on videos), on `claude/project-thread-7m0is3`.
-   Before it ships: the version bump, then one Windows run of the whole.
+   site; from batch 2, the flyouts thread's D-170 to D-173 (history panel
+   on Ctrl+H, downloads panel on Ctrl+J, the switch on videos) and the
+   feedback corner's D-190 to D-192. Still to come from batch 2: the eyes,
+   the dock and pins, one's own extensions, pinned sites opening faster,
+   following another browser (who has which numbers:
+   `/mnt/project-files/plans/2026-12-09-batch-2.md`). Before it ships:
+   the version bump, then one Windows run of the whole.
 Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
@@ -464,6 +467,41 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-10 (thread "Thêm góc góp ý gửi ảnh và tin nhắn": the feedback corner; branch `claude/project-thread-8kym3u`)
+- His ask, verbatim: "Thêm một mục góc í cho trình duyệt, có thể gửi ảnh,
+  và nhắn. nó sẽ gửi về github hay chỗ nào đó!"
+- His choices on two cards: a private repository of his, through a relay
+  on his Cloudflare (D-190); the relay at `feedback.skanmine.com`. He made
+  `skan4life/skanpro-feedback` and the token from the relay's `/setup`
+  page himself (00:26 Berlin); the relay checked and kept it.
+- Built: the relay `tools/feedback/worker.js` (deployed with its KV, rate
+  limit and a cron every 30 min; `node tools/feedback/test.mjs`, 15/15);
+  `crates/skanpro/src/feedback.rs` (pictures made again, the form, the
+  send), `app/feedback.rs` (the corner's state, the page's messages, the
+  picture of the page in front), the page `assets/pages/feedback.{html,
+  css,js}` (D-191); Alt+Shift+I and the main-menu line (D-192).
+  `pages.js` now gives info dots to any page that has a `#bubble`, not
+  only the settings.
+- Tested: `cargo test --workspace`; clippy on Linux, Windows (gnu) and
+  macOS, clean; pages-e2e (30 feedback checks, pictures
+  `target/pages-e2e/feedback-*.png`; the two eye checks that fail there,
+  "the eyes open again" and "the pointer wakes them", fail the same
+  without this work); keys-e2e, mini-e2e; the Linux smoke test, 0 failed,
+  with its new part (Alt+Shift+I, type, Ctrl+Enter to `serve.py`'s
+  stand-in relay); the Windows smoke has a part 12 for it (the page's
+  picture, Tab Tab Space, Ctrl+Enter, the menu line, the words in no log).
+- Windows run 76 (48431271907 at 230638d): 513 passed, 0 failed; all 14
+  checks of part 12 (picture of the page on offer, Tab Tab Space, Ctrl+Enter,
+  the relay got the words, one PNG and the system line, the menu line, the
+  words in no log), and the real relay answered `{"ok":true,"ready":true}`.
+  After it: the corner's tab has a speech bubble in the dock (was the
+  magnifier), and a Windows server names itself from ProductName (the
+  runner was "Windows 11"); unit tests, the dock snapshot `our-pages` and
+  clippy on all three, no Windows run of its own.
+- Not done: a picture of the page in front on Linux and macOS (no capture
+  there yet). The relay is not exercised by CI beyond `GET /v1/ping`
+  (noted in run.log): nothing is sent to his repository from tests.
+
 ### 2026-12-09 (thread "Mở tải xuống dạng bảng nhỏ kế bên": flyouts and the switch on videos; branch `claude/project-thread-7m0is3`)
 - His ask (batch 2, 23:40 Berlin): Ctrl+J small beside the toolbar like
   Edge, not a new tab, and the same wherever it can be; flyouts that go

@@ -2220,3 +2220,39 @@ video each at hd1080, a sample a minute.
   added with `AddScriptToExecuteOnDocumentCreated` run before the page's
   own), and the mini-e2e test puts a sniffing function in the engine's
   place and checks the key never reaches it.
+
+## 24. Sending feedback without a secret in the program (D-190 to D-192, 2026-12-09)
+
+- A public program cannot hold a GitHub token: anyone can read it out.
+  So a relay that holds it is needed, or the person's own GitHub account.
+- Cloudflare Workers, free plan: 10 ms of CPU a request (waiting on the
+  network does not count), 100,000 requests a day; the relay parses only a
+  small JSON and never decodes a picture, so it stays far under that.
+  Sources: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
+  [pricing](https://developers.cloudflare.com/workers/platform/pricing/).
+- The rate limit binding (`ratelimit`, a `namespace_id` and `simple:
+  { limit, period }`, period 10 or 60 s) counts per key in the place the
+  request arrives, which is enough to slow one sender down. Generally
+  available since 2025-09.
+  [Rate limit binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
+- GitHub fills in the form for a new fine-grained token from the address:
+  `github.com/settings/personal-access-tokens/new?name=&description=&expires_in=none&issues=write&contents=write`
+  (the repository itself must still be picked by hand: "Only select
+  repositories"). [Template URLs for fine-grained PATs](https://github.blog/changelog/2025-08-26-template-urls-for-fine-grained-pats-and-updated-permissions-ui),
+  [managing your personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
+- And the form for a new repository: `github.com/new?name=&owner=@me&visibility=private&description=`.
+  [Pre-fill form fields when creating a new repo](https://github.blog/changelog/2023-04-27-pre-fill-form-fields-when-creating-a-new-repo).
+  This session may not create a repository in his account (`user/repos`
+  is refused for a repository outside its scope), so he made it from that
+  link.
+- An issue cannot take a picture through the API; the relay commits each
+  picture with the Contents API and links it as
+  `github.com/OWNER/REPO/blob/HEAD/PATH?raw=true`, which a private
+  repository serves to whoever may read it (its owner).
+- WebView2's `CapturePreview` gives the page in sight as a PNG (already
+  used for Lens, section 14); WebKitGTK and WKWebView glue in SKANPro have
+  none yet, so the offer is Windows only.
+- Re-encoding with the `image` crate keeps none of a JPEG's EXIF or a
+  PNG's text chunks: the corner relies on that (a test checks a JPEG with
+  EXIF comes out without it).
+

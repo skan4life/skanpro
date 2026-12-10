@@ -1228,7 +1228,7 @@ function MainLines($reopen) {
     $mini = Word "menu.mini_player"
     # (Extensions have a line of their own: this window runs them, D-079.)
     # The page can be pinned, and is not (D-093).
-    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), "-", (Word "menu.quit")) -join " | "
+    @((Word "menu.new_tab"), (Word "menu.new_incognito"), $again, "-", (Word "menu.history"), (Word "menu.downloads"), (Word "menu.pin"), (Word "menu.pins_always"), (Word "menu.extensions"), (Word "menu.passwords"), "-", $mini, (Word "video.title"), "-", (Word "menu.shield"), (Word "menu.tasks"), (Word "menu.settings"), (Word "menu.feedback"), "-", (Word "menu.quit")) -join " | "
 }
 # Where a line is in the main menu, counted from 0 as ClickLine counts.
 function MainAt($word) { [array]::IndexOf(@((MainLines $true) -split ' \| '), $word) }
@@ -3561,6 +3561,68 @@ Shot "pw-5-page-hello"
 StopApp
 $leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $pwSecret -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
 Check "the password is in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$script:folder = $data
+
+# ===== 12. The feedback corner (D-190) =====
+# On a page, Alt+Shift+I opens the corner in a tab of its own, with a
+# picture of that page on offer (the engine's CapturePreview, made ready as
+# a PNG). Words are typed, the picture is taken with the keyboard (Tab
+# twice: past the add button to the offer, then Space), Ctrl+Enter sends.
+# The form goes to serve.py's stand-in for the relay (--feedback-to), which
+# says what it held: how long the words were, one PNG, the line about the
+# system. The words are made for this run and looked for in every trace and
+# log at the end: in none. The real relay (feedback.skanmine.com, on the
+# owner's Cloudflare) is only asked whether it is ready: nothing is sent
+# to it from here.
+$script:folder = Join-Path $PWD "ci-data-feedback"
+$fbWords = "Ci feedback " + [guid]::NewGuid().ToString("N").Substring(0, 10)
+function FbSaid { "the app said: $((Lines 'feedback') -join '; ')" }
+function FbRelay { try { Invoke-RestMethod "$site/feedback/last" -TimeoutSec 3 -NoProxy } catch { $null } }
+StartWatched "feedback" 9342 @("--feedback-to", "$site/feedback", "$site/long.html")
+Check "(a page to give feedback on)" (WaitFor 10 { (Title) -like "Long*" }) (State)
+ClickPage
+[Native]::Press([byte[]]@($Alt, $Shift), [byte][char]'I'); Start-Sleep -Milliseconds 300
+Check "Alt+Shift+I on a page opens the feedback corner in a tab" (WaitFor 10 { (Title) -eq "$(Word 'feedback.title') - SKANPro" }) (State)
+Check "... with a picture of that page on offer" (WaitFor 8 { (Last "feedback") -like "shot *" }) (FbSaid)
+Check "... and the keyboard in the page" (WaitFor 3 $InPage) (State)
+Start-Sleep -Milliseconds 800
+$fbPage = AskPage "*localhost/feedback*" "!document.getElementById('fb-offer').hidden + ' ' + document.activeElement.id"
+Check "... the offer shown, the caret in the box for the words" ($fbPage -eq "true fb-text") "the page: '$fbPage'"
+Shot "fb-1-open"
+TypeText $fbWords
+Press 0x09; Press 0x09; Press 0x20
+Check "Tab, Tab, Space takes the picture of the page" (WaitFor 5 { (Last "feedback") -like "added image/png *" }) (FbSaid)
+Start-Sleep -Milliseconds 700
+$fbPage = AskPage "*localhost/feedback*" "document.activeElement.id + ' ' + document.querySelectorAll('.fb-pic').length + ' ' + document.getElementById('fb-text').value.length"
+Check "... which shows among the pictures, the caret back with the words" ($fbPage -eq "fb-text 1 $($fbWords.Length)") "the page: '$fbPage'"
+Shot "fb-2-written"
+[Native]::Press([byte[]]@($Control), $Enter); Start-Sleep -Milliseconds 300
+Check "Ctrl+Enter sends it" (WaitFor 20 { (Last "feedback") -eq "sent 1 delivered" }) (FbSaid)
+$fbGot = FbRelay
+Check "... and the relay got the words, one PNG and the line about the system" ($fbGot -and $fbGot.words -eq $fbWords.Length -and @($fbGot.pictures).Count -eq 1 -and $fbGot.pictures[0].png -and $fbGot.system -and $fbGot.agent -eq "feedback") "the relay: $($fbGot | ConvertTo-Json -Compress -Depth 4)"
+Start-Sleep -Milliseconds 900
+$fbPage = AskPage "*localhost/feedback*" "!document.getElementById('fb-done').hidden + ' ' + document.getElementById('fb-text').value.length"
+Check "... and the page thanks, the words gone from the box" ($fbPage -eq "true 0") "the page: '$fbPage'"
+Shot "fb-3-sent"
+# The menu has the line too (MainLines checks where); here, that it works.
+Ctrl "W"
+Check "(the corner closed)" (WaitFor 5 { (Title) -like "Long*" }) (State)
+OpenMenu "menu"
+ClickLine (MainAt (Word "menu.feedback"))
+Check "the main menu's line opens the corner as well" (WaitFor 10 { (Title) -eq "$(Word 'feedback.title') - SKANPro" }) (State)
+Check "... with a new picture of the page on offer" (WaitFor 8 { @(Lines "feedback" | Where-Object { $_ -like "feedback shot *" }).Count -eq 2 }) (FbSaid)
+StopApp
+$leaked = @(Select-String -Path (Join-Path $PWD "out\*.txt"), (Join-Path $PWD "out\*.log") -Pattern $fbWords -SimpleMatch -List -ErrorAction Ignore | ForEach-Object { $_.Filename })
+Check "the words are in no trace and no log" ($leaked.Count -eq 0) "found in: $($leaked -join ', ')"
+$mark = $Error.Count
+try {
+    $ready = Invoke-RestMethod "https://feedback.skanmine.com/v1/ping" -TimeoutSec 10
+    Say "note: the feedback relay feedback.skanmine.com answers: $($ready | ConvertTo-Json -Compress)"
+} catch {
+    Say "note: the feedback relay feedback.skanmine.com did not answer: $($_.Exception.Message)"
+}
+# (Said in the note; not one of this script's own errors.)
+while ($Error.Count -gt $mark) { $Error.RemoveAt(0) }
 $script:folder = $data
 
 # The engine's processes that failed, in every start (the app traces the

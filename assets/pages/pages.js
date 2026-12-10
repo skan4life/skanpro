@@ -2457,6 +2457,11 @@
     if (render[page]) render[page]();
     // A page with a script of its own (passwords.js) draws itself.
     else if (typeof window.__skanproRender === 'function') window.__skanproRender(state, t, post);
+    // Another page with rows that say what they do (feedback) gets their dots.
+    if (page !== 'settings' && document.getElementById('bubble')) {
+      renderDots();
+      if (bubbleFor) showBubble(bubbleFor, bubblePinned, true);
+    }
     root.dataset.ready = '1';
     if (!shown) { shown = true; showPart(); }
   };
@@ -2519,6 +2524,7 @@
   if (page === 'extensions') bindExtensions();
   if (page === 'newtab') bindNewTab();
   if (page === 'setup') bindSetup();
+  if (page !== 'settings' && document.getElementById('bubble')) bindDots();
   addEventListener('contextmenu', function (e) { e.preventDefault(); });
   post({ t: 'page.hello', page: page });
   // If the app never answers, show the page rather than nothing.

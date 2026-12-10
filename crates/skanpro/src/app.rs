@@ -40,6 +40,7 @@ pub(crate) mod archive;
 pub(crate) mod cookies;
 mod downloads;
 mod extensions;
+mod feedback;
 mod flyouts;
 mod newtab;
 mod ownmenu;
@@ -83,7 +84,7 @@ const MAX_OUR_IPC: usize = 4 * crate::wallpaper::MOST_OWN / 3 + 1024;
 /// Tiles on the new tab page: two rows of four.
 const MAX_SITES: usize = 8;
 /// Pages that exist. Shortcuts to the others do nothing until they do.
-pub(crate) const INTERNAL_PAGES: [&str; 7] = ["newtab", "settings", "tasks", "history", "downloads", "extensions", "passwords"];
+pub(crate) const INTERNAL_PAGES: [&str; 8] = ["newtab", "settings", "tasks", "history", "downloads", "extensions", "passwords", "feedback"];
 /// Visits the history page shows at a time.
 const HISTORY_PAGE: usize = 150;
 
@@ -304,6 +305,8 @@ pub struct App {
     /// A form the browser posts as a new tab's first page (D-091), until
     /// the tab's view is made.
     first_post: Option<(TabId, crate::web::Post)>,
+    /// The feedback corner's pictures and state (D-190).
+    corner: feedback::Corner,
 }
 
 /// The browser's menus (`menus.rs` says what is in them).
@@ -351,6 +354,7 @@ fn label(i18n: &I18n, tab: &Tab) -> String {
         Some("downloads") => i18n.t("downloads.title").to_string(),
         Some("extensions") => i18n.t("ext.title").to_string(),
         Some("passwords") => i18n.t("passwords.title").to_string(),
+        Some("feedback") => i18n.t("feedback.title").to_string(),
         Some(page) => page.to_string(),
         None => tab.label(),
     }
@@ -583,6 +587,7 @@ impl App {
             update_news: None,
             extensions,
             wallpapers: Default::default(),
+            corner: Default::default(),
             passwords: Default::default(),
             video: Default::default(),
             tab_videos: HashMap::new(),
@@ -1448,6 +1453,7 @@ impl App {
             ui.host.destroy(id);
         }
         self.zoom.gone(id);
+        self.feedback_tab_gone();
         if outcome.now_active.is_some() {
             self.show_active();
         } else {
@@ -1655,6 +1661,7 @@ impl App {
             Command::TaskManager => self.open_internal("tasks"),
             Command::History => self.history_flyout(),
             Command::Downloads => self.downloads_flyout(),
+            Command::Feedback => self.open_feedback(),
             // The mini player arrives with its milestone.
             Command::MiniPlayer => {
                 let Some(front) = self.tabs.active() else { return };
@@ -2897,6 +2904,7 @@ impl App {
                     kind if kind.starts_with("downloads.") => self.downloads_page(id, kind, &message),
                     kind if kind.starts_with("ext.") => self.extensions_page(kind, &message),
                     kind if kind.starts_with("passwords.") => self.passwords_page(id, kind, &message),
+                    kind if kind.starts_with("feedback.") => self.feedback_page(id, kind, &message),
                     // A group of filter lists on or off.
                     "shield.group" => {
                         let on = message.get("on").and_then(Value::as_bool);
@@ -3082,6 +3090,7 @@ impl App {
             "passwords": if page == "passwords" { self.passwords_view(theme) } else { Value::Null },
             "zoom": if page == "settings" { self.zoom_view() } else { Value::Null },
             "pins": if page == "settings" { self.pins_view() } else { Value::Null },
+            "feedback": if page == "feedback" { self.feedback_view() } else { Value::Null },
         })
     }
 
@@ -3408,6 +3417,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Passwords(news) => self.on_passwords_news(news),
             UserEvent::Video(news) => self.on_video(news),
             UserEvent::Lens(tab, step) => self.lens_step(tab, *step),
+            UserEvent::Feedback(news) => self.on_feedback(*news),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
             UserEvent::Popup(number, event) => self.on_popup(number, event),

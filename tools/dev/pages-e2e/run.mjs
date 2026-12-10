@@ -74,7 +74,7 @@ const SHIELD = {
   log: [{ at: NOW - 600, kind: 'fetch-failed', host: 'easylist.to', detail: 'timed out' }],
 };
 
-function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, lively = true, shortcuts = true, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true, passwords = null } = {}) {
+function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, reduce = false, lively = true, shortcuts = true, incognito = false, accent = '', page = '', pick = true, history = null, downloads = null, extensions = null, mode = 'off', wallpaper = null, own = false, store = null, themes = true, passwords = null, feedback = null } = {}) {
   return {
     lang,
     strings: STRINGS[lang],
@@ -94,6 +94,7 @@ function boot({ lang = 'vi', theme = 'light', sites = SITES, blocked = 1284, red
     downloads: page === 'downloads' ? downloads : null,
     extensions: page === 'extensions' ? extensions : null,
     passwords: page === 'passwords' ? passwords : null,
+    feedback: page === 'feedback' ? feedback : null,
     update: { on: true, state: 'idle', version: '', pct: 0, current: '0.1.0' },
     wallpaper,
     wallpaper_own: own,
@@ -186,7 +187,7 @@ function setupBoot({ mode = 'install', theme = 'light', installed = null, lang =
   };
 }
 
-const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/passwords': 'passwords.html', '/setup': 'setup.html' };
+const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/passwords': 'passwords.html', '/feedback': 'feedback.html', '/setup': 'setup.html' };
 const browser = await chromium.launch();
 
 // Our pages read the clock where they run: the history and downloads pages
@@ -1457,6 +1458,119 @@ function pw(more = {}) {
   await page.locator('[data-setting="passwords.fill"]').click();
   check('settings: a switch is sent to the app', (await said()).some(m => m.t === 'settings.set' && m.key === 'passwords.fill' && m.value === false));
   await page.screenshot({ path: path.join(out, 'settings-passwords.png') });
+  await close();
+}
+
+// ---------- the feedback corner (D-190) ----------
+// As app/feedback.rs `feedback_view` sends it. The pictures' small copies
+// are data: addresses (JPEG), as the app makes them.
+const FB_THUMB = 'data:image/jpeg;base64,' + fs.readFileSync(BUSY_PICTURE).toString('base64');
+const FB_THUMB2 = 'data:image/jpeg;base64,' + fs.readFileSync(PICTURE).toString('base64');
+function fb(more = {}) {
+  return { pictures: [], shot: null, making: 0, sending: false, system: 'SKANPro 0.4.8 · Windows 11 24H2 (26100.4349) · 143.0.3650.75 · vi', most: { text: 5000, contact: 200, pictures: 4 }, ...more };
+}
+{
+  const { page, said, errors, close } = await open('feedback', boot({ page: 'feedback', feedback: fb({ shot: { thumb: FB_THUMB, site: 'vnexpress.net' } }) }), { width: 1100, height: 820 });
+  await page.waitForTimeout(100);
+  check('feedback: the caret waits in the box for the words', await page.evaluate(() => document.activeElement.id === 'fb-text'));
+  check('feedback: the page tells the app it is drawn (the app gives it the keyboard)', (await said()).some(m => m.t === 'feedback.ready'));
+  check('feedback: the page that was in front is on offer, with its site', await page.locator('#fb-offer').isVisible() && (await page.locator('#fb-offer-site').textContent()) === 'vnexpress.net');
+  check('feedback: the line about the system is shown, ticked', (await page.locator('#fb-system-line').textContent()).startsWith('SKANPro 0.4.8') && await page.locator('#fb-system').isChecked());
+  check('feedback: both rows under the card have their dot', (await page.locator('.fb-more .dot:not([hidden])').count()) === 2);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, 'feedback-light.png') });
+
+  await page.click('#fb-send');
+  check('feedback: with nothing written, Send says so and sends nothing', (await page.locator('#fb-status').textContent()) === STRINGS.vi['feedback.empty'] && !(await said()).some(m => m.t === 'feedback.send'));
+  check('feedback: ... and the caret is back in the box', await page.evaluate(() => document.activeElement.id === 'fb-text'));
+
+  await page.click('#fb-offer-take');
+  await page.waitForTimeout(250);
+  check('feedback: taking the offer asks the app for it', (await said()).some(m => m.t === 'feedback.shot'));
+  check('feedback: ... and the caret goes back to the words', await page.evaluate(() => document.activeElement.id === 'fb-text'));
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'feedback', feedback: fb({ pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }] }) }));
+  check('feedback: the picture shows among the pictures, the offer gone', (await page.locator('.fb-pic').count()) === 1 && !(await page.locator('#fb-offer').isVisible()));
+
+  await page.setInputFiles('#fb-file', { name: 'band.png', mimeType: 'image/png', buffer: fs.readFileSync(THEME_PICTURE) });
+  await page.waitForFunction(() => window.__said.some(m => m.t === 'feedback.add'));
+  const picked = (await said()).find(m => m.t === 'feedback.add');
+  check('feedback: a picked file goes to the app, as a data address', picked && picked.data.startsWith('data:image/png;base64,'));
+  await page.evaluate(async () => {
+    const blob = await (await fetch('/logo.webp')).blob();
+    const carried = new DataTransfer();
+    carried.items.add(new File([blob], 'pasted.webp', { type: 'image/webp' }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carried, bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(150);
+  check('feedback: a pasted picture goes too', (await said()).filter(m => m.t === 'feedback.add').length === 2);
+  const zone = await page.evaluate(async () => {
+    const blob = await (await fetch('/logo.webp')).blob();
+    const carried = new DataTransfer();
+    carried.items.add(new File([blob], 'dropped.webp', { type: 'image/webp' }));
+    document.body.dispatchEvent(new DragEvent('dragenter', { dataTransfer: carried, bubbles: true, cancelable: true }));
+    const shown = !document.getElementById('fb-dropzone').hidden;
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: carried, bubbles: true, cancelable: true }));
+    return shown + ' ' + !document.getElementById('fb-dropzone').hidden;
+  });
+  await page.waitForTimeout(150);
+  check('feedback: a picture carried over the page shows where to drop it, and goes when dropped', zone === 'true false' && (await said()).filter(m => m.t === 'feedback.add').length === 3, zone);
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'feedback', feedback: fb({ pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }, { id: 2, thumb: FB_THUMB2, w: 1200, h: 360, kb: 88 }], making: 1 }) }));
+  check('feedback: pictures being made ready hold their place', (await page.locator('.fb-pic').count()) === 2 && (await page.locator('.fb-pic-wait').count()) === 1 && await page.locator('#fb-add').isVisible());
+  await page.evaluate(d => window.__skanproBoot(d), boot({ page: 'feedback', feedback: fb({ pictures: [1, 2, 3, 4].map(id => ({ id, thumb: id % 2 ? FB_THUMB : FB_THUMB2, w: 1920, h: 1080, kb: 300 })) }) }));
+  check('feedback: with four pictures there is no room for more', (await page.locator('.fb-pic').count()) === 4 && !(await page.locator('#fb-add').isVisible()));
+  await page.evaluate(() => window.__skanproFeedback({ t: 'refused', why: 'full' }));
+  check('feedback: what the app refuses is said in a note', (await page.locator('#fb-toast').textContent()) === STRINGS.vi['feedback.refused.full']);
+  await page.locator('.fb-pic').nth(3).hover();
+  await page.locator('.fb-pic').nth(3).locator('.fb-pic-x').click();
+  await page.waitForTimeout(250);
+  check('feedback: the cross on a picture takes it away', (await said()).some(m => m.t === 'feedback.remove' && m.id === 4));
+
+  const words = 'Nút tải video không hiện trên YouTube Shorts.';
+  await page.click('#fb-text');
+  await page.keyboard.type(words);
+  await page.fill('#fb-contact', 'an@example.com');
+  await page.click('#fb-text');
+  await page.keyboard.press('Control+Enter');
+  const sent = (await said()).find(m => m.t === 'feedback.send');
+  check('feedback: Ctrl+Enter sends the words, how to answer, and whether the line goes', sent && sent.message === words && sent.contact === 'an@example.com' && sent.system === true, sent);
+  check('feedback: while it goes, the button says so and is not pressed twice', await page.locator('#fb-send').isDisabled() && (await page.locator('#fb-send-text').textContent()) === STRINGS.vi['feedback.sending'] && await page.evaluate(() => document.getElementById('fb-card').classList.contains('sending')));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, 'feedback-sending.png') });
+  await page.evaluate(d => { window.__skanproFeedback({ t: 'failed', why: 'offline' }); window.__skanproBoot(d); }, boot({ page: 'feedback', feedback: fb({ pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }] }) }));
+  check('feedback: without a connection it says so, and the words stay', (await page.locator('#fb-status').textContent()) === STRINGS.vi['feedback.failed.offline'] && (await page.inputValue('#fb-text')) === words && !(await page.locator('#fb-send').isDisabled()));
+  await page.screenshot({ path: path.join(out, 'feedback-offline.png') });
+  await page.click('#fb-send');
+  check('feedback: Send tries again', (await said()).filter(m => m.t === 'feedback.send').length === 2);
+  await page.evaluate(d => { window.__skanproFeedback({ t: 'sent', queued: false }); window.__skanproBoot(d); }, boot({ page: 'feedback', feedback: fb() }));
+  await page.waitForTimeout(700);
+  check('feedback: once it has gone, the page thanks, the words gone and the address kept', await page.locator('#fb-done').isVisible() && !(await page.locator('#fb-card').isVisible()) && (await page.locator('#fb-done-text').textContent()) === STRINGS.vi['feedback.done.delivered'] && (await page.inputValue('#fb-text')) === '' && (await page.inputValue('#fb-contact')) === 'an@example.com');
+  await page.screenshot({ path: path.join(out, 'feedback-sent.png') });
+  await page.click('#fb-again');
+  check('feedback: "Write another" brings the card back, the caret in it', await page.locator('#fb-card').isVisible() && await page.evaluate(() => document.activeElement.id === 'fb-text') && (await page.locator('.fb-pic').count()) === 0);
+  await page.locator('.fb-more .dot').nth(1).click();
+  await page.waitForTimeout(400);
+  check('feedback: the dot says what the system line holds, and what on and off do', await page.locator('#bubble').isVisible() && (await page.locator('#bubble .case').count()) === 2 && (await page.locator('#bubble p').textContent()) === STRINGS.vi['feedback.system.hint']);
+  await page.screenshot({ path: path.join(out, 'feedback-dot.png') });
+  await page.keyboard.press('Escape');
+  await page.locator('#fb-system-line').click();
+  check('feedback: a press on the row unticks the line, which is struck through', !(await page.locator('#fb-system').isChecked()) && await page.evaluate(() => document.getElementById('fb-system-line').classList.contains('off')));
+  check('feedback: no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, errors, close } = await open('feedback', boot({ page: 'feedback', lang: 'en', theme: 'dark', feedback: fb({ shot: { thumb: FB_THUMB2, site: 'github.com' }, pictures: [{ id: 1, thumb: FB_THUMB, w: 1920, h: 1080, kb: 412 }] }) }), { width: 900, height: 760 });
+  check('feedback (en, dark): its title and words are English', (await page.title()) === 'Feedback' && (await page.locator('h1').textContent()) === 'Feedback');
+  await page.keyboard.type('The download button is missing on Shorts.');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, 'feedback-dark-en.png') });
+  check('feedback (en, dark): no errors in the page', errors.length === 0, errors);
+  await close();
+}
+{
+  const { page, errors, close } = await open('feedback', boot({ page: 'feedback', feedback: fb() }), { width: 420, height: 760, scale: 2 });
+  await page.screenshot({ path: path.join(out, 'feedback-narrow.png') });
+  check('feedback (narrow): nothing wider than the window', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  check('feedback (narrow): no errors in the page', errors.length === 0, errors);
   await close();
 }
 

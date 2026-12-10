@@ -338,7 +338,7 @@ check "... while other sites are filtered" 20 shield_is "${FILTERED% frame=*}"
 # is the last of them.
 read -r count page < <(tabs)
 open_menu 1 $(part menu)
-check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Mật khẩu | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "the menu button puts up the main menu, with nothing to reopen yet" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Mật khẩu | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | Gửi góp ý | - | Thoát SKANPro"
 pick Down Return
 check "... and its first line opens a tab" 5 tabs_are "$((count + 1)) $count"
 open_menu 3 $(tab_at "$page")
@@ -357,7 +357,7 @@ check "(the second tab's menu)" 3 menu_like '^tab 1: '
 pick Down Down Down Return
 check "Close tab closes the tab that was clicked" 5 tabs_are "1 0"
 open_menu 1 $(part menu)
-check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Mật khẩu | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | - | Thoát SKANPro"
+check "now the main menu can reopen a tab" 3 menu_is "main: Thẻ mới | Cửa sổ ẩn danh mới | Mở lại thẻ vừa đóng | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Mật khẩu | - | (Video thu nhỏ) | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | Gửi góp ý | - | Thoát SKANPro"
 pick Down Down Down Return
 check "... and does" 5 tabs_are "2 1"
 over_bar; xdotool key ctrl+w
@@ -435,6 +435,26 @@ check "... and the feed is not asked again so soon" 1 bash -c "! grep -qP '\twal
 go "http://localhost:$PORT/icons.html"
 check "a site's big icon is fetched and kept, 64 px square" 10 grep -qP '\tsite-icon\t64x64$' "$TRACE"
 setting wallpaper '"off"'
+
+# The feedback corner (D-190): Alt+Shift+I over a page opens it in a tab;
+# what is typed goes into its box, Ctrl+Enter sends it to serve.py's
+# stand-in for the relay, which says what it held. (This engine gives no
+# picture of the page, so none is offered here; the Windows run takes one.)
+restart --feedback-to "$SITE/feedback"
+check "(started for the feedback corner)" 15 grep -qs "load-finished.*newtab" "$TRACE"
+go "$SITE/opener.html"
+check "(a page to give feedback on)" 10 title_is "Opener - SKANPro"
+over_bar; xdotool key alt+shift+i
+check "Alt+Shift+I opens the feedback corner in a tab" 10 title_is "Góp ý - SKANPro"
+check "... in front of the page" 2 tabs_are "2 1"
+sleep 1; over_page
+words="Smoke feedback $RANDOM"
+xdotool type --delay 12 "$words"; sleep 0.3; xdotool key ctrl+Return
+check "what is typed there goes, with Ctrl+Enter" 15 grep -qP '\tfeedback\tsent\t0\tdelivered$' "$TRACE"
+check "... and the relay got the words and the line about the system" 3 bash -c "curl -s --noproxy '*' '$SITE/feedback/last' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); sys.exit(not (d[\"words\"] == ${#words} and d[\"system\"] and d[\"pictures\"] == [] and d[\"agent\"] == \"feedback\"))'"
+check "... and never into the trace" 1 bash -c "! grep -qF '$words' '$TRACE'"
+over_bar; xdotool key ctrl+w
+check "(the corner closed)" 5 tabs_are "1 0"
 
 echo "$fails failed. Trace and log are in $DATA"
 exit "$fails"

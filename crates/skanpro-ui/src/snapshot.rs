@@ -309,6 +309,18 @@ fn snapshot_many_tabs() {
     }
 }
 
+/// The browser's own pages each have their own sign in the dock.
+#[test]
+fn snapshot_our_pages_tabs() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Large, false);
+    let pages = [("Cài đặt", "settings"), ("Lịch sử", "history"), ("Tải xuống", "downloads"), ("Mật khẩu", "passwords"), ("Góp ý", "feedback")];
+    let tabs: Vec<TabView> = pages.iter().enumerate().map(|(i, (label, page))| tab(i as u64 + 1, label, &format!("skanpro://localhost/{page}"))).collect();
+    s.shell.set_tabs(&tabs, Some(TabId(5)));
+    s.shell.set_page(PageState { url: "skanpro://localhost/feedback".into(), shield_on: true, ..PageState::default() });
+    s.settle();
+    s.save("our-pages");
+}
+
 #[test]
 fn snapshot_typing_in_the_address_bar() {
     let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);

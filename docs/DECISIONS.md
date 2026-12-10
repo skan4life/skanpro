@@ -3049,3 +3049,74 @@ tabs should be dragged to reorder and should have their sites' icons.
   page could replace). No function the page can reach holds the key in
   its source (`Function.prototype.toString` shows only a function's own
   body; the script is strict, so `caller` is closed).
+
+## D-190 Feedback goes to a private repository of the owner's, through a small relay on his Cloudflare that holds the token (the owner's choice; how, my call)
+
+- His ask (2026-12-09): "Thêm một mục góc í cho trình duyệt, có thể gửi
+  ảnh, và nhắn. nó sẽ gửi về github hay chỗ nào đó!"
+- SKANPro and its source are public, so no token or other secret can ship
+  in it. Three ways were put to him on a card: issues on the public
+  repository, GitHub's prefilled "new issue" page (the person needs an
+  account and the pictures go public), or a private repository of his
+  behind a relay. He chose "Kho riêng, chỉ anh xem" (23:49 Berlin): the
+  pictures may show what is on a person's screen, and a sender needs no
+  GitHub account.
+- The relay is `tools/feedback/worker.js`, a Cloudflare Worker on his
+  account at `feedback.skanmine.com` (his second card, 00:18 Berlin; the
+  connector deployed it). It takes a multipart form (a `meta` JSON part
+  and up to four `image` parts as data: addresses), commits the pictures
+  to `skan4life/skanpro-feedback` under `images/YYYY-MM/`, and makes an
+  issue labelled "góp ý" that shows them. Mentions in the text are broken
+  (`@` + zero-width space), so nobody on GitHub is called by a sender.
+- He gave it the token himself on its `/setup` page: a fine-grained token
+  for that one repository, Issues and Contents read and write, made from
+  a link that fills GitHub's form in. The page keeps a token only if
+  GitHub says it is skan4life's, it opens the repository, and it can make
+  the label. The token never passed through a chat, the app or a repo.
+- Limits there: 10 MB a form, 5000 characters, 4 pictures of 2 MB, 3
+  forms a minute from one address (the rate limit binding, keyed by a
+  hash of the address), 200 a day. Without a token, or while GitHub does
+  not answer, a form waits in KV (30 days) and a cron every 30 minutes
+  sends it on; a form GitHub refuses (422) is dropped, not kept for ever.
+- It stays inside the free plan's CPU time: it never parses more than the
+  small `meta` JSON and never decodes a picture (only its base64 tail is
+  looked at for its size); the app makes the pictures ready.
+- Tests: `node tools/feedback/test.mjs` (15, with stand-ins for KV,
+  GitHub and the limiter; it also reads the form the app's own test
+  writes, `tools/feedback/sample.form`, so both sides agree).
+
+## D-191 The corner is a page of ours; pictures are made again in the app, and nothing goes that the page did not show (my call)
+
+- `skanpro://feedback`: one card with the words, the pictures and the
+  Send button; under it, how to reach the person (optional) and a ticked
+  box "add SKANPro's version and the system", each with its info dot; a
+  line saying where it goes. After sending, a thank-you in place of the
+  card; the address is kept for the next one.
+- Pictures come by the button (file picker), pasting, or dropping one
+  anywhere on the page. When the corner is opened over a web page, a
+  picture of that page (the engine's `CapturePreview`, Windows) is
+  offered at the top of the card with its site: it is only sent if the
+  person adds it.
+- Every picture is decoded and written again by the app
+  (`feedback::fit`): the longest side at most 2560 px, PNG when that is
+  2 MB or less (screenshots stay sharp), else JPEG at quality 90. Writing
+  it again drops what a photo carries besides the pixels (EXIF, where it
+  was taken, the camera). 16 MB at most before that.
+- The line about the system is SKANPro's version, Windows' name, release
+  and build (from the registry), the engine's version and the language.
+  Nothing about pages, history or files. Unticked, it does not go.
+- The words never go into `--trace`: the trace has the count of pictures,
+  the size of the form and whether the system line went.
+- What the page says when it fails: no connection, too many just now
+  (429), too big, refused, the service not answering. The words stay in
+  the box in every case.
+
+## D-192 Alt+Shift+I and a main-menu line "Gửi góp ý" under Settings open the corner (my call)
+
+- Alt+Shift+I is Chrome's "Report an issue"; nothing in SKANPro used it.
+  On macOS there is no key (Option+Shift+I types a character there).
+- The main menu: ... Task manager, Settings, Send feedback, -, Quit.
+  Kept in `menus.rs` tests, `MainLines` in `smoke-windows.ps1` and the two
+  main-menu checks of `smoke-linux.sh`.
+- When the corner opens in front, it gets the keyboard (the page says
+  `feedback.ready` once drawn): what is typed goes into its box.
