@@ -2982,3 +2982,31 @@ tabs should be dragged to reorder and should have their sites' icons.
   (a page with its own router, counting its loads): the pin of the page in
   front is taken by the router and the page does not load again; from a
   page with no such link the pin loads its address as before.
+
+## D-201 Back and Forward show the page as it was left, from the engine's back/forward cache, as in Edge and Chrome (batch 2; my call)
+
+- WebView2 has Chromium's back/forward cache off: Back loads the page
+  again (the engine's reasons: `BrowsingInstanceNotSwapped` on the same
+  site, `BackForwardCacheDisabled` from another). Edge keeps the page left
+  behind whole and paused, and Back shows it at once (RESEARCH 19.2).
+- SKANPro now asks the engine for it on Windows:
+  `--enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2`
+  beside the switches it already gives (`BROWSER_ARGS`). At most 2 pages
+  are kept a tab (Chrome keeps 6), for 10 minutes at most (the engine's
+  own limit, 3 for pages that ask not to be stored); the engine lets them
+  go when the machine is short of memory, and keeps none that it cannot
+  restore safely (pages with unload handlers, open connections of some
+  kinds, and so on: its own rules, as in Chrome).
+- Measured on the runner (run 48432825306, SKANPro with and without it,
+  twice each, one after the other): Back on the same site 6-7 ms against
+  19-20 (Edge 9-10), from another site 87 against 182 ms by the script's
+  clock; loads forward not slower (warm rounds: load 741 and 716 ms
+  against 832 and 720, first paint 264 in both; GitHub six times 412
+  against 418); memory after the loads the same (664 and 668 MB against
+  725 and 617; Edge 888). A page restored so sends the app its start
+  and end within a millisecond and asks the site for nothing.
+- macOS (WKWebView) and Linux (WebKitGTK) keep pages so by themselves
+  already. No setting: it is faster and costs nothing measurable.
+- Checked by the Windows smoke test on www/bf-a.html and bf-b.html,
+  whose titles say "(kept)" when shown from the cache: Back and Forward
+  show the kept page, ask the site for nothing, and the app follows.

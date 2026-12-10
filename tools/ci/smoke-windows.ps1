@@ -1896,6 +1896,22 @@ Check "a pin of the site in front whose page has no link to it loads its address
 ClickPage
 Ctrl "D"
 [void](WaitFor 3 { (Last "pin") -eq "removed 0 0" })
+
+# ----- Back and Forward from the engine's back/forward cache (D-201) -----
+# The engine keeps the page left behind, whole and paused, as Edge and
+# Chrome do; Back and Forward show it again without asking the site.
+# www\bf-a.html and bf-b.html say "(kept)" in their titles when shown so.
+function DocsOf($like) { @(Lines "doc-request" | Where-Object { $_ -like $like }).Count }
+function PressTop($name) { $part = Part $name; if ($part) { $c = Center $part; Click $c[0] $c[1] } }
+Visit "$site/bf-a.html"
+Visit "$site/bf-b.html"
+$docsA = DocsOf "*/bf-a.html"; $docsB = DocsOf "*/bf-b.html"
+PressTop "back"
+Check "Back shows the page before as it was left, kept by the engine (D-201)" (WaitFor 5 { (Title) -like "Back and forward: A (kept)*" }) "title '$(Title)'"
+Check "... without asking the site for it again, and the app follows it there" (((DocsOf "*/bf-a.html") -eq $docsA) -and (WaitFor 3 { (Last "load-finished") -like "*/bf-a.html" })) "documents asked for since: $((DocsOf '*/bf-a.html') - $docsA); last page loaded: $(Last 'load-finished')"
+[void](WaitFor 3 { Part "forward" })
+PressTop "forward"
+Check "... and Forward the page after, kept the same way" ((WaitFor 5 { (Title) -like "Back and forward: B (kept)*" }) -and ((DocsOf "*/bf-b.html") -eq $docsB)) "title '$(Title)', documents asked for since: $((DocsOf '*/bf-b.html') - $docsB)"
 StopApp
 $script:folder = $data
 
