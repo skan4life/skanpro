@@ -1,0 +1,358 @@
+
+machine: Microsoft Windows Server 2025 Datacenter, 16 GB, Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz, 4 logical cores
+edge: 158.0.4370.45
+webview2 runtime: 158.0.4370.45
+browsers: skanpro,pagefilter,filter,bare,skanpro,pagefilter,filter,bare,edge; parts: again,video; rounds: 4; sites: https://www.youtube.com/ https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam https://vnexpress.net/ https://github.com/MicrosoftEdge/WebView2Feedback
+
+skanpro (port 9501)
+  the engine's switches: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2
+  round warm  www.youtube.com    first byte   166 first paint   504 largest  1928 DOM ready  1602 load  1658 | call to load  1666 ms | 129 requests, 0 from the cache, 3321 KB (https://www.youtube.com/)
+        long tasks 1308 ms in 6; under a service worker: False; 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 236 266-483, /css2 237 347-352, =1/rs=AGKMywGTSr7wN0o4eMiODbNtMnvyMiRzBw 237 290-341
+  round warm  github.com         first byte   517 first paint   956 largest  1232 DOM ready  1368 load  1383 | call to load  1429 ms | 137 requests, 0 from the cache, 1786 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 223 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 533 647-668, /assets/primer-20737dd0e2deb192.css 533 647-665, ts/code-view.293ff4c1ccbc69f1.module.css 535 650-663
+  round again www.youtube.com    first byte   180 first paint   396 largest  1372 DOM ready  1169 load  1216 | call to load   188 ms | 42 requests, 20 from the cache, 9 KB (https://www.youtube.com/)
+        long tasks 828 ms in 3; under a service worker: True (the document through it from 3 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 193 w195 200-325 c, =1/rs=AGKMywGTSr7wN0o4eMiODbNtMnvyMiRzBw 268 w271 281-318 c, /desktop/f20cf4c8/cssbin/www-onepick.css 268 w270 279-294 c
+  round again www.youtube.com    first byte   155 first paint   360 largest  1272 DOM ready  1077 load  1131 | call to load   165 ms | 38 requests, 20 from the cache, 7 KB (https://www.youtube.com/)
+        long tasks 702 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 169 w169 173-302 c, /css2 217 w218 283-287 c, =1/rs=AGKMywGTSr7wN0o4eMiODbNtMnvyMiRzBw 218 w218 229-277 c
+  round again www.youtube.com    first byte   156 first paint   372 largest  1348 DOM ready  1125 load  1172 | call to load   164 ms | 44 requests, 20 from the cache, 7 KB (https://www.youtube.com/)
+        long tasks 805 ms in 3; under a service worker: True (the document through it from 3 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGTSr7wN0o4eMiODbNtMnvyMiRzBw 235 w237 251-289 c, r_main_module,kevlar_base_sync_mod_chunk 174 w175 178-287 c, f20cf4c8/jsbin/network.vflset/network.js 235 w236 248-256 c
+  round again www.youtube.com    first byte   146 first paint  1020 largest  1268 DOM ready  1025 load  1084 | call to load   153 ms | 49 requests, 23 from the cache, 8 KB (https://www.youtube.com/)
+        long tasks 889 ms in 3; under a service worker: True (the document through it from 3 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGTSr7wN0o4eMiODbNtMnvyMiRzBw 164 164-164 c, /desktop/f20cf4c8/cssbin/www-onepick.css 164 164-164 c, /www-main-desktop-home-page-skeleton.css 164 164-164 c
+  round again www.youtube.com    first byte   161 first paint   364 largest  1412 DOM ready  1129 load  1173 | call to load   170 ms | 22 requests, 7 from the cache, 5 KB (https://www.youtube.com/)
+        long tasks 861 ms in 4; under a service worker: True (the document through it from 2 ms); 0 requests held the first paint, the last: 
+  round again www.youtube.com    first byte   153 first paint  1132 largest  1372 DOM ready  1137 load  1192 | call to load   161 ms | 49 requests, 23 from the cache, 8 KB (https://www.youtube.com/)
+        long tasks 935 ms in 3; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGTSr7wN0o4eMiODbNtMnvyMiRzBw 210 210-210 c, /desktop/f20cf4c8/cssbin/www-onepick.css 209 209-209 c, /www-main-desktop-home-page-skeleton.css 209 209-209 c
+  round again github.com         first byte    59 first paint   400 largest   472 DOM ready   608 load   622 | call to load    69 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 235 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 74 140-159 c, /assets/primer-20737dd0e2deb192.css 74 140-158 c, assets/59932.68860c1045784b5d.module.css 77 141-154 c
+  round again github.com         first byte    59 first paint   424 largest   504 DOM ready   634 load   648 | call to load    69 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 227 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 74 171-172 c, /app-runtime.cc520599d29f0a00.module.css 74 170-171 c, /assets/code-0125f7a2163c6a64.css 74 148-158 c
+  round again github.com         first byte    57 first paint   388 largest   472 DOM ready   603 load   616 | call to load    66 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 230 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 72 150-152 c, assets/59932.68860c1045784b5d.module.css 74 140-140 c, ts/code-view.293ff4c1ccbc69f1.module.css 74 139-140 c
+  round again github.com         first byte    59 first paint   428 largest   504 DOM ready   639 load   653 | call to load    68 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 235 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 74 161-170 c, /assets/global-1dfdd89ac7093bab.css 73 143-162 c, /assets/primer-20737dd0e2deb192.css 73 142-162 c
+  round again github.com         first byte    58 first paint   444 largest   508 DOM ready   642 load   656 | call to load    67 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 234 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 72 158-159 c, /assets/repository-7a9d8bf8b88856de.css 71 157-158 c, /assets/github-70dd3871fe1c22a3.css 71 157-158 c
+  round again github.com         first byte    57 first paint   400 largest   480 DOM ready   610 load   624 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 231 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 72 171-172 c, assets/59932.68860c1045784b5d.module.css 75 156-158 c, ts/code-view.293ff4c1ccbc69f1.module.css 75 156-158 c
+  video 1: first frame 0 ms, playing 0 ms, YouTube refused (robot check or error) (/watch)
+  video 2: first frame 0 ms, playing 0 ms, YouTube refused (robot check or error) (/watch)
+  video 3: first frame 0 ms, playing 0 ms, YouTube refused (robot check or error) (/watch)
+
+pagefilter (port 9502)
+  the engine's switches: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection
+  round warm  www.youtube.com    first byte   167 first paint   452 largest  1404 DOM ready   447 load  1245 | call to load  1255 ms | 135 requests, 0 from the cache, 3387 KB (https://www.youtube.com/)
+        long tasks 825 ms in 4; under a service worker: False; 10 requests held the first paint, the last: /css2 207 330-334, =1/rs=AGKMywFnsNfLHBBGff8Xr4Bv3DfS3hwnQA 207 273-309, /desktop/f20cf4c8/cssbin/www-onepick.css 207 269-278
+  round warm  github.com         first byte   426 first paint   740 largest   860 DOM ready   994 load  1704 | call to load  1730 ms | 140 requests, 0 from the cache, 1786 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 186 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/primer-20737dd0e2deb192.css 438 557-575, s/primer-primitives-0f17df7d0b69215c.css 438 557-571, /dark_high_contrast-6be201456497091d.css 438 557-569
+  round again www.youtube.com    first byte   177 first paint   376 largest  1312 DOM ready   371 load  1165 | call to load   184 ms | 43 requests, 24 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 741 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywFnsNfLHBBGff8Xr4Bv3DfS3hwnQA 236 w237 263-278 c, /css2 236 w237 256-257 c, /www-main-desktop-home-page-skeleton.css 236 w237 245-251 c
+  round again www.youtube.com    first byte   154 first paint   308 largest  1444 DOM ready  1207 load  1258 | call to load   161 ms | 47 requests, 25 from the cache, 35 KB (https://www.youtube.com/)
+        long tasks 1103 ms in 4; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywFnsNfLHBBGff8Xr4Bv3DfS3hwnQA 191 191-191 c, /desktop/f20cf4c8/cssbin/www-onepick.css 191 191-191 c, /www-main-desktop-home-page-skeleton.css 191 191-191 c
+  round again www.youtube.com    first byte   156 first paint   292 largest   676 DOM ready   490 load   534 | call to load   163 ms | 47 requests, 25 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 315 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywFnsNfLHBBGff8Xr4Bv3DfS3hwnQA 192 192-192 c, /www-main-desktop-home-page-skeleton.css 192 192-192 c, /desktop/f20cf4c8/cssbin/www-onepick.css 192 192-192 c
+  round again www.youtube.com    first byte   166 first paint   268 largest   676 DOM ready   470 load   513 | call to load   174 ms | 0 requests, 0 from the cache, 0 KB (https://www.youtube.com/)
+        long tasks 335 ms in 3; under a service worker: True (the document through it from 2 ms); 0 requests held the first paint, the last: 
+  round again www.youtube.com    first byte   153 first paint   272 largest   628 DOM ready   454 load   495 | call to load   160 ms | 47 requests, 25 from the cache, 35 KB (https://www.youtube.com/)
+        long tasks 315 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywFnsNfLHBBGff8Xr4Bv3DfS3hwnQA 191 191-191 c, /desktop/f20cf4c8/cssbin/www-onepick.css 190 190-190 c, /www-main-desktop-home-page-skeleton.css 190 190-190 c
+  round again www.youtube.com    first byte   146 first paint   256 largest   616 DOM ready   442 load   484 | call to load   153 ms | 47 requests, 25 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 323 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: /www-main-desktop-home-page-skeleton.css 160 160-160 c, /desktop/f20cf4c8/cssbin/www-onepick.css 160 160-160 c, =1/rs=AGKMywFnsNfLHBBGff8Xr4Bv3DfS3hwnQA 160 160-160 c
+  round again github.com         first byte    62 first paint   400 largest   436 DOM ready   560 load   573 | call to load    71 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 226 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 74 125-149 c, /assets/primer-20737dd0e2deb192.css 74 125-149 c, /assets/repository-7a9d8bf8b88856de.css 74 126-146 c
+  round again github.com         first byte    57 first paint   408 largest   428 DOM ready   550 load   562 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 219 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 70 116-147 c, /assets/primer-20737dd0e2deb192.css 70 116-147 c, /assets/code-0125f7a2163c6a64.css 70 117-141 c
+  round again github.com         first byte    57 first paint   408 largest   432 DOM ready   560 load   572 | call to load    65 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 222 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 68 116-151 c, /assets/primer-20737dd0e2deb192.css 68 116-150 c, /assets/code-0125f7a2163c6a64.css 69 117-142 c
+  round again github.com         first byte    58 first paint   412 largest   460 DOM ready   585 load   599 | call to load    69 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 219 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 72 130-162 c, /assets/primer-20737dd0e2deb192.css 72 129-161 c, s/primer-primitives-0f17df7d0b69215c.css 72 127-152 c
+  round again github.com         first byte    58 first paint   572 largest   572 DOM ready   424 load   560 | call to load    67 ms | 133 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 274 ms in 2; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 70 120-152 c, /assets/primer-20737dd0e2deb192.css 70 120-152 c, /assets/code-0125f7a2163c6a64.css 70 120-144 c
+  round again github.com         first byte    58 first paint   344 largest   420 DOM ready   543 load   555 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 222 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 70 119-150 c, /assets/primer-20737dd0e2deb192.css 70 119-149 c, /assets/code-0125f7a2163c6a64.css 70 119-141 c
+  video 1: first frame 1293 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 2: first frame 1228 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 3: first frame 1116 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+
+filter (port 9503)
+  the engine's switches: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection
+  round warm  www.youtube.com    first byte   169 first paint   380 largest  1548 DOM ready  1321 load  1372 | call to load  1381 ms | 122 requests, 0 from the cache, 3307 KB (https://www.youtube.com/)
+        long tasks 918 ms in 4; under a service worker: False; 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 183 213-422, /css2 207 308-309, =1/rs=AGKMywGsWDWsmFMQ6cZfOfYdUEwY2EnSrQ 207 223-280
+  round warm  github.com         first byte   431 first paint   820 largest   880 DOM ready  1006 load  1017 | call to load  1058 ms | 141 requests, 0 from the cache, 1786 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 202 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 442 537-556, /assets/global-1dfdd89ac7093bab.css 442 537-556, assets/59932.68860c1045784b5d.module.css 484 537-549
+  round again www.youtube.com    first byte   151 first paint   324 largest  1184 DOM ready  1016 load  1060 | call to load   158 ms | 32 requests, 21 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 684 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 161 w161 168-236 c, =1/rs=AGKMywGsWDWsmFMQ6cZfOfYdUEwY2EnSrQ 171 w172 185-197 c, /css2 171 w172 189-192 c
+  round again www.youtube.com    first byte   155 first paint  1184 largest  1184 DOM ready  1022 load  1076 | call to load   162 ms | 35 requests, 23 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 835 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGsWDWsmFMQ6cZfOfYdUEwY2EnSrQ 193 193-193 c, /desktop/f20cf4c8/cssbin/www-onepick.css 193 193-193 c, /www-main-desktop-home-page-skeleton.css 193 193-193 c
+  round again www.youtube.com    first byte   155 first paint  1124 largest  1124 DOM ready   964 load  1016 | call to load   163 ms | 35 requests, 23 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 758 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGsWDWsmFMQ6cZfOfYdUEwY2EnSrQ 191 191-191 c, /desktop/f20cf4c8/cssbin/www-onepick.css 191 191-191 c, /www-main-desktop-home-page-skeleton.css 191 191-191 c
+  round again www.youtube.com    first byte   157 first paint  1108 largest  1108 DOM ready   960 load  1008 | call to load   164 ms | 35 requests, 23 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 768 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGsWDWsmFMQ6cZfOfYdUEwY2EnSrQ 172 172-172 c, /desktop/f20cf4c8/cssbin/www-onepick.css 172 172-172 c, /css2 172 172-172 c
+  round again www.youtube.com    first byte    97 first paint  1292 largest  1292 DOM ready   901 load   969 | call to load   104 ms | 35 requests, 23 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 765 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGsWDWsmFMQ6cZfOfYdUEwY2EnSrQ 132 132-132 c, /www-main-desktop-home-page-skeleton.css 132 132-132 c, /desktop/f20cf4c8/cssbin/www-onepick.css 132 132-132 c
+  round again www.youtube.com    first byte   167 first paint  1140 largest  1140 DOM ready   972 load  1036 | call to load   175 ms | 35 requests, 23 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 775 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGsWDWsmFMQ6cZfOfYdUEwY2EnSrQ 202 202-202 c, /www-main-desktop-home-page-skeleton.css 202 202-202 c, /desktop/f20cf4c8/cssbin/www-onepick.css 202 202-202 c
+  round again github.com         first byte    59 first paint   384 largest   464 DOM ready   589 load   601 | call to load    68 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 224 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 72 120-142 c, /assets/global-1dfdd89ac7093bab.css 71 118-141 c, /assets/primer-20737dd0e2deb192.css 71 118-141 c
+  round again github.com         first byte    59 first paint   420 largest   456 DOM ready   578 load   591 | call to load    68 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 225 ms in 3; under a service worker: False; 15 requests held the first paint, the last: s/react-core.1b0f6974cbaa5d89.module.css 72 156-157 c, er-react-css.c29d285a42109ee9.module.css 72 153-155 c, /app-runtime.cc520599d29f0a00.module.css 72 152-153 c
+  round again github.com         first byte    58 first paint   372 largest   440 DOM ready   561 load   573 | call to load    67 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 217 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 71 119-152 c, /assets/global-1dfdd89ac7093bab.css 70 118-151 c, /assets/primer-20737dd0e2deb192.css 70 118-151 c
+  round again github.com         first byte    59 first paint   400 largest   484 DOM ready   630 load   642 | call to load    68 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 242 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 72 133-151 c, s/react-core.1b0f6974cbaa5d89.module.css 72 133-148 c, /app-runtime.cc520599d29f0a00.module.css 72 133-147 c
+  round again github.com         first byte    58 first paint   380 largest   448 DOM ready   573 load   585 | call to load    66 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 224 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 70 120-154 c, /assets/global-1dfdd89ac7093bab.css 69 119-151 c, /assets/primer-20737dd0e2deb192.css 69 119-151 c
+  round again github.com         first byte    58 first paint   400 largest   440 DOM ready   566 load   578 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 222 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 70 123-149 c, assets/59932.68860c1045784b5d.module.css 72 129-147 c, ts/code-view.293ff4c1ccbc69f1.module.css 72 129-147 c
+  video 1: first frame 1623 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 2: first frame 1136 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 3: first frame 1307 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+
+bare (port 9504)
+  the engine's switches: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection
+  round warm  www.youtube.com    first byte   144 first paint   420 largest  1408 DOM ready   429 load  1250 | call to load  1259 ms | 125 requests, 0 from the cache, 3347 KB (https://www.youtube.com/)
+        long tasks 847 ms in 4; under a service worker: False; 10 requests held the first paint, the last: /css2 185 303-304, =1/rs=AGKMywGIMjxCOhBj-131CfEQTpS2ZXNx2g 185 214-254, /desktop/f20cf4c8/cssbin/www-onepick.css 185 200-204
+  round warm  github.com         first byte   181 first paint   452 largest   560 DOM ready   687 load   778 | call to load   811 ms | 137 requests, 0 from the cache, 1786 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 169 ms in 2; under a service worker: False; 15 requests held the first paint, the last: /dark_high_contrast-6be201456497091d.css 192 296-314, /assets/dark-c5bda6dd9e5905d5.css 192 295-310, assets/59932.68860c1045784b5d.module.css 195 295-310
+  round again www.youtube.com    first byte   174 first paint   412 largest  1572 DOM ready   414 load  1390 | call to load   283 ms | 96 requests, 24 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 836 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGIMjxCOhBj-131CfEQTpS2ZXNx2g 203 w204 259-299 c, /css2 203 w204 255-260 c, components-sd.vflset/webcomponents-sd.js 187 w188 213-237 c
+  round again www.youtube.com    first byte   141 first paint   412 largest  1580 DOM ready  1319 load  1382 | call to load   150 ms | 38 requests, 26 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 1114 ms in 4; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGIMjxCOhBj-131CfEQTpS2ZXNx2g 183 183-183 c, /www-main-desktop-home-page-skeleton.css 183 183-183 c, /desktop/f20cf4c8/cssbin/www-onepick.css 183 183-183 c
+  round again www.youtube.com    first byte   176 first paint   340 largest   720 DOM ready   526 load   582 | call to load   183 ms | 53 requests, 26 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 321 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGIMjxCOhBj-131CfEQTpS2ZXNx2g 210 210-210 c, /desktop/f20cf4c8/cssbin/www-onepick.css 209 209-209 c, /www-main-desktop-home-page-skeleton.css 209 209-209 c
+  round again www.youtube.com    first byte   166 first paint   272 largest   660 DOM ready   477 load   532 | call to load   173 ms | 38 requests, 26 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 336 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGIMjxCOhBj-131CfEQTpS2ZXNx2g 214 214-214 c, /www-main-desktop-home-page-skeleton.css 214 214-214 c, /desktop/f20cf4c8/cssbin/www-onepick.css 214 214-214 c
+  round again www.youtube.com    first byte   149 first paint   336 largest   716 DOM ready   523 load   580 | call to load   157 ms | 38 requests, 26 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 319 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: /www-main-desktop-home-page-skeleton.css 163 163-163 c, /desktop/f20cf4c8/cssbin/www-onepick.css 163 163-163 c, =1/rs=AGKMywGIMjxCOhBj-131CfEQTpS2ZXNx2g 163 163-163 c
+  round again www.youtube.com    first byte   156 first paint   272 largest   644 DOM ready   462 load   517 | call to load   164 ms | 38 requests, 26 from the cache, 6 KB (https://www.youtube.com/)
+        long tasks 336 ms in 3; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGIMjxCOhBj-131CfEQTpS2ZXNx2g 192 192-192 c, /desktop/f20cf4c8/cssbin/www-onepick.css 192 192-192 c, /www-main-desktop-home-page-skeleton.css 192 192-192 c
+  round again github.com         first byte    59 first paint   324 largest   404 DOM ready   535 load   548 | call to load    68 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 228 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 71 135-135 c, /assets/repository-7a9d8bf8b88856de.css 71 135-135 c, /assets/github-70dd3871fe1c22a3.css 71 131-133 c
+  round again github.com         first byte    57 first paint   328 largest   400 DOM ready   525 load   537 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 218 ms in 3; under a service worker: False; 15 requests held the first paint, the last: s/react-core.1b0f6974cbaa5d89.module.css 70 142-143 c, er-react-css.c29d285a42109ee9.module.css 70 140-142 c, /app-runtime.cc520599d29f0a00.module.css 70 138-139 c
+  round again github.com         first byte    57 first paint   328 largest   408 DOM ready   534 load   547 | call to load    65 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 228 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 69 142-143 c, /app-runtime.cc520599d29f0a00.module.css 69 138-140 c, /assets/global-1dfdd89ac7093bab.css 68 118-129 c
+  round again github.com         first byte    59 first paint   320 largest   420 DOM ready   559 load   572 | call to load    69 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 228 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 73 120-147 c, /assets/global-1dfdd89ac7093bab.css 72 112-145 c, /assets/primer-20737dd0e2deb192.css 72 112-144 c
+  round again github.com         first byte    57 first paint   312 largest   396 DOM ready   519 load   531 | call to load    65 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 221 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 68 132-133 c, /assets/repository-7a9d8bf8b88856de.css 68 131-132 c, /assets/github-70dd3871fe1c22a3.css 68 131-132 c
+  round again github.com         first byte    57 first paint   332 largest   412 DOM ready   535 load   547 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 224 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 70 119-142 c, /assets/primer-20737dd0e2deb192.css 70 116-142 c, /assets/code-0125f7a2163c6a64.css 70 125-140 c
+  video 1: first frame 1621 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 2: first frame 1345 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 3: first frame 943 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+
+skanpro (port 9505)
+  the engine's switches: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2
+  round warm  www.youtube.com    first byte   163 first paint   444 largest  1692 DOM ready  1452 load  1510 | call to load  1519 ms | 133 requests, 0 from the cache, 3351 KB (https://www.youtube.com/)
+        long tasks 1027 ms in 5; under a service worker: False; 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 178 220-478, /css2 216 352-356, =1/rs=AGKMywGw1SDlhdPsnIuc2vkqLjcGyZWXXw 216 260-295
+  round warm  github.com         first byte   518 first paint   944 largest  1028 DOM ready  1166 load  1180 | call to load  1216 ms | 137 requests, 0 from the cache, 1786 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 221 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 532 648-670, /assets/github-70dd3871fe1c22a3.css 532 648-666, /assets/repository-7a9d8bf8b88856de.css 532 648-663
+  round again www.youtube.com    first byte   183 first paint   400 largest  1372 DOM ready  1169 load  1217 | call to load   191 ms | 48 requests, 20 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 762 ms in 2; under a service worker: True (the document through it from 3 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 197 w199 209-332 c, =1/rs=AGKMywGw1SDlhdPsnIuc2vkqLjcGyZWXXw 267 w270 279-315 c, /desktop/f20cf4c8/cssbin/www-onepick.css 267 w270 283-290 c
+  round again www.youtube.com    first byte   163 first paint   336 largest  1260 DOM ready  1076 load  1128 | call to load   171 ms | 48 requests, 20 from the cache, 35 KB (https://www.youtube.com/)
+        long tasks 711 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 179 w179 182-279 c, =1/rs=AGKMywGw1SDlhdPsnIuc2vkqLjcGyZWXXw 220 w220 229-267 c, desktop/f20cf4c8/jsbin/spf.vflset/spf.js 220 w220 226-234 c
+  round again www.youtube.com    first byte   156 first paint   360 largest  1384 DOM ready  1119 load  1166 | call to load   164 ms | 48 requests, 20 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 865 ms in 4; under a service worker: True (the document through it from 3 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGw1SDlhdPsnIuc2vkqLjcGyZWXXw 236 w239 250-284 c, r_main_module,kevlar_base_sync_mod_chunk 171 w172 175-279 c, /desktop/f20cf4c8/cssbin/www-onepick.css 236 w238 249-258 c
+  round again www.youtube.com    first byte   148 first paint  1080 largest  1280 DOM ready  1086 load  1140 | call to load   155 ms | 53 requests, 23 from the cache, 36 KB (https://www.youtube.com/)
+        long tasks 861 ms in 3; under a service worker: True (the document through it from 3 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGw1SDlhdPsnIuc2vkqLjcGyZWXXw 206 206-206 c, /desktop/f20cf4c8/cssbin/www-onepick.css 205 205-205 c, /www-main-desktop-home-page-skeleton.css 205 205-205 c
+  round again www.youtube.com    first byte   145 first paint   332 largest  1376 DOM ready  1119 load  1164 | call to load   153 ms | 46 requests, 20 from the cache, 35 KB (https://www.youtube.com/)
+        long tasks 808 ms in 3; under a service worker: True (the document through it from 3 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 165 w168 176-272 c, =1/rs=AGKMywGw1SDlhdPsnIuc2vkqLjcGyZWXXw 167 w169 187-238 c, components-sd.vflset/webcomponents-sd.js 166 w168 177-197 c
+  round again www.youtube.com    first byte   156 first paint  1168 largest  1460 DOM ready  1174 load  1226 | call to load   165 ms | 53 requests, 23 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 949 ms in 2; under a service worker: True (the document through it from 3 ms); 9 requests held the first paint, the last: =1/rs=AGKMywGw1SDlhdPsnIuc2vkqLjcGyZWXXw 227 227-227 c, /desktop/f20cf4c8/cssbin/www-onepick.css 227 227-227 c, /www-main-desktop-home-page-skeleton.css 227 227-227 c
+  round again github.com         first byte    61 first paint   356 largest   472 DOM ready   605 load   620 | call to load    71 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 235 ms in 3; under a service worker: False; 15 requests held the first paint, the last: assets/59932.68860c1045784b5d.module.css 79 162-163 c, ts/code-view.293ff4c1ccbc69f1.module.css 79 160-162 c, er-react-css.c29d285a42109ee9.module.css 77 125-141 c
+  round again github.com         first byte    60 first paint   428 largest   516 DOM ready   652 load   665 | call to load    69 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 236 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 76 140-166 c, assets/59932.68860c1045784b5d.module.css 78 143-166 c, ts/code-view.293ff4c1ccbc69f1.module.css 78 143-165 c
+  round again github.com         first byte    58 first paint   380 largest   468 DOM ready   600 load   613 | call to load    69 ms | 138 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 227 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /app-runtime.cc520599d29f0a00.module.css 74 166-167 c, /assets/code-0125f7a2163c6a64.css 74 156-159 c, /assets/global-1dfdd89ac7093bab.css 73 140-154 c
+  round again github.com         first byte    59 first paint   360 largest   504 DOM ready   636 load   651 | call to load    68 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 232 ms in 3; under a service worker: False; 15 requests held the first paint, the last: assets/59932.68860c1045784b5d.module.css 77 165-166 c, ts/code-view.293ff4c1ccbc69f1.module.css 77 163-165 c, er-react-css.c29d285a42109ee9.module.css 75 118-142 c
+  round again github.com         first byte    57 first paint   376 largest   460 DOM ready   597 load   612 | call to load    66 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 232 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 71 151-165 c, /assets/primer-20737dd0e2deb192.css 71 151-165 c, /assets/code-0125f7a2163c6a64.css 71 151-160 c
+  round again github.com         first byte    59 first paint   368 largest   464 DOM ready   602 load   616 | call to load    68 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 233 ms in 3; under a service worker: False; 15 requests held the first paint, the last: s/react-core.1b0f6974cbaa5d89.module.css 75 175-175 c, er-react-css.c29d285a42109ee9.module.css 75 174-175 c, /app-runtime.cc520599d29f0a00.module.css 75 173-173 c
+  video 1: first frame 0 ms, playing 0 ms, YouTube refused (robot check or error) (/watch)
+  video 2: first frame 0 ms, playing 0 ms, YouTube refused (robot check or error) (/watch)
+  video 3: first frame 0 ms, playing 0 ms, YouTube refused (robot check or error) (/watch)
+
+pagefilter (port 9506)
+  the engine's switches: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection
+  round warm  www.youtube.com    first byte   155 first paint   444 largest  1460 DOM ready   438 load  1267 | call to load  1276 ms | 128 requests, 0 from the cache, 3382 KB (https://www.youtube.com/)
+        long tasks 832 ms in 4; under a service worker: False; 9 requests held the first paint, the last: /css2 184 312-318, =1/rs=AGKMywHd8cdNC3X-SQ8c8FqjySLX9r3pRg 185 212-266, f4c8/jsbin/scheduler.vflset/scheduler.js 184 227-230
+  round warm  github.com         first byte   416 first paint   856 largest   876 DOM ready  1001 load  1013 | call to load  1065 ms | 137 requests, 0 from the cache, 1786 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 155 ms in 2; under a service worker: False; 15 requests held the first paint, the last: /assets/primer-20737dd0e2deb192.css 428 565-586, s/primer-primitives-0f17df7d0b69215c.css 428 573-585, /assets/global-1dfdd89ac7093bab.css 428 565-583
+  round again www.youtube.com    first byte   173 first paint   364 largest  1316 DOM ready   360 load  1146 | call to load   181 ms | 38 requests, 23 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 723 ms in 3; under a service worker: True (the document through it from 5 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHd8cdNC3X-SQ8c8FqjySLX9r3pRg 236 w237 246-269 c, f4c8/jsbin/scheduler.vflset/scheduler.js 235 w236 243-254 c, /desktop/f20cf4c8/cssbin/www-onepick.css 236 w237 244-252 c
+  round again www.youtube.com    first byte   162 first paint   344 largest  1500 DOM ready  1237 load  1282 | call to load   170 ms | 40 requests, 24 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 1088 ms in 4; under a service worker: True (the document through it from 4 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHd8cdNC3X-SQ8c8FqjySLX9r3pRg 202 202-202 c, /desktop/f20cf4c8/cssbin/www-onepick.css 201 201-201 c, /www-main-desktop-home-page-skeleton.css 201 201-201 c
+  round again www.youtube.com    first byte   172 first paint   324 largest   696 DOM ready   508 load   551 | call to load   180 ms | 40 requests, 24 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 321 ms in 3; under a service worker: True (the document through it from 4 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHd8cdNC3X-SQ8c8FqjySLX9r3pRg 219 219-219 c, /www-main-desktop-home-page-skeleton.css 219 219-219 c, /desktop/f20cf4c8/cssbin/www-onepick.css 219 219-219 c
+  round again www.youtube.com    first byte   169 first paint   304 largest   680 DOM ready   486 load   528 | call to load   177 ms | 40 requests, 24 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 316 ms in 3; under a service worker: True (the document through it from 4 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHd8cdNC3X-SQ8c8FqjySLX9r3pRg 209 209-209 c, /desktop/f20cf4c8/cssbin/www-onepick.css 208 208-208 c, /www-main-desktop-home-page-skeleton.css 208 208-208 c
+  round again www.youtube.com    first byte   153 first paint   264 largest   636 DOM ready   445 load   487 | call to load   161 ms | 40 requests, 24 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 313 ms in 3; under a service worker: True (the document through it from 4 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHd8cdNC3X-SQ8c8FqjySLX9r3pRg 194 194-194 c, /www-main-desktop-home-page-skeleton.css 194 194-194 c, /desktop/f20cf4c8/cssbin/www-onepick.css 194 194-194 c
+  round again www.youtube.com    first byte   151 first paint   284 largest   652 DOM ready   460 load   502 | call to load   159 ms | 40 requests, 24 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 314 ms in 3; under a service worker: True (the document through it from 4 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHd8cdNC3X-SQ8c8FqjySLX9r3pRg 190 190-190 c, /www-main-desktop-home-page-skeleton.css 190 190-190 c, /desktop/f20cf4c8/cssbin/www-onepick.css 190 190-190 c
+  round again github.com         first byte    57 first paint   340 largest   436 DOM ready   557 load   569 | call to load    66 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 223 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 70 155-155 c, /assets/repository-7a9d8bf8b88856de.css 69 155-155 c, /assets/global-1dfdd89ac7093bab.css 69 153-155 c
+  round again github.com         first byte    58 first paint   344 largest   424 DOM ready   547 load   558 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 222 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 70 148-148 c, /assets/repository-7a9d8bf8b88856de.css 70 147-148 c, /assets/github-70dd3871fe1c22a3.css 70 147-148 c
+  round again github.com         first byte    58 first paint   408 largest   424 DOM ready   556 load   561 | call to load    67 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 217 ms in 3; under a service worker: False; 15 requests held the first paint, the last: s/primer-primitives-0f17df7d0b69215c.css 71 123-146 c, /dark_high_contrast-6be201456497091d.css 71 121-146 c, /assets/dark-c5bda6dd9e5905d5.css 71 119-142 c
+  round again github.com         first byte    58 first paint   412 largest   440 DOM ready   577 load   592 | call to load    67 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 239 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/github-70dd3871fe1c22a3.css 70 156-156 c, /assets/global-1dfdd89ac7093bab.css 70 153-155 c, /assets/primer-20737dd0e2deb192.css 70 153-155 c
+  round again github.com         first byte    58 first paint   348 largest   428 DOM ready   553 load   564 | call to load    67 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 220 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 70 132-150 c, /assets/primer-20737dd0e2deb192.css 70 132-150 c, /assets/code-0125f7a2163c6a64.css 70 133-145 c
+  round again github.com         first byte    60 first paint   356 largest   432 DOM ready   558 load   570 | call to load    69 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 222 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 72 121-151 c, /assets/primer-20737dd0e2deb192.css 72 121-150 c, /assets/repository-7a9d8bf8b88856de.css 72 121-144 c
+  video 1: first frame 1416 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 2: first frame 1173 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 3: first frame 841 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+
+filter (port 9507)
+  the engine's switches: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection
+  round warm  www.youtube.com    first byte   160 first paint   356 largest  1520 DOM ready  1303 load  1358 | call to load  1367 ms | 126 requests, 0 from the cache, 3334 KB (https://www.youtube.com/)
+        long tasks 920 ms in 4; under a service worker: False; 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 175 205-413, /css2 190 287-288, =1/rs=AGKMywHtSsm8cGWgf9TfZDB7_sDG0-hJkQ 190 225-251
+  round warm  github.com         first byte   488 first paint   912 largest   936 DOM ready  1061 load  1074 | call to load  1106 ms | 137 requests, 0 from the cache, 1786 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 196 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 501 596-611, /assets/github-70dd3871fe1c22a3.css 500 596-609, /assets/repository-7a9d8bf8b88856de.css 500 596-608
+  round again www.youtube.com    first byte   168 first paint   296 largest  1168 DOM ready   999 load  1043 | call to load   177 ms | 36 requests, 21 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 670 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 182 w182 186-258 c, =1/rs=AGKMywHtSsm8cGWgf9TfZDB7_sDG0-hJkQ 188 w189 198-217 c, /css2 188 w189 206-208 c
+  round again www.youtube.com    first byte   182 first paint  1172 largest  1172 DOM ready  1017 load  1067 | call to load   189 ms | 39 requests, 23 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 826 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHtSsm8cGWgf9TfZDB7_sDG0-hJkQ 219 219-219 c, /desktop/f20cf4c8/cssbin/www-onepick.css 219 219-219 c, /www-main-desktop-home-page-skeleton.css 219 219-219 c
+  round again www.youtube.com    first byte   155 first paint  1120 largest  1120 DOM ready   962 load  1012 | call to load   162 ms | 39 requests, 23 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 758 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHtSsm8cGWgf9TfZDB7_sDG0-hJkQ 195 195-195 c, /www-main-desktop-home-page-skeleton.css 195 195-195 c, /desktop/f20cf4c8/cssbin/www-onepick.css 195 195-195 c
+  round again www.youtube.com    first byte   158 first paint  1108 largest  1108 DOM ready   961 load  1009 | call to load   166 ms | 39 requests, 23 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 770 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHtSsm8cGWgf9TfZDB7_sDG0-hJkQ 197 197-197 c, /www-main-desktop-home-page-skeleton.css 196 196-196 c, /desktop/f20cf4c8/cssbin/www-onepick.css 196 196-196 c
+  round again www.youtube.com    first byte   159 first paint  1420 largest  1420 DOM ready   976 load  1031 | call to load   166 ms | 39 requests, 23 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 764 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHtSsm8cGWgf9TfZDB7_sDG0-hJkQ 192 192-192 c, /desktop/f20cf4c8/cssbin/www-onepick.css 191 191-191 c, /www-main-desktop-home-page-skeleton.css 191 191-191 c
+  round again www.youtube.com    first byte   147 first paint  1184 largest  1184 DOM ready   955 load  1020 | call to load   154 ms | 39 requests, 23 from the cache, 33 KB (https://www.youtube.com/)
+        long tasks 768 ms in 2; under a service worker: True (the document through it from 2 ms); 9 requests held the first paint, the last: =1/rs=AGKMywHtSsm8cGWgf9TfZDB7_sDG0-hJkQ 182 182-182 c, /www-main-desktop-home-page-skeleton.css 181 181-181 c, /desktop/f20cf4c8/cssbin/www-onepick.css 181 181-181 c
+  round again github.com         first byte    58 first paint   420 largest   456 DOM ready   577 load   589 | call to load    67 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 221 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 70 121-145 c, /assets/global-1dfdd89ac7093bab.css 70 120-144 c, /assets/primer-20737dd0e2deb192.css 70 120-144 c
+  round again github.com         first byte    57 first paint   448 largest   448 DOM ready   584 load   597 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 224 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 70 125-151 c, /assets/global-1dfdd89ac7093bab.css 70 121-150 c, /assets/primer-20737dd0e2deb192.css 70 121-150 c
+  round again github.com         first byte    57 first paint   420 largest   444 DOM ready   567 load   579 | call to load    65 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 222 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 69 119-153 c, /assets/global-1dfdd89ac7093bab.css 68 118-152 c, /assets/primer-20737dd0e2deb192.css 68 118-152 c
+  round again github.com         first byte    58 first paint   380 largest   484 DOM ready   608 load   620 | call to load    68 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 222 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 71 120-157 c, /assets/global-1dfdd89ac7093bab.css 71 120-157 c, /assets/primer-20737dd0e2deb192.css 71 120-156 c
+  round again github.com         first byte    57 first paint   432 largest   432 DOM ready   570 load   583 | call to load    66 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 221 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 69 121-154 c, /assets/primer-20737dd0e2deb192.css 69 121-154 c, /assets/code-0125f7a2163c6a64.css 70 122-147 c
+  round again github.com         first byte    58 first paint   408 largest   440 DOM ready   563 load   576 | call to load    67 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 219 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 71 120-154 c, /assets/global-1dfdd89ac7093bab.css 70 120-151 c, /assets/primer-20737dd0e2deb192.css 70 120-151 c
+  video 1: first frame 1341 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 2: first frame 1171 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 3: first frame 1181 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+
+bare (port 9508)
+  the engine's switches: --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection
+  round warm  www.youtube.com    first byte   170 first paint   400 largest  1560 DOM ready  1344 load  1390 | call to load  1398 ms | 133 requests, 0 from the cache, 3357 KB (https://www.youtube.com/)
+        long tasks 934 ms in 4; under a service worker: False; 11 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 185 213-442, /css2 200 319-323, =1/rs=AGKMywGFerhUW5tuhSJLiOiY71xxtHh7tQ 200 220-263
+  round warm  github.com         first byte   139 first paint   428 largest   552 DOM ready   685 load   689 | call to load   716 ms | 137 requests, 0 from the cache, 1786 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 210 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 192 257-272, assets/59932.68860c1045784b5d.module.css 199 259-271, /assets/light-cd3e72af5b5a0f65.css 192 257-269
+  round again www.youtube.com    first byte   157 first paint   288 largest  1152 DOM ready   999 load  1032 | call to load   164 ms | 43 requests, 22 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 675 ms in 2; under a service worker: True (the document through it from 2 ms); 11 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 169 w170 173-243 c, =1/rs=AGKMywGFerhUW5tuhSJLiOiY71xxtHh7tQ 194 w195 201-216 c, /desktop/f20cf4c8/cssbin/www-onepick.css 194 w195 200-204 c
+  round again www.youtube.com    first byte   158 first paint  1284 largest  1284 DOM ready   942 load   986 | call to load   165 ms | 45 requests, 23 from the cache, 40 KB (https://www.youtube.com/)
+        long tasks 773 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGFerhUW5tuhSJLiOiY71xxtHh7tQ 194 194-194 c, /www-main-desktop-home-page-skeleton.css 194 194-194 c, /desktop/f20cf4c8/cssbin/www-onepick.css 194 194-194 c
+  round again www.youtube.com    first byte   157 first paint  1108 largest  1108 DOM ready   950 load  1003 | call to load   164 ms | 45 requests, 23 from the cache, 40 KB (https://www.youtube.com/)
+        long tasks 775 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGFerhUW5tuhSJLiOiY71xxtHh7tQ 170 170-170 c, /css2 170 170-170 c, /www-main-desktop-home-page-skeleton.css 170 170-170 c
+  round again www.youtube.com    first byte   153 first paint  1112 largest  1112 DOM ready   965 load  1004 | call to load   160 ms | 45 requests, 23 from the cache, 40 KB (https://www.youtube.com/)
+        long tasks 785 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGFerhUW5tuhSJLiOiY71xxtHh7tQ 189 189-189 c, /desktop/f20cf4c8/cssbin/www-onepick.css 189 189-189 c, /www-main-desktop-home-page-skeleton.css 189 189-189 c
+  round again www.youtube.com    first byte   153 first paint  1120 largest  1120 DOM ready   968 load  1004 | call to load   161 ms | 45 requests, 23 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 764 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGFerhUW5tuhSJLiOiY71xxtHh7tQ 189 189-189 c, /desktop/f20cf4c8/cssbin/www-onepick.css 189 189-189 c, /www-main-desktop-home-page-skeleton.css 189 189-189 c
+  round again www.youtube.com    first byte   155 first paint  1096 largest  1096 DOM ready   942 load   980 | call to load   162 ms | 45 requests, 23 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 781 ms in 2; under a service worker: True (the document through it from 2 ms); 10 requests held the first paint, the last: =1/rs=AGKMywGFerhUW5tuhSJLiOiY71xxtHh7tQ 191 191-191 c, /desktop/f20cf4c8/cssbin/www-onepick.css 190 190-190 c, /www-main-desktop-home-page-skeleton.css 190 190-190 c
+  round again github.com         first byte    56 first paint   396 largest   396 DOM ready   532 load   545 | call to load    65 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 226 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 67 135-136 c, /assets/repository-7a9d8bf8b88856de.css 67 135-135 c, /assets/github-70dd3871fe1c22a3.css 67 134-135 c
+  round again github.com         first byte    56 first paint   336 largest   412 DOM ready   534 load   546 | call to load    66 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 217 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/repository-7a9d8bf8b88856de.css 69 141-142 c, /assets/github-70dd3871fe1c22a3.css 69 141-142 c, /assets/global-1dfdd89ac7093bab.css 69 140-141 c
+  round again github.com         first byte    56 first paint   324 largest   400 DOM ready   527 load   539 | call to load    64 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 226 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/repository-7a9d8bf8b88856de.css 67 137-138 c, /assets/global-1dfdd89ac7093bab.css 67 128-129 c, /assets/github-70dd3871fe1c22a3.css 67 128-129 c
+  round again github.com         first byte    56 first paint   320 largest   428 DOM ready   570 load   583 | call to load    65 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 245 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/dark-c5bda6dd9e5905d5.css 68 118-140 c, light_high_contrast-f75013fb8c82c062.css 68 118-140 c, /assets/light-cd3e72af5b5a0f65.css 68 117-140 c
+  round again github.com         first byte    57 first paint   328 largest   408 DOM ready   530 load   541 | call to load    65 ms | 134 requests, 125 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 224 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 68 133-133 c, /assets/repository-7a9d8bf8b88856de.css 68 132-132 c, /assets/github-70dd3871fe1c22a3.css 68 132-132 c
+  round again github.com         first byte    57 first paint   340 largest   412 DOM ready   535 load   546 | call to load    65 ms | 134 requests, 125 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 216 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 68 138-139 c, /assets/repository-7a9d8bf8b88856de.css 68 137-138 c, /assets/github-70dd3871fe1c22a3.css 68 137-138 c
+  video 1: first frame 1874 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 2: first frame 1987 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+  video 3: first frame 1815 ms, playing 0 ms, an advertisement, YouTube refused (robot check or error) (/watch)
+
+edge (port 9509)
+  the engine's switches: 
+  round warm  www.youtube.com    first byte   168 first paint   420 largest  1564 DOM ready  1345 load  1388 | call to load  1399 ms | 134 requests, 0 from the cache, 3351 KB (https://www.youtube.com/)
+        long tasks 964 ms in 4; under a service worker: False; 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 180 195-400, /css2 229 318-322, =1/rs=AGKMywEpkYZiEvbh4nuzLdI6SyizdhGAlw 229 244-282
+  round warm  github.com         first byte   469 first paint   892 largest  1020 DOM ready  1153 load  1171 | call to load  1212 ms | 138 requests, 0 from the cache, 1801 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 220 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/global-1dfdd89ac7093bab.css 481 563-591, /assets/github-70dd3871fe1c22a3.css 481 563-584, /assets/repository-7a9d8bf8b88856de.css 481 564-583
+  round again www.youtube.com    first byte   186 first paint   340 largest  1204 DOM ready  1053 load  1087 | call to load   194 ms | 130 requests, 22 from the cache, 35 KB (https://www.youtube.com/)
+        long tasks 693 ms in 2; under a service worker: True (the document through it from 7 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 197 w197 201-279 c, =1/rs=AGKMywEpkYZiEvbh4nuzLdI6SyizdhGAlw 229 w229 235-258 c, f20cf4c8/jsbin/network.vflset/network.js 228 w229 233-241 c
+  round again www.youtube.com    first byte   152 first paint   304 largest  1220 DOM ready  1059 load  1093 | call to load   162 ms | 45 requests, 22 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 737 ms in 2; under a service worker: True (the document through it from 5 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 169 w171 174-243 c, =1/rs=AGKMywEpkYZiEvbh4nuzLdI6SyizdhGAlw 179 w180 195-206 c, f20cf4c8/jsbin/network.vflset/network.js 178 w179 193-197 c
+  round again www.youtube.com    first byte   182 first paint  1408 largest  1408 DOM ready  1045 load  1084 | call to load   189 ms | 46 requests, 23 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 802 ms in 2; under a service worker: True (the document through it from 4 ms); 9 requests held the first paint, the last: =1/rs=AGKMywEpkYZiEvbh4nuzLdI6SyizdhGAlw 230 230-230 c, /desktop/f20cf4c8/cssbin/www-onepick.css 230 230-230 c, /www-main-desktop-home-page-skeleton.css 230 230-230 c
+  round again www.youtube.com    first byte   149 first paint   304 largest  1216 DOM ready  1058 load  1092 | call to load   159 ms | 43 requests, 22 from the cache, 35 KB (https://www.youtube.com/)
+        long tasks 738 ms in 2; under a service worker: True (the document through it from 5 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 164 w166 168-241 c, =1/rs=AGKMywEpkYZiEvbh4nuzLdI6SyizdhGAlw 173 w175 193-204 c, f20cf4c8/jsbin/network.vflset/network.js 173 w174 186-196 c
+  round again www.youtube.com    first byte   150 first paint  1136 largest  1136 DOM ready   983 load  1020 | call to load   158 ms | 46 requests, 23 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 805 ms in 2; under a service worker: True (the document through it from 4 ms); 9 requests held the first paint, the last: =1/rs=AGKMywEpkYZiEvbh4nuzLdI6SyizdhGAlw 190 190-190 c, /desktop/f20cf4c8/cssbin/www-onepick.css 190 190-190 c, /www-main-desktop-home-page-skeleton.css 190 190-190 c
+  round again www.youtube.com    first byte   143 first paint   320 largest  1320 DOM ready  1159 load  1193 | call to load   154 ms | 45 requests, 22 from the cache, 34 KB (https://www.youtube.com/)
+        long tasks 860 ms in 3; under a service worker: True (the document through it from 5 ms); 10 requests held the first paint, the last: r_main_module,kevlar_base_sync_mod_chunk 159 w161 163-247 c, =1/rs=AGKMywEpkYZiEvbh4nuzLdI6SyizdhGAlw 169 w169 190-219 c, /css2 168 w170 200-201 c
+  round again github.com         first byte    58 first paint   348 largest   428 DOM ready   553 load   569 | call to load    70 ms | 135 requests, 126 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 226 ms in 3; under a service worker: False; 15 requests held the first paint, the last: /assets/code-0125f7a2163c6a64.css 71 149-149 c, /assets/repository-7a9d8bf8b88856de.css 71 149-149 c, /assets/github-70dd3871fe1c22a3.css 71 147-148 c
+  round again github.com         first byte    56 first paint   328 largest   416 DOM ready   546 load   562 | call to load    67 ms | 135 requests, 126 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 225 ms in 3; under a service worker: False; 15 requests held the first paint, the last: s/react-core.1b0f6974cbaa5d89.module.css 69 140-140 c, er-react-css.c29d285a42109ee9.module.css 69 138-140 c, /app-runtime.cc520599d29f0a00.module.css 69 136-137 c
+  round again github.com         first byte    57 first paint   360 largest   428 DOM ready   558 load   575 | call to load    68 ms | 135 requests, 126 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 237 ms in 3; under a service worker: False; 15 requests held the first paint, the last: s/react-core.1b0f6974cbaa5d89.module.css 69 140-140 c, er-react-css.c29d285a42109ee9.module.css 69 138-140 c, /app-runtime.cc520599d29f0a00.module.css 69 135-137 c
+  round again github.com         first byte    57 first paint   360 largest   436 DOM ready   598 load   614 | call to load    69 ms | 135 requests, 126 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 256 ms in 3; under a service worker: False; 15 requests held the first paint, the last: assets/59932.68860c1045784b5d.module.css 71 133-134 c, ts/code-view.293ff4c1ccbc69f1.module.css 71 132-133 c, /dark_high_contrast-6be201456497091d.css 69 130-131 c
+  round again github.com         first byte    57 first paint   352 largest   432 DOM ready   566 load   582 | call to load    68 ms | 135 requests, 126 from the cache, 2 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 230 ms in 3; under a service worker: False; 15 requests held the first paint, the last: s/react-core.1b0f6974cbaa5d89.module.css 70 144-145 c, er-react-css.c29d285a42109ee9.module.css 70 142-145 c, /app-runtime.cc520599d29f0a00.module.css 70 142-144 c
+  round again github.com         first byte    56 first paint   340 largest   420 DOM ready   547 load   562 | call to load    69 ms | 135 requests, 126 from the cache, 3 KB (https://github.com/MicrosoftEdge/WebView2Feedback)
+        long tasks 237 ms in 3; under a service worker: False; 15 requests held the first paint, the last: er-react-css.c29d285a42109ee9.module.css 69 152-153 c, s/react-core.1b0f6974cbaa5d89.module.css 69 152-153 c, /app-runtime.cc520599d29f0a00.module.css 69 145-147 c
+  video 1: first frame 1379 ms, playing 1379 ms, an advertisement (/watch)
+  video 2: first frame 1322 ms, playing 1322 ms, an advertisement (/watch)
+  video 3: first frame 1571 ms, playing 1571 ms, an advertisement (/watch)
+
+Back:
+
+
+Loads, medians over the sites (ms; round 1 is the first visit, the last round after the cache was emptied):
+
+Browser    Round Sites FirstByte FirstPaint Largest    Load CallToLoad Requests      KB
+-------    ----- ----- --------- ---------- -------    ---- ---------- --------      --
+bare       warm      4    157.00     424.00  984.00 1014.00    1035.00   135.00 2566.00
+edge       warm      2    318.00     656.00 1292.00 1280.00    1306.00   136.00 2576.00
+filter     warm      4    300.00     600.00 1228.00 1216.00    1236.00   132.00 2546.00
+pagefilter warm      4    292.00     596.00 1140.00 1256.00    1266.00   136.00 2584.00
+skanpro    warm      4    342.00     724.00 1462.00 1446.00    1474.00   135.00 2554.00
+
+Loads by site, the warm rounds (2 to 3), medians (ms):
+
+
+Again and again (6 times each, from a page of another site): medians, and every value (ms):
+
+Site            Browser    Loads FirstPaint Largest DomReady    Load LongTasks UnderSW Paints
+----            -------    ----- ---------- ------- --------    ---- --------- ------- ------
+github.com      bare          12     328.00  408.00   534.00  546.00    225.00       0 324 328 328 320 312 332 396 336 …
+github.com      edge           6     350.00  428.00   556.00  572.00    234.00       0 348 328 360 360 352 340
+github.com      filter        12     404.00  448.00   575.00  587.00    222.00       0 384 420 372 400 380 400 420 448 …
+github.com      pagefilter    12     404.00  432.00   556.00  566.00    222.00       0 400 408 408 412 572 344 340 344 …
+github.com      skanpro       12     394.00  476.00   609.00  623.00    232.00       0 400 424 388 428 444 400 356 428 …
+www.youtube.com bare          12     412.00 1110.00   942.00  994.00    768.00      12 412 412 340 272 336 272 288 1284…
+www.youtube.com edge           6     330.00 1218.00  1056.00 1090.00    770.00       6 340 304 1408 304 1136 320
+www.youtube.com filter        12    1132.00 1170.00   968.00 1026.00    766.00      12 324 1184 1124 1108 1292 1140 296…
+www.youtube.com pagefilter    12     298.00  678.00   465.00  531.00    322.00      12 376 308 292 268 272 256 364 344 …
+www.youtube.com skanpro       12     384.00 1372.00  1122.00 1169.00    844.00      12 396 360 372 1020 364 1132 400 33…
+
+Memory after the loads (MB, private working set of every process):
+
+
+A pinned page of the site in front: loading its address beside the page's own link (ms until the page stands still, medians):
+
+
+A video (https://www.youtube.com/watch?v=dQw4w9WgXcQ, 3 times each from this machine's page): ms from the start of the navigation, medians, and every value:
+
+Browser    Watched FirstFrame Playing Frames                        Plays          Ads Clicked Refused
+-------    ------- ---------- ------- ------                        -----          --- ------- -------
+bare             6    1718.00         1621 1345 943 1874 1987 1815                   6       0       6
+edge             3    1379.00 1379.00 1379 1322 1571                1379 1322 1571   3       0       0
+filter           6    1244.00         1623 1136 1307 1341 1171 1181                  6       0       6
+pagefilter       6    1200.00         1293 1228 1116 1416 1173 841                   6       0       6
+skanpro          6                                                                   0       0       6
