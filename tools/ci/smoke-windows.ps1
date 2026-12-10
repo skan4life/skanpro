@@ -1685,7 +1685,9 @@ Start-Sleep -Milliseconds 400
 Shot "26f-history-search"
 $loads = Loads
 Press 0x0D
-Check "... and Enter opens the first page found in this tab" ((WaitFor 5 { Traced "`thistory-picked`trow0`tleft" }) -and (WaitFor 10 { (Loads) -gt $loads }) -and ((Tabs) -eq "1 0") -and ((Title) -eq "SKANPro video test - SKANPro")) "$(State); picked: $((Lines 'history-picked') -join '; ')"
+# (The page found is the one in front, loaded again: its title comes a
+# moment after the load starts, the address standing in for it until then.)
+Check "... and Enter opens the first page found in this tab" ((WaitFor 5 { Traced "`thistory-picked`trow0`tleft" }) -and (WaitFor 10 { (Loads) -gt $loads }) -and ((Tabs) -eq "1 0") -and (WaitFor 8 { (Title) -eq "SKANPro video test - SKANPro" })) "$(State); picked: $((Lines 'history-picked') -join '; ')"
 Check "... and the panel has gone" (PanelClosed) "panel: '$(Last 'panel')'"
 $opened = @(Lines "history-panel" | Where-Object { $_ -like "history-panel open*" }).Count
 Ctrl "H"
