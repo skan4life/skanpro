@@ -59,6 +59,7 @@ impl App {
     /// A new page began in the tab `id`: what was known of the one it left
     /// is set aside. Before anything forgets the page left.
     pub(super) fn page_left(&mut self, id: TabId) {
+        self.pages_kept.remove(&id);
         let Some((url, blocked)) = self.ui.as_ref().and_then(|ui| ui.host.shield(id)).and_then(|view| view.left()) else { return };
         if !is_web(&url) {
             return;
@@ -68,15 +69,28 @@ impl App {
     }
 
     /// The page in the tab `id` came back whole (page.js, `pageshow` with
-    /// `persisted`). Only a page of the address the tab is on, and only
-    /// what was known of a page at that address in this tab: a page that
-    /// says so without cause gets back what was known of itself, once.
-    pub(super) fn page_kept(&mut self, id: TabId, source: &str) {
+    /// `persisted`; `n` counts its returns, `again` is the word said a
+    /// second later). Only a page of the address the tab is on, only once
+    /// a page start, and only what was known of a page at that address in
+    /// this tab: a page that says so without cause gets back what was known
+    /// of itself, once.
+    pub(super) fn page_kept(&mut self, id: TabId, source: &str, n: u64, again: bool) {
         let Some(url) = self.tabs.get(id).map(|tab| tab.url.clone()) else { return };
+        let index = self.tabs.index_of(id).map_or(-1, |i| i as i64);
+        let heard = |what: &str| {
+            if trace::on() {
+                trace::note(&format!("kept-heard\t{index}\t{n}\t{}\t{what}", if again { "again" } else { "first" }));
+            }
+        };
         if !is_web(&url) || !same_page(source, &url) {
-            return;
+            return heard("elsewhere");
         }
-        let Some((blocked, video)) = self.left_pages.get_mut(&id).and_then(|pages| pages.take(&url)) else { return };
+        if self.pages_kept.contains(&id) {
+            return heard("taken");
+        }
+        let Some((blocked, video)) = self.left_pages.get_mut(&id).and_then(|pages| pages.take(&url)) else { return heard("nothing") };
+        heard("given");
+        self.pages_kept.insert(id);
         let count = self.ui.as_ref().and_then(|ui| ui.host.shield(id)).map(|view| view.kept(blocked));
         if let (Some(tab), Some(count)) = (self.tabs.get_mut(id), count) {
             tab.blocked = count;
@@ -85,7 +99,7 @@ impl App {
             self.video_page_back(id, video);
         }
         if trace::on() {
-            trace::note(&format!("page-kept\t{}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64), count.unwrap_or(blocked)));
+            trace::note(&format!("page-kept\t{index}\t{}", count.unwrap_or(blocked)));
         }
         self.sync();
     }

@@ -32,8 +32,16 @@
   addEventListener('hashchange', moved);
   // Back whole from the engine's back/forward cache (D-201): the page asks
   // its site for nothing and nothing here runs again, so the browser puts
-  // back what it knew of the page when it was left (D-096).
-  addEventListener('pageshow', function (e) { if (e.persisted) post({ t: 'kept' }); });
+  // back what it knew of the page when it was left (D-096). Said again a
+  // second later, in case the first word was lost while the page came
+  // back; the browser takes one word each time the page comes back.
+  var kept = 0;
+  addEventListener('pageshow', function (e) {
+    if (!e.persisted) return;
+    var n = ++kept;
+    post({ t: 'kept', n: n });
+    setTimeout(function () { if (kept === n) post({ t: 'kept', n: n, again: true }); }, 1000);
+  });
   // The icons the page names, for the new tab page's tile of its site: the
   // browser picks a big one among them (D-131). Said when the page is
   // parsed and again when it has loaded, for icons added by script.

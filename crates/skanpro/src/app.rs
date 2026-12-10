@@ -299,6 +299,9 @@ pub struct App {
     /// What each tab knew of the last pages it left, for a page that comes
     /// back whole from the engine's back/forward cache (D-096, `app/kept.rs`).
     left_pages: HashMap<TabId, kept::LeftPages<video::TabVideo>>,
+    /// Tabs whose page came back whole and has had back what was known of
+    /// it, until the tab's next page starts: one word of it is taken.
+    pages_kept: HashSet<TabId>,
     /// The last look at a page for its video, and its number.
     video_look: Option<video::Look>,
     video_number: u64,
@@ -612,6 +615,7 @@ impl App {
             video: Default::default(),
             tab_videos: HashMap::new(),
             left_pages: HashMap::new(),
+            pages_kept: HashSet::new(),
             video_look: None,
             video_number: 0,
             video_picked: None,
@@ -1472,6 +1476,7 @@ impl App {
         self.passwords_tab_gone(id);
         self.video_page_gone(id);
         self.left_pages.remove(&id);
+        self.pages_kept.remove(&id);
         // Its page's menu goes with it (the engine has let go of it).
         if self.menu.as_ref().and_then(|menu| menu.page_tab()) == Some(id) {
             self.close_panel();
@@ -2677,6 +2682,7 @@ impl App {
         match text("t").unwrap_or("") {
             // The pointer went down inside the page: it has the keyboard now.
             "focus" => {
+                trace::note("page-pressed");
                 self.passwords_page_pressed(id);
                 if self.tabs.active() == Some(id) {
                     if let Some(ui) = &mut self.ui {
@@ -2689,7 +2695,7 @@ impl App {
             // The page came back whole from the engine's back/forward cache
             // (page.js, D-201): what was known of it comes back with it
             // (D-096, `app/kept.rs`).
-            "kept" => self.page_kept(id, source),
+            "kept" => self.page_kept(id, source, message.get("n").and_then(Value::as_u64).unwrap_or(0), message.get("again").and_then(Value::as_bool).unwrap_or(false)),
             // A page's sign-in fields (keys.js): hints, checked there.
             "pw.here" | "pw.field" | "pw.move" | "pw.away" | "pw.user" | "pw.sent" | "pw.form" => self.on_password_message(id, source, &message),
             // The page in front has drawn itself after coming back into

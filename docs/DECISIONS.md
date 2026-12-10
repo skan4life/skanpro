@@ -3529,6 +3529,12 @@ tabs should be dragged to reorder and should have their sites' icons.
   aside for that address in that tab (the same page whatever follows a
   `#`), once: Shield's count, with anything kept out since it came back,
   and the video button. The trace says `page-kept <tab> <count>`.
+- page.js says it once more a second later, and the app takes one word a
+  page start: on Windows the first word did not bring anything back in
+  run 48458483490 (the page came back, its count did not), so every word
+  heard is traced (`kept-heard <tab> <n> first|again
+  given|taken|elsewhere|nothing`) and the smoke test also presses in the
+  page after it came back, to see that its other words still arrive.
 - A page that says `kept` without cause gets back what was known of itself
   in that tab, once, and nothing else.
 - A page that changed its own address before it was left (pushState:

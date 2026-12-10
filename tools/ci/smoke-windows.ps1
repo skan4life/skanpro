@@ -987,8 +987,14 @@ Go "$site2/bf-b.html"
 [void](WaitFor 15 { (Title) -like "Back and forward: B*" })
 Start-Sleep -Milliseconds 500
 $back = Part "back"; if ($back) { $c = Center $back; Click $c[0] $c[1] }
-Check "Back to a page the engine kept whole gives it back what Shield kept out of it (D-096)" (($keptOut -like "0 *") -and ($keptOut -ne "0 0") -and (WaitFor 5 { (Title) -like "Kept: shown (kept)*" }) -and (WaitFor 3 { (Last "page-kept") -eq $keptOut })) "kept out before: '$keptOut'; title '$(Title)'; page-kept: $((Lines 'page-kept') -join '; ')"
+Check "Back to a page the engine kept whole gives it back what Shield kept out of it (D-096)" (($keptOut -like "0 *") -and ($keptOut -ne "0 0") -and (WaitFor 5 { (Title) -like "Kept: shown (kept)*" }) -and (WaitFor 4 { (Last "page-kept") -eq $keptOut })) "kept out before: '$keptOut'; title '$(Title)'; page-kept: $((Lines 'page-kept') -join '; '); words heard: $((Lines 'kept-heard') -join '; ')"
 Check "... and the count stands beside the shield again" (WaitFor 3 { $b = Part "shield"; $b -and $b[2] -gt 32 }) "the shield's part of the top bar: $((Part 'shield') -join ' ')"
+# What page.js says from a page that came back whole must still reach the
+# browser: a press in it says so (the message "focus", trace page-pressed).
+Start-Sleep -Milliseconds 1500
+$pressed = @(Lines "page-pressed").Count
+Click 450 ((TopHeight) + 150)
+Check "... and what the page says still reaches the browser once it is back (a press in it)" (WaitFor 3 { @(Lines "page-pressed").Count -gt $pressed }) "presses heard: $(@(Lines 'page-pressed').Count), before $pressed; words heard: $((Lines 'kept-heard') -join '; ')"
 # A cookie box of a kind the consent engine knows, put in by the page's
 # script a moment after it loads: answered "accept all" for the person, as
 # he chose (D-143), and only the rule of that box brought into the page.
