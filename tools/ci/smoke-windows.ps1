@@ -3578,9 +3578,13 @@ Check "at the next start SKANPro looks by itself: the changed password, the new 
 Check "... with nothing put in front of the page" (@(Lines "pw-box").Count -eq 0) (FollowSaid)
 Check "... the sign-in taken out there goes here at a second look, seconds later" (WaitFor 25 { (Last "follow-look") -match "^$fakeBrowser added 0 updated 0 removed 1 waiting 0 " }) (FollowSaid)
 Check "... the link taken off the bar is no longer pinned, the new one is" (WaitFor 3 { (PinsKept) -like "*zoom.html*" -and (PinsKept) -like "*menu.html*" -and (PinsKept) -notlike "*login.html*" }) "pins.json: $(PinsKept)"
-Go "skanpro://passwords#import"
-Check "(the passwords page, its import sheet open)" (WaitFor 10 { (Title) -eq "$(Word 'passwords.title') - SKANPro" }) (State)
+# (Typed, an address of SKANPro's own is a page's name alone: the import
+# sheet is opened as its button opens it.)
+Go "skanpro://passwords"
+Check "(the passwords page)" (WaitFor 10 { (Title) -eq "$(Word 'passwords.title') - SKANPro" }) (State)
 Start-Sleep -Seconds 1
+[void](AskPage "*localhost/passwords*" "document.getElementById('pw-import').click()" $true)
+Start-Sleep -Milliseconds 700
 $seen = AskPage "*localhost/passwords*" "document.querySelectorAll('.pw-row').length + ' ' + document.querySelector('.pw-row .host').textContent + ' ' + document.getElementById('pw-follow').checked + ' ' + document.getElementById('pw-follow-from').value + ' ' + document.body.innerHTML.includes('$followA2')"
 Check "the passwords page lists the one sign-in, says what it follows, and shows no password" ($seen -eq "1 follow-a.example true $fakeBrowser/Default false") "the page: '$seen'"
 Shot "follow-2-page"
