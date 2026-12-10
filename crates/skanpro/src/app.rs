@@ -46,6 +46,7 @@ mod newtab;
 mod ownmenu;
 mod follow;
 mod passwords;
+mod pin_link;
 mod pins;
 mod updates;
 mod video;
@@ -310,6 +311,10 @@ pub struct App {
     pins: skanpro_core::pins::Pins,
     pins_save_at: Option<Instant>,
     pin_icons: pins::PinIcons,
+    /// A pin's press handed to the page in front (D-200), and how many
+    /// presses there have been, to tell their answers apart.
+    pin_link: Option<pin_link::PinLink>,
+    pin_presses: u64,
     /// A form the browser posts as a new tab's first page (D-091), until
     /// the tab's view is made.
     first_post: Option<(TabId, crate::web::Post)>,
@@ -560,6 +565,8 @@ impl App {
             pins,
             pins_save_at: None,
             pin_icons: HashMap::new(),
+            pin_link: None,
+            pin_presses: 0,
             first_post: None,
             geometry: None,
             scale: 1.0,
@@ -2414,6 +2421,7 @@ impl App {
                 }
                 self.mini.gone(id);
                 self.passwords_navigating(id);
+                self.pin_link_page_started(id);
                 // The new page comes at its site's size (D-090).
                 self.zoom_page(id, &url);
                 self.video_page_gone(id);
@@ -3477,6 +3485,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Passwords(news) => self.on_passwords_news(news),
             UserEvent::Video(news) => self.on_video(news),
             UserEvent::Lens(tab, step) => self.lens_step(tab, *step),
+            UserEvent::PinLink(tab, number, said) => self.pin_link_said(tab, number, said),
             UserEvent::Feedback(news) => self.on_feedback(*news),
             UserEvent::Extensions(news) => self.on_extensions(*news),
             UserEvent::Engine(number, answer) => self.on_engine(number, answer),
@@ -3800,6 +3809,13 @@ impl ApplicationHandler<UserEvent> for App {
         if let Some(at) = self.pins_save_at {
             if now >= at {
                 self.save_pins();
+            } else {
+                deadline = Some(deadline.map_or(at, |d| d.min(at)));
+            }
+        }
+        if let Some(at) = self.pin_link_due() {
+            if now >= at {
+                self.pin_link_overdue();
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }

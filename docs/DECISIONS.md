@@ -3443,3 +3443,69 @@ tabs should be dragged to reorder and should have their sites' icons.
   it could not go. Its old hop (a CSS animation of the svg's transform)
   and the CSS transition on its pupils are gone: they would fight the
   springs. Sleep, presses, the patch and the jokes come with it.
+## D-200 A pin of the site in front is opened through the page's own link to it (batch 2, the owner's "pins load slowly"; how, my call)
+
+- What was slow (RESEARCH 19.2): a pin always loaded its address, so
+  pressing the YouTube pin while on YouTube threw the page away and
+  loaded the whole site again (about 920 ms on the runner until the page
+  stands still), where the site's own link to the same page changes only
+  what differs (about 220 ms). Edge is no faster by address (837 ms);
+  the gain is in using the site's own way.
+- Now, when the tab in front shows a page of the same site (same scheme,
+  host and port; http or https; not loading, not asleep),
+  `assets/scripts/pin-link.js` looks in that page for a link a person
+  could press to exactly the pinned page: same origin, path and query, no
+  `#`, opening in the same tab, not a download, and showing on the page.
+  If there is one it is clicked (a plain left click, as the page would
+  get from the mouse) and the page does the rest. The page's answer:
+  - `followed`: the page let the click through, the engine loads the
+    link as from any click.
+  - `taken`: the page's own router took the click (YouTube, most new
+    sites). If the tab has not left the old page 3 s later, the app loads
+    the pin's address after all (trace `pin-link late`), so a press is
+    never lost; otherwise `pin-link shown`.
+  - `none` (no such link, a different site, any error, no answer): the
+    pin's address is loaded as before.
+- Only the pinned page's exact address is followed, never a link that
+  merely looks like it, so a pin always ends on what was pinned. Nothing
+  of the page reaches the app except one of the three words; the trace
+  says the word only, never an address.
+- No setting: it is only faster and ends in the same place.
+- Not on sites that fetch the whole next page from their server anyway
+  and swap it in (Turbo, Turbolinks, pjax; the page has `window.Turbo`,
+  a `turbo-frame` or `data-pjax`/`data-turbo-frame` links): GitHub's own
+  way to its repository page took about 750 ms until the page stood still
+  against about 430 for a load (run 48432825306), so there the address is
+  loaded as before (`none`).
+- Checked by the smoke tests on Linux and Windows on `tools/ci/www/spa.html`
+  (a page with its own router, counting its loads): the pin of the page in
+  front is taken by the router and the page does not load again; from a
+  page with no such link the pin loads its address as before.
+
+## D-201 Back and Forward show the page as it was left, from the engine's back/forward cache, as in Edge and Chrome (batch 2; my call)
+
+- WebView2 has Chromium's back/forward cache off: Back loads the page
+  again (the engine's reasons: `BrowsingInstanceNotSwapped` on the same
+  site, `BackForwardCacheDisabled` from another). Edge keeps the page left
+  behind whole and paused, and Back shows it at once (RESEARCH 19.2).
+- SKANPro now asks the engine for it on Windows:
+  `--enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2`
+  beside the switches it already gives (`BROWSER_ARGS`). At most 2 pages
+  are kept a tab (Chrome keeps 6), for 10 minutes at most (the engine's
+  own limit, 3 for pages that ask not to be stored); the engine lets them
+  go when the machine is short of memory, and keeps none that it cannot
+  restore safely (pages with unload handlers, open connections of some
+  kinds, and so on: its own rules, as in Chrome).
+- Measured on the runner (run 48432825306, SKANPro with and without it,
+  twice each, one after the other): Back on the same site 6-7 ms against
+  19-20 (Edge 9-10), from another site 87 against 182 ms by the script's
+  clock; loads forward not slower (warm rounds: load 741 and 716 ms
+  against 832 and 720, first paint 264 in both; GitHub six times 412
+  against 418); memory after the loads the same (664 and 668 MB against
+  725 and 617; Edge 888). A page restored so sends the app its start
+  and end within a millisecond and asks the site for nothing.
+- macOS (WKWebView) and Linux (WebKitGTK) keep pages so by themselves
+  already. No setting: it is faster and costs nothing measurable.
+- Checked by the Windows smoke test on www/bf-a.html and bf-b.html,
+  whose titles say "(kept)" when shown from the cache: Back and Forward
+  show the kept page, ask the site for nothing, and the app follows.

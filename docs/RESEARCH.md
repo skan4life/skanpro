@@ -2189,6 +2189,78 @@ video each at hd1080, a sample a minute.
   the attached worker runs only while the site is open and costs nothing
   after; nothing to do about it.
 
+### 19.2 How fast pages and pins come (batch 2, the owner's "pins load slowly", 2026-12-10)
+
+GitHub's Windows runner, `target=load` (`tools/ci/measure-load.ps1`,
+TESTING "Measuring how fast pages come"). Every browser from a fresh
+profile, navigations made through its DevTools port, the page's own
+Navigation Timing; "still" = no element added or removed for 500 ms.
+
+- Why a pin was slow: it always loaded its address, so the YouTube pin
+  pressed on YouTube threw the page away and loaded the whole site again.
+  Run 48429065906 at 4639503, ms until the page stands still, medians of
+  2: YouTube by address 919 (Edge 837), by the page's own link 220 (Edge
+  198); Wikipedia 363 against 189 (Edge 245 both ways, the link
+  `followed` as a plain click). GitHub answered `none`: the address
+  used, github.com/microsoft/WebView2Feedback, is a 404 page now (the
+  repository lives under MicrosoftEdge), with no link to it; every GitHub
+  number of these two runs is of GitHub's 404 page. This is D-200.
+- Run 48432825306 at bf3603a (the right GitHub address; SKANPro twice
+  with and twice without the back/forward cache, interleaved): YouTube
+  by address 1439 / 1084 ms in SKANPro (bare 880, Edge 900: see the
+  request filter below), by the link 177-192 in all. Wikipedia 360 / 276
+  against 217 / 221. GitHub's repository link from its issues page was
+  `taken` by GitHub's own Turbo, and was slower: about 750 ms until the
+  page stood still against about 430 by address, in every browser
+  (Turbo fetches the whole next page from GitHub and then swaps the
+  frame). So pin-link.js leaves sites that fetch whole pages anyway
+  (Turbo, Turbolinks, pjax) to a load, as before.
+- SKANPro is not slower than the engine alone or Edge once a site was
+  seen (run 48425831687 at d3c25dc, medians over 4 sites, rounds 2 and 3
+  = warm): load 908 / 638 ms against bare 871 / 700 and Edge 930 / 938.
+  vnexpress.net is faster with Shield: load 775 against 920 bare and
+  3676 Edge, 132 requests against 204. Round 1 (nothing cached): SKANPro
+  first paint 830 against 582 bare; SKANPro was the first browser of the
+  run each time (run 3 interleaves). After the cache is emptied: 943
+  against 876 bare, 928 Edge.
+- YouTube's first paint with a request filter: in some browser
+  instances about 1000 ms, in others about 230, the same within one
+  instance (six visits from another site each, first byte about 70 ms
+  in all, the same requests and bytes). Run 48425831687: SKANPro, filter
+  and parts slow, bare and Edge not. Run 48429065906: SKANPro 244 (Edge
+  310). Run 48432825306: the first SKANPro 924-1048 ms, the second
+  192-264; with the back/forward cache 188-376 bar one 1048; filter
+  (the engine alone asking the program about every request, the answer
+  always "go on") 1008-1200; bare 188-260 and Edge 212-344, never slow.
+  In the slow ones the first paint waits for DOM ready (about 930 ms);
+  the SKANPro trace shows the page committed at 77 ms and its first
+  request the app saw 555 ms later (276 in a fast one). The cause is
+  asking the program about requests at all, not Shield; why it holds
+  some instances and not others is not known yet (the measurement now
+  notes long tasks, a service worker in the way and the requests that
+  held the first paint).
+- Back: WebView2 never keeps a page in the back/forward cache. Its
+  reasons: `BrowsingInstanceNotSwapped` on the same site,
+  `BackForwardCacheDisabled` from another site (both in the engine
+  alone, with or without a filter, and in SKANPro). Back reloads the page:
+  13 to 21 ms for a small local page, 78 ms for one from another site.
+  Edge 158 keeps it: Back in 7 to 9 ms, 28 ms from another site.
+- With `--enable-features=BackForwardCache` (run 48429065906,
+  `skanpro+x`), SKANPro keeps pages too: Back 5 ms on the same site,
+  16 ms from GitHub (against 78), the page's `pageshow` with
+  `persisted`. SKANPro's own state follows: the engine sends the
+  navigation's start, load start and load end within 1 ms and no request
+  for the document. Chromium's own limits apply as in Chrome: 6 pages
+  (`BackForwardCacheSize` `cache_size`), 10 minutes, no-store pages 3.
+- In that run `skanpro+x` looked 40 to 50 ms slower on forward loads
+  (GitHub six times: first paint 414 against 358; YouTube 292 against
+  244), one browser after the other on a busy runner. Run 48432825306
+  interleaved them with `BackForwardCacheSize:cache_size/2`: no cost
+  forward (warm rounds: load 741 and 716 ms against 832 and 720, first
+  paint 264 in both; GitHub six times 412 against 418), Back on the same
+  site 6-7 ms against 19-20 (Edge 9-10), from GitHub 87 against 182 by
+  the script's clock; memory after the loads 664 and 668 MB against 725
+  and 617 (Edge 888), four renderers against two. Shipped as D-201.
 ## 20. The eyes' faces and every living logo: what they cost (D-150 to D-152, 2026-12-09, eyes thread)
 
 ### 20.1 Reading a mood from what is typed, in Rust

@@ -112,6 +112,9 @@ pub enum UserEvent {
     Video(video::News),
     /// A search with Google Lens from a tab's page went a step further (D-089).
     Lens(TabId, Box<lens::Step>),
+    /// What a tab's page did with a pin's press handed to it (D-200,
+    /// `app/pin_link.rs`): the press's number and the script's answer.
+    PinLink(TabId, u64, Option<String>),
     /// The feedback corner: a picture made ready, or the form sent (D-190).
     Feedback(Box<feedback::News>),
 }

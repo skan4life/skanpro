@@ -444,8 +444,10 @@ Everywhere:
    on Ctrl+H, downloads panel on Ctrl+J, the switch on videos), the
    feedback corner's D-190 to D-192, the eyes' D-150 to D-153, one's own
    extensions (D-180) and following another browser at every start
-   (D-113). Still to come from batch 2: the dock and pins, pinned sites
-   opening faster (who has which numbers:
+   (D-113), and the pins-speed thread's D-200 (a pin of the site in front
+   through the page's own link) and D-201 (Back and Forward from the
+   engine's back/forward cache). Still to come from batch 2: the dock and
+   pins (who has which numbers:
    `/mnt/project-files/plans/2026-12-09-batch-2.md`). Before it ships:
    the version bump, then one Windows run of the whole.
 Worth doing when there is a reason: telling Microsoft about the views
@@ -468,6 +470,23 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-10 (thread "Mở lối tắt đã ghim và trang nhanh hơn", batch 2; branch `claude/project-thread-7pn30v`)
+- The owner: pinned shortcuts load slowly and lag; invent ways for pins,
+  sites and videos to open as fast as can be, only what is better and
+  harms nothing. Measured first (RESEARCH 19.2, `target=load`,
+  `tools/ci/measure-load.ps1`): SKANPro loads sites as fast as the engine
+  alone and Edge; a pin was slow because it always loaded its address,
+  so the YouTube pin on YouTube loaded the whole site again (1439 ms
+  until the page stood still, against 177 by the page's own link).
+- D-200: a pin of the site in front presses the page's own link to the
+  pinned page (`assets/scripts/pin-link.js`, `app/pin_link.rs`); not on
+  Turbo/pjax sites (GitHub), where that measured slower.
+- D-201: Back and Forward from the engine's back/forward cache (WebView2
+  has it off; Edge on): Back 6-7 ms against 20, nothing slower, no more
+  memory.
+- Smoke: Linux 103/103; Windows run 48438158199 503/503 with the D-200
+  and D-201 checks.
+
 ### 2026-12-10 (dock and pins thread, "Sửa lỗi thanh dock và ghim": branch `claude/project-thread-6zj7ga`)
 - The owner (2026-12-09 23:40 Berlin): a tab dragged back and forth two
   or three times in the dock stopped bouncing and stuck to the pointer;

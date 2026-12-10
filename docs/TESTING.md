@@ -1019,6 +1019,26 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   the engine as it is (AV1 where the engine plays it); `parts` and
   `skanpro` carry the page script, so they show D-084.
 
+## Measuring how fast pages come (RESEARCH 19.2)
+
+- `target=load` (`tools/ci/measure-load.ps1`, PowerShell 7, about 20
+  minutes): SKANPro built from the dispatched commit beside the engine
+  alone (`bare`, with or without asking the program about every request:
+  `filter`, `pagefilter`, `parts`) and Edge, each from a fresh profile and
+  its own DevTools port. Back and the back/forward cache (with the
+  engine's reasons when it is not used), every site of `-Sites` in four
+  rounds (first visit, twice warm, after the cache is emptied), YouTube
+  and GitHub six times each from another site, and a pinned page of the
+  site in front by its address beside the page's own link (D-200).
+  Memory of each browser's processes once the visits are done.
+- Inputs: `browsers` (a comma list; a name may repeat, so `skanpro,
+  skanpro+x,skanpro,skanpro+x` interleaves two setups on the same
+  machine), `extra` (engine switches for the names that end in `+x`, e.g.
+  `--enable-features=BackForwardCache`).
+- Results on `dist-load--<branch>`: `load.log` (tables at its end),
+  `load.csv` (a row per load), SKANPro's trace. Numbers to compare are
+  medians; a single load on the runner varies by 100 ms and more.
+
 ## SKANPro's own menus and Google Lens (D-089)
 - Unit tests: `menus` (what each menu holds, a page's menu with SKANPro's
   lines first, the mini player line standing for the engine's "Picture

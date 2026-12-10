@@ -1956,6 +1956,53 @@ ClickPage
 Ctrl "D"
 Check "... and with none left, nothing stands beside the address bar" ((WaitFor 3 { (Last "pin") -eq "removed 0 0" }) -and (WaitFor 3 { -not (PinsOut) })) (PinsSaid)
 
+# A pin of the site in front goes through the page's own link to it
+# (D-200): www/spa.html changes pages itself, as YouTube does, and its
+# title counts the times its document was loaded. The app says "pin-link
+# taken" (the page took the click), "followed" (a plain link: the engine
+# goes there) or "none" (no such link: the address is loaded as before),
+# then "shown" or "late" (the page did not move: loaded after all); never
+# an address.
+function PressPin0 {
+    $gap = Gap; Hover $gap[0] $gap[1]
+    [void](WaitFor 3 { PinsOut })
+    $chip = Part "pin0"
+    if ($chip) { $c = Center $chip; Click $c[0] $c[1] }
+}
+Visit "$site/spa.html"
+ClickPage
+Ctrl "D"
+[void](WaitFor 3 { (Last "pin") -eq "added 0 1" })
+Visit "$site/spa.html?p=two"
+$spaLoads = if ((Title) -match 'loads ([0-9]+)') { $Matches[1] } else { "?" }
+$loads = Loads
+PressPin0
+Check "a pin of the site in front presses the page's own link to it (D-200)" (WaitFor 5 { (Last "pin-link") -eq "taken" }) (PinsSaid)
+Check "... and the site shows the pinned page without loading its document again" ((WaitFor 5 { (Title) -like "SPA: home (loads $spaLoads)*" }) -and ((Loads) -eq $loads)) "title '$(Title)', pages loaded since: $((Loads) - $loads) | $(PinsSaid)"
+Check "... nor does the app load it after all" ((WaitFor 5 { (Last "pin-link") -eq "shown" }) -and ((Loads) -eq $loads)) "the app: $((Lines 'pin-link') -join '; '); pages loaded since: $((Loads) - $loads)"
+Visit "$site/bf-b.html"
+PressPin0
+Check "a pin of the site in front whose page has no link to it loads its address, as before" ((WaitFor 5 { (Last "pin-link") -eq "none" }) -and (WaitFor 10 { (Last "load-finished") -like "*/spa.html" })) "the app: $((Lines 'pin-link') -join '; ') | $(PinsSaid)"
+ClickPage
+Ctrl "D"
+[void](WaitFor 3 { (Last "pin") -eq "removed 0 0" })
+
+# ----- Back and Forward from the engine's back/forward cache (D-201) -----
+# The engine keeps the page left behind, whole and paused, as Edge and
+# Chrome do; Back and Forward show it again without asking the site.
+# www\bf-a.html and bf-b.html say "(kept)" in their titles when shown so.
+function DocsOf($like) { @(Lines "doc-request" | Where-Object { $_ -like $like }).Count }
+function PressTop($name) { $part = Part $name; if ($part) { $c = Center $part; Click $c[0] $c[1] } }
+Visit "$site/bf-a.html"
+Visit "$site/bf-b.html"
+$docsA = DocsOf "*/bf-a.html"; $docsB = DocsOf "*/bf-b.html"
+PressTop "back"
+Check "Back shows the page before as it was left, kept by the engine (D-201)" (WaitFor 5 { (Title) -like "Back and forward: A (kept)*" }) "title '$(Title)'"
+Check "... without asking the site for it again, and the app follows it there" (((DocsOf "*/bf-a.html") -eq $docsA) -and (WaitFor 3 { (Last "load-finished") -like "*/bf-a.html" })) "documents asked for since: $((DocsOf '*/bf-a.html') - $docsA); last page loaded: $(Last 'load-finished')"
+[void](WaitFor 3 { Part "forward" })
+PressTop "forward"
+Check "... and Forward the page after, kept the same way" ((WaitFor 5 { (Title) -like "Back and forward: B (kept)*" }) -and ((DocsOf "*/bf-b.html") -eq $docsB)) "title '$(Title)', documents asked for since: $((DocsOf '*/bf-b.html') - $docsB)"
+
 # ----- tabs dragged in the dock (D-162) -----
 # The owner (2026-12-09): after two or three drags back and forth a tab
 # no longer bounced and stayed stuck to the pointer. A tab picked up rises
