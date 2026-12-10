@@ -45,6 +45,7 @@ mod flyouts;
 mod newtab;
 mod ownmenu;
 mod follow;
+mod kept;
 mod passwords;
 mod pin_link;
 mod pins;
@@ -295,6 +296,9 @@ pub struct App {
     video: crate::video::Jobs,
     /// What each tab's page showed of its video.
     tab_videos: HashMap<TabId, video::TabVideo>,
+    /// What each tab knew of the last pages it left, for a page that comes
+    /// back whole from the engine's back/forward cache (D-096, `app/kept.rs`).
+    left_pages: HashMap<TabId, kept::LeftPages<video::TabVideo>>,
     /// The last look at a page for its video, and its number.
     video_look: Option<video::Look>,
     video_number: u64,
@@ -607,6 +611,7 @@ impl App {
             passwords: Default::default(),
             video: Default::default(),
             tab_videos: HashMap::new(),
+            left_pages: HashMap::new(),
             video_look: None,
             video_number: 0,
             video_picked: None,
@@ -1466,6 +1471,7 @@ impl App {
         self.mini.gone(id);
         self.passwords_tab_gone(id);
         self.video_page_gone(id);
+        self.left_pages.remove(&id);
         // Its page's menu goes with it (the engine has let go of it).
         if self.menu.as_ref().and_then(|menu| menu.page_tab()) == Some(id) {
             self.close_panel();
@@ -2419,6 +2425,9 @@ impl App {
                     // was ready.
                     trace::note(&format!("shield-waited\t{:.1}", waited.as_secs_f64() * 1000.0));
                 }
+                // What was known of the page left is set aside first: it
+                // may come back whole (D-096).
+                self.page_left(id);
                 self.mini.gone(id);
                 self.passwords_navigating(id);
                 self.pin_link_page_started(id);
@@ -2677,6 +2686,10 @@ impl App {
                 }
             }
             "url" => self.refresh(id),
+            // The page came back whole from the engine's back/forward cache
+            // (page.js, D-201): what was known of it comes back with it
+            // (D-096, `app/kept.rs`).
+            "kept" => self.page_kept(id, source),
             // A page's sign-in fields (keys.js): hints, checked there.
             "pw.here" | "pw.field" | "pw.move" | "pw.away" | "pw.user" | "pw.sent" | "pw.form" => self.on_password_message(id, source, &message),
             // The page in front has drawn itself after coming back into

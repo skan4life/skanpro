@@ -3443,6 +3443,7 @@ tabs should be dragged to reorder and should have their sites' icons.
   it could not go. Its old hop (a CSS animation of the svg's transform)
   and the CSS transition on its pupils are gone: they would fight the
   springs. Sleep, presses, the patch and the jokes come with it.
+
 ## D-200 A pin of the site in front is opened through the page's own link to it (batch 2, the owner's "pins load slowly"; how, my call)
 
 - What was slow (RESEARCH 19.2): a pin always loaded its address, so
@@ -3509,3 +3510,33 @@ tabs should be dragged to reorder and should have their sites' icons.
 - Checked by the Windows smoke test on www/bf-a.html and bf-b.html,
   whose titles say "(kept)" when shown from the cache: Back and Forward
   show the kept page, ask the site for nothing, and the app follows.
+
+## D-096 A page that comes back whole from the back/forward cache gets back what the app knew of it (my call; found merging D-201)
+
+- Since D-201 a page that Back or Forward goes to may come back whole
+  from the engine's cache. The engine still tells the app that a page
+  started and ended (within 2 ms, the trace of Windows run 48450790003),
+  so the app started it afresh and forgot what it knew of it: what Shield
+  had kept out of it (the count beside the shield went on Back) and the
+  video it plays (the top bar's video button went, D-120). Such a page
+  asks its site for nothing and its scripts do not start again, so
+  nothing would ever tell the app again.
+- Now, when a new page starts in a tab, what the app knew of the page left
+  is set aside: its address as it was loaded, Shield's count, the videos
+  seen. At most 4 pages a tab (the engine keeps 2, D-201). page.js tells
+  the app when the page in front came back whole (`pageshow` with
+  `persisted`, the message `kept`), and the app gives back what it set
+  aside for that address in that tab (the same page whatever follows a
+  `#`), once: Shield's count, with anything kept out since it came back,
+  and the video button. The trace says `page-kept <tab> <count>`.
+- A page that says `kept` without cause gets back what was known of itself
+  in that tab, once, and nothing else.
+- A page that changed its own address before it was left (pushState:
+  YouTube) is set aside under the address it was loaded at, so it comes
+  back without it, as it did before this.
+- Checked by unit tests (the Shield view's memory, the pages set aside),
+  the Linux smoke test (WebKitGTK keeps such pages by itself:
+  `page-kept 0 0`, that engine shows no request to keep out) and the
+  Windows smoke test's Shield part (www/bf-kept.html loads a picture the
+  filters keep out: after Back its count comes back and stands beside the
+  shield).

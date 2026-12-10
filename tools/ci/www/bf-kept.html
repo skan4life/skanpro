@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Kept: shown</title>
+<body style="font: 16px sans-serif; margin: 40px">
+<h1>Kept</h1>
+<p>The picture below is one that Shield keeps out (tools/ci/shield-user.txt).
+When this page comes back whole from the engine's back/forward cache
+(D-201) its title says "(kept)", and the browser must give it back what
+it knew of it: the count of what was kept out (D-096).</p>
+<img src="shield-blocked.png" alt="" width="16" height="16">
+<p><a href="bf-b.html">B</a></p>
+<script>
+  addEventListener('pageshow', function (e) {
+    document.title = 'Kept: shown' + (e.persisted ? ' (kept)' : '');
+  });
+</script>

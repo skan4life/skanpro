@@ -73,6 +73,25 @@ impl App {
         }
     }
 
+    /// A new page in the tab: what the page left showed of its video, for
+    /// when it comes back whole (D-096).
+    pub(super) fn video_page_left(&mut self, id: TabId) -> Option<TabVideo> {
+        self.tab_videos.remove(&id)
+    }
+
+    /// The page left came back whole from the engine's back/forward cache
+    /// (D-201): it fetches nothing again and says nothing again, so what it
+    /// showed of its video when it was left is the tab's again, before
+    /// anything seen since it came back.
+    pub(super) fn video_page_back(&mut self, id: TabId, before: TabVideo) {
+        let since = self.tab_videos.remove(&id).unwrap_or_default();
+        let mut sightings = before.sightings;
+        sightings.extend(since.sightings);
+        let over = sightings.len().saturating_sub(MAX_SIGHTINGS);
+        sightings.drain(..over);
+        self.tab_videos.insert(id, TabVideo { sightings, shown: before.shown || since.shown });
+    }
+
     /// A new page in the tab: what the last one showed goes.
     pub(super) fn video_page_gone(&mut self, id: TabId) {
         self.tab_videos.remove(&id);

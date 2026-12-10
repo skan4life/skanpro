@@ -974,6 +974,21 @@ Check "nothing was let go before the engine had confirmed its script" (-not (Tra
 Say "note: the engine confirmed scripts after (ms): $((Lines 'shield-script-ready') -join ', '); what waited for that: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 Say "note: scripts sent after a page: $((Lines 'shield-script-late') -join '; ')"
 Say "note: what workers asked for: $((Lines 'worker-request') -join '; ')"
+# A page the engine keeps whole on the way back (D-201) asks its site for
+# nothing, so Shield has nothing to keep out of it again: what it kept out
+# before comes back with the page, and the count stays by the shield
+# (D-096). www\bf-kept.html loads one picture that the filters keep out.
+$before = @(Lines "blocked").Count
+Go "$site2/bf-kept.html"
+[void](WaitFor 15 { (Title) -eq "Kept: shown - SKANPro" })
+[void](WaitFor 5 { @(Lines "blocked").Count -gt $before })
+$keptOut = Last "blocked"
+Go "$site2/bf-b.html"
+[void](WaitFor 15 { (Title) -like "Back and forward: B*" })
+Start-Sleep -Milliseconds 500
+$back = Part "back"; if ($back) { $c = Center $back; Click $c[0] $c[1] }
+Check "Back to a page the engine kept whole gives it back what Shield kept out of it (D-096)" (($keptOut -like "0 *") -and ($keptOut -ne "0 0") -and (WaitFor 5 { (Title) -like "Kept: shown (kept)*" }) -and (WaitFor 3 { (Last "page-kept") -eq $keptOut })) "kept out before: '$keptOut'; title '$(Title)'; page-kept: $((Lines 'page-kept') -join '; ')"
+Check "... and the count stands beside the shield again" (WaitFor 3 { $b = Part "shield"; $b -and $b[2] -gt 32 }) "the shield's part of the top bar: $((Part 'shield') -join ' ')"
 # A cookie box of a kind the consent engine knows, put in by the page's
 # script a moment after it loads: answered "accept all" for the person, as
 # he chose (D-143), and only the rule of that box brought into the page.
@@ -3886,7 +3901,7 @@ $script:folder = $data
 
 # ===== 11b. Bringing in another browser at every start (D-113) =====
 # As Edge's "import browser data at every start": switched on in settings
-# (the part "Nhập dữ liệu"), SKANPro brings in what another browser on
+# (its part "Import data", settings.import), SKANPro brings in what another browser on
 # this computer has (its sign-ins, its history, the links on its bookmarks
 # bar as pinned shortcuts) and looks again at every start and every half
 # hour. It never asks by itself (the owner: no nagging). The runner has no

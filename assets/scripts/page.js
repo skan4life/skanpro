@@ -30,6 +30,10 @@
   });
   addEventListener('popstate', moved);
   addEventListener('hashchange', moved);
+  // Back whole from the engine's back/forward cache (D-201): the page asks
+  // its site for nothing and nothing here runs again, so the browser puts
+  // back what it knew of the page when it was left (D-096).
+  addEventListener('pageshow', function (e) { if (e.persisted) post({ t: 'kept' }); });
   // The icons the page names, for the new tab page's tile of its site: the
   // browser picks a big one among them (D-131). Said when the page is
   // parsed and again when it has loaded, for icons added by script.

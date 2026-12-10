@@ -305,6 +305,11 @@ pub struct ViewShield<Id> {
     /// The document shown was looked at for cookie boxes of one site
     /// (`Some(false)`), or got the engine that answers them (`Some(true)`).
     consent: Cell<Option<bool>>,
+    /// The document shown before this one and what was kept out of it,
+    /// until the app takes it (D-096): a page the engine kept whole
+    /// (D-201) comes back without a request, so its count must come back
+    /// from here.
+    left: RefCell<Option<(String, u32)>>,
 }
 
 impl<Id> Default for ViewShield<Id> {
@@ -317,6 +322,7 @@ impl<Id> Default for ViewShield<Id> {
             generation: Cell::new(0),
             clock: Cell::new(0),
             consent: Cell::new(None),
+            left: RefCell::new(None),
         }
     }
 }
@@ -324,9 +330,24 @@ impl<Id> Default for ViewShield<Id> {
 impl<Id> ViewShield<Id> {
     /// The view shows a new document.
     pub fn committed(&self, url: &str) {
-        *self.document.borrow_mut() = Document { url: url.to_string(), host: web_host(url).unwrap_or_default() };
-        self.blocked.set(0);
+        let before = std::mem::replace(&mut *self.document.borrow_mut(), Document { url: url.to_string(), host: web_host(url).unwrap_or_default() });
+        *self.left.borrow_mut() = Some((before.url, self.blocked.replace(0)));
         self.consent.set(None);
+    }
+
+    /// The document shown before the one now, and how many requests were
+    /// kept out of it; once.
+    pub fn left(&self) -> Option<(String, u32)> {
+        self.left.borrow_mut().take()
+    }
+
+    /// The document shown came back whole from the engine's back/forward
+    /// cache (D-201): `count` were kept out of it before it was left. The
+    /// count now, with anything kept out since it came back.
+    pub fn kept(&self, count: u32) -> u32 {
+        let now = self.blocked.get().saturating_add(count);
+        self.blocked.set(now);
+        now
     }
 
     /// Something was just blocked: should the app be told? Once per look
@@ -943,6 +964,14 @@ mod tests {
         view.committed("https://news.example/other");
         assert_eq!(view.blocked(), 0);
         assert_eq!(runtime.total(), 2);
+        // The one left behind is remembered with its count, once (D-096).
+        assert_eq!(view.left(), Some(("https://news.example/story".to_string(), 2)));
+        assert_eq!(view.left(), None);
+        // Back whole from the engine's cache, it has its count again, with
+        // what was kept out since it came back; the total does not move.
+        assert_eq!(runtime.request(&view, "https://ads.example/a.js", Kind::Script), Verdict::Block);
+        assert_eq!(view.kept(2), 3);
+        assert_eq!((view.blocked(), runtime.total()), (3, 3));
         // The browser's own pages are left alone.
         view.committed("skanpro://localhost/settings");
         assert_eq!(runtime.request(&view, "https://ads.example/a.js", Kind::Script), Verdict::Allow);

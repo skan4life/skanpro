@@ -459,6 +459,19 @@ check "a pin whose page has no link to it loads its address, as before" 10 bash 
 over_page; xdotool key ctrl+d
 check "(unpinned)" 3 grep -qsP '\tpin\tremoved\t0\t0$' "$TRACE"
 
+# A page the engine kept whole on the way back (D-201; WebKitGTK keeps
+# such pages by itself) asks its site for nothing and runs nothing again:
+# page.js says so, and what the app knew of the page comes back with it
+# (D-096). Here that is a count of nothing: this engine shows us no
+# request to keep out, the Windows smoke test checks the count.
+go "$SITE2/bf-kept.html"
+check "(a page to come back to)" 10 title_begins "Kept: shown - "
+go "$SITE2/bf-b.html"
+check "(the next page)" 10 title_begins "Back and forward: B"
+sleep 0.5; read -r bx by < <(part back); click "$bx" "$by"
+check "Back shows the page before as it was left, kept by the engine" 10 title_begins "Kept: shown (kept)"
+check "... and the app gives it back what it knew of it" 5 grep -qsP '\tpage-kept\t0\t0$' "$TRACE"
+
 # The feedback corner (D-190): Alt+Shift+I over a page opens it in a tab;
 # what is typed goes into its box, Ctrl+Enter sends it to serve.py's
 # stand-in for the relay, which says what it held. (This engine gives no

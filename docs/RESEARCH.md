@@ -2261,6 +2261,15 @@ Navigation Timing; "still" = no element added or removed for 500 ms.
   site 6-7 ms against 19-20 (Edge 9-10), from GitHub 87 against 182 by
   the script's clock; memory after the loads 664 and 668 MB against 725
   and 617 (Edge 888), four renderers against two. Shipped as D-201.
+- What that costs the app's own state (found merging D-201, Windows run
+  48450790003 at be4d6f6, its trace): on Back to a kept page the app hears
+  `load-started` and `load-finished` 1.4 ms apart and no `doc-request`, so
+  it starts the page afresh: Shield's count for it goes to 0 and its
+  video sightings (D-120) are dropped, and nothing the page did while it
+  loaded happens again (no request, no `loadedmetadata`, page.js's own
+  once-only messages stay said). Only `pageshow` with `persisted` comes,
+  in the page. D-096 sets the page left aside and gives it back on that.
+
 ## 20. The eyes' faces and every living logo: what they cost (D-150 to D-152, 2026-12-09, eyes thread)
 
 ### 20.1 Reading a mood from what is typed, in Rust
