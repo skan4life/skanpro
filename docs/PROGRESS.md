@@ -440,8 +440,10 @@ Everywhere:
    YouTube's player made cheap (aa4fee3, the long-use thread: 71 ms ->
    8 ms of the page's main thread in 30 s, RESEARCH 19.1) and the YouTube
    measurement's `-Browsers`, page profile and look after leaving the
-   site. Before it ships: the version bump, then one Windows run of the
-   whole.
+   site. Waiting to come in from the threads of batch 2: the flyouts
+   thread's D-170 to D-173 (history panel on Ctrl+H, downloads panel on
+   Ctrl+J, the switch on videos), on `claude/project-thread-7m0is3`.
+   Before it ships: the version bump, then one Windows run of the whole.
 Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
@@ -462,6 +464,50 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-09 (thread "Mở tải xuống dạng bảng nhỏ kế bên": flyouts and the switch on videos; branch `claude/project-thread-7m0is3`)
+- His ask (batch 2, 23:40 Berlin): Ctrl+J small beside the toolbar like
+  Edge, not a new tab, and the same wherever it can be; flyouts that go
+  away on a press elsewhere, no X. And a beautiful switch for the video
+  shrinking when he leaves its tab, in the controls under the video (his
+  picture: YouTube's row of buttons), that remembers his choice.
+- D-170: Ctrl+H (and the menu's History line) opens a history panel under
+  the menu button: search box with the keyboard (marks optional: "viet
+  nam" finds "Việt Nam", also on the history page), the pages by local
+  day with icons, open in this tab, or behind with the middle button or
+  Ctrl, remove with the x on hover, Up/Down/Enter/Escape, and "Open the
+  History page" at the foot. D-171: Ctrl+J opens the downloads panel the
+  button already had; it scrolls past six rows. Both close on a press
+  elsewhere, Escape, a tab change or the window losing focus, and give the
+  keyboard back to the page. Where the dock does not float the keys open
+  the pages as before.
+- D-172: the switch for `mini_on_tab_switch` on videos: in YouTube's row
+  before the settings wheel, elsewhere a glass button above the mini
+  player's button; SKANPro's own switch look (accent track, springing
+  knob with the mini player's picture, stretches under the finger), words
+  above it on hover. Kept in settings.json; every page and the settings
+  page follow; "Mini player button on videos" turns both off (its dot
+  says so). D-173: the message carries a per-start key, sent through the
+  engine's own function taken before the page's scripts; refused without
+  it, from another tab or from a page of ours.
+- Checks: `cargo test --workspace` (all pass), clippy on Linux, for
+  `x86_64-pc-windows-gnu` and `check-macos.sh clippy` (no warnings);
+  mini-e2e 114 of 114 (new: the switch above the mini button, the press
+  stays out of the page, a sniffing function in the engine's place never
+  sees the key, a made-up press does nothing, YouTube's row: placed
+  before the wheel, 48 px, YouTube's own click listener does not hear it,
+  back after the page removes it, gone when the setting is off; pictures
+  in `target/mini-e2e/`); skanpro-ui snapshots of the history panel
+  (light, dark, hover, search, scrolled) and the scrolled downloads panel.
+  pages-e2e: 2 checks of the new tab page's eyes ("open again", "the
+  pointer wakes them", -184.9 px) fail here at 1d93f67 already, untouched
+  by this thread.
+- Windows smoke: the Ctrl+J and Ctrl+H section rewritten for the panels
+  (opens, keyboard, Escape, a press on the page, typing narrows, Enter
+  opens the first, the foot line opens the page; shots 26d to 26f), and
+  the switch on the test's own video page (turns on, leaving the tab puts
+  the playing video up by itself, back with its tab, off again, a
+  message without the key refused; shots 21f to 21h).
+
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
 - Merged into this branch, with every check run on the whole: the new tab
   page (ojcs07 to 530d037: D-130..D-133), saved passwords (dq1v44 to

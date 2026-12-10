@@ -2949,3 +2949,103 @@ tabs should be dragged to reorder and should have their sites' icons.
   it the box stays. The Windows smoke test does the same in SKANPro, and
   checks that with the switch off the box stays. Windows only for now (the
   frames of a page are not reachable in wry on Linux and macOS).
+
+## D-170 Ctrl+H and the menu's History line open a small history panel beside the top bar, not a tab (owner's ask, 2026-12-09 batch 2; how, my call)
+
+- His words: Ctrl+J opened a new tab and he wants it "nhỏ kế bên giống
+  edge" (small, beside, like Edge's flyout), "kể cả mấy cái nào được thì
+  làm vậy", and it must go away by itself on a press elsewhere, no X.
+  Edge does this for downloads (Ctrl+J, since 2021) and for history
+  (Ctrl+H, the history hub); RESEARCH 22.1.
+- Drawn natively like the downloads panel (D-073) and SKANFkinAD's
+  (D-102), in the window over the page, not a web view: it opens in the
+  frame the key was pressed in, costs no process, and has the shell's own
+  pop and squeeze. Only one panel is open at a time.
+- What it holds: a search box (focused, so typing goes straight in), the
+  pages of the history grouped by day (today, yesterday, weekday names for
+  the last week, then dates) with the site's icon or its letter on the
+  site's tint, the title, the site and the time; up to 80 rows, scrolled
+  with the wheel; the last line "Open the History page" opens the full
+  page in a tab. A row opens its page in this tab and closes the panel;
+  with the middle button or Ctrl it opens behind and the panel stays (as
+  a link would, D-062). Hovering a row turns its time into an x that
+  removes it (also from the history page if it is open). Up and Down walk
+  the rows, Enter opens the one marked or the first found, Escape empties
+  the box, then closes.
+- Search ignores Vietnamese marks and case (`history::fold`):
+  "viet nam" finds "Việt Nam". The page's own search gets the same.
+- Days are the computer's local days: the system's offset from UTC
+  (`platform::utc_offset`, GetLocalTime against GetSystemTime on Windows,
+  `localtime_r` elsewhere) with `skanpro_core::clock`, no time zone
+  tables shipped.
+- It goes away on a press anywhere outside it, on Escape, on a tab
+  change and when the window loses focus; the keyboard goes back to the
+  page (the panel took it, so that a press in the page takes it back and
+  so closes it). Where the dock does not float (macOS, Linux today) there
+  is no panel window: the key opens the page in a tab as before.
+
+## D-171 Ctrl+J opens the downloads panel; the panel scrolls past six rows
+
+- Ctrl+J and the menu's Downloads line open the panel the downloads
+  button already had (D-073), the button showing from then on, with the
+  keyboard (Escape closes it). Before, they opened the downloads page in a
+  tab, as Chrome does.
+- The panel showed the five newest downloads and left the rest to the
+  page; it now shows six at a time and scrolls the others (up to 50), with
+  a thin bar while scrolled, and its height stays put while it is open.
+
+## D-172 A switch on the video for "pop out when you switch tabs" (owner's ask, 2026-12-09 batch 2)
+
+- His words: a switch for the video shrinking when he leaves the tab,
+  "thiết kế ui sao cho đẹp", in the controls under each video (his
+  picture: YouTube's row of buttons) "hoặc chỗ nào tương tự", and it must
+  remember the last choice. The setting existed (`mini_on_tab_switch`,
+  off since D-071); now it can be flipped where the video is.
+- On YouTube the switch goes into the player's own row
+  (`#movie_player .ytp-settings-button`'s parent), right before the
+  settings wheel, as tall as YouTube's buttons and in their flow. It is
+  SKANPro's switch, as on its own pages: a track that turns the accent
+  colour when on, a knob with the mini player's picture that springs
+  across and stretches under the finger; words above it while the pointer
+  is on it, and for a moment after a press: "Tự thu nhỏ khi chuyển thẻ ·
+  Bật/Tắt". Put back at the next pointer move if YouTube rebuilds its row.
+- Elsewhere (no row of buttons that can be known): a glass button above
+  the mini player's button at the video's right edge (D-071), with the
+  same switch inside; its words open on hover. The mini player's button
+  keeps its place at the middle, the download button (D-120) stays under
+  it.
+- The switch shows where the mini player's button does: the setting
+  "Mini player button on videos" (D-100) turns both off; its info dot now
+  says so, and the row of the setting itself has a hint where the switch
+  is. A press changes the setting for every video at once and is kept
+  (settings.json), every open page's switch follows, and so does the
+  settings page.
+- A press inside the player must not reach it: YouTube plays and pauses
+  on a press anywhere in its player. The switch stops its own pointer,
+  mouse, click and Space/Enter events.
+- Found on the way: the glass buttons' words had a line of 1 inside a box
+  that cuts what stands outside it, so a Vietnamese mark stacked above a
+  letter was cut ("chuyển" read "chuyên"; the mini player's "Đưa video về
+  trang" had lost its grave since D-071). The words now have a 20 px line.
+
+## D-173 The switch's message carries a key the page never sees, and goes by the engine's own function
+
+- `mini.auto` is the first message from a web page that changes a kept
+  setting, so a page must not be able to send it. The press itself is
+  safe (the switch lives in closed shadow roots, and a click a script
+  makes up is not `isTrusted`), but any page can post a message.
+- page.js is given a key made anew at each start (128 bits from the
+  system's random source, `wallpaper::token`) among its labels; the app
+  takes `mini.auto` only with that key, from a web page, from the tab in
+  front, where there is a mini player, and answers the tab with the true
+  state either way (so a refused press flips back). Trace: `mini-auto
+  on|off`, or `mini-auto refused key|place`.
+- wry's `window.ipc.postMessage` calls `window.chrome.webview.postMessage`
+  (WebKit: `window.webkit.messageHandlers.ipc.postMessage`) by name at
+  each call (wry 0.58, `webview2/mod.rs`), so a page could put its own
+  function there and read what passes. page.js takes the engine's
+  function bound, before any script of the page runs, and sends this one
+  message by it, built by string concatenation (no `JSON.stringify` a
+  page could replace). No function the page can reach holds the key in
+  its source (`Function.prototype.toString` shows only a function's own
+  body; the script is strict, so `caller` is closed).

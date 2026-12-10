@@ -129,6 +129,14 @@ Where the shell has no window over the page, the system's menus stay.
   a rule, SKANFkinAD, Task manager, Settings, a rule, Quit. Each line
   names its shortcut at the right. Only what the browser can do today
   stands in it: a line that does nothing teaches people not to look.
+- History (Ctrl+H) and Downloads (Ctrl+J) open panels, not tabs, where
+  the dock floats (D-170, D-171): they spring out of the menu button and
+  the downloads button like a menu, 372 and 340 px wide, scroll inside,
+  and go away on a press anywhere else or Escape; no close button. The
+  history panel: a search box with the keyboard, the pages by day (Today,
+  Yesterday, weekday, date), each row the site's icon or letter on its
+  tint, title, site, time (an x on hover), and "Open the History page" at
+  the foot.
 - A tab, by a right click: Reload, Duplicate, a rule, Close tab, Close
   other tabs. The click does not switch to that tab.
 - The shield: how much was kept out of the page in front (a line that only
@@ -142,6 +150,13 @@ Where the shell has no window over the page, the system's menus stay.
   with Google Lens, with the search icon; a video: Search this frame with
   Google Lens, Mini player; selected words: Search Google for "the
   words"), a rule, then the engine's own lines in its order and words.
+- On a video (page.js, D-071, D-120, D-172): glass buttons at its right
+  edge while the pointer is on it: the switch "Pop out when you switch
+  tabs" (the same switch as on SKANPro's pages, accent when on, a knob
+  with the mini player's picture), the mini player's button at the
+  middle, the download button under it. On YouTube the switch sits in the
+  player's own row before the settings wheel instead, with its words in a
+  small dark bubble above it.
 A line that cannot be picked now stays in its place, greyed (nothing to
 reopen, no other tabs to close): menus that change their length make the
 hand miss. A page's menu opens with its corner at the click, the corner

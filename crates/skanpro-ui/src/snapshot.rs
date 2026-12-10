@@ -1620,3 +1620,161 @@ fn saved_passwords_under_a_field_and_the_save_bubble() {
         assert!(shell.keys_rect().is_none());
     }
 }
+
+fn history_info(query: &str) -> HistoryInfo {
+    let row = |title: &str, site: &str, time: &str, icon: Option<Rc<Pixmap>>| HistoryRow {
+        title: title.into(),
+        site: site.into(),
+        time: time.into(),
+        icon,
+        letter: site.chars().next().unwrap_or('?').to_uppercase().collect(),
+    };
+    let mut days = vec![
+        HistoryDay {
+            label: "Hôm nay".into(),
+            rows: vec![
+                row("Sơn Tùng M-TP | Chúng Ta Của Tương Lai | Official MV - YouTube", "youtube.com", "23:41", Some(sample_icon(0xFF0033))),
+                row("VnExpress - Báo tiếng Việt nhiều người xem nhất", "vnexpress.net", "22:15", None),
+                row("skan4life/skanpro: SKANPro, a fast, light, no-AI web browser", "github.com", "21:03", Some(sample_icon(0x24292F))),
+            ],
+        },
+        HistoryDay {
+            label: "Hôm qua".into(),
+            rows: vec![
+                row("Tỷ giá ngoại tệ hôm nay", "vietcombank.com.vn", "18:20", None),
+                row("Google", "google.com", "09:12", Some(sample_icon(0x4285F4))),
+            ],
+        },
+        HistoryDay {
+            label: "Thứ Hai".into(),
+            rows: (0..12).map(|i| row(&format!("Trang đọc số {i}"), "dantri.com.vn", "08:00", None)).collect(),
+        },
+    ];
+    if !query.is_empty() {
+        days.retain(|d| d.label == "Hôm nay");
+        days[0].rows.truncate(1);
+    }
+    HistoryInfo {
+        title: "Lịch sử".into(),
+        placeholder: "Tìm trong lịch sử".into(),
+        empty: "Các trang bạn vào sẽ hiện ở đây.".into(),
+        show_all: "Mở trang Lịch sử".into(),
+        days,
+    }
+}
+
+/// The history panel (D-170): under the menu button, its box with the
+/// keyboard, pages by day with their icons; typing asks for matches, the
+/// arrows walk, Enter opens; rows open here or (middle button) behind;
+/// a press anywhere else or Escape puts it away and hands the keyboard back.
+#[test]
+fn the_history_panel() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, dark) in [("history-light", false), ("history-dark", true)] {
+        let mut shell = Shell::new(ShellOptions {
+            caption_buttons: true,
+            left_inset: 8.0,
+            theme: Theme::made(dark, None, false),
+            metrics: DockMetrics::new(DockSize::Medium, false),
+            reduce_motion: false,
+            placeholder: String::new(),
+            floating_dock: true,
+        });
+        shell.resize(1100.0, 720.0, 2.0);
+        shell.set_page(youtube_page());
+        let mut clip = MemoryClipboard::default();
+        assert!(shell.open_history(history_info("")));
+        assert!(shell.history_open() && shell.typing() && shell.panel_has_keyboard());
+        let menu = shell.top.rect_of(TopButton::Menu);
+        let r = shell.panel_rect().unwrap();
+        assert!(r.right() >= menu.right() && r.x < menu.x, "under the menu button, right edges in line");
+        settle(&mut shell);
+        shell.panel_pixels().save_png(dir.join(format!("{name}.png"))).unwrap();
+        // Hovering a page shows its x.
+        let parts = shell.panel_parts();
+        let row1 = parts.iter().find(|(n, _)| n == "row1").unwrap().1;
+        shell.input(Input::Move { x: row1.x + 60.0, y: row1.cy() }, &mut clip);
+        settle(&mut shell);
+        shell.panel_pixels().save_png(dir.join(format!("{name}-hover.png"))).unwrap();
+        // Typing goes to the box and asks for matches.
+        shell.input(Input::Text("sơn".into()), &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::HistoryQuery("sơn".into())]);
+        shell.update_history(history_info("sơn"));
+        assert_eq!(shell.history_query(), Some("sơn"));
+        settle(&mut shell);
+        shell.panel_pixels().save_png(dir.join(format!("{name}-search.png"))).unwrap();
+        shell.input(Input::Key { key: EditKey::Enter, mods: Mods::default() }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::History { part: HistoryPart::Row(0), middle: false }]);
+        // The x in the box empties it.
+        press(&mut shell, "clear");
+        assert_eq!(shell.take_actions(), vec![UiAction::HistoryQuery(String::new())]);
+        shell.update_history(history_info(""));
+        // A press on a row opens it; the middle button, behind.
+        press(&mut shell, "row2");
+        assert_eq!(shell.take_actions(), vec![UiAction::History { part: HistoryPart::Row(2), middle: false }]);
+        let row = shell.panel_parts().into_iter().find(|(n, _)| n == "row0").unwrap().1;
+        shell.input(Input::Move { x: row.x + 60.0, y: row.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Middle, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Middle }, &mut clip);
+        assert_eq!(shell.take_actions(), vec![UiAction::History { part: HistoryPart::Row(0), middle: true }]);
+        press(&mut shell, "remove1");
+        assert_eq!(shell.take_actions(), vec![UiAction::History { part: HistoryPart::Remove(1), middle: false }]);
+        press(&mut shell, "showall");
+        assert_eq!(shell.take_actions(), vec![UiAction::History { part: HistoryPart::ShowAll, middle: false }]);
+        // The wheel scrolls the list (it is longer than the panel).
+        let before = shell.panel_parts().into_iter().find(|(n, _)| n == "row0").map(|(_, r)| r.y);
+        let p = shell.panel_rect().unwrap();
+        shell.input(Input::Move { x: p.cx(), y: p.y + p.h - 120.0 }, &mut clip);
+        shell.input(Input::Wheel { dx: 0.0, dy: -160.0 }, &mut clip);
+        let after = shell.panel_parts().into_iter().find(|(n, _)| n == "row0").map(|(_, r)| r.y);
+        assert_ne!(before, after, "the rows moved up");
+        settle(&mut shell);
+        shell.panel_pixels().save_png(dir.join(format!("{name}-scrolled.png"))).unwrap();
+        // Escape with an empty box puts it away, the keyboard back to the page.
+        shell.input(Input::Key { key: EditKey::Escape, mods: Mods::default() }, &mut clip);
+        assert!(!shell.panel_open());
+        assert_eq!(shell.take_actions(), vec![UiAction::FocusPage]);
+        // A press beside it (the dock) puts it away too.
+        assert!(shell.open_history(history_info("")));
+        let (w, h) = (shell.width, shell.height);
+        shell.input(Input::Move { x: w / 2.0, y: h - 20.0 }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert!(!shell.panel_open());
+        assert!(shell.take_actions().contains(&UiAction::FocusPage));
+        // A press on the menu button only closes it.
+        assert!(shell.open_history(history_info("")));
+        shell.input(Input::Move { x: menu.cx(), y: menu.cy() }, &mut clip);
+        shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+        shell.input(Input::Up { button: Button::Left }, &mut clip);
+        assert!(!shell.panel_open());
+        assert!(!shell.take_actions().contains(&UiAction::MainMenu));
+    }
+}
+
+/// Ctrl+J opens the downloads panel (D-171): Escape puts it away once the
+/// app has given it the keyboard, and a long list scrolls.
+#[test]
+fn the_downloads_panel_by_key_scrolls_and_escape_closes_it() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/snapshots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut shell = panel_shell(true, 720.0);
+    shell.close_panel();
+    let mut clip = MemoryClipboard::default();
+    shell.set_downloads(DownloadBadge { shown: true, active: 0, fraction: None });
+    let mut info = downloads_info();
+    for id in 5..30 {
+        info.rows.push(DownloadRow { id, name: format!("anh-{id}.jpg"), status: "1,2 MB".into(), state: RowState::Done, fraction: Some(1.0), can_pause: false });
+    }
+    assert!(shell.open_downloads(info));
+    shell.panel_takes_keyboard();
+    let p = shell.panel_rect().unwrap();
+    shell.input(Input::Move { x: p.cx(), y: p.y + 120.0 }, &mut clip);
+    shell.input(Input::Wheel { dx: 0.0, dy: -120.0 }, &mut clip);
+    settle(&mut shell);
+    shell.panel_pixels().save_png(dir.join("downloads-scrolled.png")).unwrap();
+    shell.input(Input::Key { key: EditKey::Escape, mods: Mods::default() }, &mut clip);
+    assert!(!shell.panel_open());
+    assert_eq!(shell.take_actions(), vec![UiAction::FocusPage]);
+}

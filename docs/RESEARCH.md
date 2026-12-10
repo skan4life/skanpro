@@ -2152,3 +2152,71 @@ video each at hd1080, a sample a minute.
   `stopped` in SKANPro as in bare, the renderer 12.9 MB (bare 11.5). So
   the attached worker runs only while the site is open and costs nothing
   after; nothing to do about it.
+
+## 22. Flyouts instead of tabs; a switch inside a site's video player (D-170 to D-173, 2026-12-09)
+
+### 22.1 What Edge does
+- Edge opens downloads as a flyout under its toolbar button since 2021,
+  Ctrl+J included; the full page is a link at its top
+  ([Introducing the new downloads experience](https://techcommunity.microsoft.com/t5/articles/introducing-the-new-downloads-experience/m-p/2111551)).
+  History became a hub of the same kind, with search, opened by Ctrl+H
+  ([Improvements to history in Microsoft Edge](https://techcommunity.microsoft.com/discussions/edgeinsiderannouncements/improvements-to-history-in-microsoft-edge/1896552/replies/2262142)).
+  Both go away on a press elsewhere. Chrome opens both as tabs.
+- SKANPro's other pages stay tabs: settings, passwords, extensions and
+  the task manager are places one works in, not a glance (Edge keeps them
+  as tabs too). Favourites/bookmarks do not exist in SKANPro (pins,
+  D-093, are the bar itself).
+
+### 22.2 Light dismiss in the shell
+- The panels live in a layered window of their own over the page
+  (D-064). A press in the page goes to the engine's window, not ours, so
+  the shell hears of it only as the window losing the keyboard. A panel
+  opened by a key therefore takes the keyboard (`host.focus_shell`); a
+  press in the page takes it back, `Focused(false)` comes, and the panel
+  closes. Once it has closed by Escape or a press, the keyboard goes back
+  to the page (`UiAction::FocusPage`). The handler that gives the page the
+  keyboard when the window comes back to the front must not do so while a
+  panel has it, or the panel's search box loses the keyboard at once.
+
+### 22.3 The local day without time zone data
+- `GetLocalTime` and `GetSystemTime` read at the same moment give the
+  offset (rounded to 15 minutes, which every zone in use is a multiple
+  of); `localtime_r`'s `tm_gmtoff` elsewhere. One offset for the whole
+  list is wrong by an hour for a page seen before a summer time change
+  within the last week, in its time only, not its day unless near
+  midnight; left so.
+
+### 22.4 YouTube's row of buttons
+- The player is `#movie_player` (class `html5-video-player`); its bottom
+  bar `.ytp-chrome-bottom` > `.ytp-chrome-controls` > `.ytp-right-controls`
+  holds the buttons, each `.ytp-button`: subtitles
+  (`.ytp-subtitles-button`), the settings wheel (`.ytp-settings-button`),
+  theatre (`.ytp-size-button`), full screen (`.ytp-fullscreen-button`).
+  The 2025 redesign kept these names and put the right-hand buttons in
+  rounded groups; userscripts that add a button there insert it before or
+  after one of these
+  ([YouTube Fix Bottom Right Fullscreen Button after redesign 2025](https://greasyfork.org/scripts/553562-youtube-fix-bottom-right-fullscreen-button-after-redesign-2025/code),
+  [YouTube Custom Speed Control Button](https://greasyfork.org/scripts/576018-youtube-custom-speed-control-button)).
+  Not checked against the live site from here (youtube.com is not
+  reachable from the build container): the Windows smoke test checks the
+  switch on the test's own page, and the switch falls back to the glass
+  button when the wheel is not found.
+- YouTube's player plays or pauses on a click anywhere in it, and takes
+  Space and K from the document: a control inside it must stop its own
+  events (tested with such a listener in `tools/dev/mini-e2e`).
+- The switch is copied in height from the wheel (`getComputedStyle`) and
+  takes its `float`, so it sits in the row whether the row is a flex box
+  (2025) or floats (before).
+
+### 22.5 What a page can see of what page.js sends
+- wry defines `window.ipc` as a frozen object whose `postMessage` calls
+  `window.chrome.webview.postMessage(s)` (WebView2) or
+  `window.webkit.messageHandlers.ipc.postMessage(s)` (WebKit) by name at
+  each call (wry 0.58.2, `src/webview2/mod.rs` line 1002,
+  `src/wkwebview/mod.rs` 725, `src/webkitgtk/mod.rs` 356). A page can
+  assign its own function to `chrome.webview.postMessage` and so read
+  every message page.js sends through `window.ipc`. Fine for hints; not
+  for a key. page.js binds the engine's function when it starts (scripts
+  added with `AddScriptToExecuteOnDocumentCreated` run before the page's
+  own), and the mini-e2e test puts a sniffing function in the engine's
+  place and checks the key never reaches it.
