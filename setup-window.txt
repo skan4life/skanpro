@@ -1,0 +1,9 @@
+13.8	main
+796.9	setup-window	install
+1526.6	setup-page
+1586.4	setup-parts	{"desktop":[42,279,20,20],"go":[506,460,88,38],"pick":[528,223,52,28]}
+2445.9	setup-parts	{"desktop":[42,279,20,20],"go":[506,460,88,38],"pick":[528,223,52,28]}
+3655.1	setup-installed	C:\Users\runneradmin\AppData\Local\Programs\SKANPro
+3655.2	setup-done	ok
+3660.5	setup-parts	{"close":[211,355,61,38],"open":[282,355,127,38]}
+4558.5	setup-parts	{"close":[211,355,61,38],"open":[282,355,127,38]}

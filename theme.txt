@@ -1,0 +1,851 @@
+9.2	main
+11.5	loop-ready
+12.8	shield-started
+22.2	window-created
+23.7	colours-read
+29.2	shell-ready
+29.4	surface-ready
+29.5	host-ready
+29.6	more-fonts
+30.8	ext-pill	none
+30.9	tabs	1	active	0
+30.9	dock	[[358.0,570.0,142.0,36.0]]
+31.0	laid-out
+55.3	on-screen
+59.6	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+60.4	window-shown
+66.8	engine-made	6	extensions on
+387.7	engine-process	7936	9832
+387.8	view	1
+388.9	shield-script	tab	127.0.0.1	12817	true
+389.0	held	tab	127.0.0.1
+389.1	view-created	328.6
+400.6	keyboard	page
+404.9	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+405.3	address	off
+410.8	window-focus	on
+416.4	keyboard	page
+420.4	shield-ready	173.3	10	0
+420.5	window-focus	off
+424.4	beat	blank	-	2846	15625
+424.5	sound-from	https://www.youtube.com	yes
+424.5	workers-watch	on
+424.6	workers	{"versions":[{"controlledClients":[],"registrationId":"4","runningStatus":"running","scriptLastModified":1796861166,"scriptResponseTime":0,"scriptURL":"chrome-extension://eimadpbcbfnmbkopoojfekhnkhdbieeh/background/index.js","status":"activated","targetId":"707E82B13F76B3B06596FFD17B4BAB28","versionId":"4"},{"controlledClients":[],"registrationId":"3","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":0,"scriptURL":"chrome-extension://ckeadojhnihfblpgchbideckogmfgkdk/bg.js","status":"activated","versionId":"3"},{"controlledClients":[],"registrationId":"0","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":1796861099.319256,"scriptURL":"https://vnexpress.net/sw-production.js","status":"activated","versionId":"0"},{"controlledClients":[],"registrationId":"5","runningStatus":"stopped","scriptLastModified":0,"scriptResponseTime":0,"scriptURL":"chrome-extension://aapbdbdomjkkjkaonfhkkikfgjllcleb/main_compiled.js","status":"activated","versionId":"5"}]}
+428.2	sound-from	https://m.youtube.com	yes
+428.2	sound-from	https://music.youtube.com	yes
+428.2	sound-from	http://127.0.0.5:8017	yes
+428.2	shield-script-ready	39.5	127.0.0.1
+428.3	released	tab	ready	39.2
+429.6	ext-engine	5	again 0	unknown 0	gone 0	other 2
+434.9	beat	blank	0	4376	15625
+435.0	nav-start	new	http://127.0.0.1:8017/long.html	1
+435.2	doc-request	tab	http://127.0.0.1:8017/long.html
+441.3	beat	blank	1	3799	15625
+449.5	load-started	http://127.0.0.1:8017/long.html
+457.4	beat	blank	1	4049	15625
+473.0	beat	blank	1	3913	15625
+473.3	dock	moving
+487.4	beat	blank	1	2938	15625
+503.5	beat	blank	1	3295	15625
+518.2	beat	blank	1	2423	15625
+533.9	beat	blank	1	2389	15625
+552.2	beat	blank	1	5103	15625
+557.7	load-finished	http://127.0.0.1:8017/long.html
+557.8	band	0	#181a1b
+566.0	beat	blank	1	3501	15625
+580.6	beat	blank	1	2297	15625
+595.8	beat	blank	1	2142	15625
+611.9	beat	blank	1	2567	15625
+627.4	beat	blank	1	2382	15625
+643.3	beat	blank	1	2305	15625
+658.5	beat	blank	1	2019	15625
+674.3	beat	blank	1	2203	15625
+689.5	beat	blank	1	2016	15625
+705.5	beat	blank	1	2337	15625
+721.3	beat	blank	1	2372	15625
+736.4	beat	blank	1	2014	15625
+752.3	beat	blank	1	2269	15625
+768.2	beat	blank	1	2283	15625
+783.4	beat	blank	1	2036	15625
+799.4	beat	blank	1	2354	15625
+814.7	beat	blank	1	2103	15625
+830.7	beat	blank	1	2337	15625
+845.8	beat	blank	1	1979	15625
+861.7	beat	blank	1	2266	15625
+877.6	beat	blank	1	2284	15625
+893.0	beat	blank	1	2240	15625
+908.4	beat	blank	1	2247	15625
+924.4	beat	blank	1	2389	15625
+939.5	beat	blank	1	1971	15625
+954.2	beat	blank	1	1093	15625
+970.2	beat	blank	1	1281	15625
+985.2	beat	blank	1	901	15625
+1000.9	beat	blank	1	1067	15625
+1016.6	beat	blank	1	1022	15625
+1032.1	beat	blank	1	881	15625
+1048.1	beat	blank	1	865	15625
+1063.7	beat	blank	1	1100	15625
+1078.5	dock	[[382.0,570.0,93.0,36.0]]
+1078.5	beat	blank	1	1	15625
+2056.0	beat	blank	-	3	15625
+2056.2	save-handed	0.07
+2056.9	file-written	session.json	146	0.7	ok
+2057.3	file-written	history.json	1152	0.4	ok
+2209.4	beat	blank	-	2	15625
+2227.7	beat	blank	-	1019	15625
+2459.8	beat	blank	-	2	15625
+2479.9	frame	syscommand	0xf012	4718849
+2480.2	frame	size-move	on	54 50 916 628
+2558.4	frame	size-move	off	54 50 916 628
+2561.2	beat	blank	-	2404	15625
+2574.1	beat	blank	-	1	15625
+2580.4	beat	blank	-	2089	15625
+4725.5	beat	blank	-	2	15625
+4734.1	beat	blank	-	0	15625
+4749.7	beat	blank	-	1	15625
+4765.4	beat	blank	-	0	15625
+4781.0	beat	blank	-	1	15625
+4796.6	beat	blank	-	1	15625
+4801.9	key	page	command FocusAddress
+4808.4	keyboard	shell
+4808.5	address	on	31
+4808.5	window-focus	on
+4814.9	beat	blank	-	2038	15625
+4829.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[278.64935302734375,4.0,333.6969299316406,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4829.4	beat	blank	1	1499	15625
+4845.5	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[259.23785400390625,4.0,353.8274230957031,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4845.7	beat	blank	1	1637	15625
+4860.7	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[234.96670532226562,4.0,378.99749755859375,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4860.9	beat	blank	1	1581	15625
+4876.5	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[209.64877319335938,4.0,405.25311279296875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4876.6	beat	blank	1	1570	15625
+4892.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[185.8583984375,4.0,429.92462158203125,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4892.4	beat	blank	1	1614	15625
+4907.7	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[165.13917541503906,4.0,451.4112243652344,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4907.9	beat	blank	1	1481	15625
+4924.1	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[148.2284393310547,4.0,468.9482727050781,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4924.3	beat	blank	1	2098	15625
+4938.7	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[135.27401733398438,4.0,482.38250732421875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4938.9	beat	blank	1	1472	15625
+4954.5	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[126.02694702148438,4.0,491.9720458984375,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4954.6	beat	blank	1	1621	15625
+4970.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[120.00164794921875,4.0,498.22052001953125,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4970.5	beat	blank	1	1570	15625
+4986.0	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[116.60064697265625,4.0,501.74749755859375,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+4986.2	beat	blank	1	1551	15625
+5001.8	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[115.2056884765625,4.0,503.194091796875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5001.9	beat	blank	1	1590	15625
+5017.6	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[115.2391357421875,4.0,503.159423828125,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5017.7	beat	blank	1	1688	15625
+5032.6	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[116.20001220703125,4.0,502.1629638671875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5032.8	beat	blank	1	1416	15625
+5048.4	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[117.6810302734375,4.0,500.6270751953125,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5048.6	beat	blank	1	1687	15625
+5064.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[119.3717041015625,4.0,498.873779296875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5064.4	beat	blank	1	1591	15625
+5079.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[121.05133056640625,4.0,497.1319580078125,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5079.4	beat	blank	1	1419	15625
+5095.0	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[122.57720947265625,4.0,495.549560546875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5095.2	beat	blank	1	1605	15625
+5110.7	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[123.86976623535156,4.0,494.2091369628906,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5110.9	beat	blank	1	1521	15625
+5126.4	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[124.89752197265625,4.0,493.143310546875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5126.6	beat	blank	1	1539	15625
+5142.1	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[125.66319274902344,4.0,492.3492736816406,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5142.3	beat	blank	1	1567	15625
+5157.8	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[126.1912841796875,4.0,491.8016357421875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5158.0	beat	blank	1	1562	15625
+5173.6	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[126.5185546875,4.0,491.46221923828125,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5173.8	beat	blank	1	1611	15625
+5188.7	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[126.68643188476562,4.0,491.28814697265625,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5188.8	beat	blank	1	1409	15625
+5203.1	beat	blank	1	125	15625
+5255.3	key	shell	text 1
+5255.3	address	on	1
+5255.5	suggestions	1	3
+5259.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[126.0,4.0,492.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+5260.1	beat	blank	-	4508	15625
+5269.4	beat	blank	-	2485	15625
+5282.8	beat	blank	1	1783	15625
+5282.9	key	shell	text 1
+5282.9	address	on	2
+5283.0	suggestions	2	2
+5300.6	beat	blank	1	3681	15625
+5314.3	beat	blank	1	1533	15625
+5314.4	key	shell	text 1
+5314.5	address	on	3
+5314.6	suggestions	3	1
+5331.1	beat	blank	1	2652	15625
+5345.1	beat	blank	1	1360	15625
+5345.3	key	shell	text 1
+5345.3	address	on	4
+5345.4	suggestions	4	1
+5361.7	beat	blank	1	2495	15625
+5376.2	beat	blank	1	1333	15625
+5392.1	beat	blank	1	1296	15625
+5392.3	key	shell	text 1
+5392.4	address	on	5
+5392.4	suggestions	5	1
+5409.0	beat	blank	1	2773	15625
+5423.1	beat	blank	1	1371	15625
+5439.1	beat	blank	1	1350	15625
+5439.3	key	shell	text 1
+5439.3	address	on	6
+5439.4	suggestions	6	1
+5455.9	beat	blank	1	2659	15625
+5470.4	beat	blank	1	1370	15625
+5470.5	key	shell	text 1
+5470.5	address	on	7
+5470.5	suggestions	7	1
+5487.1	beat	blank	1	2626	15625
+5501.6	beat	blank	1	1354	15625
+5502.4	key	shell	text 1
+5502.4	address	on	8
+5502.5	suggestions	8	0
+5517.4	beat	blank	1	1660	15625
+5532.7	beat	blank	1	1340	15625
+5532.9	key	shell	text 1
+5532.9	address	on	9
+5533.0	suggestions	9	0
+5548.1	beat	blank	1	1348	15625
+5563.6	beat	blank	1	1356	15625
+5563.9	key	shell	text 1
+5563.9	address	on	10
+5564.0	suggestions	10	0
+5579.8	beat	blank	1	1418	15625
+5595.4	beat	blank	1	1456	15625
+5595.7	key	shell	text 1
+5595.7	address	on	11
+5595.8	suggestions	11	0
+5611.0	beat	blank	1	1471	15625
+5619.1	suggest-answer	8
+5626.5	beat	blank	1	1389	15625
+5626.7	key	shell	text 1
+5626.8	address	on	12
+5626.8	suggestions	12	0
+5642.1	beat	blank	1	1386	15625
+5654.7	key	shell	text 1
+5654.7	address	on	13
+5654.8	suggestions	13	0
+5657.6	beat	blank	1	1397	15625
+5673.1	beat	blank	1	1376	15625
+5688.7	beat	blank	1	1372	15625
+5688.9	key	shell	text 1
+5688.9	address	on	14
+5689.0	suggestions	14	0
+5704.5	beat	blank	1	1418	15625
+5720.1	beat	blank	1	1415	15625
+5720.3	key	shell	text 1
+5720.4	address	on	15
+5720.4	suggestions	15	0
+5735.7	beat	blank	1	1446	15625
+5748.8	key	shell	text 1
+5748.8	address	on	16
+5748.9	suggestions	16	0
+5751.3	beat	blank	1	1413	15625
+5766.8	beat	blank	1	1385	15625
+5782.4	beat	blank	1	1373	15625
+5795.1	key	shell	text 1
+5795.1	address	on	17
+5795.2	suggestions	17	0
+5798.3	beat	blank	1	1347	15625
+5814.1	beat	blank	1	1429	15625
+5829.4	beat	blank	1	1468	15625
+5844.9	beat	blank	1	1384	15625
+5845.2	key	shell	text 1
+5845.2	address	on	18
+5845.3	suggestions	18	0
+5861.0	beat	blank	1	1371	15625
+5876.5	beat	blank	1	1360	15625
+5876.7	key	shell	text 1
+5876.7	address	on	19
+5876.8	suggestions	19	0
+5892.0	beat	blank	1	1374	15625
+5904.7	key	shell	text 1
+5904.8	address	on	20
+5904.8	suggestions	20	0
+5907.5	beat	blank	1	1393	15625
+5923.0	beat	blank	1	1366	15625
+5939.1	beat	blank	1	1374	15625
+5939.4	key	shell	text 1
+5939.4	address	on	21
+5939.5	suggestions	21	0
+5954.6	beat	blank	1	1387	15625
+5968.8	beat	blank	1	72	15625
+5970.7	key	shell	text 1
+5970.7	address	on	22
+5970.8	suggestions	22	0
+5985.8	beat	blank	-	1400	15625
+6002.3	key	shell	text 1
+6002.3	address	on	23
+6002.4	suggestions	23	0
+6003.8	beat	blank	-	1373	15625
+6016.6	beat	blank	-	73	15625
+6033.9	key	shell	text 1
+6034.0	address	on	24
+6034.0	suggestions	24	0
+6035.4	beat	blank	-	1356	15625
+6048.2	beat	blank	-	70	15625
+6065.7	key	shell	text 1
+6065.7	address	on	25
+6065.8	suggestions	25	0
+6067.2	beat	blank	-	1397	15625
+6081.8	beat	blank	-	94	15625
+6097.5	key	shell	text 1
+6097.5	address	on	26
+6097.6	suggestions	26	0
+6099.1	beat	blank	-	1500	15625
+6113.7	beat	blank	-	77	15625
+6129.1	key	shell	text 1
+6129.1	address	on	27
+6129.2	suggestions	27	0
+6130.6	beat	blank	-	1405	15625
+6145.0	beat	blank	-	92	15625
+6157.1	key	shell	text 1
+6157.2	address	on	28
+6157.2	suggestions	28	0
+6158.7	beat	blank	-	1432	15625
+6176.5	beat	blank	-	93	15625
+6192.1	key	shell	text 1
+6192.2	address	on	29
+6192.2	suggestions	29	0
+6193.7	beat	blank	-	1443	15625
+6208.0	beat	blank	-	74	15625
+6222.0	key	shell	text 1
+6222.1	address	on	30
+6222.1	suggestions	30	0
+6223.5	beat	blank	-	1362	15625
+6239.6	beat	blank	-	71	15625
+6255.4	key	shell	text 1
+6255.4	address	on	31
+6255.5	suggestions	31	0
+6257.0	beat	blank	-	1473	15625
+6271.4	beat	blank	-	88	15625
+6285.3	key	shell	text 1
+6285.4	address	on	32
+6285.5	suggestions	32	0
+6287.0	beat	blank	-	1450	15625
+6302.9	beat	blank	-	75	15625
+6317.1	key	shell	text 1
+6317.1	address	on	33
+6317.2	suggestions	33	0
+6318.7	beat	blank	-	1488	15625
+6334.6	beat	blank	-	69	15625
+6348.8	key	shell	text 1
+6348.9	address	on	34
+6348.9	suggestions	34	0
+6350.4	beat	blank	-	1475	15625
+6366.3	beat	blank	-	70	15625
+6379.0	key	shell	text 1
+6379.0	address	on	35
+6379.1	suggestions	35	0
+6380.5	beat	blank	-	1398	15625
+6398.0	beat	blank	-	70	15625
+6413.8	key	shell	text 1
+6413.8	address	on	36
+6413.8	suggestions	36	0
+6415.3	beat	blank	-	1447	15625
+6428.1	beat	blank	-	65	15625
+6445.4	key	shell	text 1
+6445.4	address	on	37
+6445.5	suggestions	37	0
+6447.0	beat	blank	-	1460	15625
+6461.4	beat	blank	-	90	15625
+6475.2	key	shell	text 1
+6475.3	address	on	38
+6475.3	suggestions	38	0
+6476.8	beat	blank	-	1446	15625
+6493.0	beat	blank	-	71	15625
+6508.7	key	shell	text 1
+6508.7	address	on	39
+6508.9	suggestions	39	0
+6510.4	beat	blank	-	1490	15625
+6523.1	beat	blank	-	69	15625
+6540.4	key	shell	text 1
+6540.4	address	on	40
+6540.5	suggestions	40	0
+6541.9	beat	blank	-	1417	15625
+6554.7	beat	blank	-	70	15625
+6572.1	key	shell	text 1
+6572.2	address	on	41
+6572.2	suggestions	41	0
+6573.7	beat	blank	-	1428	15625
+6588.8	beat	blank	-	147	15625
+6603.4	key	shell	text 1
+6603.4	address	on	42
+6603.5	suggestions	42	0
+6605.1	beat	blank	-	1488	15625
+6619.4	beat	blank	-	73	15625
+6634.1	key	shell	text 1
+6634.1	address	on	43
+6634.2	suggestions	43	0
+6635.7	beat	blank	-	1500	15625
+6651.0	beat	blank	-	89	15625
+6666.8	key	shell	text 1
+6666.9	address	on	44
+6666.9	suggestions	44	0
+6668.4	beat	blank	-	1418	15625
+6682.8	beat	blank	-	88	15625
+6696.8	key	shell	text 1
+6696.8	address	on	45
+6696.9	suggestions	45	0
+6698.4	beat	blank	-	1517	15625
+6714.3	beat	blank	-	71	15625
+6727.9	key	shell	text 1
+6728.0	address	on	46
+6728.0	suggestions	46	0
+6729.5	beat	blank	-	1461	15625
+6745.8	beat	blank	-	73	15625
+6761.7	key	shell	text 1
+6761.7	address	on	47
+6761.8	suggestions	47	0
+6763.3	beat	blank	-	1475	15625
+6777.5	beat	blank	-	90	15625
+6792.1	key	shell	text 1
+6792.2	address	on	48
+6792.2	suggestions	48	0
+6793.7	beat	blank	-	1470	15625
+6809.1	beat	blank	-	83	15625
+6824.9	key	shell	text 1
+6825.0	address	on	49
+6825.0	suggestions	49	0
+6826.6	beat	blank	-	1525	15625
+6840.9	beat	blank	-	181	15625
+6856.4	key	shell	text 1
+6856.4	address	on	50
+6856.5	suggestions	50	0
+6858.0	beat	blank	-	1451	15625
+6872.4	beat	blank	-	92	15625
+6888.0	key	shell	text 1
+6888.0	address	on	51
+6888.1	suggestions	51	0
+6889.6	beat	blank	-	1452	15625
+6900.9	beat	blank	-	70	15625
+6919.5	key	shell	text 1
+6919.5	address	on	52
+6919.6	suggestions	52	0
+6921.2	beat	blank	-	1507	15625
+6934.7	beat	blank	-	89	15625
+6948.6	key	shell	text 1
+6948.6	address	on	53
+6948.7	suggestions	53	0
+6950.3	beat	blank	-	1580	15625
+6966.3	beat	blank	-	72	15625
+6982.2	key	shell	text 1
+6982.2	address	on	54
+6982.3	suggestions	54	0
+6983.8	beat	blank	-	1460	15625
+6997.9	beat	blank	-	87	15625
+7011.1	key	shell	text 1
+7011.1	address	on	55
+7011.2	suggestions	55	0
+7012.7	beat	blank	-	1480	15625
+7029.5	beat	blank	-	71	15625
+7043.7	key	shell	text 1
+7043.7	address	on	56
+7043.8	suggestions	56	0
+7045.2	beat	blank	-	1454	15625
+7061.2	beat	blank	-	84	15625
+7076.8	key	shell	text 1
+7076.9	address	on	57
+7076.9	suggestions	57	0
+7078.4	beat	blank	-	1396	15625
+7078.4	beat	blank	-	45	15625
+7108.5	key	shell	text 1
+7108.5	address	on	58
+7108.6	suggestions	58	0
+7110.1	beat	blank	-	1441	15625
+7140.1	key	shell	text 1
+7140.1	address	on	59
+7140.2	suggestions	59	0
+7141.6	beat	blank	-	1395	15625
+7171.8	key	shell	text 1
+7171.8	address	on	60
+7171.9	suggestions	60	0
+7173.4	beat	blank	-	1461	15625
+7187.7	beat	blank	-	78	15625
+7201.8	key	shell	text 1
+7201.8	address	on	61
+7201.9	suggestions	61	0
+7204.4	beat	blank	-	1440	15625
+7219.1	beat	blank	-	70	15625
+7234.8	key	shell	text 1
+7234.8	address	on	62
+7234.8	suggestions	62	0
+7236.3	beat	blank	-	1455	15625
+7266.4	key	shell	text 1
+7266.4	address	on	63
+7266.5	suggestions	63	0
+7268.0	beat	blank	-	1487	15625
+7282.4	beat	blank	-	75	15625
+7298.2	key	shell	text 1
+7298.2	address	on	64
+7298.3	suggestions	64	0
+7299.7	beat	blank	-	1391	15625
+7314.0	beat	blank	-	68	15625
+7328.1	key	shell	text 1
+7328.1	address	on	65
+7328.2	suggestions	65	0
+7329.7	beat	blank	-	1432	15625
+7345.6	beat	blank	-	70	15625
+7359.8	key	shell	text 1
+7359.8	address	on	66
+7359.9	suggestions	66	0
+7361.4	beat	blank	-	1492	15625
+7377.0	beat	blank	-	68	15625
+7392.7	key	shell	text 1
+7392.7	address	on	67
+7392.8	suggestions	67	0
+7394.4	beat	blank	-	1562	15625
+7424.3	key	shell	text 1
+7424.4	address	on	68
+7424.4	suggestions	68	0
+7425.9	beat	blank	-	1426	15625
+7439.3	beat	blank	-	72	15625
+7456.0	key	shell	text 1
+7456.0	address	on	69
+7456.1	suggestions	69	0
+7457.5	beat	blank	-	1434	15625
+7471.9	beat	blank	-	70	15625
+7487.7	key	shell	text 1
+7487.7	address	on	70
+7487.8	suggestions	70	0
+7489.2	beat	blank	-	1459	15625
+7503.4	beat	blank	-	71	15625
+7519.3	key	shell	text 1
+7519.3	address	on	71
+7519.4	suggestions	71	0
+7520.9	beat	blank	-	1479	15625
+7535.3	beat	blank	-	78	15625
+7550.7	key	shell	text 1
+7550.7	address	on	72
+7550.8	suggestions	72	0
+7552.2	beat	blank	-	1402	15625
+7563.0	beat	blank	-	66	15625
+7582.4	key	shell	text 1
+7582.4	address	on	73
+7582.5	suggestions	73	0
+7583.9	beat	blank	-	1446	15625
+7598.4	beat	blank	-	94	15625
+7863.9	beat	blank	-	174	15625
+7929.3	key	shell	edit Enter
+7929.4	address	off
+7929.7	ext-pill	offer
+7929.9	dock	moving
+7935.3	keyboard	page
+7938.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[126.0,4.0,356.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+7939.2	beat	blank	-	3791	15625
+7939.2	window-focus	off
+7939.5	nav-start	new	http://127.0.0.1:8017/store/detail/theme/jekcliodhofbkebleagnmfgjcmanmfkc	1
+7939.6	doc-request	tab	http://127.0.0.1:8017/store/detail/theme/jekcliodhofbkebleagnmfgjcmanmfkc
+7946.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[127.44296264648438,3.9191951751708984,354.9610595703125,30.161609649658203],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+7947.3	beat	blank	0	4919	15625
+7949.5	load-started	http://127.0.0.1:8017/store/detail/theme/jekcliodhofbkebleagnmfgjcmanmfkc
+7957.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[130.4385986328125,3.751439094543457,352.80419921875,30.497121810913086],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+7958.0	beat	blank	1	4773	15625
+7972.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[134.18409729003906,3.541689872741699,350.1074523925781,30.9166202545166],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+7972.9	beat	blank	1	4072	15625
+7980.5	load-finished	http://127.0.0.1:8017/store/detail/theme/jekcliodhofbkebleagnmfgjcmanmfkc
+7986.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[138.09124755859375,3.322890281677246,347.2943115234375,31.354219436645508],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[458.38555908203125,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+7987.4	beat	blank	1	3226	15625
+8002.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[141.7625732421875,3.117295265197754,344.65093994140625,31.765409469604492],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[459.41351318359375,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8003.0	beat	blank	1	2784	15625
+8018.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[144.95999145507812,2.9382400512695312,342.34881591796875,32.12351989746094],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[460.3088073730469,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8018.4	beat	blank	1	2618	15625
+8034.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[147.56967163085938,2.7920989990234375,340.4698486328125,32.415802001953125],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[461.0395202636719,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8034.3	beat	blank	1	2816	15625
+8049.4	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[149.56881713867188,2.680145263671875,339.03045654296875,32.63970947265625],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[461.5992736816406,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8049.6	beat	blank	1	2700	15625
+8065.0	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[150.995849609375,2.6002330780029297,338.00299072265625,32.79953384399414],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[461.99884033203125,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8065.3	beat	blank	1	2593	15625
+8080.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[152.18482971191406,2.6000003814697266,336.8151550292969,32.79999923706055],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[462.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8080.9	beat	blank	1	2555	15625
+8095.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[152.28001403808594,2.6000003814697266,336.7200012207031,32.79999923706055],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[462.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8095.9	beat	blank	1	2308	15625
+8112.0	beat	blank	1	2470	15625
+8127.3	beat	blank	1	2184	15625
+8142.8	beat	blank	1	2372	15625
+8158.9	beat	blank	1	2486	15625
+8174.6	beat	blank	1	2524	15625
+8189.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[151.97752380371094,2.6000003814697266,337.0224914550781,32.79999923706055],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[462.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8190.0	beat	blank	1	2321	15625
+8205.5	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[151.6761016845703,2.6000003814697266,337.3238830566406,32.79999923706055],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[462.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8205.7	beat	blank	1	2588	15625
+8221.2	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[151.42079162597656,2.6000003814697266,337.5791931152344,32.79999923706055],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[462.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8221.5	beat	blank	1	2685	15625
+8237.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[151.2177734375,2.6000003814697266,337.7822265625,32.79999923706055],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[462.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8237.3	beat	blank	1	2719	15625
+8252.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[151.0665283203125,2.6000003814697266,337.9334716796875,32.79999923706055],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[462.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8252.3	beat	blank	1	2382	15625
+8267.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[150.97048950195312,2.601652145385742,338.021240234375,32.796695709228516],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[461.9917297363281,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8268.0	beat	blank	1	2607	15625
+8283.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[150.91998291015625,2.604480743408203,338.0576171875,32.791038513183594],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[461.97760009765625,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8283.9	beat	blank	1	2775	15625
+8300.2	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[150.89405822753906,2.6059322357177734,338.0762634277344,32.78813552856445],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[461.9703369140625,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8300.4	beat	blank	1	3304	15625
+8314.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[150.8864288330078,2.6063594818115234,338.0817565917969,32.78728103637695],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[461.96820068359375,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8314.9	beat	blank	1	2389	15625
+8331.0	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[151.0,2.6000003814697266,338.0,32.79999923706055],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[462.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8331.2	beat	blank	1	2674	15625
+8347.3	beat	blank	1	3358	15625
+8362.5	beat	blank	1	3015	15625
+8378.0	beat	blank	1	2920	15625
+8393.1	beat	blank	1	2468	15625
+8408.9	beat	blank	1	2664	15625
+8424.3	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[151.3770751953125,2.6754150390625,337.245849609375,32.649169921875],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8424.5	beat	blank	1	2578	15625
+8440.0	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[152.2074737548828,2.8414955139160156,335.5850524902344,32.31700897216797],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8440.2	beat	blank	1	2550	15625
+8455.5	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[153.30764770507812,3.061530113220215,333.38470458984375,31.87693977355957],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8455.8	beat	blank	1	2425	15625
+8468.9	dock	[[370.0,570.0,117.0,36.0]]
+8470.2	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[154.51820373535156,3.3036413192749023,330.9635925292969,31.392717361450195],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8470.2	beat	blank	1	1344	15625
+8486.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[155.7108917236328,3.542177200317383,328.5782165527344,30.915645599365234],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8486.2	beat	blank	1	1598	15625
+8501.0	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[156.79139709472656,3.758279800415039,326.4172058105469,30.483440399169922],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8501.1	beat	blank	1	1301	15625
+8517.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.6986083984375,3.9397220611572266,324.602783203125,30.120555877685547],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8517.2	beat	blank	1	1466	15625
+8532.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.40121459960938,4.0802412033081055,323.19757080078125,29.83951759338379],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8532.7	beat	blank	1	1403	15625
+8548.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.89276123046875,4.178553581237793,322.2144775390625,29.642892837524414],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8548.2	beat	blank	1	1287	15625
+8563.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[159.1859588623047,4.237190246582031,321.6280822753906,29.525619506835938],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8563.7	beat	blank	1	1407	15625
+8579.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[159.3066864013672,4.2613372802734375,321.3866271972656,29.477325439453125],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8579.9	beat	blank	1	1588	15625
+8594.9	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[159.28860473632812,4.257719993591309,321.42279052734375,29.484560012817383],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8595.0	beat	blank	1	1434	15625
+8611.2	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[159.16831970214844,4.233664512634277,321.6633605957031,29.532670974731445],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8611.3	beat	blank	1	1652	15625
+8626.3	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.981689453125,4.19633674621582,322.03662109375,29.60732650756836],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8626.4	beat	blank	1	1444	15625
+8641.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.7609405517578,4.152188301086426,322.4781188964844,29.69562339782715],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8641.9	beat	blank	1	1415	15625
+8642.1	shell-press	main	Left down	559 19
+8658.2	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.5330047607422,4.106601715087891,322.9339904785156,29.78679656982422],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8658.4	beat	blank	1	2401	15625
+8673.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.318603515625,4.063719749450684,323.36279296875,29.872560501098633],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8673.7	beat	blank	1	1616	15625
+8688.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.13204956054688,4.026410102844238,323.73590087890625,29.947179794311523],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8688.7	beat	blank	1	1322	15625
+8704.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.98178100585938,3.9963550567626953,324.03643798828125,30.00728988647461],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8704.9	beat	blank	1	1583	15625
+8720.4	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.87103271484375,3.9742069244384766,324.2579345703125,30.051586151123047],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8720.4	beat	blank	1	1446	15625
+8720.6	shell-press	main	Left up	559 19
+8720.7	ext-pressed	jekcliodhofbkebleagnmfgjcmanmfkc
+8720.7	ext-pill	busy(none)
+8727.9	ext-fetched	jekcliodhofbkebleagnmfgjcmanmfkc	1.0
+8728.6	ext-panel	open	{"face":"theme","parts":{"cancel":[482.44384765625,251.0,84.0,34.0],"confirm":[574.44384765625,251.0,107.55615234375,34.0]},"rows":3}
+8728.6	ext-pill	offer
+8738.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.79901123046875,3.9598007202148438,324.4019775390625,30.080398559570312],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8739.7	beat	blank	1	5071	15625
+8753.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.76185607910156,3.952371597290039,324.4762878417969,30.095256805419922],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8754.0	beat	blank	1	4214	15625
+8769.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.75384521484375,3.95076847076416,324.4923095703125,30.09846305847168],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8769.9	beat	blank	1	4312	15625
+8784.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.76824951171875,3.9536495208740234,324.4635009765625,30.092700958251953],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8785.0	beat	blank	1	3992	15625
+8801.0	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.7982177734375,3.9596424102783203,324.403564453125,30.08071517944336],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8801.3	beat	blank	1	4597	15625
+8816.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.83731079101562,3.9674625396728516,324.32537841796875,30.065074920654297],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8816.9	beat	blank	1	4551	15625
+8833.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.87998962402344,3.975998878479004,324.2400207519531,30.048002243041992],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8834.1	beat	blank	1	5574	15625
+8848.3	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.9218292236328,3.9843645095825195,324.1563415527344,30.03127098083496],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8848.6	beat	blank	1	4885	15625
+8863.5	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.95953369140625,3.991908073425293,324.0809326171875,30.016183853149414],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8863.8	beat	blank	1	4574	15625
+8879.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.99105834960938,3.9982128143310547,324.01788330078125,30.00357437133789],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8879.9	beat	blank	1	4972	15625
+8894.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.01535034179688,4.003070831298828,323.96929931640625,29.993858337402344],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8895.1	beat	blank	1	4545	15625
+8910.6	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.0322265625,4.006443977355957,323.935546875,29.987112045288086],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8910.9	beat	blank	1	4745	15625
+8926.5	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.04214477539062,4.008430480957031,323.91571044921875,29.983139038085938],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8926.8	beat	blank	1	4734	15625
+8942.3	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.04608154296875,4.009215354919434,323.9078369140625,29.981569290161133],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8942.6	beat	blank	1	5198	15625
+8958.5	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.04519653320312,4.009037971496582,323.90960693359375,29.981924057006836],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8958.9	beat	blank	1	5287	15625
+8973.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.04078674316406,4.008156776428223,323.9184265136719,29.983686447143555],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8974.0	beat	blank	1	5035	15625
+8989.4	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.03411865234375,4.00682258605957,323.9317626953125,29.98635482788086],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+8989.7	beat	blank	1	5234	15625
+9004.4	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.02630615234375,4.005261421203613,323.9473876953125,29.989477157592773],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9004.6	beat	blank	1	4678	15625
+9019.9	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.01829528808594,4.003658294677734,323.9634094238281,29.99268341064453],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9020.2	beat	blank	1	4721	15625
+9035.8	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.0107879638672,4.002159118652344,323.9784240722656,29.995681762695312],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9036.1	beat	blank	1	4713	15625
+9051.5	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.00430297851562,4.000859260559082,323.99139404296875,29.998281478881836],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9051.9	beat	blank	1	5174	15625
+9067.7	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.99908447265625,3.9998178482055664,324.0018310546875,30.000364303588867],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9068.0	beat	blank	1	5436	15625
+9080.0	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.99526977539062,3.9990549087524414,324.00946044921875,30.001890182495117],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9080.1	beat	blank	1	1914	15625
+9095.3	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.99281311035156,3.998562812805176,324.0143737792969,30.00287437438965],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9095.4	beat	blank	1	1627	15625
+9111.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[157.9915771484375,3.99831485748291,324.016845703125,30.00337028503418],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9111.2	beat	blank	1	1666	15625
+9126.1	top	{"height":38.0,"parts":{"addextension":[494.0,6.0,130.0,26.0],"back":[8.0,4.0,30.0,30.0],"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[158.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9126.1	beat	blank	1	1298	15625
+9140.8	beat	blank	1	1	15625
+9622.3	beat	blank	-	2	15625
+9636.2	beat	blank	-	5636	15625
+9642.0	beat	blank	1	1229	15625
+9657.5	beat	blank	1	1167	15625
+9672.9	beat	blank	1	1181	15625
+9688.7	beat	blank	1	1217	15625
+9704.5	beat	blank	1	1178	15625
+9719.9	beat	blank	1	1210	15625
+9735.7	beat	blank	1	1190	15625
+9751.0	beat	blank	1	1205	15625
+9766.8	beat	blank	1	1153	15625
+9782.7	beat	blank	1	1196	15625
+9798.0	beat	blank	1	1178	15625
+9813.8	beat	blank	1	1163	15625
+9829.1	beat	blank	1	1151	15625
+9844.7	beat	blank	1	1195	15625
+9860.5	beat	blank	1	1153	15625
+9876.6	beat	blank	1	1259	15625
+9891.8	beat	blank	1	1279	15625
+9907.7	beat	blank	1	1175	15625
+9914.8	press	Left	false	false
+9914.9	shell-press	panel	Left down	628 268
+9927.7	beat	blank	1	5793	15625
+9930.3	save-handed	0.06
+9931.1	file-written	session.json	194	0.8	ok
+9931.5	file-written	history.json	1286	0.4	ok
+9939.1	beat	blank	1	1501	15625
+9954.7	beat	blank	1	1277	15625
+9970.1	beat	blank	1	1420	15625
+9985.8	beat	blank	1	1297	15625
+9994.6	shell-press	panel	Left up	628 268
+9994.7	ext-picked	confirm
+9995.0	theme-on	jekcliodhofbkebleagnmfgjcmanmfkc	#E8F0FE	#1A73E8	picture
+9996.3	ext-pill	done
+9998.5	panel	closed
+9998.8	wallpaper-shown	theme	2779
+10001.4	beat	blank	1	1181	15625
+10017.7	beat	blank	1	2244	15625
+10032.8	beat	blank	1	1328	15625
+10048.0	beat	blank	1	1309	15625
+10064.1	beat	blank	1	1441	15625
+10079.6	beat	blank	1	1354	15625
+10094.9	beat	blank	1	1185	15625
+10110.9	beat	blank	1	1347	15625
+10126.3	beat	blank	1	1238	15625
+10141.9	beat	blank	1	1365	15625
+10157.8	beat	blank	1	1324	15625
+10173.3	beat	blank	1	1380	15625
+10189.0	beat	blank	1	1523	15625
+10204.7	beat	blank	1	1585	15625
+10220.5	beat	blank	1	1628	15625
+10235.6	beat	blank	1	1385	15625
+10251.7	beat	blank	1	1472	15625
+10267.3	beat	blank	1	1510	15625
+10283.1	beat	blank	1	1596	15625
+10299.0	beat	blank	1	1779	15625
+10314.1	beat	blank	1	1405	15625
+10330.1	beat	blank	1	1838	15625
+10345.1	beat	blank	1	1299	15625
+10360.8	beat	blank	1	1505	15625
+10376.3	beat	blank	1	1290	15625
+10391.6	beat	blank	1	1225	15625
+10406.3	beat	blank	1	1	15625
+11264.9	beat	blank	-	2	15625
+11323.1	beat	blank	-	1	15625
+11323.4	key	page	command NewTab
+11326.0	newtab-hold
+11383.5	view	2
+11383.8	view-created	57.8
+11391.6	ext-pill	none
+11391.6	tabs	2	active	1
+11391.6	dock	moving
+11393.7	keyboard	shell
+11394.0	address	on	0
+11394.0	window-focus	on
+11394.2	nav-start	new	skanpro://localhost/newtab	2
+11398.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11398.7	beat	blank	-	3946	15625
+11405.8	load-started	skanpro://localhost/newtab
+11410.0	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[278.64959716796875,4.0,333.69671630859375,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11410.9	beat	blank	1	4600	15625
+11424.5	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[259.2380065917969,4.0,353.8272705078125,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11424.8	beat	blank	1	2534	15625
+11439.7	keyboard	page
+11439.8	newtab-keys	0
+11439.9	address	off
+11439.9	window-focus	off
+11447.4	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[244.31748962402344,4.0,369.3003845214844,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11447.8	beat	blank	1	3185	15625
+11456.8	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[238.41123962402344,4.0,375.4253845214844,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11457.2	beat	blank	1	3845	15625
+11475.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[238.89183044433594,4.0,374.9269714355469,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11477.8	beat	blank	1	8343	15625
+11479.0	wallpaper-drawn	1200
+11481.3	load-finished	skanpro://localhost/newtab
+11489.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[243.4904327392578,4.0,370.1580505371094,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11489.5	beat	blank	1	4801	15625
+11503.8	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[250.36997985839844,4.0,363.0237121582031,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11504.1	beat	blank	1	4119	15625
+11518.6	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[258.134765625,4.0,354.9713439941406,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11518.9	beat	blank	1	3014	15625
+11534.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[265.798583984375,4.0,347.0237121582031,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11534.6	beat	blank	1	3182	15625
+11549.5	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[272.7277526855469,4.0,339.837890625,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11549.7	beat	blank	1	2695	15625
+11564.6	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[278.57366943359375,4.0,333.7754211425781,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11564.8	beat	blank	1	2427	15625
+11580.5	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[283.2041015625,4.0,328.9735412597656,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11580.7	beat	blank	1	2463	15625
+11596.1	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[286.63848876953125,4.0,325.41192626953125,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11596.3	beat	blank	1	2445	15625
+11611.7	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.9942321777344,4.0,322.96893310546875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11611.9	beat	blank	1	2532	15625
+11627.4	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[290.44189453125,4.0,321.4676513671875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11627.6	beat	blank	1	2569	15625
+11643.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[291.17169189453125,4.0,320.7108154296875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11643.4	beat	blank	1	2608	15625
+11658.8	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[291.3702392578125,4.0,320.5049133300781,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11659.0	beat	blank	1	2474	15625
+11674.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[291.2054443359375,4.0,320.6758117675781,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11674.5	beat	blank	1	2317	15625
+11690.1	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[290.8183898925781,4.0,321.07720947265625,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11690.3	beat	blank	1	2638	15625
+11705.0	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[290.3203125,4.0,321.5937194824219,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11705.2	beat	blank	1	2325	15625
+11721.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[289.79339599609375,4.0,322.1401672363281,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11721.5	beat	blank	1	2630	15625
+11737.0	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[289.293701171875,4.0,322.6583557128906,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11737.2	beat	blank	1	2569	15625
+11751.9	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.8553466796875,4.0,323.11297607421875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11752.1	beat	blank	1	2249	15625
+11768.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.49517822265625,4.0,323.4864807128906,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11768.4	beat	blank	1	2647	15625
+11783.8	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.2174072265625,4.0,323.7745666503906,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11784.0	beat	blank	1	2502	15625
+11800.4	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0174560546875,4.0,323.9819030761719,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11800.7	beat	blank	1	3496	15625
+11814.9	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[287.8857421875,4.0,324.1184997558594,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11815.2	beat	blank	1	2416	15625
+11831.9	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[287.8099060058594,4.0,324.1971435546875,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11832.3	beat	blank	1	3849	15625
+11847.0	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[287.777099609375,4.0,324.2311706542969,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11847.2	beat	blank	1	3329	15625
+11861.8	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11862.0	beat	blank	1	2650	15625
+11876.5	beat	blank	1	1281	15625
+11891.7	beat	blank	1	1065	15625
+11907.8	beat	blank	1	1427	15625
+11923.0	beat	blank	1	1082	15625
+11938.9	beat	blank	1	1219	15625
+11954.1	beat	blank	1	1093	15625
+11969.8	beat	blank	1	1080	15625
+11985.9	beat	blank	1	1292	15625
+12001.6	beat	blank	1	1573	15625
+12015.9	dock	[[353.0,570.0,36.0,36.0],[395.0,570.0,110.0,36.0]]
+12016.0	beat	blank	1	2	15625
