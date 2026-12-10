@@ -64,7 +64,7 @@ New-Item -ItemType Directory -Force out | Out-Null
 $log = Join-Path $PWD "out\load.log"
 $csv = Join-Path $PWD "out\load.csv"
 Set-Content -Path $log -Value "" -Encoding utf8
-Set-Content -Path $csv -Value "browser,round,site,type,ttfb,fcp,lcp,dcl,load,wall,requests,cached,kb,doc_kb" -Encoding utf8
+Set-Content -Path $csv -Value "browser,round,site,type,ttfb,fcp,lcp,dcl,load,wall,requests,cached,kb,doc_kb,long_ms,longs,sw,blocking" -Encoding utf8
 function Say($text) { Add-Content -Path $log -Value $text -Encoding utf8; Write-Host $text }
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $culture = [Globalization.CultureInfo]::InvariantCulture
@@ -218,6 +218,8 @@ $Early = @'
   addEventListener('pageshow', function (e) { window.__shows.push(e.persisted); });
   window.__change = 0;
   new MutationObserver(function () { window.__change = performance.now(); }).observe(document, { childList: true, subtree: true });
+  window.__long = 0; window.__longs = 0;
+  try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { window.__long += e.duration; window.__longs++; }); }).observe({ type: 'longtask' }); } catch (e) {}
   window.__frame = 0; window.__playing = 0;
   document.addEventListener('loadeddata', function () { if (!window.__frame) window.__frame = performance.now(); }, true);
   document.addEventListener('playing', function () { if (!window.__playing) window.__playing = performance.now(); }, true);
@@ -234,8 +236,18 @@ new Promise(function (done) {
     var res = performance.getEntriesByType('resource'), kb = 0, cached = 0;
     res.forEach(function (r) { kb += r.transferSize || 0; if (r.transferSize === 0 && r.decodedBodySize > 0) cached++; });
     var r = function (x) { return Math.round(x || 0); };
+    // What held the first paint back: the requests the page waited for
+    // before painting (render-blocking), the latest three by their end.
+    var blocking = res.filter(function (x) { return x.renderBlockingStatus === 'blocking'; });
+    blocking.sort(function (a, b) { return b.responseEnd - a.responseEnd; });
+    var held = blocking.slice(0, 3).map(function (x) {
+      var name = x.name.replace(/^https?:\/\/[^\/]+/, '').split('?')[0].slice(-40);
+      return name + ' ' + r(x.startTime) + (x.workerStart ? ' w' + r(x.workerStart) : '') + ' ' + r(x.responseStart) + '-' + r(x.responseEnd) + (x.transferSize ? '' : ' c');
+    }).join(', ');
     done(JSON.stringify({ type: n.type || '', ttfb: r(n.responseStart), fcp: r(fcp), lcp: r(lcp), dcl: r(n.domContentLoadedEventEnd), load: r(n.loadEventEnd),
-      requests: res.length, cached: cached, kb: r(kb / 1024), doc: r((n.transferSize || 0) / 1024), at: location.href.slice(0, 70) }));
+      requests: res.length, cached: cached, kb: r(kb / 1024), doc: r((n.transferSize || 0) / 1024), at: location.href.slice(0, 70),
+      long: r(window.__long), longs: window.__longs || 0, sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller), docWorker: r(n.workerStart),
+      blocking: blocking.length, held: held }));
   }, 300);
 })
 '@
@@ -328,8 +340,9 @@ function Load($s, $name, $round, $url) {
     $t = $said | ConvertFrom-Json
     $site = ([Uri]$url).Host
     Say ("  round {0,-5} {1,-18} first byte {2,5} first paint {3,5} largest {4,5} DOM ready {5,5} load {6,5} | call to load {7,5} ms | {8} requests, {9} from the cache, {10} KB ({11})" -f $round, $site, $t.ttfb, $t.fcp, $t.lcp, $t.dcl, $t.load, $wall, $t.requests, $t.cached, $t.kb, $t.at)
-    Add-Content -Path $csv -Value ("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13}" -f $name, $round, $site, $t.type, $t.ttfb, $t.fcp, $t.lcp, $t.dcl, $t.load, $wall, $t.requests, $t.cached, $t.kb, $t.doc) -Encoding utf8
-    $script:loads += [pscustomobject]@{ Browser = $name; Round = $round; Site = $site; Ttfb = $t.ttfb; Fcp = $t.fcp; Lcp = $t.lcp; Dcl = $t.dcl; Load = $t.load; Wall = $wall; Requests = $t.requests; Cached = $t.cached; Kb = $t.kb }
+    Say ("        long tasks {0} ms in {1}; under a service worker: {2}{3}; {4} requests held the first paint, the last: {5}" -f $t.long, $t.longs, $t.sw, $(if ($t.docWorker) { " (the document through it from $($t.docWorker) ms)" }), $t.blocking, $t.held)
+    Add-Content -Path $csv -Value ("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14},{15},{16},{17}" -f $name, $round, $site, $t.type, $t.ttfb, $t.fcp, $t.lcp, $t.dcl, $t.load, $wall, $t.requests, $t.cached, $t.kb, $t.doc, $t.long, $t.longs, $t.sw, $t.blocking) -Encoding utf8
+    $script:loads += [pscustomobject]@{ Browser = $name; Round = $round; Site = $site; Ttfb = $t.ttfb; Fcp = $t.fcp; Lcp = $t.lcp; Dcl = $t.dcl; Load = $t.load; Wall = $wall; Requests = $t.requests; Cached = $t.cached; Kb = $t.kb; Long = $t.long; Sw = $t.sw }
 }
 
 # ----- 3. again and again -----
@@ -577,7 +590,8 @@ $againTable = foreach ($group in ($script:loads | Where-Object { $_.Round -eq "a
         Site = $first.Site; Browser = $first.Browser; Loads = $group.Count
         FirstPaint = Median ($group.Group | ForEach-Object { $_.Fcp }); Largest = Median ($group.Group | ForEach-Object { $_.Lcp })
         DomReady = Median ($group.Group | ForEach-Object { $_.Dcl }); Load = Median ($group.Group | ForEach-Object { $_.Load })
-        Paints = (@($group.Group | ForEach-Object { $_.Fcp }) -join " "); Readies = (@($group.Group | ForEach-Object { $_.Dcl }) -join " ")
+        LongTasks = Median ($group.Group | ForEach-Object { $_.Long }); UnderSW = @($group.Group | Where-Object { $_.Sw }).Count
+        Paints = (@($group.Group | ForEach-Object { $_.Fcp }) -join " ")
     }
 }
 Say (($againTable | Sort-Object Site, Browser | Format-Table -AutoSize | Out-String).TrimEnd())
