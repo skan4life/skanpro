@@ -436,20 +436,22 @@ Everywhere:
    the project has a Mac.
 8. Code signing (SmartScreen warns on every new download of an unsigned
    SKANPro-Setup.exe) needs a certificate, which costs money: his call.
-9. 0.4.8 so far (on this branch since 0.4.7): Shield's watch on
-   YouTube's player made cheap (aa4fee3, the long-use thread: 71 ms ->
-   8 ms of the page's main thread in 30 s, RESEARCH 19.1) and the YouTube
+9. 0.4.8 (on this branch since 0.4.7): Shield's watch on YouTube's
+   player made cheap (aa4fee3, the long-use thread: 71 ms -> 8 ms of the
+   page's main thread in 30 s, RESEARCH 19.1) and the YouTube
    measurement's `-Browsers`, page profile and look after leaving the
-   site; from batch 2, the flyouts thread's D-170 to D-173 (history panel
-   on Ctrl+H, downloads panel on Ctrl+J, the switch on videos), the
-   feedback corner's D-190 to D-192, the eyes' D-150 to D-153, one's own
-   extensions (D-180) and following another browser at every start
-   (D-113), and the pins-speed thread's D-200 (a pin of the site in front
-   through the page's own link) and D-201 (Back and Forward from the
-   engine's back/forward cache). Still to come from batch 2: the dock and
-   pins (who has which numbers:
-   `/mnt/project-files/plans/2026-12-09-batch-2.md`). Before it ships:
-   the version bump, then one Windows run of the whole.
+   site; all of batch 2: the flyouts' D-170 to D-173 (history panel on
+   Ctrl+H, downloads panel on Ctrl+J, the switch on videos), the feedback
+   corner's D-190 to D-192, the eyes' D-150 to D-153, one's own
+   extensions (D-180), following another browser at every start (D-113),
+   the dock and pins' D-160 to D-162 (the star, pins always shown from
+   the inside out, a dragged tab never stuck), the pins-speed thread's
+   D-200 (a pin of the site in front through the page's own link) and
+   D-201 (Back and Forward from the engine's back/forward cache), and
+   D-096 (a page back whole from that cache gets back its Shield count and
+   video button). Who had which numbers:
+   `/mnt/project-files/plans/2026-12-09-batch-2.md`. Version 0.4.8 is
+   built in; one Windows run of the whole, then publish.
 Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
@@ -470,6 +472,31 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-10 (sixteenth session, continued: batch 2 merged, D-096, 0.4.8)
+- Merged batch 2, each thread's head with its own Windows run first:
+  long use 91ab336, the flyouts 773a421 and fc29c48, the feedback corner
+  72755b0, the eyes 39ebc58 and b62b07c, own extensions 552e0f2,
+  following another browser 4e850b5, the dock and pins 31371ec, pins
+  speed be4d6f6 (its run 48450790003: 582 of 582). Whole-merge run
+  48443947944 at e7d215f: 565 of 565.
+- pages-e2e runs every page in a time zone where it is about noon
+  (14aad5f): the eyes rest their lids at night and history groups by
+  local day, and the container is on UTC.
+- Found merging D-201: on Back to a page the engine kept whole the app
+  heard a load start and end, started the page afresh, and nothing came
+  to say again what Shield had kept out of it or that it plays a video:
+  the count beside the shield went, so did the top bar's video button.
+  D-096 (`app/kept.rs`, page.js `kept`) sets the page left aside and
+  gives it back. The Linux smoke has four new checks for it (WebKitGTK
+  keeps such pages too), the Windows smoke's Shield part two, on
+  www/bf-kept.html.
+- smoke-windows.ps1 is plain ASCII again (a Vietnamese word in 11b's
+  comment; check-ps.py takes the files to look at as arguments).
+- Tests on the whole: `cargo test --workspace` (app 230, core 221, UI 67,
+  Shield 45, media 16 + 5), clippy clean on Linux, Windows and macOS,
+  pages-e2e 452, keys-e2e 40, mini-e2e 114, smoke-linux 113, check-ps
+  clean. Version 0.4.8 built in; notes `docs/releases/v0.4.8.md`.
+
 ### 2026-12-10 (thread "Mở lối tắt đã ghim và trang nhanh hơn", batch 2; branch `claude/project-thread-7pn30v`)
 - The owner: pinned shortcuts load slowly and lag; invent ways for pins,
   sites and videos to open as fast as can be, only what is better and
