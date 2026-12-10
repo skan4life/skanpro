@@ -189,9 +189,21 @@ function setupBoot({ mode = 'install', theme = 'light', installed = null, lang =
 const FILES = { '/newtab': 'newtab.html', '/settings': 'settings.html', '/tasks': 'tasks.html', '/history': 'history.html', '/downloads': 'downloads.html', '/extensions': 'extensions.html', '/passwords': 'passwords.html', '/setup': 'setup.html' };
 const browser = await chromium.launch();
 
+// Our pages read the clock where they run: the history and downloads pages
+// put files under their day, and the new tab page's eyes are a little
+// sleepy from 23:00 to 5:00 (pages.js). So that a run at night or just after
+// midnight says what a run at noon says, every page runs in a time zone
+// where it is about noon now; `zone` picks another (a whole-hour Etc zone,
+// or `zoneAt(hour)`).
+const zoneAt = hour => {
+  const east = ((hour - new Date().getUTCHours() + 36) % 24) - 12;
+  return east === 0 ? 'Etc/UTC' : `Etc/GMT${east > 0 ? '-' : '+'}${Math.abs(east)}`;
+};
+const NOON = zoneAt(12);
+
 /** A page of ours, booted with `data`. */
-async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference', clock = false } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion });
+async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference', clock = false, zone = NOON } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion, timezoneId: zone });
   await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(JSON.parse(s)); } }) });");
   await context.route('http://skanpro.localhost/**', route => {
     const address = new URL(route.request().url()).pathname;
