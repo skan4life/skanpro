@@ -14,7 +14,7 @@
      key whose ".hint", ".on" and ".off" (or ".<choice>.info") it shows. -->
 <div class="frame">
   <nav class="side" id="side" data-i18n-label="settings.nav">
-    <a class="brand" href="#appearance"><img src="/logo.webp" alt="" width="44" height="23"><span data-i18n="settings.title"></span></a>
+    <a class="brand" href="#appearance" draggable="false"><svg class="logo" data-logo="tiny" viewBox="0 0 1024 537" width="44" height="23" aria-hidden="true"><image href="/logo.webp" width="1024" height="537"/></svg><span data-i18n="settings.title"></span></a>
     <a class="nav" href="#appearance"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3v14a7 7 0 0 0 0-14z" class="fill"/></svg><span data-i18n="settings.appearance"></span></a>
     <a class="nav" href="#browsing"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2 2.2 2.9 4.5 2.9 7s-.9 4.8-2.9 7c-2-2.2-2.9-4.5-2.9-7S8 5.2 10 3z"/></svg><span data-i18n="settings.browsing"></span></a>
     <a class="nav" href="#video"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2.5"/><path d="M8.5 7.75v4.5l3.75-2.25z" class="fill"/></svg><span data-i18n="settings.video"></span></a>
@@ -50,7 +50,7 @@
           </div>
           <div class="pv-page">
             <img class="pv-picture" id="pv-picture" alt="">
-            <img class="pv-logo" src="/logo.webp" alt="">
+            <svg class="pv-logo" data-logo="tiny" viewBox="0 0 1024 537" aria-hidden="true"><image href="/logo.webp" width="1024" height="537"/></svg>
             <span class="pv-search"></span>
           </div>
           <div class="pv-dock">
@@ -109,6 +109,10 @@
         <label class="row" data-info="settings.eyes_lively">
           <span class="name" data-i18n="settings.eyes_lively"></span>
           <input class="switch" type="checkbox" role="switch" data-setting="eyes_lively">
+        </label>
+        <label class="row" data-info="settings.eyes_feelings" id="feelings-row">
+          <span class="name" data-i18n="settings.eyes_feelings"></span>
+          <input class="switch" type="checkbox" role="switch" data-setting="eyes_feelings" id="eyes_feelings">
         </label>
         <label class="row" data-info="settings.sharp_site_icons">
           <span class="name" data-i18n="settings.sharp_site_icons"></span>
@@ -378,9 +382,15 @@
     <section class="part" id="about">
       <h2 data-i18n="settings.about"></h2>
       <div class="group">
+        <!-- What SKANPro is (D-152), beside its living logo. -->
         <div class="row about">
-          <img src="/logo.webp" alt="" width="76" height="40">
-          <span class="text"><span class="name">SKANPro</span><span class="state" id="version"></span><span class="state" data-i18n="settings.about.promise"></span></span>
+          <svg class="logo" data-logo viewBox="0 0 1024 537" width="76" height="40" aria-hidden="true"><image href="/logo.webp" width="1024" height="537"/></svg>
+          <span class="text">
+            <span class="name">SKANPro <span class="state" id="version"></span></span>
+            <span class="motto" data-i18n="settings.about.motto"></span>
+            <span class="story" data-i18n="settings.about.story"></span>
+            <span class="state" data-i18n="settings.about.promise"></span>
+          </span>
         </div>
         <div class="row" data-info="settings.update">
           <span class="text"><span class="name" data-i18n="settings.update"></span><span class="state" id="update-state"></span></span>
@@ -392,6 +402,7 @@
 </div>
 <div id="bubble" class="bubble" role="tooltip" hidden></div>
 <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span></div>
+<script src="/eyes.js"></script>
 <script src="/pages.js"></script>
 </body>
 </html>

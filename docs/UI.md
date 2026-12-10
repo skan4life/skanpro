@@ -140,6 +140,14 @@ Where the shell has no window over the page, the system's menus stay.
   a rule, SKANFkinAD, Task manager, Settings, a rule, Quit. Each line
   names its shortcut at the right. Only what the browser can do today
   stands in it: a line that does nothing teaches people not to look.
+- History (Ctrl+H) and Downloads (Ctrl+J) open panels, not tabs, where
+  the dock floats (D-170, D-171): they spring out of the menu button and
+  the downloads button like a menu, 372 and 340 px wide, scroll inside,
+  and go away on a press anywhere else or Escape; no close button. The
+  history panel: a search box with the keyboard, the pages by day (Today,
+  Yesterday, weekday, date), each row the site's icon or letter on its
+  tint, title, site, time (an x on hover), and "Open the History page" at
+  the foot.
 - A tab, by a right click: Reload, Duplicate, a rule, Close tab, Close
   other tabs. The click does not switch to that tab.
 - The shield: how much was kept out of the page in front (a line that only
@@ -153,6 +161,13 @@ Where the shell has no window over the page, the system's menus stay.
   with Google Lens, with the search icon; a video: Search this frame with
   Google Lens, Mini player; selected words: Search Google for "the
   words"), a rule, then the engine's own lines in its order and words.
+- On a video (page.js, D-071, D-120, D-172): glass buttons at its right
+  edge while the pointer is on it: the switch "Pop out when you switch
+  tabs" (the same switch as on SKANPro's pages, accent when on, a knob
+  with the mini player's picture), the mini player's button at the
+  middle, the download button under it. On YouTube the switch sits in the
+  player's own row before the settings wheel instead, with its words in a
+  small dark bubble above it.
 A line that cannot be picked now stays in its place, greyed (nothing to
 reopen, no other tabs to close): menus that change their length make the
 hand miss. A page's menu opens with its corner at the click, the corner
@@ -257,6 +272,32 @@ springs: pupils 170/17, lids 900/38 (upper) and 420/28 (lower), the body
 1024) toward what they look at, the lids are a darker pink toward their
 edge with a lash line. Nothing moves with less motion or `eyes_lively`
 off, and the cursor no longer says they can be pulled.
+
+## The eyes' faces, on every logo (D-150, D-151)
+Two eyes have to say everything, so a face is a few strong parts, never
+many small ones, and every face is a pose the springs move to (no frames
+drawn by hand):
+- Lids: how far down (0 open to 1 shut), the upper ones tipped toward
+  the middle (cross) or away (sad, worried), the lower ones up for a
+  smile (happy, laugh, yummy). Wink: one shut, the other smiling.
+- Brows (`#D8424A`, the glasses' red, darker): hidden at rest, they come
+  only with a face that needs them: up for surprise, tipped in for anger,
+  out for sadness, one higher for curious.
+- Pupils: size (small with fear, big and shiny when cute), or a shape in
+  their place: heart (love), star (excited), spiral (dizzy), ✕ (struck).
+- Around: blush under the lenses (shy, love, cute, hugged), tears down
+  the cheeks (sad: one; crying: two from each eye, with sobbing), the
+  anger mark top right, a sweat drop (nervous, scared), drool (yummy),
+  hearts up (love), sparkles (excited), "!" and "?" over the glasses, "z"
+  (asleep), sunglasses (proud, incognito, a double click), the pirate's
+  patch with its strap, a hat on Christmas, the new year and Tết (mai
+  flowers). Small logos (the settings' corner, the preview) leave the
+  marks around out.
+- The body: hops (excited, happy), trembles (scared, struck), sways
+  (sleepy), sobs, squashes when it lands; pulled it stretches like rubber
+  (30 px at 188 px wide, as far for its size).
+- Each face holds about 3 s and then eases back; a new face clears the
+  old one's marks first.
 
 ## Type
 System UI font (Segoe UI on Windows, SF on macOS). 13 px in the address pill,

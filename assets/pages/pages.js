@@ -184,8 +184,10 @@
     toastTimer = setTimeout(function () { toast.hidden = true; undoSite = null; }, 6000);
   }
 
+  // One query kept: asked on every pointer move by the eyes.
+  var reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
   function reduced() {
-    return !!root.dataset.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return !!root.dataset.reduceMotion || reduceQuery.matches;
   }
 
   // ----- where the logo sits (D-132) -----
@@ -288,283 +290,32 @@
     xs.forEach(function (a) { ys.forEach(function (b) { g.drawImage(img, a, b, w, h); }); });
   }
 
-  // ----- the eyes (D-072, D-132) -----
-  // They look where the pointer is and at the text being typed, blink now
-  // and then (and when pressed), droop when nobody has done anything for
-  // 45 s and fall asleep after two minutes (a little sleepy at night),
-  // smile when a search goes, go wide when the glasses are pulled (which
-  // stretch, then spring back with a wobble), get dizzy when pressed four
-  // times running, and put sunglasses on or off at a double click. Small
-  // springs move everything; nothing runs while they are still, and
-  // nothing moves at all with less motion asked for.
+  // ----- the eyes (D-072, D-132, D-150, D-151) -----
+  // eyes.js draws them, here and wherever the logo is; this tells them
+  // about the page. Still before the app has said whether less motion is
+  // wanted (the engine moves the pointer by itself when the page first
+  // lays out), with less motion asked for, or lively eyes turned off.
   var eyes = null;
-  function bindEyes() {
-    var svg = document.getElementById('mascot');
-    var pupils = [svg.querySelector('.pupil.left'), svg.querySelector('.pupil.right')];
-    var uppers = svg.querySelectorAll('.lid.upper'), lowers = svg.querySelectorAll('.lid.lower');
-    var glare = svg.querySelector('.glare'), shades = svg.querySelector('.shades');
-    // In the logo's units (1024 wide): how far the pupils may go, where the
-    // lids are open and shut (pages.css has the open places too).
-    var REACH_X = 36, REACH_Y = 26, UP_OPEN = -235, UP_SHUT = 78, LOW_OPEN = 150;
-    var DROWSY = 45000, ASLEEP = 120000;
-    function spring(v, k, d, eps) { return { v: v, s: 0, t: v, k: k, d: d, eps: eps, rest: v }; }
-    var S = {
-      x: spring(0, 170, 17, 0.05), y: spring(0, 170, 17, 0.05), size: spring(1, 300, 22, 0.002),
-      up: spring(0, 900, 38, 0.002), low: spring(0, 420, 28, 0.002),
-      bx: spring(0, 260, 15, 0.05), by: spring(0, 260, 15, 0.05), zoom: spring(1, 240, 19, 0.001),
-      sx: spring(1, 520, 14, 0.001), sy: spring(1, 520, 14, 0.001),
-      shade: spring(0, 220, 20, 0.002)
-    };
-    var names = Object.keys(S);
-    var running = false, last = 0, dizzyFrom = 0, dizzyUntil = 0;
-    var hour = new Date().getHours(), night = hour >= 23 || hour < 5;
-    var mood = 'awake', lastActive = Date.now();
-    var hold = null, presses = [], ownShades = null, incog = false;
-    var blinkTimer = 0, moodTimer = 0, lidTimer = 0, away = 0;
-    var measure = document.createElement('canvas').getContext('2d');
-
-    // Still: less motion asked for, or lively eyes turned off (D-132).
-    function calm() { return reduced() || !!(state && state.settings && state.settings.eyes_lively === false); }
-    function baseLid() { return mood === 'asleep' ? 1 : mood === 'drowsy' ? 0.45 : night ? 0.16 : 0; }
-    function draw(now) {
-      var dz = now < dizzyUntil ? (now - dizzyFrom) / 1000 : -1;
-      for (var i = 0; i < 2; i++) {
-        var ox = S.x.v, oy = S.y.v;
-        if (dz >= 0) {
-          var a = dz * 9 + (i ? Math.PI : 0), r = 22 * Math.min(1, (dizzyUntil - now) / 400);
-          ox += Math.cos(a) * r;
-          oy += Math.sin(a) * r * 0.8;
-        }
-        pupils[i].style.transform = 'translate(' + ox.toFixed(2) + 'px,' + oy.toFixed(2) + 'px) scale(' + S.size.v.toFixed(3) + ')';
-      }
-      var u = 'translateY(' + (UP_OPEN + (UP_SHUT - UP_OPEN) * S.up.v).toFixed(1) + 'px)';
-      uppers.forEach(function (el) { el.style.transform = u; });
-      var l = 'translateY(' + (LOW_OPEN * (1 - S.low.v)).toFixed(1) + 'px)';
-      lowers.forEach(function (el) { el.style.transform = l; });
-      glare.style.opacity = Math.max(0, Math.min(1, Math.max(S.up.v, S.low.v) * 1.4)).toFixed(2);
-      shades.style.opacity = Math.max(0, Math.min(1, S.shade.v * 1.6)).toFixed(2);
-      shades.style.transform = 'translateY(' + (-560 * (1 - S.shade.v)).toFixed(1) + 'px)';
-      svg.style.transform = 'translate(' + S.bx.v.toFixed(2) + 'px,' + S.by.v.toFixed(2) + 'px) scale(' +
-        (S.zoom.v * S.sx.v).toFixed(4) + ',' + (S.zoom.v * S.sy.v).toFixed(4) + ')';
-    }
-    function step(now) {
-      // (Made still while they moved: they stop where they rest.)
-      if (calm()) { running = false; last = 0; return; }
-      var dt = Math.min(0.034, last ? (now - last) / 1000 : 0.016);
-      last = now;
-      var still = now >= dizzyUntil;
-      names.forEach(function (n) {
-        var p = S[n];
-        p.s += (p.k * (p.t - p.v) - p.d * p.s) * dt;
-        p.v += p.s * dt;
-        if (Math.abs(p.t - p.v) > p.eps || Math.abs(p.s) > p.eps * 10) still = false;
-      });
-      draw(now);
-      if (still) { running = false; last = 0; return; }
-      requestAnimationFrame(step);
-    }
-    function go() {
-      if (calm()) return;
-      if (!running) { running = true; requestAnimationFrame(step); }
-    }
-    // Look at a point of the page; `reach` 0 to 1, or by how far it is.
-    // Not before the app has said whether less motion is wanted: the
-    // engine moves the pointer by itself when the page first lays out.
-    function look(x, y, reach) {
-      if (!state || calm()) return;
-      var r = svg.getBoundingClientRect();
-      var dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * 0.44);
-      var d = Math.sqrt(dx * dx + dy * dy) || 1;
-      var k = reach != null ? reach : Math.min(1, d / (r.width * 1.6));
-      S.x.t = dx / d * k * REACH_X;
-      S.y.t = dy / d * k * REACH_Y;
-      // Right over the glasses the pupils grow a little: curious.
-      if (!hold) S.size.t = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 1.12 : 1;
-      go();
-    }
-    function lids(up, low, ms) {
-      clearTimeout(lidTimer);
-      S.up.t = up;
-      S.low.t = low;
-      if (ms) lidTimer = setTimeout(function () { S.up.t = baseLid(); S.low.t = 0; go(); }, ms);
-      go();
-    }
-    function blink() { lids(1, 0.12, 90); }
-    function nextBlink() {
-      clearTimeout(blinkTimer);
-      if (document.hidden || calm()) return;
-      blinkTimer = setTimeout(function () {
-        if (mood !== 'asleep' && !hold) {
-          blink();
-          if (Math.random() < 0.18) setTimeout(blink, 260);
-        }
-        nextBlink();
-      }, 2600 + Math.random() * 4200);
-    }
-    // Drowsy, then asleep, when nothing happens: one timer, set for when
-    // the next step is due.
-    function checkMood() {
-      clearTimeout(moodTimer);
-      if (document.hidden || calm()) return;
-      var idle = Date.now() - lastActive;
-      var next = idle >= ASLEEP ? 'asleep' : idle >= DROWSY ? 'drowsy' : 'awake';
-      if (next !== mood) {
-        mood = next;
-        S.x.t = 0;
-        S.y.t = mood === 'asleep' ? 4 : 10;
-        lids(baseLid(), 0, 0);
-      }
-      if (mood !== 'asleep') moodTimer = setTimeout(checkMood, (mood === 'awake' ? DROWSY : ASLEEP) - idle + 50);
-    }
-    function active() {
-      lastActive = Date.now();
-      if (mood === 'awake') return;
-      var was = mood;
-      mood = 'awake';
-      // Woken: wide eyes for a moment, then a blink.
-      S.size.t = 0.86;
-      lids(0, 0, 0);
-      setTimeout(function () { S.size.t = 1; blink(); }, was === 'asleep' ? 380 : 200);
-      checkMood();
-    }
-    function happy() {
-      active();
-      if (calm()) return;
-      lids(0.32, 0.85, 700);
-      S.size.t = 1.06;
-      setTimeout(function () { S.size.t = 1; go(); }, 700);
-    }
-    function dizzy() {
-      var now = performance.now();
-      dizzyFrom = now;
-      dizzyUntil = now + 1600;
-      lids(0.3, 0, 1600);
-    }
-
-    addEventListener('pointermove', function (e) {
-      active();
-      clearTimeout(away);
-      look(e.clientX, e.clientY);
-    }, { passive: true });
-    addEventListener('keydown', active, true);
-    addEventListener('wheel', active, { passive: true });
-    // When the pointer leaves the page the eyes keep looking that way for a
-    // moment, then come back.
-    document.documentElement.addEventListener('pointerleave', function () {
-      clearTimeout(away);
-      away = setTimeout(function () { if (mood === 'awake') { S.x.t = 0; S.y.t = 0; go(); } }, 2500);
-    });
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { clearTimeout(blinkTimer); clearTimeout(moodTimer); return; }
-      active();
-      nextBlink();
-      checkMood();
-    });
-
-    // A press squeezes the glasses a little and blinks; held and moved, it
-    // pulls them (they follow less and less, like a rubber band, and stretch
-    // toward the pointer); let go, they spring back.
-    svg.addEventListener('pointerdown', function (e) {
-      if (e.button !== 0) return;
-      active();
-      if (calm()) return;
-      hold = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
-      try { svg.setPointerCapture(e.pointerId); } catch (err) { /* gone already */ }
-      svg.classList.add('held');
-      S.sx.t = 0.94;
-      S.sy.t = 0.94;
-      blink();
-      var now = Date.now();
-      presses = presses.filter(function (at) { return now - at < 1400; });
-      presses.push(now);
-      if (presses.length >= 4) { presses = []; dizzy(); }
-    });
-    svg.addEventListener('pointermove', function (e) {
-      if (!hold || e.pointerId !== hold.id) return;
-      var dx = e.clientX - hold.x, dy = e.clientY - hold.y, d = Math.sqrt(dx * dx + dy * dy);
-      if (!hold.moved && d < 5) return;
-      hold.moved = true;
-      var MAX = 30, f = d ? MAX * Math.tanh(d / (MAX * 2.2)) / d : 0;
-      S.bx.t = dx * f;
-      S.by.t = dy * f;
-      var stretch = Math.min(0.12, d / 900), hx = Math.abs(dx) / (d || 1), hy = Math.abs(dy) / (d || 1);
-      S.sx.t = 1 + stretch * hx - stretch * 0.5 * hy;
-      S.sy.t = 1 + stretch * hy - stretch * 0.5 * hx;
-      S.size.t = 0.82;
-      lids(0, 0, 0);
-    });
-    var release = function (e) {
-      if (!hold || (e && e.pointerId !== hold.id)) return;
-      var pulled = hold.moved;
-      hold = null;
-      svg.classList.remove('held');
-      S.bx.t = 0; S.by.t = 0; S.sx.t = 1; S.sy.t = 1; S.size.t = 1;
-      go();
-      if (pulled) setTimeout(blink, 160);
-    };
-    svg.addEventListener('pointerup', release);
-    svg.addEventListener('pointercancel', release);
-    svg.addEventListener('lostpointercapture', release);
-    svg.addEventListener('dblclick', function (e) {
-      e.preventDefault();
-      var on = !(ownShades != null ? ownShades : incog);
-      ownShades = on;
-      svg.dataset.shades = on ? 'on' : 'off';
-      S.shade.t = on ? 1 : 0;
-      S.sy.t = 0.9;
-      setTimeout(function () { S.sy.t = 1; go(); }, 90);
-      go();
-    });
-
-    eyes = {
-      boot: function (incognito) {
-        incog = incognito;
-        if (ownShades == null) { S.shade.v = S.shade.t = incognito ? 1 : 0; S.shade.s = 0; }
-        if (calm()) svg.dataset.still = ''; else delete svg.dataset.still;
-        if (calm()) {
-          clearTimeout(blinkTimer);
-          clearTimeout(moodTimer);
-          blinkTimer = 0;
-          names.forEach(function (n) { var p = S[n]; p.v = p.t = p.rest; p.s = 0; });
-          [svg, shades, glare].concat(pupils, [].slice.call(uppers), [].slice.call(lowers)).forEach(function (el) { el.style.transform = ''; el.style.opacity = ''; });
-          return;
-        }
-        if (!blinkTimer) nextBlink();
-        checkMood();
-      },
-      // The logo went to its perch or came home (`before`: where it was):
-      // it hops there, and looks about when a new picture came.
-      moved: function (before, hop) {
-        if (calm() || !before.width) return;
-        svg.style.transform = '';
-        var after = svg.getBoundingClientRect();
-        if (!after.width) return;
-        S.bx.v = before.left + before.width / 2 - (after.left + after.width / 2);
-        S.by.v = before.top + before.height / 2 - (after.top + after.height / 2);
-        S.zoom.v = before.width / after.width;
-        S.bx.t = 0; S.by.t = 0; S.zoom.t = 1;
-        draw(performance.now());
-        go();
-        if (hop) {
-          S.size.t = 1.16;
-          setTimeout(function () { S.size.t = 1; blink(); }, 450);
-        }
-      },
-      // Following the caret in the search box.
-      reading: function (input) {
-        active();
-        if (calm()) return;
-        var r = input.getBoundingClientRect(), cs = getComputedStyle(input);
-        measure.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-        var end = input.selectionEnd == null ? input.value.length : input.selectionEnd;
-        var x = Math.min(r.right - 4, r.left + measure.measureText(input.value.slice(0, end)).width - input.scrollLeft);
-        look(x, r.top + r.height / 2, 0.85);
-      },
-      lookAt: function (x, y) { active(); look(x, y, 0.9); },
-      happy: happy,
-      oops: function (x, y) { active(); look(x, y, 1); blink(); }
-    };
+  if (window.SkanEyes) {
+    SkanEyes.calm = function () { return !state || reduced() || !!(state.settings && state.settings.eyes_lively === false); };
   }
+  function bindEyes() {
+    if (window.SkanEyes) eyes = SkanEyes.make(document.getElementById('mascot'));
+  }
+  // The other logos on a page (the settings' corner, its small SKANPro,
+  // About; the installer's): made the first time the page is booted, told
+  // of every boot after.
+  var logos = null;
+  function bootLogos() {
+    if (!window.SkanEyes) return;
+    if (!logos) {
+      logos = [].slice.call(document.querySelectorAll('svg[data-logo]')).map(function (svg) {
+        return SkanEyes.make(svg, { tiny: svg.dataset.logo === 'tiny' });
+      });
+    }
+    logos.forEach(function (m) { m.boot(!!state.incognito); });
+  }
+  function logosFeel(name, ms) { (logos || []).forEach(function (m) { m.feel(name, ms); }); }
 
   // ----- the history page -----
   var historyQuery = '';
@@ -955,6 +706,9 @@
     // How long before a sleeping tab lets go means nothing while tabs never sleep.
     document.getElementById('discard_after_minutes').disabled = !s.sleep_tabs;
     document.getElementById('discard-row').classList.toggle('dim', !s.sleep_tabs);
+    // Faces for what is typed mean nothing while the eyes stay still.
+    document.getElementById('eyes_feelings').disabled = !s.eyes_lively;
+    document.getElementById('feelings-row').classList.toggle('dim', !s.eyes_lively);
     document.getElementById('version').textContent = t('settings.about.version', { v: state.version });
     renderUpdate();
     document.getElementById('downloads-folder').textContent = state.downloads_folder || '';
@@ -967,6 +721,7 @@
     document.querySelectorAll('select').forEach(pick);
     renderDots();
     renderPreview();
+    bootLogos();
     find();
     if (bubbleFor) showBubble(bubbleFor, bubblePinned, true);
   };
@@ -1465,6 +1220,8 @@
       if (some && !part.hidden) any = true;
     });
     var nothing = document.getElementById('nothing');
+    // Nothing found: the logos do not know either.
+    if (q && !any && nothing.hidden) logosFeel('confused', 1600);
     nothing.hidden = !q || any;
     nothing.textContent = t('settings.find.none', { q: raw });
   }
@@ -1849,8 +1606,16 @@
   }
   window.__skanproUpdate = function (u) {
     if (!state) return;
+    var was = state.update && state.update.state;
     state.update = u;
     renderUpdate();
+    // The logos look about while it looks, and are glad of the answer.
+    if (u.state !== was) {
+      if (u.state === 'looking') logosFeel('nervous', 2600);
+      else if (u.state === 'latest') logosFeel('happy', 1400);
+      else if (u.state === 'ready' || u.state === 'fetching') logosFeel('excited', 2200);
+      else if (u.state === 'failed') logosFeel('sad', 2400);
+    }
   };
 
   function bindSettings() {
@@ -1945,8 +1710,24 @@
       q.setAttribute('aria-expanded', 'false');
       q.removeAttribute('aria-activedescendant');
     }
+    // The face the eyes make for what is typed (D-150): the app reads it
+    // with the rows. It shows once the typing pauses on a word, not for
+    // the half-words on the way ("buồn" in "buồng"), and goes when the
+    // word does.
+    var felt = null, feltTimer = 0;
+    function feltFor(mood) {
+      clearTimeout(feltTimer);
+      if (mood === felt) return;
+      feltTimer = setTimeout(function () {
+        if (!eyes) return;
+        if (mood) eyes.feel(mood);
+        else if (felt && eyes.mood() === felt) eyes.feel(null);
+        felt = mood;
+      }, mood ? 320 : 120);
+    }
     function changed() {
       own = q.value;
+      if (!own.trim()) feltFor(null);
       picked = -1;
       clear.hidden = !own;
       if (eyes) eyes.reading(q);
@@ -1974,6 +1755,7 @@
       shut();
     }
     window.__skanproSuggest = function (data) {
+      if (data.q === own) feltFor(data.mood || null);
       if (document.activeElement !== q || data.q !== own) return;
       rowsFor = data.q;
       rowsShown = data.rows || [];
@@ -2069,6 +1851,13 @@
     });
     bindEyes();
     bindSearch();
+    // ↑ ↑ ↓ ↓ ← → ← → B A: the old code, for whoever knows it.
+    var CODE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'], got = 0;
+    addEventListener('keydown', function (e) {
+      var key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      got = key === CODE[got] ? got + 1 : key === CODE[0] ? 1 : 0;
+      if (got === CODE.length) { got = 0; if (eyes) eyes.feel('proud', 4000); }
+    }, true);
     // A key pressed anywhere on the page is for the search box: it takes
     // the caret before the key lands, so the letter is typed there.
     addEventListener('keydown', function (e) {
@@ -2166,6 +1955,9 @@
     document.title = title;
     document.getElementById('setup-heading').textContent = title;
     document.getElementById('setup-version').textContent = t('settings.about.version', { v: state.version });
+    bootLogos();
+    // Taking SKANPro off makes the logo sad (D-151).
+    if (!installing && !s.done) logosFeel('sad', 600000);
     document.getElementById('install').hidden = !installing || !!s.done;
     document.getElementById('done').hidden = !s.done;
     document.getElementById('uninstall').hidden = installing;
@@ -2186,6 +1978,7 @@
       e.target.textContent = t('setup.working');
       document.getElementById('install-failed').hidden = true;
       post({ t: 'setup.install', folder: setupFolder, desktop: document.getElementById('desktop').checked });
+      logosFeel('nervous', 600000);
     });
     document.getElementById('open').addEventListener('click', function () { post({ t: 'setup.open' }); });
     document.getElementById('close').addEventListener('click', function () { post({ t: 'setup.close' }); });
@@ -2195,6 +1988,7 @@
       e.target.textContent = t('uninstall.working');
       document.getElementById('uninstall-failed').hidden = true;
       post({ t: 'uninstall.go', remove_data: document.getElementById('remove-data').checked });
+      logosFeel('cry', 600000);
     });
     window.__setupFolder = function (folder) {
       setupFolder = folder;
@@ -2202,6 +1996,7 @@
     };
     window.__setupDone = function (said) {
       var installing = state.setup.mode === 'install';
+      logosFeel(said.ok ? (installing ? 'excited' : 'cry') : 'sad', said.ok && installing ? 2600 : 600000);
       if (said.ok) {
         state.setup.done = said.folder;
         render.setup();
@@ -2457,6 +2252,11 @@
     if (render[page]) render[page]();
     // A page with a script of its own (passwords.js) draws itself.
     else if (typeof window.__skanproRender === 'function') window.__skanproRender(state, t, post);
+    // Another page with rows that say what they do (feedback) gets their dots.
+    if (page !== 'settings' && document.getElementById('bubble')) {
+      renderDots();
+      if (bubbleFor) showBubble(bubbleFor, bubblePinned, true);
+    }
     root.dataset.ready = '1';
     if (!shown) { shown = true; showPart(); }
   };
@@ -2519,6 +2319,7 @@
   if (page === 'extensions') bindExtensions();
   if (page === 'newtab') bindNewTab();
   if (page === 'setup') bindSetup();
+  if (page !== 'settings' && document.getElementById('bubble')) bindDots();
   addEventListener('contextmenu', function (e) { e.preventDefault(); });
   post({ t: 'page.hello', page: page });
   // If the app never answers, show the page rather than nothing.

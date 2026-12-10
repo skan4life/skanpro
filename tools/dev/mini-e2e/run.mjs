@@ -14,9 +14,16 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const MINI = fs.readFileSync(path.join(root, 'assets/scripts/mini.js'), 'utf8');
-const PAGE = fs.readFileSync(path.join(root, 'assets/scripts/page.js'), 'utf8');
+// The page script as the browser fills it in (app.rs): the words of its
+// buttons, and the key of the switch on videos (D-172, D-173).
+const KEY = '00112233445566778899aabbccddeeff';
+const LABELS = { open: 'Mini player', back: 'Back to the page', video: 'Download video', video_on: true, youtube: false, auto: 'Pop out when you switch tabs', auto_on: 'On', auto_off: 'Off', accent: '#4cc2ff', key: KEY };
+const PAGE = fs.readFileSync(path.join(root, 'assets/scripts/page.js'), 'utf8').replace('/*LABELS*/null', JSON.stringify(LABELS));
 const GRAB = fs.readFileSync(path.join(root, 'assets/scripts/grab.js'), 'utf8');
 const CLIP = fs.readFileSync(path.join(root, 'tools/ci/www/clip.webm'));
+// Pictures of the switch on a video, to look at.
+const shots = path.join(root, 'target/mini-e2e');
+fs.mkdirSync(shots, { recursive: true });
 
 let failures = 0;
 function check(name, ok, detail) {
@@ -39,16 +46,19 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
  * frame (`/frame.html`); `at`: the page's address (nothing goes out to
  * the network: every request is answered here). Waits until its videos
  * are where `ready` says. */
-async function open(body, { frame = '', ready = 'true', at = 'http://site.test/', button = true } = {}) {
+async function open(body, { frame = '', ready = 'true', at = 'http://site.test/', button = true, auto = false } = {}) {
   const context = await browser.newContext();
   const page = await context.newPage();
   // The message channel the web view library defines before any script of
   // ours. What is sent stays in the page until it is read: a binding of
   // Playwright's would answer each message with a script run as a click
   // would run it, and the page would count as clicked.
+  // As in WebView2, `window.ipc` calls the engine's own function by its
+  // name at each call (wry), so a page can put another one there.
   // The browser's one answer here: whether the person wants the mini
-  // player's button (D-100), as app.rs gives it, a moment later.
-  await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(s); if (JSON.parse(s).t === 'mini.button') setTimeout(function () { window.__skanproMiniButton && window.__skanproMiniButton(" + button + "); }, 5); } }) });");
+  // player's button (D-100) and whether videos go up by themselves (the
+  // switch, D-172), as app.rs gives it, a moment later.
+  await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); if (!window.chrome) window.chrome = {}; window.chrome.webview = { postMessage: function (s) { window.__said.push(s); if (JSON.parse(s).t === 'mini.button') setTimeout(function () { window.__skanproMiniButton && window.__skanproMiniButton(" + button + ", " + auto + "); }, 5); } }; Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.chrome.webview.postMessage(s); } }) });");
   await context.addInitScript(PAGE);
   await context.route('**/*', route => {
     const address = new URL(route.request().url());
@@ -248,6 +258,50 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.close();
 }
 {
+  // The switch above the mini player's button (D-172): whether a video
+  // that plays with sound goes up by itself when its tab is left. A press
+  // is the person's own; it goes to the browser by the engine's own
+  // function, taken before the page's scripts ran, with the key (D-173).
+  const p = await open(video('main', { size: 640 }), { ready: playing(['main']), auto: false });
+  await p.value("Object.defineProperty(document.getElementById('main'), 'duration', { get: () => 120 }), true");
+  const [left, top, right, bottom] = await p.value("(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()");
+  const middle = (top + bottom) / 2;
+  const ours = (x, y) => p.value(`document.elementFromPoint(${x}, ${y}) === document.documentElement.lastElementChild`);
+  const flips = async () => (await p.said()).filter(m => m.t === 'mini.auto');
+  // The page puts a function of its own in the engine's place, to read
+  // what goes through.
+  await p.value("window.__sniffed = []; window.chrome.webview.postMessage = (function (real) { return function (s) { window.__sniffed.push(s); real(s); }; })(window.chrome.webview.postMessage), true");
+  await p.page.mouse.move((left + right) / 2, middle);
+  await p.page.waitForTimeout(500);
+  check('the switch comes above the mini player\'s button', (await ours(right - 30, middle - 44)) && (await ours(right - 30, middle)));
+  await p.page.mouse.move(right - 30, middle - 44);
+  await p.page.waitForTimeout(600);
+  await p.page.screenshot({ path: path.join(shots, 'switch-off.png') });
+  await p.page.mouse.click(right - 30, middle - 44);
+  await p.page.waitForTimeout(600);
+  await p.page.screenshot({ path: path.join(shots, 'switch-on.png') });
+  let f = await flips();
+  check('pressing it tells the browser to turn it on, with the key', f.length === 1 && f[0].on === true && f[0].k === KEY, f);
+  check('... and the page\'s function in the engine\'s place never saw it', (await p.value('window.__sniffed.length')) > 0 && !(await p.value('JSON.stringify(window.__sniffed)')).includes(KEY), await p.value('window.__sniffed'));
+  check('... the press stayed ours: the video plays on, in the page', (await p.value("!document.getElementById('main').paused")) && (await p.inWindow()) === '');
+  check('no script of the page can read the key', !(await p.value("[window.__skanproMiniButton, window.__skanproVideoButton, history.pushState, window.WebSocket, document.documentElement.outerHTML].map(String).join('')")).includes(KEY));
+  // The browser keeps the choice and tells every page.
+  await p.value('window.__skanproMiniButton(true, true), true');
+  await p.page.mouse.click(right - 30, middle - 44);
+  await p.page.waitForTimeout(300);
+  f = await flips();
+  check('pressed again, it turns it off', f.length === 2 && f[1].on === false, f);
+  await p.value(`(() => { const el = document.documentElement.lastElementChild; el.click(); el.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: ${right - 30}, clientY: ${middle - 44} })); return true; })()`);
+  await p.page.waitForTimeout(200);
+  check('a press the page makes up changes nothing', (await flips()).length === 2, await flips());
+  await p.value('window.__skanproMiniButton(false, true), true');
+  await p.page.mouse.move((left + right) / 2, middle + 5);
+  await p.page.waitForTimeout(500);
+  // (The download button, D-120, takes the middle then.)
+  check('with the button off in the settings, no switch either', !(await ours(right - 30, middle - 44)));
+  await p.close();
+}
+{
   // A short clip gets no mini player button; the download button (D-120)
   // takes the middle alone: a press there downloads, it does not open the
   // mini player.
@@ -304,6 +358,55 @@ const loaded = ids => `[${ids.map(id => `'${id}'`).join(',')}].every(id => { con
   await p.page.waitForTimeout(100);
   const shown = await p.value("document.querySelector('dislike-button-view-model button').textContent");
   check('... and writes the number it is given beside the dislike button', shown.includes('1.2M'), shown);
+  await p.close();
+}
+
+// On YouTube the switch sits in the player's own row of buttons, before
+// the settings wheel (D-172), as the owner pointed. The row here is made
+// like YouTube's: the same names, its look roughly.
+{
+  const glyph = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const row = [
+    ['ytp-subtitles-button', '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 13h3M13 13h4M7 10h5M14 10h3"/>'],
+    ['ytp-settings-button', '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'],
+    ['ytp-size-button', '<rect x="3" y="7" width="18" height="10" rx="1.5"/>'],
+    ['ytp-fullscreen-button', '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'],
+  ].map(([name, d]) => `<button class="ytp-button ${name}" style="all:unset;display:flex;align-items:center;justify-content:center;width:48px;height:48px;cursor:pointer">${glyph(d)}</button>`).join('');
+  const player = '<style>body{margin:0;background:#0f0f0f}#movie_player{position:relative;width:854px;height:480px;margin:24px;background:#000;overflow:hidden;border-radius:12px}#movie_player video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}</style>' +
+    '<div id="movie_player">' + video('main', { size: 854 }) +
+    '<div class="ytp-chrome-bottom" style="position:absolute;left:12px;right:12px;bottom:0;height:56px;background:linear-gradient(transparent,rgba(0,0,0,.55))"><div class="ytp-chrome-controls" style="height:48px;margin-top:4px">' +
+    '<div class="ytp-right-controls" style="float:right;display:flex;height:48px;padding:0 6px;border-radius:24px;background:rgba(0,0,0,.35)">' + row + '</div></div></div></div>';
+  const p = await open(player, { ready: playing(['main']), at: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', auto: false });
+  await p.value("Object.defineProperty(document.getElementById('main'), 'duration', { get: () => 212 }), true");
+  // YouTube's player plays and pauses on a press anywhere in it.
+  await p.value("document.getElementById('movie_player').addEventListener('click', () => { const v = document.getElementById('main'); v.paused ? v.play() : v.pause(); }), true");
+  const [left, top, right, bottom] = await p.value("(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()");
+  const middle = (top + bottom) / 2;
+  await p.page.mouse.move((left + right) / 2, middle);
+  await p.page.waitForTimeout(500);
+  const before = "(() => { const el = document.querySelector('.ytp-settings-button').previousElementSibling; return !!el && el.tagName === 'SPAN' && !el.classList.length && el.shadowRoot === null; })()";
+  check('on YouTube the switch goes into the player\'s row, before the settings wheel', await p.value(before), await p.value("document.querySelector('.ytp-right-controls').innerHTML.slice(0, 300)"));
+  check('... the page asked once', (await p.said()).filter(m => m.t === 'mini.button').length === 1, await p.said());
+  check('... and none above the mini player\'s button', !(await p.value(`document.elementFromPoint(${right - 30}, ${middle - 44}) === document.documentElement.lastElementChild`)));
+  const knob = await p.value("(() => { const r = document.querySelector('.ytp-settings-button').previousElementSibling.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.height]; })()");
+  check('... as tall as YouTube\'s own buttons', knob[2] === 48, knob);
+  await p.page.mouse.move(knob[0], knob[1]);
+  await p.page.waitForTimeout(600);
+  await p.page.screenshot({ path: path.join(shots, 'youtube-switch-off.png') });
+  await p.page.mouse.click(knob[0], knob[1]);
+  await p.page.waitForTimeout(600);
+  await p.page.screenshot({ path: path.join(shots, 'youtube-switch-on.png') });
+  const f = (await p.said()).filter(m => m.t === 'mini.auto');
+  check('pressing it there turns it on, with the key', f.length === 1 && f[0].on === true && f[0].k === KEY, f);
+  check('... and YouTube\'s player did not hear the press (the video plays on)', await p.value("!document.getElementById('main').paused"));
+  // YouTube makes its row anew: the switch comes back.
+  await p.value("document.querySelector('.ytp-settings-button').previousElementSibling.remove(), true");
+  await p.page.mouse.move(knob[0] - 100, knob[1] - 100);
+  await p.page.waitForTimeout(300);
+  check('taken out by the page, it is back at the next move', await p.value(before));
+  await p.value('window.__skanproMiniButton(false, true), true');
+  await p.page.waitForTimeout(100);
+  check('with the button off in the settings, it leaves the row', await p.value("document.querySelector('.ytp-settings-button').previousElementSibling.classList.contains('ytp-subtitles-button')"));
   await p.close();
 }
 

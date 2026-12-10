@@ -2950,6 +2950,105 @@ tabs should be dragged to reorder and should have their sites' icons.
   checks that with the switch off the box stays. Windows only for now (the
   frames of a page are not reachable in wry on Linux and macOS).
 
+## D-150 The eyes feel what is typed: the mood is read in Rust, in the answer the box already gets (accepted, owner asked; how, my call)
+
+- The owner (2026-12-09 23:40 Berlin): "khi gõ gì đó sẽ có hiệu ứng dễ
+  thương, hoặc tức giận, đáng ghét, vui vẻ, buồn, khóc... thêm nhiều lên",
+  "viết bằng rust và cực kì nhẹ không tốn gì hết", "vì có mỗi 2 con mắt
+  nên biểu cảm đồ mới khó, làm sao biểu hiện tốt nhất".
+- Where: `skanpro_core::mascot::mood_of(text) -> Option<Mood>`. The new
+  tab page already sends every change of its box (`newtab.query`) and the
+  app already answers with its rows (`__skanproSuggest`); the mood goes in
+  that same answer (`mood`), so it costs no message of its own and the
+  text never leaves the computer for it. About 15 µs a text (release
+  build; a test keeps it under a bound). Nothing runs for it when nothing
+  is typed.
+- 20 moods: happy, laugh, love, cute, shy, wink, excited, yummy, proud,
+  surprised, scared, nervous, sad, cry, annoyed, angry, curious, confused,
+  sleepy, dizzy. A lexicon of about 530 Vietnamese and English words and
+  phrases and about 150 typed faces and emoji (`:)`, `T_T`, `^^`, `>:(`,
+  `😂`...). Other browsers' names make the eyes annoyed, "skanpro" proud.
+- How a word is matched: typed without marks it matches every marked form
+  ("yeu" is "yêu"); typed with marks it must be those marks ("bún" is not
+  "bùn"); a short marked word (3 letters or fewer) only with its own marks
+  unless listed with `~`, and `=` keeps a word exact ("cơm"). Letters held
+  down count once ("yeuuuu"). Marks typed as separate characters count as
+  bare letters. Addresses (a dot, a slash, `@`) have no mood. A negation
+  before turns it around ("không vui" is sad), a swear word after only
+  makes it stronger ("vui vl" stays happy). The last thing said wins; on a
+  tie, the longer. Beyond words: "hahaha"/"kkk" laugh, "huhu" cry, letters
+  struck at random dizzy, "!!" surprised, "??" confused, a lone question
+  curious, SHOUTING surprised.
+- On the page a face shows once the typing has paused 320 ms and goes 120
+  ms after the word does, so faces do not flicker letter by letter; each
+  holds about 3 s (crying 4.4 s).
+- Two eyes have to say it all, so each face is built from parts that read
+  at a glance (UI.md): lids (height, a tilt inward or outward, the lower
+  lid's smile), brows that only show when they have something to say, the
+  pupils' size and shape (heart, star, spiral, ✕), blush, tears, and small
+  marks around (the anger mark, a sweat drop, hearts, sparkles, "!", "?",
+  "z"). Sunglasses for proud.
+- Setting `eyes_feelings` (on), under `eyes_lively`, with an info dot: off,
+  the eyes still look and blink but take no mood from typing. Off with
+  `eyes_lively` off too; the row is greyed then.
+- Not taken: matching in the page (the owner asked for Rust, and the page
+  would carry the lexicon); a model of any kind (no AI, and none is
+  needed for words and faces).
+
+## D-151 Every logo on our pages has the living eyes; they sleep after 5 minutes and wake only when pressed; pressed too often, a pirate's patch (accepted, owner asked; how, my call)
+
+- The owner: "mấy cái chỗ nào có logo thì cho nó cự động giống như tab
+  mới á"; "mở tab mới mà không nhập gì để lâu tầm 5p thì nó sẽ ngủ quay
+  lại đánh nó mới thức còn không thì không thức"; "đánh nhìu quá thì nó
+  sẽ bị đui mắt, đui một bên mang bịt mắt cướp biển"; "thêm nhiều cái vô
+  tấu hài vô".
+- `assets/pages/eyes.js` (served at `/eyes.js`) builds the logo in layers
+  from the two pictures the new tab page used (glasses, pupils) for every
+  `svg[data-logo]` of a page: the new tab page's (188 px), the settings
+  page's corner and its About row and live preview (small ones get no
+  marks around), the installer's header. One shared frame loop, run only
+  while something moves; slow marks (z, drool, sweat) at about 30 frames
+  a second; nothing while the page is out of sight; nothing moves at all
+  with less motion or `eyes_lively` off (they rest as drawn).
+- Sleep replaces D-132's: drowsy after 3 minutes with nothing done (lids
+  half down, slow blinks), asleep after 5 (shut, a few "z"s for 30 s, then
+  one still "z"). Asleep, the pointer and typing only make them stir (a
+  "z", one eye peeks for a second while typing); a press wakes them,
+  startled, then a grumpy look, then awake. A tab left in the background 5
+  minutes comes back asleep. Lids a little lower at night (23 to 5 h).
+- Pressed: each press winces the lens pressed ("><"); hurt adds up and
+  eases one press every 2.5 s. Four presses in 1.4 s: dizzy. Hurt 6: a
+  cross "ouch"; 9: angry (brows down, the anger mark); 12: the eye pressed
+  most sees ✕ and a pirate's patch drops onto it for 40 s, with a strap;
+  it lifts for a peek near the end. Patched, they have learned: they duck
+  each press; five more and they are knocked out for a moment.
+- Comedy, hidden for those who find it: held still 0.9 s it is hugged and
+  blushes; two quick turns round it, dizzy; rubbed back and forth, it
+  laughs; the pointer resting on it 3 s, shy; a double click, sunglasses;
+  pulled, it stretches and springs back; the Konami code on the new tab
+  page, proud with sunglasses; hats on Christmas (24 to 26 Dec), the new
+  year (31 Dec, 1 Jan) and Tết (eve to the fourth day). Elsewhere the
+  logos answer the page: a settings search with nothing found, confused;
+  looking for an update nervous, up to date happy, an update ready
+  excited, failed sad; the installer nervous while it works, excited when
+  done, sad if it failed; sad on the uninstall page and crying while and
+  after it goes.
+- `eyes_lively` now says it covers every logo and the sleep (words in
+  en and vi).
+
+## D-152 The About text says what SKANPro stands on: as light as it can be, never at the cost of quality (accepted, owner asked)
+
+- The owner: About should say SKANPro is optimised as far as it goes and
+  keeps the best quality, both together; confident, logical, pleasant.
+- The About row: the living logo, the name and version, a one-line motto
+  ("Tối ưu đến tận cùng, chất lượng ở mức cao nhất.") and a short
+  paragraph (`settings.about.story`): built on one principle, as light as
+  possible without trading quality away; its frame in Rust and nothing
+  running in the background, so the computer's strength goes to the page
+  being looked at, shown whole at the best quality the computer allows;
+  "tối ưu không phải để bớt đi, mà để làm tốt hơn". Nothing in it that
+  SKANPro does not do (it makes no claim about speed against others).
+
 ## D-160 The pin button is a star, always in the address pill, and stays there while the pill is wide (accepted, my call; the owner, 2026-12-09: "cái phần ghim tab sửa là thành ngôi sao, nhưng mà tại sao chỉ khi đưa chuột vô thanh địa chỉ mới hiện? hãy để nó hiện kể cả khi không đưa chuột")
 
 - The pin of D-093 is drawn as a five-pointed star (`Icon::Star`,
@@ -3030,3 +3129,174 @@ tabs should be dragged to reorder and should have their sites' icons.
 - The app says `dock-drag start|drop <place>`; the Windows smoke test
   drags a tab back and forth six times with the system's own mouse and
   checks each landing and that nothing moves after.
+
+## D-170 Ctrl+H and the menu's History line open a small history panel beside the top bar, not a tab (owner's ask, 2026-12-09 batch 2; how, my call)
+
+- His words: Ctrl+J opened a new tab and he wants it "nhỏ kế bên giống
+  edge" (small, beside, like Edge's flyout), "kể cả mấy cái nào được thì
+  làm vậy", and it must go away by itself on a press elsewhere, no X.
+  Edge does this for downloads (Ctrl+J, since 2021) and for history
+  (Ctrl+H, the history hub); RESEARCH 22.1.
+- Drawn natively like the downloads panel (D-073) and SKANFkinAD's
+  (D-102), in the window over the page, not a web view: it opens in the
+  frame the key was pressed in, costs no process, and has the shell's own
+  pop and squeeze. Only one panel is open at a time.
+- What it holds: a search box (focused, so typing goes straight in), the
+  pages of the history grouped by day (today, yesterday, weekday names for
+  the last week, then dates) with the site's icon or its letter on the
+  site's tint, the title, the site and the time; up to 80 rows, scrolled
+  with the wheel; the last line "Open the History page" opens the full
+  page in a tab. A row opens its page in this tab and closes the panel;
+  with the middle button or Ctrl it opens behind and the panel stays (as
+  a link would, D-062). Hovering a row turns its time into an x that
+  removes it (also from the history page if it is open). Up and Down walk
+  the rows, Enter opens the one marked or the first found, Escape empties
+  the box, then closes.
+- Search ignores Vietnamese marks and case (`history::fold`):
+  "viet nam" finds "Việt Nam". The page's own search gets the same.
+- Days are the computer's local days: the system's offset from UTC
+  (`platform::utc_offset`, GetLocalTime against GetSystemTime on Windows,
+  `localtime_r` elsewhere) with `skanpro_core::clock`, no time zone
+  tables shipped.
+- It goes away on a press anywhere outside it, on Escape, on a tab
+  change and when the window loses focus; the keyboard goes back to the
+  page (the panel took it, so that a press in the page takes it back and
+  so closes it). Where the dock does not float (macOS, Linux today) there
+  is no panel window: the key opens the page in a tab as before.
+
+## D-171 Ctrl+J opens the downloads panel; the panel scrolls past six rows
+
+- Ctrl+J and the menu's Downloads line open the panel the downloads
+  button already had (D-073), the button showing from then on, with the
+  keyboard (Escape closes it). Before, they opened the downloads page in a
+  tab, as Chrome does.
+- The panel showed the five newest downloads and left the rest to the
+  page; it now shows six at a time and scrolls the others (up to 50), with
+  a thin bar while scrolled, and its height stays put while it is open.
+
+## D-172 A switch on the video for "pop out when you switch tabs" (owner's ask, 2026-12-09 batch 2)
+
+- His words: a switch for the video shrinking when he leaves the tab,
+  "thiết kế ui sao cho đẹp", in the controls under each video (his
+  picture: YouTube's row of buttons) "hoặc chỗ nào tương tự", and it must
+  remember the last choice. The setting existed (`mini_on_tab_switch`,
+  off since D-071); now it can be flipped where the video is.
+- On YouTube the switch goes into the player's own row
+  (`#movie_player .ytp-settings-button`'s parent), right before the
+  settings wheel, as tall as YouTube's buttons and in their flow. It is
+  SKANPro's switch, as on its own pages: a track that turns the accent
+  colour when on, a knob with the mini player's picture that springs
+  across and stretches under the finger; words above it while the pointer
+  is on it, and for a moment after a press: "Tự thu nhỏ khi chuyển thẻ ·
+  Bật/Tắt". Put back at the next pointer move if YouTube rebuilds its row.
+- Elsewhere (no row of buttons that can be known): a glass button above
+  the mini player's button at the video's right edge (D-071), with the
+  same switch inside; its words open on hover. The mini player's button
+  keeps its place at the middle, the download button (D-120) stays under
+  it.
+- The switch shows where the mini player's button does: the setting
+  "Mini player button on videos" (D-100) turns both off; its info dot now
+  says so, and the row of the setting itself has a hint where the switch
+  is. A press changes the setting for every video at once and is kept
+  (settings.json), every open page's switch follows, and so does the
+  settings page.
+- A press inside the player must not reach it: YouTube plays and pauses
+  on a press anywhere in its player. The switch stops its own pointer,
+  mouse, click and Space/Enter events.
+- Found on the way: the glass buttons' words had a line of 1 inside a box
+  that cuts what stands outside it, so a Vietnamese mark stacked above a
+  letter was cut ("chuyển" read "chuyên"; the mini player's "Đưa video về
+  trang" had lost its grave since D-071). The words now have a 20 px line.
+
+## D-173 The switch's message carries a key the page never sees, and goes by the engine's own function
+
+- `mini.auto` is the first message from a web page that changes a kept
+  setting, so a page must not be able to send it. The press itself is
+  safe (the switch lives in closed shadow roots, and a click a script
+  makes up is not `isTrusted`), but any page can post a message.
+- page.js is given a key made anew at each start (128 bits from the
+  system's random source, `wallpaper::token`) among its labels; the app
+  takes `mini.auto` only with that key, from a web page, from the tab in
+  front, where there is a mini player, and answers the tab with the true
+  state either way (so a refused press flips back). Trace: `mini-auto
+  on|off`, or `mini-auto refused key|place`.
+- wry's `window.ipc.postMessage` calls `window.chrome.webview.postMessage`
+  (WebKit: `window.webkit.messageHandlers.ipc.postMessage`) by name at
+  each call (wry 0.58, `webview2/mod.rs`), so a page could put its own
+  function there and read what passes. page.js takes the engine's
+  function bound, before any script of the page runs, and sends this one
+  message by it, built by string concatenation (no `JSON.stringify` a
+  page could replace). No function the page can reach holds the key in
+  its source (`Function.prototype.toString` shows only a function's own
+  body; the script is strict, so `caller` is closed).
+
+## D-190 Feedback goes to a private repository of the owner's, through a small relay on his Cloudflare that holds the token (the owner's choice; how, my call)
+
+- His ask (2026-12-09): "Thêm một mục góc í cho trình duyệt, có thể gửi
+  ảnh, và nhắn. nó sẽ gửi về github hay chỗ nào đó!"
+- SKANPro and its source are public, so no token or other secret can ship
+  in it. Three ways were put to him on a card: issues on the public
+  repository, GitHub's prefilled "new issue" page (the person needs an
+  account and the pictures go public), or a private repository of his
+  behind a relay. He chose "Kho riêng, chỉ anh xem" (23:49 Berlin): the
+  pictures may show what is on a person's screen, and a sender needs no
+  GitHub account.
+- The relay is `tools/feedback/worker.js`, a Cloudflare Worker on his
+  account at `feedback.skanmine.com` (his second card, 00:18 Berlin; the
+  connector deployed it). It takes a multipart form (a `meta` JSON part
+  and up to four `image` parts as data: addresses), commits the pictures
+  to `skan4life/skanpro-feedback` under `images/YYYY-MM/`, and makes an
+  issue labelled "góp ý" that shows them. Mentions in the text are broken
+  (`@` + zero-width space), so nobody on GitHub is called by a sender.
+- He gave it the token himself on its `/setup` page: a fine-grained token
+  for that one repository, Issues and Contents read and write, made from
+  a link that fills GitHub's form in. The page keeps a token only if
+  GitHub says it is skan4life's, it opens the repository, and it can make
+  the label. The token never passed through a chat, the app or a repo.
+- Limits there: 10 MB a form, 5000 characters, 4 pictures of 2 MB, 3
+  forms a minute from one address (the rate limit binding, keyed by a
+  hash of the address), 200 a day. Without a token, or while GitHub does
+  not answer, a form waits in KV (30 days) and a cron every 30 minutes
+  sends it on; a form GitHub refuses (422) is dropped, not kept for ever.
+- It stays inside the free plan's CPU time: it never parses more than the
+  small `meta` JSON and never decodes a picture (only its base64 tail is
+  looked at for its size); the app makes the pictures ready.
+- Tests: `node tools/feedback/test.mjs` (15, with stand-ins for KV,
+  GitHub and the limiter; it also reads the form the app's own test
+  writes, `tools/feedback/sample.form`, so both sides agree).
+
+## D-191 The corner is a page of ours; pictures are made again in the app, and nothing goes that the page did not show (my call)
+
+- `skanpro://feedback`: one card with the words, the pictures and the
+  Send button; under it, how to reach the person (optional) and a ticked
+  box "add SKANPro's version and the system", each with its info dot; a
+  line saying where it goes. After sending, a thank-you in place of the
+  card; the address is kept for the next one.
+- Pictures come by the button (file picker), pasting, or dropping one
+  anywhere on the page. When the corner is opened over a web page, a
+  picture of that page (the engine's `CapturePreview`, Windows) is
+  offered at the top of the card with its site: it is only sent if the
+  person adds it.
+- Every picture is decoded and written again by the app
+  (`feedback::fit`): the longest side at most 2560 px, PNG when that is
+  2 MB or less (screenshots stay sharp), else JPEG at quality 90. Writing
+  it again drops what a photo carries besides the pixels (EXIF, where it
+  was taken, the camera). 16 MB at most before that.
+- The line about the system is SKANPro's version, Windows' name, release
+  and build (from the registry), the engine's version and the language.
+  Nothing about pages, history or files. Unticked, it does not go.
+- The words never go into `--trace`: the trace has the count of pictures,
+  the size of the form and whether the system line went.
+- What the page says when it fails: no connection, too many just now
+  (429), too big, refused, the service not answering. The words stay in
+  the box in every case.
+
+## D-192 Alt+Shift+I and a main-menu line "Gửi góp ý" under Settings open the corner (my call)
+
+- Alt+Shift+I is Chrome's "Report an issue"; nothing in SKANPro used it.
+  On macOS there is no key (Option+Shift+I types a character there).
+- The main menu: ... Task manager, Settings, Send feedback, -, Quit.
+  Kept in `menus.rs` tests, `MainLines` in `smoke-windows.ps1` and the two
+  main-menu checks of `smoke-linux.sh`.
+- When the corner opens in front, it gets the keyboard (the page says
+  `feedback.ready` once drawn): what is typed goes into its box.

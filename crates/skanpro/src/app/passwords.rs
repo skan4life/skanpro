@@ -885,7 +885,7 @@ impl App {
         self.boot_pages_named("history");
     }
 
-    fn boot_pages_named(&self, page: &str) {
+    pub(super) fn boot_pages_named(&self, page: &str) {
         let Some(ui) = &self.ui else { return };
         for id in ui.host.ids() {
             if ui.host.url(id).is_some_and(|u| omnibox::internal_page(&u) == Some(page)) {

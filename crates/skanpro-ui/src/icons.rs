@@ -32,6 +32,8 @@ pub enum Icon {
     Puzzle,
     /// Saved passwords (D-110): a key.
     Key,
+    /// The feedback corner (D-191): a speech bubble.
+    Speech,
     /// A page shown bigger or smaller than the default (D-090): a
     /// magnifying glass with a plus or a minus in it.
     ZoomIn,
@@ -314,6 +316,24 @@ pub fn draw(canvas: &mut Canvas, icon: Icon, rect: RectF, size: f32, color: Rgba
             p.move_to(13.4, 8.0);
             p.line_to(13.4, 9.6);
             st(canvas, place, k, color, p, width);
+        }
+        Icon::Speech => {
+            // A rounded box with its tail down at the left.
+            let mut p = PathBuilder::new();
+            p.move_to(4.6, 3.0);
+            p.line_to(11.4, 3.0);
+            p.quad_to(13.6, 3.0, 13.6, 5.2);
+            p.line_to(13.6, 8.8);
+            p.quad_to(13.6, 11.0, 11.4, 11.0);
+            p.line_to(7.8, 11.0);
+            p.line_to(4.9, 13.5);
+            p.line_to(5.1, 11.0);
+            p.line_to(4.6, 11.0);
+            p.quad_to(2.4, 11.0, 2.4, 8.8);
+            p.line_to(2.4, 5.2);
+            p.quad_to(2.4, 3.0, 4.6, 3.0);
+            p.close();
+            st(canvas, place, k, color, p, 1.4);
         }
         Icon::Puzzle => {
             // A square with a knob on top and one on the right.
