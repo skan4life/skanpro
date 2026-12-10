@@ -154,7 +154,7 @@
       var reader = new FileReader();
       reader.onload = function () { post({ t: 'feedback.add', data: String(reader.result) }); };
       reader.readAsDataURL(file);
-      look(0.15, 0.9);
+      lookAtPictures();
     });
   }
 
@@ -170,7 +170,7 @@
     var words = $('fb-text').value.trim();
     if (!words && !data().pictures.length) { nudge(); return; }
     setSending(true);
-    hop();
+    feel('excited', 1600);
     post({ t: 'feedback.send', message: words, contact: $('fb-contact').value.trim(), system: $('fb-system').checked });
   }
 
@@ -185,11 +185,12 @@
       document.querySelector('.fb-more').hidden = true;
       document.querySelector('.fb-note').hidden = true;
       $('fb-done').hidden = false;
-      hop();
+      feel('love', 2600);
       $('fb-again').focus({ preventScroll: true });
     } else if (e.t === 'failed') {
       setSending(false);
       status(t('feedback.failed.' + e.why), true);
+      feel('sad', 2400);
     } else if (e.t === 'refused') {
       toast(t('feedback.refused.' + e.why));
     }
@@ -205,42 +206,47 @@
   }
 
   // ----- the eyes -----
-  // The pupils look at the words as they are written (along the line, and
-  // down the box), at a picture being added, and at the pointer; the logo
-  // hops when something goes. Only CSS moves them, and only on a change.
+  // The living logo of every page of ours (eyes.js, D-151; pages.js makes
+  // it): here it follows the words as they are written (along the line,
+  // down the box) and a picture being added, gets excited when the
+  // feedback goes, loves it when it is there, is sad if it failed.
 
-  var pupils = null;
-  function look(x, y) {
-    if (!pupils || reduced()) return;
-    var X = Math.max(-1, Math.min(1, x)) * 34, Y = Math.max(-1, Math.min(1, y)) * 24;
-    pupils.forEach(function (p) { p.style.transform = 'translate(' + X + 'px,' + Y + 'px)'; });
+  function logo() {
+    var svg = $('fb-eyes');
+    return window.SkanEyes ? SkanEyes.all.filter(function (m) { return m.svg === svg; })[0] : null;
+  }
+
+  function feel(name, ms) {
+    var eyes = logo();
+    if (eyes) eyes.feel(name, ms);
   }
 
   function lookAtWriting() {
-    var box = $('fb-text');
+    var eyes = logo(), box = $('fb-text');
+    if (!eyes) return;
     var before = box.value.slice(0, box.selectionStart);
     var line = before.slice(before.lastIndexOf('\n') + 1).length;
     var lines = before.split('\n').length;
-    look(-0.7 + Math.min(1.4, line / 45), 0.55 + Math.min(0.45, lines / 12));
+    var r = box.getBoundingClientRect();
+    eyes.lookAt(r.left + r.width * Math.min(1, 0.05 + line / 60), r.top + Math.min(r.height - 8, 18 + (lines - 1) * 20 - box.scrollTop), 0.85);
   }
 
-  function hop() {
-    var eyes = $('fb-eyes');
-    if (reduced()) return;
-    eyes.classList.remove('hop');
-    void eyes.getBoundingClientRect();
-    eyes.classList.add('hop');
+  function lookAtPictures() {
+    var eyes = logo();
+    if (!eyes) return;
+    var r = $('fb-pictures').getBoundingClientRect();
+    eyes.lookAt(r.left + r.width * 0.3, r.top + r.height / 2, 1);
+    eyes.feel('curious', 1200);
   }
 
   // ----- wiring -----
 
   function bind() {
-    pupils = Array.prototype.slice.call(document.querySelectorAll('#fb-eyes .pupil'));
     var text = $('fb-text');
     text.addEventListener('input', function () { count(); lookAtWriting(); if ($('fb-status').classList.contains('bad')) status(''); });
     text.addEventListener('keyup', lookAtWriting);
     text.addEventListener('focus', lookAtWriting);
-    text.addEventListener('blur', function () { look(0, 0); });
+    text.addEventListener('blur', function () { var eyes = logo(); if (eyes) eyes.center(); });
     text.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
     });
@@ -300,20 +306,6 @@
       depth = 0;
       zone.hidden = true;
       addFiles(e.dataTransfer.files);
-    });
-
-    // The pupils follow the pointer when nothing is being written.
-    var queued = false, px = 0, py = 0;
-    document.addEventListener('pointermove', function (e) {
-      if (document.activeElement === text) return;
-      px = e.clientX; py = e.clientY;
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(function () {
-        queued = false;
-        var r = $('fb-eyes').getBoundingClientRect();
-        look((px - (r.left + r.width / 2)) / 360, (py - (r.top + r.height / 2)) / 260);
-      });
     });
   }
 

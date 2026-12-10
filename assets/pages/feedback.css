@@ -9,13 +9,9 @@
 .fb-head { display: flex; align-items: center; gap: 16px; margin: 6px 0 18px; }
 .fb-head h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.015em; }
 .fb-lede { margin: 3px 0 0; color: var(--ink2); font-size: 13px; }
-.fb-eyes { flex: none; width: 92px; height: auto; overflow: visible; }
-.fb-eyes .pupil { transition: transform .5s var(--spring); }
-.fb-eyes.hop { animation: fb-hop .62s var(--spring); }
-@keyframes fb-hop {
-  30% { transform: translateY(-9px) scale(1.04, .97); }
-  60% { transform: translateY(1px) scale(.98, 1.02); }
-}
+/* The logo is eyes.js's (D-151): its springs move it, so no transition
+   or animation of ours may touch its transforms. */
+.fb-eyes { flex: none; width: 92px; height: auto; overflow: visible; cursor: grab; user-select: none; -webkit-user-select: none; }
 
 /* ---------- the card ---------- */
 .fb-card {

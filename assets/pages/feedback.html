@@ -10,18 +10,10 @@
 <body data-page="feedback">
 <main class="page fb">
   <header class="fb-head">
-    <!-- The logo's glasses and pupils (as on the new tab page): the
-         pupils look at what is being written and at a picture being
-         added, and the logo hops when the feedback is on its way. -->
-    <svg id="fb-eyes" class="fb-eyes" viewBox="0 0 1024 537" aria-hidden="true">
-      <defs>
-        <clipPath id="fb-lens-left"><ellipse cx="270.5" cy="230.5" rx="180" ry="173"/></clipPath>
-        <clipPath id="fb-lens-right"><ellipse cx="740.5" cy="232.5" rx="182" ry="175"/></clipPath>
-      </defs>
-      <image href="/logo-lens.webp" width="1024" height="537"/>
-      <g clip-path="url(#fb-lens-left)"><image class="pupil" href="/logo-pupils.webp" width="1024" height="537"/></g>
-      <g clip-path="url(#fb-lens-right)"><image class="pupil" href="/logo-pupils.webp" width="1024" height="537"/></g>
-    </svg>
+    <!-- The living logo (eyes.js, D-151), as on the new tab page: it
+         follows the words as they are written and a picture being added,
+         gets excited when the feedback goes, happy when it is there. -->
+    <svg id="fb-eyes" class="fb-eyes" data-logo viewBox="0 0 1024 537" aria-hidden="true"><image href="/logo.webp" width="1024" height="537"/></svg>
     <div>
       <h1 data-i18n="feedback.title"></h1>
       <p class="fb-lede" data-i18n="feedback.lede"></p>
@@ -82,6 +74,7 @@
 <div class="fb-dropzone" id="fb-dropzone" hidden><span data-i18n="feedback.drop"></span></div>
 <div id="bubble" class="bubble" role="tooltip" hidden></div>
 <div class="toast" id="fb-toast" role="status" hidden></div>
+<script src="/eyes.js"></script>
 <script src="/feedback.js"></script>
 <script src="/pages.js"></script>
 </body>

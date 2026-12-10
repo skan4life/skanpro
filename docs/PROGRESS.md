@@ -566,6 +566,8 @@ minutes; those runs are not counted here.
   Christmas, new year and Tết); settings and installer logos answer what
   happens there. Same cost as the eyes before (RESEARCH 20.2).
 - D-152: About has the living logo, a motto and a short paragraph.
+- D-153: the feedback corner's logo (merged in at 186fe31) is the living
+  one too, and answers what happens there.
 - Checks: `cargo test --workspace` passed; clippy clean on Linux, Windows
   (gnu) and macOS; pages-e2e all passed (new checks in TESTING.md).
   Windows run 48432157419 at 8ac23b3: 499 of 499 passed; the logos are
@@ -573,8 +575,8 @@ minutes; those runs are not counted here.
   the installer (its pictures 01b, 40, 41, 64). Since then page-only
   commits (a new face takes the sleepy "z"s away, pages-e2e at noon),
   checked by pages-e2e.
-  The logo is on three of our pages (new tab, settings, installer), all
-  alive now; the shell itself draws no logo, and the program's icon
+  The logo is on four of our pages (new tab, settings, installer,
+  feedback), all alive now; the shell itself draws no logo, and the program's icon
   stays a picture.
 
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)

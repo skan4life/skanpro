@@ -3219,3 +3219,15 @@ tabs should be dragged to reorder and should have their sites' icons.
   main-menu checks of `smoke-linux.sh`.
 - When the corner opens in front, it gets the keyboard (the page says
   `feedback.ready` once drawn): what is typed goes into its box.
+
+## D-153 The feedback corner's logo is the living one too (my call, from the owner's "every logo")
+
+- The feedback corner (D-190) drew its own glasses with pupils moved by
+  CSS. Now `#fb-eyes` is an `svg[data-logo]` like the others: pages.js
+  makes it alive after a page with its own script has drawn itself, and
+  feedback.js only tells it what happens: it follows the words along the
+  line as they are written, looks at a picture being added (curious), is
+  excited while the feedback goes, loves it once it has gone, is sad if
+  it could not go. Its old hop (a CSS animation of the svg's transform)
+  and the CSS transition on its pupils are gone: they would fight the
+  springs. Sleep, presses, the patch and the jokes come with it.
