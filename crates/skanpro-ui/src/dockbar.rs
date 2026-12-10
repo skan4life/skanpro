@@ -179,7 +179,7 @@ impl Dock {
     }
 
     /// The tab being dragged, if any.
-    fn dragged(&self) -> Option<TabId> {
+    pub fn dragged(&self) -> Option<TabId> {
         self.press.as_ref().filter(|p| p.dragging).and_then(|p| match p.target {
             Target::Tile(id) => Some(id),
             _ => None,
@@ -420,8 +420,17 @@ impl Dock {
     /// grows, shrinks or is on its way out. (Tiles lifting under the pointer do not
     /// count: that moves none of them.)
     pub fn at_rest(&self) -> bool {
-        self.dragged().is_none()
-            && self.tiles.iter().all(|t| !t.closing && t.x.settled() && t.w.settled())
+        self.dragged().is_none() && self.still_but(None)
+    }
+
+    /// A tab is held in a drag and everything else has come to rest: the
+    /// other tiles stand in their places (D-162).
+    pub fn held_at_rest(&self) -> bool {
+        self.dragged().is_some_and(|id| self.still_but(Some(id)))
+    }
+
+    fn still_but(&self, held: Option<TabId>) -> bool {
+        self.tiles.iter().all(|t| !t.closing && (Some(t.view.id) == held || t.x.settled()) && t.w.settled())
             && [&self.pill_x, &self.pill_w, &self.scroll].iter().all(|s| s.settled())
     }
 
@@ -960,6 +969,11 @@ mod tests {
             let r = d.dock.rect_of(TabId(1)).unwrap();
             assert!(r.x <= x + 0.5 && x <= r.right() + 0.5, "under the pointer at {x}: {r:?}");
         }
+        // Held, the others come to rest in their places, which can be told
+        // (the trace's "dock-held"), while the dock as a whole is not.
+        d.frames(60);
+        assert_eq!(d.dock.dragged(), Some(TabId(1)));
+        assert!(d.dock.held_at_rest() && !d.dock.at_rest());
         let a = d.dock.pointer_up(Button::Left, x, y);
         d.apply(a);
         d.settle();

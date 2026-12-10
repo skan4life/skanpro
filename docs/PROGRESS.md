@@ -482,6 +482,13 @@ minutes; those runs are not counted here.
   two eye checks "the eyes open again" and "the pointer wakes them" fail
   as on 1d93f67, not this work), smoke-linux 94 of 94. The Windows smoke
   test's pins part is new, and a dock part drags a tab six times.
+- Windows run 73 (48429757380 at b5825e2): 506 passed, 3 failed, all the
+  test's: in its 900 px window the wide address leaves no room for a pin
+  (the check now asks only that what fits is the newest), and the drags
+  aimed at where the tiles stood before the tab in front folded into a
+  tile on pickup (each landed a place off, one way). The app now traces
+  `dock-held` once the others rest while a tab is held, and the test aims
+  by it. No `press-lost` in any of the run's traces.
 
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
 - Merged into this branch, with every check run on the whole: the new tab

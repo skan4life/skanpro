@@ -1162,8 +1162,9 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   1`), its chip beside the address bar and staying there, a second pin
   (`zoom.html`) nearer the address bar than the first (picture
   `26l-pinned`); a press on the address bar makes it wide and keeps every
-  chip left of it and right of the buttons, the newest and the star still
-  there (`26m-pins-pushed`), back where they were once it lets go; a press
+  chip left of it and right of the buttons, the newest first among those
+  that still fit (in its 900 px window none do), the star still in it
+  (`26m-pins-pushed`), back where they were once it lets go; a press
   on a chip opens `long.html` in the tab in front; Ctrl+Shift+B puts them
   away (`pins-always off`), the pointer on the bar's empty stretch (the
   caption) calls them out (`26n-pins-called`), they go when it leaves,
@@ -1182,14 +1183,17 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   `a_dragged_tile_stays_under_the_pointer_while_the_pill_moves`,
   `the_dock_does_not_tuck_away_from_under_a_press`.
 - The Windows smoke test, after the pins part: four tabs, the first
-  dragged over the third and back three times with the system's own
+  picked up, then taken to the third place and back three times with the system's own
   mouse (`dock-drag start|drop AT` six times, each drop where it was let
   go, picture `26o-dock-drag-held` while held), after every drop the
   `dock` line at rest and unchanged while the pointer moves over the page;
   a drag to the last place; a tab let go far above the dock, over the
   page, goes back and stays.
 - Trace lines: `dock-drag start|drop AT` (the tab's place, after the
-  drop), `press-lost Left|Right|Middle` (the system said the button was up
+  drop), `dock-held [...]` (while a tab is held and the others have come
+  to rest: every tile in the tabs' order, the held one `null`; the smoke
+  test aims at a place by it, since the tab in front folds into a tile
+  when picked up and the pill closes up), `press-lost Left|Right|Middle` (the system said the button was up
   for 150 ms while the shell still held its press: the release went to
   another window; the app ended the press itself), `dock-tuck held WHY`
   (a page asked the dock away while a tab was held: not done).

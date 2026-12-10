@@ -1856,23 +1856,32 @@ impl App {
             return;
         }
         let Some(ui) = &self.ui else { return };
-        if !ui.shell.tabs_at_rest() {
+        // Where the tiles are, in the tabs' order: once they are at rest,
+        // or, while one is held in a drag, once the others are (D-162: the
+        // places it can be let go in, with every tile at its held width).
+        let kind = if ui.shell.tabs_at_rest() {
+            "dock"
+        } else if ui.shell.tabs_held_at_rest() {
+            "dock-held"
+        } else {
             if self.traced.3 != "moving" {
                 trace::note("dock\tmoving");
                 self.traced.3 = "moving".to_string();
             }
             return;
-        }
+        };
+        // (The held tile itself follows the pointer: null.)
+        let held = ui.shell.dock_dragged();
         let tiles: Vec<Value> = self
             .tabs
             .tabs()
             .iter()
-            .filter_map(|tab| ui.shell.tab_rect(tab.id))
-            .map(|r| json!([r.x.round(), r.y.round(), r.w.round(), r.h.round()]))
+            .filter_map(|tab| ui.shell.tab_rect(tab.id).map(|r| (tab.id, r)))
+            .map(|(id, r)| if Some(id) == held { Value::Null } else { json!([r.x.round(), r.y.round(), r.w.round(), r.h.round()]) })
             .collect();
-        let dock = Value::from(tiles).to_string();
+        let dock = format!("{kind}\t{}", Value::from(tiles));
         if dock != self.traced.3 {
-            trace::note(&format!("dock\t{dock}"));
+            trace::note(&dock);
             self.traced.3 = dock;
         }
     }

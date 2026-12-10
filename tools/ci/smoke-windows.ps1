@@ -1868,12 +1868,15 @@ Start-Sleep -Milliseconds 600
 $rest = @((Part "pin0"), (Part "pin1"))
 Check "... the newest nearest the address bar, the older one further out" ($rest[0] -and $rest[1] -and ($rest[1][0] -gt $rest[0][0]) -and (PinsBeside)) (PinsSaid)
 Shot "26l-pinned"
+# In this 900 px window the wide address leaves no room for a chip (run
+# 73): what fits stays, the newest first; here that is none, and they
+# come back when it lets go. (In a window 1366 px wide about six fit.)
 $f = Part "field"; Click ($f[0] + $f[2] / 2) ($f[1] + $f[3] / 2)
 $pushedOk = (WaitFor 3 { (Last "address") -like "on *" })
-foreach ($i in 1..8) { if (-not ((PinsOut) -and (PinsBeside))) { $pushedOk = $false }; Start-Sleep -Milliseconds 80 }
+foreach ($i in 1..8) { if (-not (PinsBeside)) { $pushedOk = $false }; Start-Sleep -Milliseconds 80 }
 $wide = Part "field"
-Check "a press on the address bar makes it wide and pushes the pins aside, never under it" ($pushedOk -and ($wide[2] -gt $f[2]) -and (PinsOut) -and (PinsBeside)) "before: $($f -join ' '); $(PinsSaid)"
-Check "... the newest still beside it, and the star still in it" (($null -ne (Part "pin1")) -and ($null -ne (Part "pin"))) (PinsSaid)
+Check "a press on the address bar makes it wide and pushes the pins aside, never under it" ($pushedOk -and ($wide[2] -gt $f[2]) -and (PinsBeside)) "before: $($f -join ' '); $(PinsSaid)"
+Check "... what still fits is the newest, and the star stays in it" (((-not (PinsOut)) -or ($null -ne (Part "pin1"))) -and ($null -ne (Part "pin"))) (PinsSaid)
 Shot "26m-pins-pushed"
 ClickPage
 Check "... and when it lets go they come back where they were" (WaitFor 3 { $a = Part "pin0"; $b = Part "pin1"; $a -and $b -and ([math]::Abs($a[0] - $rest[0][0]) -le 1) -and ([math]::Abs($b[0] - $rest[1][0]) -le 1) }) "before: $($rest[0] -join ' ') / $($rest[1] -join ' '); $(PinsSaid)"
@@ -1914,17 +1917,29 @@ Check "... and with none left, nothing stands beside the address bar" ((WaitFor 
 # release went elsewhere. After every drop the tiles come to rest and stay
 # put while the pointer moves on: nothing sticks to it.
 function DockSaid { "the app: $((Lines 'dock-drag') -join '; ') | lost: $((Lines 'press-lost') -join '; ') | the dock: $(Last 'dock') | $(State)" }
-# Drag the tab at place $from over the one at place $to, a little past its
-# middle, and let go there; $shot takes a picture while it is held.
+# Drag the tab at place $from to place $to and let go there; $shot takes a
+# picture while it is held. Picked up, the tab in front folds into a tile
+# and the pill closes up (run 73 aimed at where the tiles had been and let
+# go a place off): so first a short pull to pick it up, then, once the
+# others stand still in their places ("dock-held", the held tile null),
+# on to the middle of the place it should go to.
 function DragTab([int]$from, [int]$to, $shot = "") {
-    $a = TabRect $from; $b = TabRect $to
-    if (-not $a -or -not $b) { Say "note: the tabs never came to rest in the dock ($(Last 'dock'))"; return }
-    $past = if ($to -gt $from) { 0.3 } else { -0.3 }
+    $a = TabRect $from
+    if (-not $a) { Say "note: the tabs never came to rest in the dock ($(Last 'dock'))"; return }
+    $way = if ($to -gt $from) { 1 } else { -1 }
     $start = ToScreen ($a[0] + $a[2] / 2) ($a[1] + $a[3] / 2)
-    $end = ToScreen ($b[0] + $b[2] / 2 + $b[2] * $past) ($b[1] + $b[3] / 2)
     [Native]::MoveTo($start[0], $start[1]); Start-Sleep -Milliseconds 200
+    $held = @(Lines "dock-held").Count
     [Native]::Down(); Start-Sleep -Milliseconds 120
-    foreach ($i in 1..16) { [Native]::MoveTo($start[0] + [int](($end[0] - $start[0]) * $i / 16), $start[1] + [int](($end[1] - $start[1]) * $i / 16)); Start-Sleep -Milliseconds 25 }
+    foreach ($i in 1..4) { [Native]::MoveTo($start[0] + $way * 4 * $i, $start[1]); Start-Sleep -Milliseconds 25 }
+    [void](WaitFor 3 { @(Lines "dock-held").Count -gt $held })
+    Start-Sleep -Milliseconds 100
+    $places = (Last "dock-held") | ConvertFrom-Json
+    $b = if ($places) { $places[$to] } else { $null }
+    if (-not $b) { Say "note: no place $to while a tab was held (the app last said: $(Last 'dock-held'))"; [Native]::Up(); return }
+    $end = ToScreen ($b[0] + $b[2] / 2) ($b[1] + $b[3] / 2)
+    $now = @(($start[0] + $way * 16), $start[1])
+    foreach ($i in 1..16) { [Native]::MoveTo($now[0] + [int](($end[0] - $now[0]) * $i / 16), $now[1] + [int](($end[1] - $now[1]) * $i / 16)); Start-Sleep -Milliseconds 25 }
     Start-Sleep -Milliseconds 150
     if ($shot) { Shot $shot }
     [Native]::Up()

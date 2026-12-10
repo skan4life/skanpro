@@ -1817,6 +1817,16 @@ impl Shell {
         self.dock.at_rest()
     }
 
+    /// A tab held in a drag, the others at rest in their places.
+    pub fn tabs_held_at_rest(&self) -> bool {
+        self.dock.held_at_rest()
+    }
+
+    /// The tab being dragged in the dock, if one is.
+    pub fn dock_dragged(&self) -> Option<TabId> {
+        self.dock.dragged()
+    }
+
     /// Where a top bar button is in window coordinates (to anchor its menu).
     pub fn menu_anchor(&self, shield: bool) -> RectF {
         self.top.rect_of(if shield { TopButton::Shield } else { TopButton::Menu })
