@@ -441,7 +441,9 @@ Everywhere:
    8 ms of the page's main thread in 30 s, RESEARCH 19.1) and the YouTube
    measurement's `-Browsers`, page profile and look after leaving the
    site. Before it ships: the version bump, then one Windows run of the
-   whole.
+   whole. The pins-speed thread adds D-200 (a pin of the site in front
+   through the page's own link) and D-201 (Back and Forward from the
+   engine's back/forward cache).
 Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
@@ -462,6 +464,22 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
+### 2026-12-10 (thread "Mở lối tắt đã ghim và trang nhanh hơn", batch 2; branch `claude/project-thread-7pn30v`)
+- The owner: pinned shortcuts load slowly and lag; invent ways for pins,
+  sites and videos to open as fast as can be, only what is better and
+  harms nothing. Measured first (RESEARCH 19.2, `target=load`,
+  `tools/ci/measure-load.ps1`): SKANPro loads sites as fast as the engine
+  alone and Edge; a pin was slow because it always loaded its address,
+  so the YouTube pin on YouTube loaded the whole site again (1439 ms
+  until the page stood still, against 177 by the page's own link).
+- D-200: a pin of the site in front presses the page's own link to the
+  pinned page (`assets/scripts/pin-link.js`, `app/pin_link.rs`); not on
+  Turbo/pjax sites (GitHub), where that measured slower.
+- D-201: Back and Forward from the engine's back/forward cache (WebView2
+  has it off; Edge on): Back 6-7 ms against 20, nothing slower, no more
+  memory.
+- Smoke: Linux 103/103; Windows run 48438158199 503/503 with the D-200
+  and D-201 checks.
 ### 2026-12-09 (sixteenth session, continued: the threads merged, Windows refused)
 - Merged into this branch, with every check run on the whole: the new tab
   page (ojcs07 to 530d037: D-130..D-133), saved passwords (dq1v44 to

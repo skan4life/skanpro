@@ -52,6 +52,10 @@ on:
         description: "load: engine switches for the browsers named with +x"
         type: string
         default: ""
+      sections:
+        description: "load: which parts (back, loads, again, memory, pinned, video, or all)"
+        type: string
+        default: "all"
 
 permissions:
   contents: write
@@ -235,11 +239,15 @@ jobs:
       # (The same job: the same build, the same pack.)
       - name: Measure loads
         if: inputs.target == 'load'
+        # A browser that hangs ends the step, not the job: what was measured
+        # by then is still published.
+        timeout-minutes: 50
         shell: pwsh
         env:
           LOAD_BROWSERS: ${{ inputs.browsers }}
           LOAD_EXTRA: ${{ inputs.extra }}
-        run: ./tools/ci/measure-load.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Browsers $env:LOAD_BROWSERS -Extra $env:LOAD_EXTRA
+          LOAD_SECTIONS: ${{ inputs.sections }}
+        run: ./tools/ci/measure-load.ps1 -Program target\release\skanpro.exe -Bare target\release\examples\bare.exe -Browsers $env:LOAD_BROWSERS -Extra $env:LOAD_EXTRA -Sections $env:LOAD_SECTIONS
       - name: Publish to dist-youtube
         if: always() && inputs.target == 'youtube'
         shell: bash

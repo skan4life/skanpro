@@ -57,7 +57,10 @@ param(
     [int]$Repeat = 6,
     [string]$Extra = "",
     [string]$Watch = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-    [int]$Watches = 3
+    [int]$Watches = 3,
+    # Which parts to measure: back, loads, again, memory, pinned, video, or
+    # "all". "again" without "loads" visits each of its sites once first.
+    [string]$Sections = "all"
 )
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
@@ -65,6 +68,8 @@ $log = Join-Path $PWD "out\load.log"
 $csv = Join-Path $PWD "out\load.csv"
 Set-Content -Path $log -Value "" -Encoding utf8
 Set-Content -Path $csv -Value "browser,round,site,type,ttfb,fcp,lcp,dcl,load,wall,requests,cached,kb,doc_kb,long_ms,longs,sw,blocking" -Encoding utf8
+$sectionList = @($Sections -split "," | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
+function Part($section) { ($sectionList -contains "all") -or ($sectionList -contains $section) }
 function Say($text) { Add-Content -Path $log -Value $text -Encoding utf8; Write-Host $text }
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $culture = [Globalization.CultureInfo]::InvariantCulture
@@ -84,7 +89,7 @@ foreach ($key in @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F30
     $pv = (Get-ItemProperty -Path $key -ErrorAction Ignore).pv
     if ($pv) { Say "webview2 runtime: $pv"; break }
 }
-Say "browsers: $Browsers; rounds: $Rounds; sites: $($siteList -join ' ')$(if ($Extra) { "; +x adds: $Extra" })"
+Say "browsers: $Browsers; parts: $Sections; rounds: $Rounds; sites: $($siteList -join ' ')$(if ($Extra) { "; +x adds: $Extra" })"
 
 # The test pages (tools\ci\www), for the Back check.
 $www = Start-Process python -ArgumentList "tools\ci\serve.py", "8017", "tools\ci\www", "out\load-served.txt" -PassThru -WindowStyle Hidden
@@ -521,23 +526,35 @@ function Run($name, $port, $at) {
         $s = Open $page.webSocketDebuggerUrl
         [void](Call $s "Page.enable")
         [void](Call $s "Page.addScriptToEvaluateOnNewDocument" @{ source = $Early })
-        BackLocal $s $name
-        BackLocal $s $name
-        BackCross $s $name
-        for ($round = 1; $round -le $Rounds; $round++) {
-            if ($round -eq $Rounds -and $Rounds -ge 3) {
-                [void](Call $s "Network.clearBrowserCache")
-                Say "  (round ${round}: the cache emptied, connections kept)"
-            }
-            foreach ($url in $siteList) { Load $s $name $round $url }
+        $againSites = @("https://www.youtube.com/", "https://github.com/MicrosoftEdge/WebView2Feedback")
+        if (Part "back") {
+            BackLocal $s $name
+            BackLocal $s $name
+            BackCross $s $name
         }
-        foreach ($url in @("https://www.youtube.com/", "https://github.com/MicrosoftEdge/WebView2Feedback")) { Again $s $name $url }
-        Start-Sleep -Seconds 3
-        Memory $name $launched.Id $folder
-        Pinned $s $name "youtube" "https://www.youtube.com/@YouTube" "https://www.youtube.com/"
-        Pinned $s $name "github" "https://github.com/MicrosoftEdge/WebView2Feedback/issues" "https://github.com/MicrosoftEdge/WebView2Feedback"
-        Pinned $s $name "wikipedia" "https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i" "https://vi.wikipedia.org/wiki/Trang_Ch%C3%ADnh"
-        if ($Watches -gt 0) { Video $s $name }
+        if (Part "loads") {
+            for ($round = 1; $round -le $Rounds; $round++) {
+                if ($round -eq $Rounds -and $Rounds -ge 3) {
+                    [void](Call $s "Network.clearBrowserCache")
+                    Say "  (round ${round}: the cache emptied, connections kept)"
+                }
+                foreach ($url in $siteList) { Load $s $name $round $url }
+            }
+        } elseif (Part "again") {
+            # Seen once before, as the rounds would have it.
+            foreach ($url in $againSites) { Load $s $name "warm" $url }
+        }
+        if (Part "again") { foreach ($url in $againSites) { Again $s $name $url } }
+        if (Part "memory") {
+            Start-Sleep -Seconds 3
+            Memory $name $launched.Id $folder
+        }
+        if (Part "pinned") {
+            Pinned $s $name "youtube" "https://www.youtube.com/@YouTube" "https://www.youtube.com/"
+            Pinned $s $name "github" "https://github.com/MicrosoftEdge/WebView2Feedback/issues" "https://github.com/MicrosoftEdge/WebView2Feedback"
+            Pinned $s $name "wikipedia" "https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i" "https://vi.wikipedia.org/wiki/Trang_Ch%C3%ADnh"
+        }
+        if ((Part "video") -and $Watches -gt 0) { Video $s $name }
     } catch {
         Say "  stopped: $($_.Exception.Message)"
         $Error.RemoveAt(0)
