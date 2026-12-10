@@ -2317,6 +2317,62 @@ runs each; the spread is the eyes' random blinks:
   the two midnights). 2027: 6 February, as Vietnamese calendars say
   (thuvienphapluat.vn, "Tết 2027 vào ngày nào").
 
+## 21. Dragging tabs in the dock; the pins beside the address (D-160 to D-162, 2026-12-09, dock and pins thread)
+
+### 21.1 Where a mouse release goes on Windows
+- `SetCapture`: only the foreground window can capture the mouse; a
+  background window that tries gets mouse messages only while the cursor
+  is over its visible part, and even a captured mouse lets the person
+  click another window
+  (https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setcapture).
+  winit captures on a button press. The floating dock is a layered window
+  that never takes the focus (WS_EX_NOACTIVATE, D-064), so a press on it
+  while another program is in front starts a drag whose release goes to
+  whatever window is under the pointer when it comes up: a page (the
+  engine's own process), the desktop. The shell then held a press with no
+  release: the tile stayed on the pointer.
+- `GetAsyncKeyState` says whether a button is down now, by the physical
+  button, not the one it is mapped to (a left-handed swap, `SM_SWAPBUTTON`,
+  has to be undone by the caller). It answers 0 when the desktop is not
+  the active one, or the foreground thread is another process's and the
+  desktop does not allow hooks or journal recording
+  (https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getasynckeystate).
+  On an ordinary desktop that is allowed; the 150 ms the app waits (D-162)
+  also covers a real release still in the queue: the button state changes
+  as the input is read, the message comes after.
+- Input sent with `mouse_event`/`SendInput` (the smoke test's hands)
+  changes the same button state, so the check sees the test's presses as a
+  person's.
+
+### 21.2 What the drags did, measured
+- Linux (Xvfb, xdotool, real app): six drags back and forth all landed;
+  none stuck. Nothing of the four faults of D-162 needs Windows except the
+  lost release, but the tuck (D-070) needs a page that scrolls under the
+  pointer, which the drags here did not do.
+- The unit test that drags a tab two places right and back six times
+  found the last fault itself: the tab never reached the last place
+  (the clamped centre of the dragged tile equals the last tile's centre,
+  and `<` never passes). Fixed by judging the pointer's place unclamped.
+- Windows run 83 (the system's own mouse, 25 ms between moves): picking
+  up the tab in front with a 16 px pull moved it one place right in one
+  drag of three. Picked up, it folds from its chip (110 to 114 px) into a
+  36 px tile and the pill closes up by half the difference; the place was
+  judged against the pill's position on the way there, so for a frame or
+  two the tab counted as about 37 px further right than it was drawn. The
+  unit test `picking_up_the_tab_in_front_moves_it_nowhere` (eight moves
+  before a frame comes, as a mouse sends them) fails without the fix.
+- A tab takes the next place once its middle passes the middle of the
+  tile there (strictly): letting go on that middle keeps the place before
+  (run 83's test aimed there and stayed a place short).
+
+### 21.3 How many pins fit
+- A chip is 30 px with 2 px between (32 per pin). In a 1100 px window the
+  stretch between the navigation pill and the resting address holds 7
+  places (6 pins and "»", or 7 pins); pressed, the address grows to its
+  wide size and 2 places remain (the newest pin and "»"). In a 760 px
+  window 3 places at rest (2 pins and "»"). Snapshots
+  `topbar-pins-pushed.png` and `topbar-pins-more.png` show both.
+
 ## 22. Flyouts instead of tabs; a switch inside a site's video player (D-170 to D-173, 2026-12-09)
 
 ### 22.1 What Edge does

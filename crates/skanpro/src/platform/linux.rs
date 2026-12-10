@@ -287,6 +287,12 @@ pub fn pointer_on_frame() -> bool {
     false
 }
 
+/// Whether a mouse button is down now, as the system knows it (D-162):
+/// only Windows needs asking, and answers.
+pub fn button_down(_button: skanpro_ui::Button) -> Option<bool> {
+    None
+}
+
 pub fn caption_buttons() -> bool {
     false
 }

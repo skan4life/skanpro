@@ -486,6 +486,48 @@ minutes; those runs are not counted here.
   memory.
 - Smoke: Linux 103/103; Windows run 48438158199 503/503 with the D-200
   and D-201 checks.
+
+### 2026-12-10 (dock and pins thread, "Sửa lỗi thanh dock và ghim": branch `claude/project-thread-6zj7ga`)
+- The owner (2026-12-09 23:40 Berlin): a tab dragged back and forth two
+  or three times in the dock stopped bouncing and stuck to the pointer;
+  the pin should be a star and show without the pointer; the pins vanish
+  when the address bar is pressed, the newest should stay, inside out.
+- D-160: the star, outlined or filled, always in the address pill, and
+  still there while it is pressed until something else is typed.
+- D-161: pinned shortcuts shown by default (`pins_shown`, the old
+  `pins_always` not read), right beside the address pill, the newest
+  nearest; the wide address pushes them aside every frame and the oldest
+  fold behind "»"; a pin pressed while typing lets the address go.
+- D-162: four ways a dragged tile could stay stuck, closed (a release
+  that went to another window, found by the button's state; the dock
+  tucked from under a press; the tile drifting from the pointer; the last
+  place out of reach), with a lift and a landing bounce. RESEARCH 21.
+- Tests: `cargo test --workspace` (core 200, app 202, UI 61, Shield 45,
+  media 16 + 5), clippy clean on Linux, Windows and macOS, pages-e2e (the
+  two eye checks "the eyes open again" and "the pointer wakes them" fail
+  as on 1d93f67, not this work), smoke-linux 94 of 94. The Windows smoke
+  test's pins part is new, and a dock part drags a tab six times.
+- Windows run 73 (48429757380 at b5825e2): 506 passed, 3 failed, all the
+  test's: in its 900 px window the wide address leaves no room for a pin
+  (the check now asks only that what fits is the newest), and the drags
+  aimed at where the tiles stood before the tab in front folded into a
+  tile on pickup (each landed a place off, one way). The app now traces
+  `dock-held` once the others rest while a tab is held, and the test aims
+  by it. No `press-lost` in any of the run's traces.
+- Run 83 (48436759083 at 5041f10): 510 passed, 2 failed. The test let go
+  on the middle of a tile, which keeps the place before (it now lets go
+  half a place past); and in one of three drags a REAL fault: picking up
+  the tab in front moved it a place right, judged against the pill while
+  it closed up (fixed, D-162's fifth point, with a unit test that fails
+  without it).
+- Run 92 (48444378630 at 2a674bc, on the integration branch's 186fe31):
+  538 passed, 1 failed, not this work (the history panel's Enter, fixed
+  by the flyouts thread in fc29c48). Every pins and dock check passed: six
+  drags each where let go (drop 2, 0, 2, 0, 2, 0), the last place, let go
+  over the page; no `press-lost` in the trace. Then the integration
+  branch at e7d215f merged in (the setting texts kept as `pins_shown`
+  beside the new `ext_developer` ones).
+
 ### 2026-12-10 (thread "Thêm góc góp ý gửi ảnh và tin nhắn": the feedback corner; branch `claude/project-thread-8kym3u`)
 - His ask, verbatim: "Thêm một mục góc í cho trình duyệt, có thể gửi ảnh,
   và nhắn. nó sẽ gửi về github hay chỗ nào đó!"

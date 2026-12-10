@@ -9,7 +9,7 @@ use crate::canvas::{Canvas, RectF};
 use crate::icons::{self, Icon};
 use crate::text::{TextEngine, REGULAR, SEMIBOLD};
 use crate::theme::{Rgba, Theme};
-use crate::{Button, UiAction};
+use crate::{Button, DockDrag, UiAction};
 use skanpro_core::dock::{self, DockLayout, DockMetrics};
 use skanpro_core::spring::Spring;
 use skanpro_core::{omnibox, TabId};
@@ -68,6 +68,10 @@ struct Press {
     target: Target,
     button: Button,
     x0: f32,
+    /// Where the pointer is now, for dragging: the tile is put under it
+    /// again on every frame, so that it stays under the finger while the
+    /// pill itself moves (it re-centres as the chip folds).
+    at: f32,
     /// Pointer offset from the tile's left edge, for dragging.
     grab: f32,
     dragging: bool,
@@ -142,9 +146,14 @@ impl Dock {
 
     /// Tuck the dock away below the window's edge, or bring it back. Only a
     /// floating dock tucks: a dock in its own strip covers nothing. It goes
-    /// down without overshoot and comes back with a little bounce.
+    /// down without overshoot and comes back with a little bounce. Never
+    /// out from under a press (D-162): a tab being dragged would be left
+    /// where it was, and the release would find nothing to drop.
     pub fn set_tucked(&mut self, on: bool) {
         let on = on && self.floating;
+        if on && self.press.is_some() {
+            return;
+        }
         let target = if on { 1.0 } else { 0.0 };
         if self.tuck.target == target {
             return;
@@ -161,6 +170,47 @@ impl Dock {
 
     pub fn tucked(&self) -> bool {
         self.tuck.target > 0.5
+    }
+
+    /// The button held down on the dock, if any: its release is still to
+    /// come.
+    pub fn held(&self) -> Option<Button> {
+        self.press.as_ref().map(|p| p.button)
+    }
+
+    /// The tab being dragged, if any.
+    pub fn dragged(&self) -> Option<TabId> {
+        self.press.as_ref().filter(|p| p.dragging).and_then(|p| match p.target {
+            Target::Tile(id) => Some(id),
+            _ => None,
+        })
+    }
+
+    /// Put the dragged tile under the pointer again (it is where the
+    /// pointer is, less where it was taken), kept inside the pill. Returns
+    /// the tab and where its centre would be if it were not kept in, in the
+    /// content's coordinates: past the last tile's centre is past the last
+    /// tile (kept in, it could never get there, and a tab could not be
+    /// dragged to the end).
+    fn hold_dragged(&mut self) -> Option<(TabId, f32)> {
+        let press = self.press.as_ref().filter(|p| p.dragging)?;
+        let Target::Tile(id) = press.target else { return None };
+        let (at, grab) = (press.at, press.grab);
+        let origin = self.origin();
+        let content = self.layout.content_w;
+        let t = self.tiles.iter_mut().find(|t| t.view.id == id && !t.closing)?;
+        // Its width as it will be, not as it is on the way there (a chip
+        // folding into a tile), so that the places it trades with the
+        // others do not shift while it folds.
+        let w = t.w.target;
+        let x = at - origin - grab;
+        t.x.jump(x.clamp(0.0, (content - w).max(0.0)));
+        // Its place is judged where the pill is going, not where it is on
+        // the way: picked up, the tab in front folds and the pill closes
+        // up, and judged against the pill on its way the tab jumped a
+        // place it was not over (Windows run 83).
+        let settled = self.pill_x.target + self.metrics.pad - self.scroll.target;
+        Some((id, at - settled - grab + w / 2.0))
     }
 
     /// How far the pill has gone down: all the way below the strip, shadow
@@ -281,10 +331,7 @@ impl Dock {
         let active_index = self.live().position(|t| Some(t.view.id) == self.active);
         // A tab being dragged is a plain tile, even the active one: what
         // moves under the finger is the tab itself, not its title.
-        let dragged_id = self.press.as_ref().filter(|p| p.dragging).and_then(|p| match p.target {
-            Target::Tile(id) => Some(id),
-            _ => None,
-        });
+        let dragged_id = self.dragged();
         let titled = self.metrics.titles && dragged_id.is_none_or(|id| Some(id) != self.active);
         let chip_want = match active_index.and_then(|i| self.live().nth(i)) {
             Some(t) if titled => {
@@ -374,11 +421,21 @@ impl Dock {
         self.tiles.iter().find(|t| t.view.id == id && !t.closing).map(|t| self.tile_rect(t))
     }
 
-    /// True when every tile is where it will stay: none slides, grows,
-    /// shrinks or is on its way out. (Tiles lifting under the pointer do not
+    /// True when every tile is where it will stay: none is dragged, slides,
+    /// grows, shrinks or is on its way out. (Tiles lifting under the pointer do not
     /// count: that moves none of them.)
     pub fn at_rest(&self) -> bool {
-        self.tiles.iter().all(|t| !t.closing && t.x.settled() && t.w.settled())
+        self.dragged().is_none() && self.still_but(None)
+    }
+
+    /// A tab is held in a drag and everything else has come to rest: the
+    /// other tiles stand in their places (D-162).
+    pub fn held_at_rest(&self) -> bool {
+        self.dragged().is_some_and(|id| self.still_but(Some(id)))
+    }
+
+    fn still_but(&self, held: Option<TabId>) -> bool {
+        self.tiles.iter().all(|t| !t.closing && (Some(t.view.id) == held || t.x.settled()) && t.w.settled())
             && [&self.pill_x, &self.pill_w, &self.scroll].iter().all(|s| s.settled())
     }
 
@@ -435,33 +492,34 @@ impl Dock {
                 out.push(UiAction::HoverTab(id));
             }
         }
-        let origin = self.origin();
         let Some(press) = self.press.as_mut() else { return out };
         let Target::Tile(id) = press.target else { return out };
         if press.button != Button::Left {
             return out;
         }
+        press.at = x;
         if !press.dragging && (x - press.x0).abs() > DRAG_THRESHOLD {
             press.dragging = true;
+            out.push(UiAction::DockDrag(DockDrag::Start(id)));
             if self.active == Some(id) {
                 // The chip folds into a tile; the shell lays out again.
                 self.relayout_wanted = true;
                 // Keep the grab inside the tile it becomes.
                 press.grab = press.grab.min(self.layout.tile / 2.0);
             }
-        }
-        if press.dragging {
-            let grab = press.grab;
-            let centers: Vec<(TabId, f32)> = self.tiles.iter().filter(|t| !t.closing).map(|t| (t.view.id, t.x.target + t.w.target / 2.0)).collect();
-            if let Some(t) = self.tiles.iter_mut().find(|t| t.view.id == id) {
-                let max_x = (self.layout.content_w - t.w.value).max(0.0);
-                t.x.jump((x - origin - grab).clamp(0.0, max_x));
-                let mine = t.x.value + t.w.value / 2.0;
-                let from = centers.iter().position(|(i, _)| *i == id).unwrap_or(0);
-                let to = centers.iter().filter(|(i, c)| *i != id && *c < mine).count();
-                if to != from {
-                    out.push(UiAction::MoveTab(id, to));
+            if !self.reduce_motion {
+                // Picked up: it lets go of the press and jumps up a little.
+                if let Some(t) = self.tiles.iter_mut().find(|t| t.view.id == id) {
+                    t.lift.velocity += 6.0;
                 }
+            }
+        }
+        let centers: Vec<(TabId, f32)> = self.live().map(|t| (t.view.id, t.x.target + t.w.target / 2.0)).collect();
+        if let Some((id, mine)) = self.hold_dragged() {
+            let from = centers.iter().position(|(i, _)| *i == id).unwrap_or(0);
+            let to = centers.iter().filter(|(i, c)| *i != id && *c < mine).count();
+            if to != from {
+                out.push(UiAction::MoveTab(id, to));
             }
         }
         out
@@ -492,7 +550,7 @@ impl Dock {
         }
         // (The other buttons act when they come up: the middle one closes
         // the tab, the right one asks for its menu.)
-        self.press = Some(Press { target, button, x0: x, grab, dragging: false });
+        self.press = Some(Press { target, button, x0: x, at: x, grab, dragging: false });
         out
     }
 
@@ -515,13 +573,19 @@ impl Dock {
                 }
             }
             (Button::Left, Target::Tile(id)) if press.dragging => {
+                out.push(UiAction::DockDrag(DockDrag::Drop(id)));
                 if self.active == Some(id) {
                     self.relayout_wanted = true;
                 }
-                // Let the dragged tile settle into its slot.
+                // Let the dragged tile settle into its slot, and land there
+                // with a little bounce.
                 let slot = self.live().position(|t| t.view.id == id).and_then(|i| self.layout.slots.get(i).copied());
+                let reduce = self.reduce_motion;
                 if let (Some(s), Some(t)) = (slot, self.tiles.iter_mut().find(|t| t.view.id == id)) {
                     t.x.set(s.x);
+                    if !reduce {
+                        t.pop.velocity -= 3.0;
+                    }
                 }
             }
             _ => {}
@@ -544,6 +608,10 @@ impl Dock {
 
     pub fn tick(&mut self, dt: f32) -> bool {
         let mut moving = false;
+        // The tile being dragged stays under the pointer while the pill
+        // moves under it.
+        self.hold_dragged();
+        let dragged = self.dragged();
         let pointer = self.pointer.filter(|&(x, y)| self.pill_rect().inset(-6.0).contains(x, y) || self.press.is_some());
         let hover = pointer.and_then(|(x, y)| self.target_at(x, y));
         let pressed = self.press.as_ref().map(|p| p.target);
@@ -552,13 +620,16 @@ impl Dock {
         for t in &mut self.tiles {
             let center = origin + t.x.value + t.w.value / 2.0;
             // Dock-style swell: strongest under the pointer, fading over
-            // about one and a half tiles to each side.
+            // about one and a half tiles to each side. A tile being dragged
+            // is held up all the way.
             let lift = match pointer {
+                _ if dragged == Some(t.view.id) => 1.0,
                 Some((x, _)) if !t.closing => smooth(1.0 - (x - center).abs() / reach).powi(2),
                 _ => 0.0,
             };
             t.lift.set(lift);
-            let down = matches!(pressed, Some(Target::Tile(id)) if id == t.view.id);
+            // Pressed, it gives; picked up, it lets go of the press.
+            let down = matches!(pressed, Some(Target::Tile(id)) if id == t.view.id) && dragged != Some(t.view.id);
             t.press.set(if down { 1.0 } else { 0.0 });
             for s in [&mut t.x, &mut t.w, &mut t.pop, &mut t.lift, &mut t.press, &mut t.chip] {
                 if self.reduce_motion {
@@ -670,6 +741,10 @@ impl Dock {
         }
         let radius = r.h * 0.3;
 
+        if self.dragged() == Some(t.view.id) {
+            // Held up off the pill: a deeper shadow under it.
+            canvas.shadow(r, radius, 9.0, 4.0, theme.shadow.alpha(0.7 * fade));
+        }
         if active {
             canvas.shadow(r, radius, 5.0, 1.5, theme.shadow.alpha(0.55 * fade));
             canvas.rrect(r, radius, theme.chip.alpha(fade));
@@ -767,6 +842,192 @@ mod tests {
     fn centre(dock: &Dock, id: u64) -> (f32, f32) {
         let r = dock.rect_of(TabId(id)).unwrap();
         (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    }
+
+    /// The dock as the app drives it: it switches and moves tabs when the
+    /// dock asks.
+    struct Driven {
+        dock: Dock,
+        engine: TextEngine,
+        tabs: Vec<TabView>,
+        active: Option<TabId>,
+        said: Vec<UiAction>,
+    }
+
+    impl Driven {
+        fn new(n: u64) -> Self {
+            let mut engine = TextEngine::new();
+            let mut dock = Dock::new(DockMetrics::new(DockSize::Medium, false));
+            dock.floating = true;
+            dock.resize(1200.0, &mut engine, 1.0);
+            let tabs: Vec<TabView> = (1..=n).map(tab).collect();
+            dock.sync(&tabs, Some(TabId(1)), &mut engine, 1.0);
+            let mut d = Self { dock, engine, tabs, active: Some(TabId(1)), said: Vec::new() };
+            d.settle();
+            d
+        }
+
+        fn apply(&mut self, actions: Vec<UiAction>) {
+            for a in actions {
+                match a {
+                    UiAction::ActivateTab(id) => self.active = Some(id),
+                    UiAction::MoveTab(id, to) => {
+                        let from = self.tabs.iter().position(|t| t.id == id).unwrap();
+                        let t = self.tabs.remove(from);
+                        self.tabs.insert(to.min(self.tabs.len()), t);
+                    }
+                    _ => {}
+                }
+                self.said.push(a);
+            }
+            let tabs = self.tabs.clone();
+            self.dock.sync(&tabs, self.active, &mut self.engine, 1.0);
+            self.dock.relayout_if_wanted(&mut self.engine, 1.0);
+        }
+
+        fn frames(&mut self, n: usize) {
+            for _ in 0..n {
+                self.dock.tick(1.0 / 60.0);
+            }
+        }
+
+        fn settle(&mut self) {
+            self.frames(240);
+        }
+
+        fn centre(&self, id: u64) -> (f32, f32) {
+            centre(&self.dock, id)
+        }
+
+        /// Press on a tab, drag it sideways in small steps with frames in
+        /// between, and let go.
+        fn drag(&mut self, id: u64, to_x: f32) {
+            let (x0, y) = self.centre(id);
+            let a = self.dock.pointer_move(x0, y);
+            self.apply(a);
+            let a = self.dock.pointer_down(Button::Left, x0, y);
+            self.apply(a);
+            self.frames(3);
+            for i in 1..=12 {
+                let x = x0 + (to_x - x0) * i as f32 / 12.0;
+                let a = self.dock.pointer_move(x, y);
+                self.apply(a);
+                self.frames(2);
+            }
+            let a = self.dock.pointer_up(Button::Left, to_x, y);
+            self.apply(a);
+        }
+
+        /// Every tile in its tab's slot, side by side in the tabs' order.
+        fn in_order(&self) -> bool {
+            let rects: Vec<RectF> = self.tabs.iter().map(|t| self.dock.rect_of(t.id).unwrap()).collect();
+            rects.windows(2).all(|w| w[0].right() < w[1].x + 0.5) && rects.iter().all(|r| (r.y - rects[0].y).abs() < 0.5)
+        }
+    }
+
+    /// The owner, 2026-12-09: after dragging tabs back and forth a couple
+    /// of times the dock stopped bouncing and a tab stuck to the pointer.
+    /// However often it is dragged, each drop lands, and nothing is held.
+    #[test]
+    fn a_tab_dragged_back_and_forth_lands_every_time() {
+        let mut d = Driven::new(4);
+        let far_left = d.centre(1).0 - 20.0;
+        let far_right = d.centre(4).0 + 20.0;
+        for round in 0..6 {
+            let id = 2 + round % 2;
+            let to = if round % 2 == 0 { far_right } else { far_left };
+            d.drag(id, to);
+            assert_eq!(d.dock.held(), None, "round {round}: nothing is held after the release");
+            d.settle();
+            assert!(d.dock.at_rest(), "round {round}: the tiles come to rest");
+            assert!(d.in_order(), "round {round}: every tile lands in its slot");
+            let want = if round % 2 == 0 { 3 } else { 0 };
+            assert_eq!(d.tabs.iter().position(|t| t.id == TabId(id)), Some(want), "round {round}: the tab went where it was dropped");
+        }
+        let starts = d.said.iter().filter(|a| matches!(a, UiAction::DockDrag(DockDrag::Start(_)))).count();
+        let drops = d.said.iter().filter(|a| matches!(a, UiAction::DockDrag(DockDrag::Drop(_)))).count();
+        assert_eq!((starts, drops), (6, 6));
+        // And the pointer over it afterwards moves nothing.
+        let before: Vec<RectF> = d.tabs.iter().map(|t| d.dock.rect_of(t.id).unwrap()).collect();
+        let (x, y) = d.centre(1);
+        for dx in [-30.0, 0.0, 30.0, 60.0] {
+            let a = d.dock.pointer_move(x + dx, y);
+            d.apply(a);
+            d.settle();
+        }
+        let after: Vec<RectF> = d.tabs.iter().map(|t| d.dock.rect_of(t.id).unwrap()).collect();
+        assert_eq!(before, after);
+    }
+
+    /// While the chip in front folds into a tile, the pill re-centres under
+    /// it: the dragged tile stays under the pointer all the same.
+    #[test]
+    fn a_dragged_tile_stays_under_the_pointer_while_the_pill_moves() {
+        let mut d = Driven::new(3);
+        let (x0, y) = d.centre(1);
+        let a = d.dock.pointer_down(Button::Left, x0, y);
+        d.apply(a);
+        let x = x0 + 30.0;
+        let a = d.dock.pointer_move(x, y);
+        d.apply(a);
+        for _ in 0..30 {
+            d.frames(1);
+            let r = d.dock.rect_of(TabId(1)).unwrap();
+            assert!(r.x <= x + 0.5 && x <= r.right() + 0.5, "under the pointer at {x}: {r:?}");
+        }
+        // Held, the others come to rest in their places, which can be told
+        // (the trace's "dock-held"), while the dock as a whole is not.
+        d.frames(60);
+        assert_eq!(d.dock.dragged(), Some(TabId(1)));
+        assert!(d.dock.held_at_rest() && !d.dock.at_rest());
+        let a = d.dock.pointer_up(Button::Left, x, y);
+        d.apply(a);
+        d.settle();
+        assert!(d.in_order());
+    }
+
+    /// Picked up, the tab in front folds into a tile and the pill closes up
+    /// around it; a short pull does not move it a place while the pill is
+    /// on its way (Windows run 83: it jumped one to the right).
+    #[test]
+    fn picking_up_the_tab_in_front_moves_it_nowhere() {
+        let mut d = Driven::new(4);
+        let (x0, y) = d.centre(1);
+        let a = d.dock.pointer_down(Button::Left, x0, y);
+        d.apply(a);
+        // Quicker than frames come, as a mouse's moves do.
+        for i in 1..=8 {
+            let a = d.dock.pointer_move(x0 + 2.0 * i as f32, y);
+            d.apply(a);
+        }
+        d.frames(60);
+        let a = d.dock.pointer_move(x0 + 16.0, y);
+        d.apply(a);
+        assert!(!d.said.iter().any(|a| matches!(a, UiAction::MoveTab(..))), "{:?}", d.said);
+        let a = d.dock.pointer_up(Button::Left, x0 + 16.0, y);
+        d.apply(a);
+        d.settle();
+        assert_eq!(d.tabs[0].id, TabId(1));
+        assert!(d.in_order());
+    }
+
+    /// A page that asks the dock to step aside while a tab is held on it
+    /// does not take it away from under the press.
+    #[test]
+    fn the_dock_does_not_tuck_away_from_under_a_press() {
+        let mut d = Driven::new(3);
+        let (x, y) = d.centre(2);
+        let a = d.dock.pointer_down(Button::Left, x, y);
+        d.apply(a);
+        let a = d.dock.pointer_move(x + 20.0, y);
+        d.apply(a);
+        d.dock.set_tucked(true);
+        assert!(!d.dock.tucked());
+        assert_eq!(d.dock.held(), Some(Button::Left));
+        let a = d.dock.pointer_up(Button::Left, x + 20.0, y);
+        d.apply(a);
+        d.dock.set_tucked(true);
+        assert!(d.dock.tucked(), "once let go, it may");
     }
 
     #[test]

@@ -3103,6 +3103,87 @@ tabs should be dragged to reorder and should have their sites' icons.
   "tối ưu không phải để bớt đi, mà để làm tốt hơn". Nothing in it that
   SKANPro does not do (it makes no claim about speed against others).
 
+## D-160 The pin button is a star, always in the address pill, and stays there while the pill is wide (accepted, my call; the owner, 2026-12-09: "cái phần ghim tab sửa là thành ngôi sao, nhưng mà tại sao chỉ khi đưa chuột vô thanh địa chỉ mới hiện? hãy để nó hiện kể cả khi không đưa chuột")
+
+- The pin of D-093 is drawn as a five-pointed star (`Icon::Star`,
+  `Icon::StarFilled`): outlined on a page that is not pinned, filled in
+  the accent on one that is. The pill's preview of a pin under the
+  pointer uses the same star, filled.
+- It shows on every page that can be pinned, with the pointer anywhere,
+  not only while the pointer is on the pill. The resting address keeps
+  room for it at both ends, so the centred address does not move when it
+  comes or goes.
+- Pressed, the address pill opens wide (D-090's swell) and the star stays
+  at its right end: it still speaks of the page. Once something else is
+  typed there it goes (the star is about the page, not about what is
+  typed), and comes back when the pill lets go.
+
+## D-161 Pinned shortcuts are always shown, right beside the address pill, from the inside out (accepted, my call; amends D-093; the owner, 2026-12-09: "khi tôi nhấn vô thanh địa chỉ thì phần ghim mất luôn, tôi hiểu là phóng to thì nó mất, nhưng để mấy cái mới vô trong đi, từ trong ra ngoài!")
+
+- My reading: he wants the pins in sight without hunting for them, and
+  when the address pill grows he accepts that some go, but the newest
+  should stay, nearest the address. So:
+- Shown by default. The switch is now `pins_shown`, on; the old
+  `pins_always` (off by default in 0.4.7) is not read, so every profile
+  gets the new default once. Ctrl+Shift+B, the main menu's ticked line and
+  the settings switch still turn it off: then D-093's hidden pins that
+  come out for the pointer are back.
+- The glass pill sits right beside the address pill (10 px of bar between) and
+  grows from there towards the navigation buttons: the newest pin next to
+  the address, older ones further out. A new pin pops in at the inside;
+  the chips come out one after another from the inside out.
+- When the address pill grows (pressed), it pushes the shelf out with it
+  every frame, never over it. What no longer fits between the navigation
+  buttons and the address folds, oldest first, behind a last "»" chip on
+  the outer end, whose menu lists them newest first. When the pill lets
+  go they come back where they were, with the same springs.
+- A press on a pin while the address is being edited lets the address go
+  first (as a click on the page does), then opens the pin.
+- The pins' pill is the window's own ground for Windows (not caption):
+  presses on it reach the shell.
+
+## D-162 A tab dragged in the dock can never stay stuck to the pointer (accepted, my call; the owner, 2026-12-09: "cái dockbar khi kéo qua kéo lại tầm 2 lần là nó không nảy nữa sửa đi ... xong còn dính vô chuột nữa!")
+
+- Under Xvfb six drags back and forth all landed (xdotool): what sticks
+  is in the Windows path. Five ways a press could outlive its release, a
+  tile its press, or a tile go where it was not let go, were found and
+  closed:
+  - The release can go to another window: the floating dock is a layered
+    window that never takes the focus (D-064), and Windows gives the
+    mouse's capture only to the foreground thread's windows (SetCapture,
+    RESEARCH 21.1), so a drag started while SKANPro was not the
+    foreground window lost its release over the page or the desktop.
+    While the shell holds a press, the app now asks the system whether
+    that button is still down (`GetAsyncKeyState`, the physical button,
+    with the left-handed swap): up for 150 ms, the release is taken as
+    lost and the press ends where the pointer last was (trace
+    `press-lost <button>`). 150 ms leaves room for the real release
+    message, which comes a millisecond or two after the button state.
+  - A page asking the dock away (D-070: scrolling, typing) tucked it
+    mid-drag, which dropped the press but not the lifted tile. The dock
+    is not tucked while a tab is held (trace `dock-tuck held <why>`); the
+    retuck waits until a moment after it is let go.
+  - The dragged tile had its own spring towards the pointer, and the pill
+    re-centres while tiles change places: the tile drifted from under the
+    pointer and the places were judged against widths still animating.
+    The tile is now held exactly under the pointer every frame, and places
+    are judged against where tiles are going, not where they are.
+  - The tile's centre was clamped to the pill, so the last place could
+    never be reached (the clamped centre equals the last tile's centre).
+    The place is now judged by the pointer, unclamped.
+  - Picked up, the tab in front folds into a tile and the pill closes up
+    around it (about 40 px). Its place was judged against the pill where
+    it was on its way, so a quick pull moved the tab a place it was not
+    over (Windows run 83: one to the right on a 16 px pull). The place is
+    now judged against where the pill is going; the tile is still drawn
+    under the pointer.
+- The feel the owner asks for (pressable, bouncy): a picked-up tile lifts
+  with a little jump and a soft shadow under it; let go, it settles into
+  its place with a landing bounce. Reduce-motion keeps neither jump.
+- The app says `dock-drag start|drop <place>`; the Windows smoke test
+  drags a tab back and forth six times with the system's own mouse and
+  checks each landing and that nothing moves after.
+
 ## D-170 Ctrl+H and the menu's History line open a small history panel beside the top bar, not a tab (owner's ask, 2026-12-09 batch 2; how, my call)
 
 - His words: Ctrl+J opened a new tab and he wants it "nhỏ kế bên giống

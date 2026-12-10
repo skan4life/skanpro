@@ -1234,41 +1234,78 @@ each takes about 20 minutes on a hosted machine (no GPU, 8 GB).
   what came, a bookmark added in Edge then SKANPro brought to the front
   after 2 minutes).
 
-## Pinned shortcuts in the top bar (D-093)
+## Pinned shortcuts in the top bar (D-093, D-160, D-161)
 - Unit tests: `pins` in the core (only web pages, at most 100, toggling,
   icons taken from the page, an incognito window changes nothing, a
-  broken file set aside), the settings (`pins_always` off), the keys
-  (Ctrl+D, Ctrl+Shift+B, both the page's first), the menus (the main
-  menu's two lines, a pin's menu, the "»" menu with no title in the trace).
-- Snapshot tests `snapshot_pins`, `pins_come_out_for_the_pointer_and_open_what_they_pin`,
-  `the_pin_in_the_address_bar_pins_the_page`: nothing at rest, out after
-  the pointer rests in the bar (not at once), between the navigation and
-  address pills in order, a press / middle press / right press giving
-  `PinOpen` / `PinOpen { middle }` / `PinMenu`, back a moment after the
-  pointer leaves, out for a moment after Ctrl+D. Look at
-  `topbar-pins-rest-*.png`, `topbar-pins-out-*.png`,
+  broken file set aside), the settings (`pins_shown` on by default, and on
+  again where an old file said `pins_always: false`), the keys (Ctrl+D,
+  Ctrl+Shift+B, both the page's first), the menus (the main menu's two
+  lines, a pin's menu, the "»" menu with no title in the trace).
+- Snapshot tests `snapshot_pins`, `the_address_bar_pushes_the_pins_aside_and_keeps_the_newest`,
+  `pins_come_out_for_the_pointer_and_open_what_they_pin`,
+  `the_pin_in_the_address_bar_pins_the_page`: out at rest, right against
+  the address pill, the newest nearest it (inside out); a press on the
+  address pill makes it wide and pushes them aside, never under it, the
+  oldest folding behind "»" first, and back where they were after; with
+  the switch off nothing at rest, out after the pointer rests in the bar
+  (not at once) and back a moment after it leaves; a press / middle press
+  / right press giving `PinOpen` / `PinOpen { middle }` / `PinMenu` (a
+  press while typing lets the address go); the star with no pointer on
+  the pill, still there while the pill is pressed, gone once something
+  else is typed. Look at `topbar-pins-rest-*.png`,
+  `topbar-pins-typing-*.png`, `topbar-pins-pushed.png`,
   `topbar-pins-hover-*.png` (the pill shows the pin's title and site),
   `topbar-pins-more.png` (a narrow window, the "»" chip),
-  `topbar-pin-button.png` and `topbar-pinned.png`.
+  `topbar-pin-button.png`, `topbar-pin-focused.png` and `topbar-pinned.png`.
 - `tools/dev/pages-e2e.sh`: the settings page lists the pins with their
   icons and sites, "Bỏ ghim" posts `pins.remove` with the address, the
-  switch posts `pins_always`, the shortcut list has Ctrl+D, and with
+  switch posts `pins_shown`, the shortcut list has Ctrl+D, and with
   nothing pinned it says how to pin.
 - `tools/dev/mini-e2e.sh`, "page keys": Ctrl+D and Ctrl+Shift+B said to the
   browser, Ctrl+Shift+D, Ctrl+B and Ctrl+Shift+K not, and not a key the
   page uses itself (a listener the page puts on the window after ours).
-- The Windows smoke test, after the band part: Ctrl+D in `long.html` (`pin
-  added 0 1`, the chips out a moment, picture `26l-pinned`, then away),
-  the pointer on the bar's empty stretch (the caption) calls them out
-  (`26m-pins-out`), a press on the chip opens `long.html` in the tab in
-  front, they go back when the pointer goes to the page, Ctrl+Shift+B
-  keeps them out and again puts them away, `pins.json` written, Ctrl+D
-  again takes the pin away. The main menu's lines include "Ghim trang
+- The Windows smoke test, after the band part: the star (`pin`) in the
+  address bar with the pointer away; Ctrl+D in `long.html` (`pin added 0
+  1`), its chip beside the address bar and staying there, a second pin
+  (`zoom.html`) nearer the address bar than the first (picture
+  `26l-pinned`); a press on the address bar makes it wide and keeps every
+  chip left of it and right of the buttons, the newest first among those
+  that still fit (in its 900 px window none do), the star still in it
+  (`26m-pins-pushed`), back where they were once it lets go; a press
+  on a chip opens `long.html` in the tab in front; Ctrl+Shift+B puts them
+  away (`pins-always off`), the pointer on the bar's empty stretch (the
+  caption) calls them out (`26n-pins-called`), they go when it leaves,
+  Ctrl+Shift+B brings them back for good; `pins.json` written; Ctrl+D
+  takes both pins away again. The main menu's lines include "Ghim trang
   này" and "Luôn hiện lối tắt đã ghim".
 - Trace lines: `pin added|removed AT COUNT`, `pin full|refused -1 COUNT`,
   `pin-open AT here|behind` (`more here` from the "»" menu),
-  `pins-always on|off`; the chips are `pin0`, `pin1`... and `pinmore` in
-  the `top` line's parts while they are out.
+  `pins-always on|off` (the setting is `pins_shown`; the trace kept its
+  name); the chips are `pin0`, `pin1`... and `pinmore` in the `top`
+  line's parts while they are out, the star is `pin`.
+
+## Dragging tabs in the dock (D-162)
+- Unit tests in `dockbar`: `a_tab_dragged_back_and_forth_lands_every_time`
+  (six drags, each lands where it is let go, the tiles at rest after),
+  `picking_up_the_tab_in_front_moves_it_nowhere`,
+  `a_dragged_tile_stays_under_the_pointer_while_the_pill_moves`,
+  `the_dock_does_not_tuck_away_from_under_a_press`.
+- The Windows smoke test, after the pins part: four tabs, the first
+  picked up, then taken to the third place and back three times with the system's own
+  mouse (`dock-drag start|drop AT` six times, each drop where it was let
+  go, picture `26o-dock-drag-held` while held), after every drop the
+  `dock` line at rest and unchanged while the pointer moves over the page;
+  a drag to the last place; a tab let go far above the dock, over the
+  page, goes back and stays.
+- Trace lines: `dock-drag start|drop AT` (the tab's place, after the
+  drop), `dock-held [...]` (while a tab is held and the others have come
+  to rest: every tile in the tabs' order, the held one `null`; the smoke
+  test aims at a place by it, since the tab in front folds into a tile
+  when picked up and the pill closes up, and lets go half a place past
+  the middle of the tile it is to take the place of), `press-lost Left|Right|Middle` (the system said the button was up
+  for 150 ms while the shell still held its press: the release went to
+  another window; the app ended the press itself), `dock-tuck held WHY`
+  (a page asked the dock away while a tab was held: not done).
 
 ## The feedback corner (D-190 to D-192)
 

@@ -1389,8 +1389,9 @@ fn sample_pins(n: usize) -> Vec<PinView> {
         .collect()
 }
 
-/// The pinned shortcuts (D-093): out of sight at rest; out, one after
-/// another, when the pointer comes to the bar; kept out by Ctrl+Shift+B.
+/// The pinned shortcuts (D-093, D-161): out at rest, up against the
+/// address pill, the newest nearest it; with the setting off, out of sight
+/// until the pointer comes to the bar.
 #[test]
 fn snapshot_pins() {
     for (name, dark, scale) in [("light", false, 1.0), ("dark-2x", true, 2.0)] {
@@ -1399,32 +1400,107 @@ fn snapshot_pins() {
         s.shell.set_page(youtube_page());
         s.shell.set_pins(sample_pins(5));
         s.settle();
-        assert!(!s.shell.pins_out(), "at rest they wait out of sight");
+        assert!(s.shell.pins_out(), "at rest they are out");
         s.save(&format!("topbar-pins-rest-{name}"));
-        // The pointer comes to the bar's empty stretch, beside the window's
-        // buttons.
-        let close = s.shell.top.rect_of(TopButton::Minimize);
-        s.shell.input(Input::Move { x: close.x - 40.0, y: 19.0 }, &mut MemoryClipboard::default());
-        s.settle();
-        assert!(s.shell.pins_out());
-        s.save(&format!("topbar-pins-out-{name}"));
         // Over a pin: it lights up, and the address pill says where it goes.
         let first = s.shell.pin_rect(ShelfHit::Pin(1)).unwrap();
         s.shell.input(Input::Move { x: first.cx(), y: first.cy() }, &mut MemoryClipboard::default());
         s.settle();
         s.save(&format!("topbar-pins-hover-{name}"));
+        // The address pill pressed: it opens wide and pushes them aside.
+        s.shell.focus_address();
+        s.settle();
+        assert!(s.shell.pins_out(), "they stay while the address is typed in");
+        s.save(&format!("topbar-pins-typing-{name}"));
+        s.shell.blur_address();
+        // Put out of sight (Ctrl+Shift+B): out when the pointer comes.
+        s.shell.set_pins_always(false);
+        s.shell.input(Input::Leave, &mut MemoryClipboard::default());
+        s.settle();
+        s.settle();
+        assert!(!s.shell.pins_out());
+        let close = s.shell.top.rect_of(TopButton::Minimize);
+        s.shell.input(Input::Move { x: close.x - 40.0, y: 19.0 }, &mut MemoryClipboard::default());
+        s.settle();
+        assert!(s.shell.pins_out());
+        s.save(&format!("topbar-pins-out-{name}"));
     }
-    // More than fit: the rest behind a last chip; a narrow window.
+    // More than fit: the oldest behind a last chip; a narrow window.
     let mut s = scene(760.0, 300.0, 1.0, false, DockSize::Medium, false);
     s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
     s.shell.set_page(youtube_page());
     s.shell.set_pins(sample_pins(12));
-    s.shell.set_pins_always(true);
     s.settle();
-    assert!(s.shell.pins_out(), "Ctrl+Shift+B keeps them out");
+    assert!(s.shell.pins_out());
     assert!(s.shell.pin_rect(ShelfHit::More).is_some());
-    assert!(!s.shell.pins_hidden().is_empty());
+    let hidden = s.shell.pins_hidden();
+    assert!(!hidden.is_empty());
+    assert_eq!(hidden.iter().max(), hidden.first(), "the one nearest the bar first");
+    assert!(s.shell.pin_rect(ShelfHit::Pin(11)).is_some(), "the newest shows");
+    assert!(s.shell.pin_rect(ShelfHit::Pin(0)).is_none(), "the oldest waits behind »");
     s.save("topbar-pins-more");
+}
+
+/// The owner, 2026-12-09: pressing the address bar made the pins vanish.
+/// It still opens wide, and pushes them out of its way from the inside out:
+/// the newest stay, the oldest fold behind ». Let go, they come back.
+#[test]
+fn the_address_bar_pushes_the_pins_aside_and_keeps_the_newest() {
+    let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
+    let mut clip = MemoryClipboard::default();
+    s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
+    s.shell.set_page(youtube_page());
+    s.shell.set_pins(sample_pins(6));
+    s.settle();
+    let reload = s.shell.top.rect_of(TopButton::Reload);
+    let rest: Vec<Option<RectF>> = (0..6).map(|i| s.shell.pin_rect(ShelfHit::Pin(i))).collect();
+    assert!(rest.iter().all(Option::is_some), "all six fit at rest: {rest:?}");
+    // Inside out: the newest right against the address pill.
+    let field = s.shell.top.field_rect();
+    let newest = rest[5].unwrap();
+    assert!(newest.right() < field.x && field.x - newest.right() < 24.0, "{newest:?} against {field:?}");
+    assert!((0..5).all(|i| rest[i].unwrap().x < rest[i + 1].unwrap().x), "older ones further out");
+    assert!(rest[0].unwrap().x > reload.right());
+    // Pressed: wide, the pins pushed aside, never under it.
+    let (x, y) = (field.cx(), field.cy());
+    s.shell.input(Input::Move { x, y }, &mut clip);
+    s.shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Left }, &mut clip);
+    assert!(s.shell.address_focused());
+    for _ in 0..40 {
+        s.shell.tick(1.0 / 60.0);
+        let field = s.shell.top.field_rect();
+        for i in 0..6 {
+            if let Some(r) = s.shell.pin_rect(ShelfHit::Pin(i)) {
+                assert!(r.right() < field.x, "pin {i} at {r:?} under the address at {field:?}");
+                assert!(r.x > reload.right(), "pin {i} at {r:?} over the buttons");
+            }
+        }
+    }
+    s.settle();
+    assert!(s.shell.pins_out());
+    let field = s.shell.top.field_rect();
+    let wide: Vec<Option<RectF>> = (0..6).map(|i| s.shell.pin_rect(ShelfHit::Pin(i))).collect();
+    assert!(wide[5].is_some(), "the newest stays");
+    assert!(wide[5].unwrap().right() < field.x && field.x - wide[5].unwrap().right() < 24.0);
+    if wide.iter().any(Option::is_none) {
+        assert!(s.shell.pin_rect(ShelfHit::More).is_some(), "the rest behind »");
+        let hidden = s.shell.pins_hidden();
+        assert!(hidden.iter().all(|&i| wide[i].is_none()));
+        assert_eq!(hidden.iter().copied().min(), Some(0), "the oldest fold first");
+    }
+    s.save("topbar-pins-pushed");
+    // A press on a pin while typing: the address lets go, the pin opens.
+    let r = wide[5].unwrap();
+    s.shell.input(Input::Move { x: r.cx(), y: r.cy() }, &mut clip);
+    s.shell.input(Input::Down { button: Button::Left, clicks: 1, shift: false }, &mut clip);
+    s.shell.input(Input::Up { button: Button::Left }, &mut clip);
+    assert!(!s.shell.address_focused());
+    let said = s.shell.take_actions();
+    assert!(said.contains(&UiAction::PinOpen { index: 5, middle: false }), "{said:?}");
+    s.settle();
+    let back: Vec<Option<RectF>> = (0..6).map(|i| s.shell.pin_rect(ShelfHit::Pin(i))).collect();
+    assert_eq!(back, rest, "back where they were");
 }
 
 #[test]
@@ -1434,6 +1510,7 @@ fn pins_come_out_for_the_pointer_and_open_what_they_pin() {
     s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
     s.shell.set_page(youtube_page());
     s.shell.set_pins(sample_pins(3));
+    s.shell.set_pins_always(false);
     s.settle();
     assert!(!s.shell.pins_out());
     assert_eq!(s.shell.pin_rect(ShelfHit::Pin(0)), None, "nothing to press while they are away");
@@ -1444,7 +1521,8 @@ fn pins_come_out_for_the_pointer_and_open_what_they_pin() {
     assert!(!s.shell.pins_out());
     s.settle();
     assert!(s.shell.pins_out());
-    // Between the navigation buttons and the address pill, in order.
+    // Between the navigation buttons and the address pill, the newest
+    // nearest the address (D-161).
     let reload = s.shell.top.rect_of(TopButton::Reload);
     let field = s.shell.top.field_rect();
     let pins: Vec<RectF> = (0..3).map(|i| s.shell.pin_rect(ShelfHit::Pin(i)).unwrap()).collect();
@@ -1487,6 +1565,9 @@ fn pins_come_out_for_the_pointer_and_open_what_they_pin() {
     assert!(!s.shell.pins_out(), "and they go back by themselves");
 }
 
+/// The pin is a star (D-160), on every page that can be pinned, without
+/// the pointer on the address pill, and it stays in the pill while that is
+/// pressed and wide, until something else is typed there.
 #[test]
 fn the_pin_in_the_address_bar_pins_the_page() {
     let mut s = scene(1100.0, 300.0, 1.0, false, DockSize::Medium, false);
@@ -1494,10 +1575,7 @@ fn the_pin_in_the_address_bar_pins_the_page() {
     s.shell.set_tabs(&sample_tabs(), Some(TabId(2)));
     s.shell.set_page(youtube_page());
     s.settle();
-    // It shows on the pill while the pointer is over it.
-    let field = s.shell.top.field_rect();
-    s.shell.input(Input::Move { x: field.cx(), y: field.cy() }, &mut clip);
-    s.settle();
+    assert!(s.shell.top.enabled(TopButton::Pin), "there without the pointer");
     let pin = s.shell.top.rect_of(TopButton::Pin);
     assert!(pin.right() <= s.shell.top.field_rect().right() + 0.5 && pin.x > s.shell.top.field_rect().cx(), "at the pill's end: {pin:?}");
     assert!(s.shell.top.text_area().right() <= pin.x, "the address keeps clear of it");
@@ -1507,15 +1585,32 @@ fn the_pin_in_the_address_bar_pins_the_page() {
     s.shell.input(Input::Up { button: Button::Left }, &mut clip);
     assert_eq!(s.shell.take_actions(), vec![UiAction::PinToggle]);
     assert!(!s.shell.address_focused(), "the press does not take the keyboard");
-    // A pinned page keeps its filled pin, the pointer away or not.
+    // A pinned page has its star filled, the pointer away or not.
     s.shell.set_page(PageState { pinned: true, ..youtube_page() });
     s.shell.input(Input::Leave, &mut clip);
     s.settle();
     s.save("topbar-pinned");
-    assert!(s.shell.top.enabled(TopButton::Pin), "a pinned page shows its pin");
+    assert!(s.shell.top.enabled(TopButton::Pin), "a pinned page shows its star");
+    // The address pill pressed: wide, the star still at its end.
+    s.shell.focus_address();
+    s.settle();
+    assert!(s.shell.top.enabled(TopButton::Pin), "it stays in the wide pill");
+    let pin = s.shell.top.rect_of(TopButton::Pin);
+    let wide = s.shell.top.field_rect();
+    assert!(pin.right() <= wide.right() + 0.5 && pin.x > wide.cx(), "at the wide pill's end: {pin:?} in {wide:?}");
+    assert!(s.shell.top.text_area().right() <= pin.x, "what is typed keeps clear of it");
+    s.save("topbar-pin-focused");
+    // Something else typed: it goes (it speaks of the page, not of that).
+    s.shell.input(Input::Text("vnexpress".into()), &mut clip);
+    s.settle();
+    assert!(!s.shell.top.enabled(TopButton::Pin));
+    s.shell.blur_address();
+    s.settle();
+    assert!(s.shell.top.enabled(TopButton::Pin), "back with the page's address");
     // A page that cannot be pinned (an incognito window, our own pages):
-    // no pin.
+    // no star.
     s.shell.set_page(PageState { can_pin: false, ..youtube_page() });
+    let field = s.shell.top.field_rect();
     s.shell.input(Input::Move { x: field.cx(), y: field.cy() }, &mut clip);
     s.settle();
     assert!(!s.shell.top.enabled(TopButton::Pin));

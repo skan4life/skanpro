@@ -24,7 +24,7 @@ use skanpro_core::settings::{Settings, StoreTheme, ThemeMode};
 use skanpro_core::tabs::{Placement, Tab, TabStrip};
 use skanpro_core::TabId;
 use skanpro_shield::catalog;
-use skanpro_ui::{Button, CursorKind, EditKey, Input, MenuAnchor, MenuButton, Mods, MoreFonts, PageState, PanelPart, PanelView, Rgba, Shell, ShellOptions, ShieldInfo, ShieldLogLine, ShieldRefresh, ShieldSwitch, SuggestRow, TabView, Theme, UiAction};
+use skanpro_ui::{Button, CursorKind, DockDrag, EditKey, Input, MenuAnchor, MenuButton, Mods, MoreFonts, PageState, PanelPart, PanelView, Rgba, Shell, ShellOptions, ShieldInfo, ShieldLogLine, ShieldRefresh, ShieldSwitch, SuggestRow, TabView, Theme, UiAction};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
@@ -76,6 +76,10 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// go onto it, and after the pointer has left it.
 const PEEK_STAYS: Duration = Duration::from_millis(1600);
 const PEEK_LEFT: Duration = Duration::from_millis(700);
+/// How long the system must have said a held button is up before the
+/// press counts as lost (D-162): its own release message, when it comes,
+/// comes within a millisecond or two of that.
+const LOST_AFTER: Duration = Duration::from_millis(150);
 /// One wheel "line" in logical pixels.
 const WHEEL_LINE: f32 = 40.0;
 /// Messages from pages larger than this are dropped unread.
@@ -273,6 +277,9 @@ pub struct App {
     dock_peek: bool,
     /// ... and goes down again at this time, unless the pointer is on it.
     retuck_at: Option<Instant>,
+    /// Since when the system has said that the button of a press the
+    /// shell still holds is up (D-162).
+    press_up_since: Option<Instant>,
     /// Looks for newer versions and makes them ready (D-078), if this copy
     /// keeps itself up to date.
     updater: Option<crate::update::Updater>,
@@ -588,6 +595,7 @@ impl App {
             shown: None,
             dock_peek: false,
             retuck_at: None,
+            press_up_since: None,
             typed_now: String::new(),
             suggestions: Vec::new(),
             newtab: Default::default(),
@@ -707,7 +715,7 @@ impl App {
         trace::note("host-ready");
         self.push_pins();
         if let Some(ui) = &mut self.ui {
-            ui.shell.set_pins_always(self.settings.pins_always);
+            ui.shell.set_pins_always(self.settings.pins_shown);
         }
         self.add_more_fonts();
         self.apply_wallpaper();
@@ -1266,9 +1274,15 @@ impl App {
         if !self.settings.dock_tuck || self.fullscreen.is_some() || self.tabs.active_tab().is_none_or(|t| is_new_tab(&t.url)) {
             return;
         }
+        let Some(ui) = &mut self.ui else { return };
+        if ui.shell.dock_held() {
+            // A tab is being dragged, or a button held on the dock: it
+            // stays (D-162).
+            trace::note(&format!("dock-tuck\theld\t{why}"));
+            return;
+        }
         self.dock_peek = false;
         self.retuck_at = None;
-        let Some(ui) = &mut self.ui else { return };
         if ui.shell.dock_floats() && !ui.shell.dock_tucked() {
             ui.shell.set_dock_tucked(true);
             trace::note(&format!("dock-tuck\ttucked\t{why}"));
@@ -1770,6 +1784,13 @@ impl App {
                 self.sync();
                 self.touch();
             }
+            UiAction::DockDrag(drag) => {
+                let (what, id) = match drag {
+                    DockDrag::Start(id) => ("start", id),
+                    DockDrag::Drop(id) => ("drop", id),
+                };
+                trace::note(&format!("dock-drag\t{what}\t{}", self.tabs.index_of(id).map_or(-1, |i| i as i64)));
+            }
             // Where this system's menus are not written yet, the menu
             // button opens the settings.
             UiAction::MainMenu if !platform::has_menus() && !self.own_menus() => self.open_internal("settings"),
@@ -1886,23 +1907,32 @@ impl App {
             return;
         }
         let Some(ui) = &self.ui else { return };
-        if !ui.shell.tabs_at_rest() {
+        // Where the tiles are, in the tabs' order: once they are at rest,
+        // or, while one is held in a drag, once the others are (D-162: the
+        // places it can be let go in, with every tile at its held width).
+        let kind = if ui.shell.tabs_at_rest() {
+            "dock"
+        } else if ui.shell.tabs_held_at_rest() {
+            "dock-held"
+        } else {
             if self.traced.3 != "moving" {
                 trace::note("dock\tmoving");
                 self.traced.3 = "moving".to_string();
             }
             return;
-        }
+        };
+        // (The held tile itself follows the pointer: null.)
+        let held = ui.shell.dock_dragged();
         let tiles: Vec<Value> = self
             .tabs
             .tabs()
             .iter()
-            .filter_map(|tab| ui.shell.tab_rect(tab.id))
-            .map(|r| json!([r.x.round(), r.y.round(), r.w.round(), r.h.round()]))
+            .filter_map(|tab| ui.shell.tab_rect(tab.id).map(|r| (tab.id, r)))
+            .map(|(id, r)| if Some(id) == held { Value::Null } else { json!([r.x.round(), r.y.round(), r.w.round(), r.h.round()]) })
             .collect();
-        let dock = Value::from(tiles).to_string();
+        let dock = format!("{kind}\t{}", Value::from(tiles));
         if dock != self.traced.3 {
-            trace::note(&format!("dock\t{dock}"));
+            trace::note(&dock);
             self.traced.3 = dock;
         }
     }
@@ -3226,7 +3256,7 @@ impl App {
         let Some(ui) = &mut self.ui else { return };
         ui.shell.set_placeholder(&placeholder);
         ui.shell.set_reduce_motion(self.settings.reduce_motion);
-        ui.shell.set_pins_always(self.settings.pins_always);
+        ui.shell.set_pins_always(self.settings.pins_shown);
         if before.theme != self.settings.theme || before.accent != self.settings.accent || before.store_theme != self.settings.store_theme {
             ui.window.set_theme(window_theme(self.settings.theme));
             let dark = match self.settings.theme {
@@ -3334,6 +3364,31 @@ impl App {
             self.geometry = Some(WindowGeometry { x: position.0, y: position.1, width: size.width, height: size.height, maximized: false });
         }
         self.touch();
+    }
+
+    /// The shell holds a press of a button that the system says is up: its
+    /// release went to another window (a page's, which belong to the
+    /// engine's process), or was lost with the mouse's capture. Without
+    /// this, a tab dragged in the floating dock stayed stuck to the pointer
+    /// after the button was let go (the owner, 2026-12-09; D-162). The
+    /// button must have been up for a moment first; until then this says
+    /// when to look again.
+    fn release_if_lost(&mut self) -> Option<Instant> {
+        let held = self.ui.as_ref().and_then(|ui| ui.shell.held_button());
+        let Some(button) = held.filter(|&b| platform::button_down(b) == Some(false)) else {
+            self.press_up_since = None;
+            return None;
+        };
+        // Not at once: the release may be the next message in the queue.
+        let now = Instant::now();
+        let lost_at = *self.press_up_since.get_or_insert(now) + LOST_AFTER;
+        if now < lost_at {
+            return Some(lost_at);
+        }
+        self.press_up_since = None;
+        trace::note(&format!("press-lost\t{button:?}"));
+        self.input(Input::Up { button });
+        None
     }
 
     /// The pointer on the part of our frame that the system counts as
@@ -3547,6 +3602,10 @@ impl ApplicationHandler<UserEvent> for App {
                 self.input(Input::Text(text));
             }
             WindowEvent::CursorMoved { position, .. } => {
+                // A press whose release went elsewhere ends where the
+                // pointer last was, before this move can drag on with it.
+                self.release_if_lost();
+                let Some(ui) = &mut self.ui else { return };
                 let mut p = position.to_logical::<f32>(ui.window.scale_factor());
                 let (ox, oy) = origin.unwrap_or((0.0, 0.0));
                 p.x += ox;
@@ -3658,6 +3717,7 @@ impl ApplicationHandler<UserEvent> for App {
         self.trace_address();
         let now = Instant::now();
         let mut deadline = None;
+        let lost_check = self.release_if_lost();
         if self.ui.is_some() && now >= self.next_frame {
             let (shown, next, paced) = self.frame_times(now);
             let dt = shown.saturating_duration_since(self.last_tick).as_secs_f32();
@@ -3688,6 +3748,13 @@ impl ApplicationHandler<UserEvent> for App {
             } else {
                 deadline = Some(deadline.map_or(at, |d| d.min(at)));
             }
+        }
+        if let Some(at) = lost_check {
+            deadline = Some(deadline.map_or(at, |d| d.min(at)));
+        }
+        if self.retuck_at.is_some() && self.ui.as_ref().is_some_and(|ui| ui.shell.dock_held()) {
+            // Not from under a press: a moment after it is let go.
+            self.retuck_at = Some(now + PEEK_LEFT);
         }
         if let Some(at) = self.retuck_at {
             if now >= at {
