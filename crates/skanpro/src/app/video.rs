@@ -80,7 +80,7 @@ impl App {
     }
 
     /// The page left came back whole from the engine's back/forward cache
-    /// (D-201): it fetches nothing again and says nothing again, so what it
+    /// (D-096): it fetches nothing again and says nothing again, so what it
     /// showed of its video when it was left is the tab's again, before
     /// anything seen since it came back.
     pub(super) fn video_page_back(&mut self, id: TabId, before: TabVideo) {

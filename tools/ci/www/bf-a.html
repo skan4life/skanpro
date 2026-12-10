@@ -11,7 +11,7 @@ says "(kept)" when it did.</p>
   window.__shown = [];
   addEventListener('pageshow', function (e) {
     window.__shown.push(e.persisted);
-    // The smoke test reads this in the window's title (D-201).
+    // The smoke tests read this in the window's title.
     document.title = 'Back and forward: A' + (e.persisted ? ' (kept)' : '');
     var asked = Number(sessionStorage.getItem('back-asked') || 0);
     if (asked) { window.__backMs = Date.now() - asked; sessionStorage.removeItem('back-asked'); }

@@ -974,10 +974,13 @@ Check "nothing was let go before the engine had confirmed its script" (-not (Tra
 Say "note: the engine confirmed scripts after (ms): $((Lines 'shield-script-ready') -join ', '); what waited for that: $((Lines 'held') -join '; '); let go: $((Lines 'released') -join '; ')"
 Say "note: scripts sent after a page: $((Lines 'shield-script-late') -join '; ')"
 Say "note: what workers asked for: $((Lines 'worker-request') -join '; ')"
-# A page the engine keeps whole on the way back (D-201) asks its site for
-# nothing, so Shield has nothing to keep out of it again: what it kept out
-# before comes back with the page, and the count stays by the shield
-# (D-096). www\bf-kept.html loads one picture that the filters keep out.
+# Back to a page Shield kept something out of. The engine keeps no page
+# whole on the way back (D-097: a page WebView2 gave back so could not say
+# a word to the browser any more), so it asks the site afresh, Shield
+# keeps the same out again and the count stands by the shield as before.
+# (Where WebKit keeps pages whole, D-096 gives the count back; the Linux
+# smoke test checks that.) www\bf-kept.html loads one picture that the
+# filters keep out; its title would say "(kept)" if the engine kept it.
 $before = @(Lines "blocked").Count
 Go "$site2/bf-kept.html"
 [void](WaitFor 15 { (Title) -eq "Kept: shown - SKANPro" })
@@ -986,15 +989,16 @@ $keptOut = Last "blocked"
 Go "$site2/bf-b.html"
 [void](WaitFor 15 { (Title) -like "Back and forward: B*" })
 Start-Sleep -Milliseconds 500
+$before = @(Lines "blocked").Count
 $back = Part "back"; if ($back) { $c = Center $back; Click $c[0] $c[1] }
-Check "Back to a page the engine kept whole gives it back what Shield kept out of it (D-096)" (($keptOut -like "0 *") -and ($keptOut -ne "0 0") -and (WaitFor 5 { (Title) -like "Kept: shown (kept)*" }) -and (WaitFor 4 { (Last "page-kept") -eq $keptOut })) "kept out before: '$keptOut'; title '$(Title)'; page-kept: $((Lines 'page-kept') -join '; '); words heard: $((Lines 'kept-heard') -join '; ')"
+Check "Back to a page Shield kept something out of: the page loads afresh and Shield counts it again (D-097)" (($keptOut -like "0 *") -and ($keptOut -ne "0 0") -and (WaitFor 5 { (Title) -eq "Kept: shown - SKANPro" }) -and (WaitFor 5 { (@(Lines "blocked").Count -gt $before) -and ((Last "blocked") -eq $keptOut) })) "kept out before: '$keptOut'; title '$(Title)'; counted since Back: $((@(Lines 'blocked') | Select-Object -Skip $before) -join '; '); page-kept: $((Lines 'page-kept') -join '; ')"
 Check "... and the count stands beside the shield again" (WaitFor 3 { $b = Part "shield"; $b -and $b[2] -gt 32 }) "the shield's part of the top bar: $((Part 'shield') -join ' ')"
-# What page.js says from a page that came back whole must still reach the
-# browser: a press in it says so (the message "focus", trace page-pressed).
-Start-Sleep -Milliseconds 1500
+# What page.js says from a page reached by Back reaches the browser: a
+# press in it says so (the message "focus", trace page-pressed).
+Start-Sleep -Milliseconds 500
 $pressed = @(Lines "page-pressed").Count
 Click 450 ((TopHeight) + 150)
-Check "... and what the page says still reaches the browser once it is back (a press in it)" (WaitFor 3 { @(Lines "page-pressed").Count -gt $pressed }) "presses heard: $(@(Lines 'page-pressed').Count), before $pressed; words heard: $((Lines 'kept-heard') -join '; ')"
+Check "... and what the page says reaches the browser (a press in it)" (WaitFor 3 { @(Lines "page-pressed").Count -gt $pressed }) "presses heard: $(@(Lines 'page-pressed').Count), before $pressed"
 # A cookie box of a kind the consent engine knows, put in by the page's
 # script a moment after it loads: answered "accept all" for the person, as
 # he chose (D-143), and only the rule of that box brought into the page.
@@ -2008,21 +2012,27 @@ ClickPage
 Ctrl "D"
 [void](WaitFor 3 { (Last "pin") -eq "removed 0 0" })
 
-# ----- Back and Forward from the engine's back/forward cache (D-201) -----
-# The engine keeps the page left behind, whole and paused, as Edge and
-# Chrome do; Back and Forward show it again without asking the site.
-# www\bf-a.html and bf-b.html say "(kept)" in their titles when shown so.
+# ----- Back and Forward (D-097) -----
+# The engine's back/forward cache stays off: a page WebView2 gave back
+# whole could not say a word to the browser any more (D-201, withdrawn in
+# D-097). Back and Forward load the page afresh, the app follows, and the
+# page talks to the browser as any page does. www\bf-a.html and bf-b.html
+# would say "(kept)" in their titles if the engine had kept them.
 function DocsOf($like) { @(Lines "doc-request" | Where-Object { $_ -like $like }).Count }
 function PressTop($name) { $part = Part $name; if ($part) { $c = Center $part; Click $c[0] $c[1] } }
 Visit "$site/bf-a.html"
 Visit "$site/bf-b.html"
 $docsA = DocsOf "*/bf-a.html"; $docsB = DocsOf "*/bf-b.html"
 PressTop "back"
-Check "Back shows the page before as it was left, kept by the engine (D-201)" (WaitFor 5 { (Title) -like "Back and forward: A (kept)*" }) "title '$(Title)'"
-Check "... without asking the site for it again, and the app follows it there" (((DocsOf "*/bf-a.html") -eq $docsA) -and (WaitFor 3 { (Last "load-finished") -like "*/bf-a.html" })) "documents asked for since: $((DocsOf '*/bf-a.html') - $docsA); last page loaded: $(Last 'load-finished')"
+Check "Back shows the page before, loaded afresh: the engine keeps no page whole (D-097)" (WaitFor 5 { (Title) -eq "Back and forward: A - SKANPro" }) "title '$(Title)'; documents asked for since: $((DocsOf '*/bf-a.html') - $docsA)"
+Check "... and the app follows it there" (WaitFor 3 { (Last "load-finished") -like "*/bf-a.html" }) "last page loaded: $(Last 'load-finished')"
+Start-Sleep -Milliseconds 300
+$pressed = @(Lines "page-pressed").Count
+ClickPage
+Check "... and what the page says reaches the browser (a press in it)" (WaitFor 3 { @(Lines "page-pressed").Count -gt $pressed }) "presses heard: $(@(Lines 'page-pressed').Count), before $pressed"
 [void](WaitFor 3 { Part "forward" })
 PressTop "forward"
-Check "... and Forward the page after, kept the same way" ((WaitFor 5 { (Title) -like "Back and forward: B (kept)*" }) -and ((DocsOf "*/bf-b.html") -eq $docsB)) "title '$(Title)', documents asked for since: $((DocsOf '*/bf-b.html') - $docsB)"
+Check "... and Forward the page after, the same way" ((WaitFor 5 { (Title) -eq "Back and forward: B - SKANPro" }) -and (WaitFor 3 { (Last "load-finished") -like "*/bf-b.html" })) "title '$(Title)', documents asked for since: $((DocsOf '*/bf-b.html') - $docsB); last page loaded: $(Last 'load-finished')"
 
 # ----- tabs dragged in the dock (D-162) -----
 # The owner (2026-12-09): after two or three drags back and forth a tab

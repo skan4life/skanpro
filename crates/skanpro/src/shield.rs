@@ -306,9 +306,9 @@ pub struct ViewShield<Id> {
     /// (`Some(false)`), or got the engine that answers them (`Some(true)`).
     consent: Cell<Option<bool>>,
     /// The document shown before this one and what was kept out of it,
-    /// until the app takes it (D-096): a page the engine kept whole
-    /// (D-201) comes back without a request, so its count must come back
-    /// from here.
+    /// until the app takes it (D-096): a page the engine kept whole (in
+    /// WebKit's back/forward cache) comes back without a request, so its
+    /// count must come back from here.
     left: RefCell<Option<(String, u32)>>,
 }
 
@@ -342,7 +342,7 @@ impl<Id> ViewShield<Id> {
     }
 
     /// The document shown came back whole from the engine's back/forward
-    /// cache (D-201): `count` were kept out of it before it was left. The
+    /// cache (D-096): `count` were kept out of it before it was left. The
     /// count now, with anything kept out since it came back.
     pub fn kept(&self, count: u32) -> u32 {
         let now = self.blocked.get().saturating_add(count);

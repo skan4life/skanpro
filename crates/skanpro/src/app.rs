@@ -2693,8 +2693,8 @@ impl App {
             }
             "url" => self.refresh(id),
             // The page came back whole from the engine's back/forward cache
-            // (page.js, D-201): what was known of it comes back with it
-            // (D-096, `app/kept.rs`).
+            // (page.js; WebKit's, as WebView2's stays off, D-097): what was
+            // known of it comes back with it (D-096, `app/kept.rs`).
             "kept" => self.page_kept(id, source, message.get("n").and_then(Value::as_u64).unwrap_or(0), message.get("again").and_then(Value::as_bool).unwrap_or(false)),
             // A page's sign-in fields (keys.js): hints, checked there.
             "pw.here" | "pw.field" | "pw.move" | "pw.away" | "pw.user" | "pw.sent" | "pw.form" => self.on_password_message(id, source, &message),

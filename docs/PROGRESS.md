@@ -446,10 +446,11 @@ Everywhere:
    extensions (D-180), following another browser at every start (D-113),
    the dock and pins' D-160 to D-162 (the star, pins always shown from
    the inside out, a dragged tab never stuck), the pins-speed thread's
-   D-200 (a pin of the site in front through the page's own link) and
-   D-201 (Back and Forward from the engine's back/forward cache), and
-   D-096 (a page back whole from that cache gets back its Shield count and
-   video button). Who had which numbers:
+   D-200 (a pin of the site in front through the page's own link), and
+   D-096 (a page back whole from WebKit's back/forward cache gets back its
+   Shield count and video button). D-201 (the same cache in WebView2) was
+   taken out again before the release: a page WebView2 gives back whole
+   can no longer post to the browser (D-097). Who had which numbers:
    `/mnt/project-files/plans/2026-12-09-batch-2.md`. Version 0.4.8 is
    built in; one Windows run of the whole, then publish.
 Worth doing when there is a reason: telling Microsoft about the views
@@ -490,6 +491,19 @@ minutes; those runs are not counted here.
   gives it back. The Linux smoke has four new checks for it (WebKitGTK
   keeps such pages too), the Windows smoke's Shield part two, on
   www/bf-kept.html.
+- Windows run 48458483490 at e029514: 582 passed, the 2 new D-096
+  checks failed: the page came back whole, its count did not. Run
+  48463847565 at ded90e7 (page.js says `kept` again a second later,
+  every word traced, a press in the page after): 585 passed, the 3 new
+  checks failed, and the trace said why: nothing page.js says from a
+  page WebView2 gave back whole reaches the browser, not even a press
+  (`press` with no `page-pressed`). So D-201's switch is out again
+  (D-097, RESEARCH 19.2): Back on Windows loads the page afresh, as in
+  0.4.7, and every page keeps talking to the browser. D-096 stays for
+  WebKit (Linux, macOS). The Windows smoke's Back checks (pins part and
+  Shield part) now ask for a page loaded afresh, the app following it,
+  the count beside the shield, and a press in the page reaching the
+  browser.
 - smoke-windows.ps1 is plain ASCII again (a Vietnamese word in 11b's
   comment; check-ps.py takes the files to look at as arguments).
 - Tests on the whole: `cargo test --workspace` (app 230, core 221, UI 67,

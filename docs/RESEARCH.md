@@ -2287,6 +2287,21 @@ Navigation Timing; "still" = no element added or removed for 500 ms.
   loaded happens again (no request, no `loadedmetadata`, page.js's own
   once-only messages stay said). Only `pageshow` with `persisted` comes,
   in the page. D-096 sets the page left aside and gives it back on that.
+- And what it costs the page's own words, the end of D-201 (Windows runs
+  48458483490 at e029514 and 48463847565 at ded90e7, runtime 158): a page
+  given back whole can no longer post to the browser. Its title changed
+  on `pageshow` (`persisted`), so its scripts ran, but page.js's word
+  `kept` never arrived, neither at once nor a second later, and a press
+  in the page brought the window's `press` without page.js's `focus`
+  (on every page loaded the usual way that message follows within 2 ms).
+  ExecuteScript still reached such pages (D-200's pin-link.js). The
+  WebView2 documentation says nothing of it; Chromium itself has to close
+  and reopen what talks to a page across the cache, as it does for
+  extensions' message ports
+  (https://chromium.googlesource.com/chromium/src.git/+/HEAD/extensions/docs/back_forward_cache.md),
+  so the embedder's own channel is likely left closed. WebKitGTK delivers
+  such a page's words (Linux smoke test: `kept-heard 0 1 first given`).
+  So the switch is off again on Windows (D-097).
 
 ## 20. The eyes' faces and every living logo: what they cost (D-150 to D-152, 2026-12-09, eyes thread)
 

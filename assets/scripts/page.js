@@ -30,11 +30,12 @@
   });
   addEventListener('popstate', moved);
   addEventListener('hashchange', moved);
-  // Back whole from the engine's back/forward cache (D-201): the page asks
-  // its site for nothing and nothing here runs again, so the browser puts
-  // back what it knew of the page when it was left (D-096). Said again a
-  // second later, in case the first word was lost while the page came
-  // back; the browser takes one word each time the page comes back.
+  // Back whole from the engine's back/forward cache (WebKit keeps pages so;
+  // WebView2's cache stays off, D-097): the page asks its site for nothing
+  // and nothing here runs again, so the browser puts back what it knew of
+  // the page when it was left (D-096). Said again a second later, in case
+  // the first word was lost while the page came back; the browser takes
+  // one word each time the page comes back.
   var kept = 0;
   addEventListener('pageshow', function (e) {
     if (!e.persisted) return;

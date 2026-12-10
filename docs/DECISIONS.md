@@ -3546,3 +3546,35 @@ tabs should be dragged to reorder and should have their sites' icons.
   Windows smoke test's Shield part (www/bf-kept.html loads a picture the
   filters keep out: after Back its count comes back and stands beside the
   shield).
+
+## D-097 WebView2's back/forward cache stays off after all: a page it gives back can no longer talk to the browser (accepted, my call; supersedes D-201; found in Windows runs 48458483490 and 48463847565)
+
+- With D-201's switch a page that Back or Forward went to came back
+  whole (its title said "(kept)"), but nothing page.js said from it
+  reached the browser any more. Run 48463847565 at ded90e7: neither its
+  word `kept` nor the same word a second later arrived (no `kept-heard`
+  in the trace), and a press in the page gave the window's `press` but no
+  `page-pressed` (on every other page the message `focus` follows a press
+  within 2 ms). WebKitGTK delivers both (Linux smoke test:
+  `kept-heard 0 1 first given`, `page-kept 0 0`). RESEARCH 19.2.
+- page.js carries much of SKANPro: the page-first keys (Ctrl+D pins,
+  Ctrl+K and the rest, D-094), saved passwords (keys.js), the dock
+  getting out of the way, the top bar on the page's colour, the video and
+  mini-player buttons, addresses that a page changes itself. All of it
+  would go quiet on every page reached by Back or Forward, for as long as
+  the person stayed on it. That is far worse than a Back that takes 20 ms
+  instead of 6, so the switch is out of `BROWSER_ARGS` again: better and
+  never worse, as the owner asks.
+- D-200 (a pin through the page's own link) stays: it reaches the page
+  through ExecuteScript, which works on every page. D-096 stays: WebKit
+  (Linux, macOS) keeps pages whole by itself and gives back what the app
+  knew of them; on Windows it never comes into play.
+- Checked by the Windows smoke test: Back and Forward on www/bf-a.html
+  and bf-b.html show the page loaded afresh (no "(kept)"), the app
+  follows, and a press in the page reaches the browser; Back to
+  www/bf-kept.html has Shield count what it keeps out again, and the
+  count stands beside the shield.
+- D-201 can come back only with a runtime where a page given back whole
+  can still post to the browser. A `target=load` run can still try the
+  switch (`browsers` with `skanpro+x`, `extra` the switch), and the smoke
+  checks above say what a runtime does by itself.

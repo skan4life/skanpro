@@ -459,8 +459,9 @@ check "a pin whose page has no link to it loads its address, as before" 10 bash 
 over_page; xdotool key ctrl+d
 check "(unpinned)" 3 grep -qsP '\tpin\tremoved\t0\t0$' "$TRACE"
 
-# A page the engine kept whole on the way back (D-201; WebKitGTK keeps
-# such pages by itself) asks its site for nothing and runs nothing again:
+# A page the engine kept whole on the way back (WebKitGTK keeps such
+# pages by itself; WebView2's cache stays off, D-097) asks its site for
+# nothing and runs nothing again:
 # page.js says so, and what the app knew of the page comes back with it
 # (D-096). Here that is a count of nothing: this engine shows us no
 # request to keep out, the Windows smoke test checks the count.

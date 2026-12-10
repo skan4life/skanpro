@@ -20,10 +20,9 @@
 //!   only, not its workers' (`tools/ci/measure-load.ps1`).
 //!
 //! The engine gets the switches SKANPro gives it (`BROWSER_ARGS` in
-//! `platform/windows/mod.rs`) but the back/forward cache (D-201), which
-//! stays as the engine has it (off) so that `bare` is the engine as it
-//! comes; `measure-load.ps1`'s `bare+x` adds it. And a port to be measured
-//! through.
+//! `platform/windows/mod.rs`; `measure-load.ps1`'s `bare+x` adds more, such
+//! as the back/forward cache tried in D-201 and withdrawn in D-097), and a
+//! port to be measured through.
 
 #[cfg(windows)]
 fn main() {

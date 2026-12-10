@@ -1,15 +1,16 @@
-//! A page the engine kept whole in its back/forward cache (D-201) comes
-//! back without asking its site for anything and without its scripts
-//! running again, so what the app learnt of it while it loaded (what
-//! Shield kept out of it, the video it plays) would be gone for good: the
-//! top bar's count fell to nothing on Back. So what a tab knew of the last
-//! few pages it left is set aside, and given back when page.js says the
-//! page in front came back whole (D-096).
+//! A page the engine kept whole in its back/forward cache (WebKit's, on
+//! Linux and macOS; WebView2's stays off, D-097) comes back without asking
+//! its site for anything and without its scripts running again, so what
+//! the app learnt of it while it loaded (what Shield kept out of it, the
+//! video it plays) would be gone for good: the top bar's count fell to
+//! nothing on Back. So what a tab knew of the last few pages it left is
+//! set aside, and given back when page.js says the page in front came back
+//! whole (D-096).
 
 use super::*;
 
-/// Pages set aside a tab: the engine keeps at most 2 a tab (D-201), and a
-/// page it could not keep loads again and leaves its own behind.
+/// Pages set aside a tab: the engine keeps a few a tab, and a page it
+/// could not keep loads again and leaves its own behind.
 const LEFT_A_TAB: usize = 4;
 
 /// What was known of one page when the tab left it.

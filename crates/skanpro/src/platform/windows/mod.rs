@@ -411,12 +411,13 @@ fn pressed(event: u32) {
 /// Chromium's downloads in parts (ParallelDownloading) were measured and
 /// are not asked for (D-087).
 ///
-/// - BackForwardCache: the page left behind is kept whole and paused, so
-///   Back and Forward show it at once, as in Edge and Chrome; WebView2 has
-///   it off (D-201). `BackForwardCacheSize`: at most 2 pages a tab (Chrome
-///   keeps 6), each for 10 minutes at most (the engine's own limit); the
-///   engine lets them go when the machine is short of memory.
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2";
+/// The engine's back/forward cache (`--enable-features=BackForwardCache`,
+/// D-201) stays off, as WebView2 ships it: a page it gives back whole can
+/// no longer post a single message to the browser (runtime 158 drops every
+/// `chrome.webview.postMessage` from it), so page-first keys, saved
+/// passwords, the video buttons and the rest of page.js would go quiet on
+/// every page reached by Back or Forward (D-097).
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 
 /// How long ago the system started this program. What happens before
 /// `main` (loading the program and its libraries) counts as start-up too.
