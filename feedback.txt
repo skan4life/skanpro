@@ -1,0 +1,410 @@
+12.4	main
+15.6	loop-ready
+16.6	shield-started
+29.0	window-created
+30.7	colours-read
+38.2	shell-ready
+38.5	surface-ready
+39.0	host-ready
+39.1	more-fonts
+41.1	ext-pill	none
+41.2	tabs	1	active	0
+41.2	dock	[[358.0,570.0,142.0,36.0]]
+41.3	laid-out
+79.3	on-screen
+85.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+86.4	window-shown
+92.9	engine-made	6	extensions on
+555.7	engine-process	5292	6176
+555.7	view	1
+557.3	shield-script	tab	127.0.0.1	12817	true
+557.4	held	tab	127.0.0.1
+557.6	view-created	471.1
+572.2	keyboard	page
+578.6	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+579.2	address	off
+585.9	window-focus	on
+593.7	keyboard	page
+598.2	shield-ready	243.5	10	0
+598.2	window-focus	off
+602.0	beat	blank	-	2593	15625
+602.1	sound-from	https://www.youtube.com	yes
+602.2	workers-watch	on
+602.2	workers	{"versions":[]}
+605.7	sound-from	https://m.youtube.com	yes
+605.7	sound-from	https://music.youtube.com	yes
+605.7	sound-from	http://127.0.0.5:8017	yes
+605.8	shield-script-ready	48.7	127.0.0.1
+605.8	released	tab	ready	48.3
+621.8	ext-engine	2	again 0	unknown 0	gone 0	other 2
+622.2	nav-start	new	http://127.0.0.1:8017/long.html	1
+625.5	beat	blank	2	2786	15625
+642.3	beat	blank	1	3922	15625
+656.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[585.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+656.7	beat	blank	1	3247	15625
+672.6	beat	blank	1	3150	15625
+688.7	beat	blank	1	3930	15625
+703.9	beat	blank	1	3401	15625
+719.2	beat	blank	1	3035	15625
+735.1	beat	blank	1	3238	15625
+750.6	beat	blank	1	3295	15625
+766.6	beat	blank	1	3331	15625
+778.9	doc-request	tab	http://127.0.0.1:8017/long.html
+782.0	beat	blank	1	3021	15625
+799.7	beat	blank	1	5380	15625
+799.9	load-started	http://127.0.0.1:8017/long.html
+806.1	dock	moving
+814.4	beat	blank	1	4096	15625
+823.7	site-icon-look	0	0	-
+832.3	beat	blank	1	6502	15625
+832.4	site-icon	none
+832.4	load-finished	http://127.0.0.1:8017/long.html
+832.5	band	0	#ffffff
+845.1	beat	blank	1	3983	15625
+860.1	beat	blank	1	3353	15625
+875.6	beat	blank	1	2956	15625
+890.8	beat	blank	1	2973	15625
+906.1	beat	blank	1	2614	15625
+922.2	beat	blank	1	2994	15625
+938.1	beat	blank	1	3167	15625
+953.2	beat	blank	1	2880	15625
+969.5	beat	blank	1	3120	15625
+984.4	beat	blank	1	2791	15625
+1000.9	beat	blank	1	3316	15625
+1016.7	beat	blank	1	3489	15625
+1031.6	beat	blank	1	2736	15625
+1047.3	beat	blank	1	3011	15625
+1062.9	beat	blank	1	2840	15625
+1078.4	beat	blank	1	2804	15625
+1094.4	beat	blank	1	3370	15625
+1109.1	beat	blank	1	2607	15625
+1125.4	beat	blank	1	3115	15625
+1141.0	beat	blank	1	2945	15625
+1156.0	beat	blank	1	2406	15625
+1172.0	beat	blank	1	2836	15625
+1187.9	beat	blank	1	2944	15625
+1203.4	beat	blank	1	2922	15625
+1219.0	beat	blank	1	2861	15625
+1235.0	beat	blank	1	2830	15625
+1249.5	beat	blank	1	2423	15625
+1266.2	beat	blank	1	2966	15625
+1280.9	beat	blank	1	2565	15625
+1295.6	beat	blank	1	1461	15625
+1311.0	beat	blank	1	1292	15625
+1327.3	beat	blank	1	1684	15625
+1342.3	beat	blank	1	1303	15625
+1358.6	beat	blank	1	1632	15625
+1373.9	beat	blank	1	1573	15625
+1389.7	beat	blank	1	1580	15625
+1403.4	dock	[[382.0,570.0,93.0,36.0]]
+1403.4	beat	blank	1	1	15625
+2079.6	beat	blank	-	3	15625
+2079.8	save-handed	0.10
+2080.9	file-written	session.json	146	1.1	ok
+2081.6	file-written	site-icons.json	67	0.7	ok
+2082.4	file-written	history.json	110	0.8	ok
+2256.2	beat	blank	-	2880	15625
+2490.8	frame	syscommand	0xf012	4718849
+2491.1	frame	size-move	on	54 50 916 628
+2586.2	frame	size-move	off	54 50 916 628
+2589.6	beat	blank	-	2928	15625
+2601.9	beat	blank	-	1	15625
+2609.5	beat	blank	-	2737	15625
+2623.6	beat	blank	-	1091	15625
+2792.9	beat	blank	-	3	15625
+3033.2	beat	blank	-	2	15625
+3047.2	beat	blank	-	2860	15625
+3315.0	beat	blank	-	2	15625
+3315.1	press	Left	false	false
+3708.2	beat	blank	-	2	15625
+3715.8	beat	blank	-	1	15625
+3731.5	beat	blank	-	1	15625
+3747.1	beat	blank	-	1	15625
+3762.7	beat	blank	-	1	15625
+3778.3	beat	blank	-	0	15625
+3794.0	beat	blank	-	1	15625
+3809.6	beat	blank	-	1	15625
+3819.2	key	page	command Feedback
+3896.0	view	2
+3896.5	view-created	76.9
+3928.3	tabs	2	active	1
+3928.3	dock	moving
+3942.1	keyboard	page
+3942.2	feedback	shot	900x582
+3942.7	nav-start	new	skanpro://localhost/feedback	2
+3953.5	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+3954.1	beat	blank	-	8837	15625
+3959.1	beat	blank	0	4343	15625
+3959.4	load-started	skanpro://localhost/feedback
+3975.5	beat	blank	1	4637	15625
+3986.8	beat	blank	1	5015	15625
+4004.1	beat	blank	1	6684	15625
+4009.0	load-finished	skanpro://localhost/feedback
+4018.4	beat	blank	1	5048	15625
+4034.1	beat	blank	1	5075	15625
+4047.5	beat	blank	1	3286	15625
+4062.7	beat	blank	1	3017	15625
+4090.5	keyboard	page
+4099.0	beat	blank	2	6600	15625
+4111.1	beat	blank	1	4580	15625
+4125.7	beat	blank	1	2967	15625
+4140.8	beat	blank	1	2978	15625
+4156.1	beat	blank	1	2642	15625
+4172.2	beat	blank	1	3140	15625
+4187.5	beat	blank	1	2599	15625
+4203.2	beat	blank	1	2591	15625
+4218.6	beat	blank	1	2593	15625
+4234.7	beat	blank	1	2928	15625
+4250.2	beat	blank	1	2600	15625
+4265.7	beat	blank	1	2506	15625
+4281.3	beat	blank	1	2510	15625
+4297.1	beat	blank	1	2531	15625
+4312.4	beat	blank	1	2821	15625
+4328.3	beat	blank	1	2650	15625
+4344.1	beat	blank	1	2639	15625
+4359.9	beat	blank	1	2795	15625
+4375.3	beat	blank	1	2955	15625
+4390.8	beat	blank	1	2803	15625
+4406.6	beat	blank	1	3146	15625
+4422.1	beat	blank	1	2556	15625
+4438.4	beat	blank	1	3247	15625
+4453.1	beat	blank	1	2564	15625
+4469.4	beat	blank	1	3103	15625
+4484.3	beat	blank	1	2715	15625
+4500.6	beat	blank	1	3196	15625
+4516.2	beat	blank	1	2965	15625
+4531.8	beat	blank	1	2998	15625
+4544.0	dock	[[359.0,570.0,36.0,36.0],[401.0,570.0,98.0,36.0]]
+4545.6	beat	blank	1	1539	15625
+4561.6	beat	blank	1	1761	15625
+4577.6	beat	blank	1	1849	15625
+4592.7	beat	blank	1	1413	15625
+4608.7	beat	blank	1	1901	15625
+4624.6	beat	blank	1	2247	15625
+4638.2	beat	blank	1	1	15625
+5217.6	beat	blank	-	2	15625
+5232.0	beat	blank	-	1	15625
+5255.5	beat	blank	-	2	15625
+5268.8	beat	blank	-	1	15625
+5281.6	beat	blank	-	1	15625
+5294.7	beat	blank	-	1	15625
+5320.8	beat	blank	-	2	15625
+5333.1	beat	blank	-	1	15625
+5345.6	beat	blank	-	1	15625
+5358.4	beat	blank	-	1	15625
+5372.5	beat	blank	-	1	15625
+5396.6	beat	blank	-	1	15625
+5409.6	beat	blank	-	1	15625
+5422.9	beat	blank	-	1	15625
+5435.4	beat	blank	-	1	15625
+5460.7	beat	blank	-	2	15625
+5473.0	beat	blank	-	1	15625
+5486.1	beat	blank	-	1	15625
+5499.3	beat	blank	-	1	15625
+5524.7	beat	blank	-	2	15625
+5537.4	beat	blank	-	1	15625
+5550.4	beat	blank	-	1	15625
+5563.3	beat	blank	-	1	15625
+5576.4	beat	blank	-	1	15625
+5601.0	beat	blank	-	1	15625
+5614.0	beat	blank	-	1	15625
+5626.4	beat	blank	-	1	15625
+5639.1	beat	blank	-	1	15625
+5664.0	beat	blank	-	1	15625
+5676.2	beat	blank	-	1	15625
+5689.0	beat	blank	-	1	15625
+5701.4	beat	blank	-	1	15625
+5726.5	beat	blank	-	2	15625
+5739.6	beat	blank	-	2	15625
+5751.8	beat	blank	-	2	15625
+5765.2	beat	blank	-	2	15625
+5778.6	beat	blank	-	1	15625
+5942.3	beat	blank	-	3	15625
+5942.3	save-handed	0.02
+5943.3	file-written	session.json	196	1.0	ok
+5968.2	beat	blank	-	1	15625
+6126.0	beat	blank	-	2	15625
+6186.0	beat	blank	-	2	15625
+6549.9	beat	blank	-	2	15625
+6608.0	beat	blank	-	2	15625
+6972.7	beat	blank	-	2	15625
+7023.4	beat	blank	-	2	15625
+7029.1	feedback	added	image/png	78853
+7032.2	beat	blank	-	2	15625
+8136.9	beat	blank	-	2	15625
+8137.7	beat	blank	-	1	15625
+8188.4	beat	blank	-	2	15625
+8190.7	feedback	sending	1	105659	system
+8202.0	feedback	sent	1	delivered
+8205.6	beat	blank	-	3	15625
+8239.1	beat	blank	-	2	15625
+8295.4	beat	blank	-	2	15625
+8945.7	beat	blank	-	2	15625
+8946.2	tab-cpu	0	0.00
+9685.9	beat	blank	-	2	15625
+9736.5	beat	blank	-	2	15625
+9737.0	key	page	command CloseTab
+9762.0	tabs	1	active	0
+9762.0	dock	moving
+9771.3	keyboard	page
+9773.9	tab-back	0	16	awake
+9785.1	beat	blank	-	2564	15625
+9798.9	beat	blank	1	4859	15625
+9813.1	beat	blank	1	3336	15625
+9829.2	beat	blank	1	3276	15625
+9843.3	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"pin":[585.0,7.0,24.0,24.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+9843.6	beat	blank	1	2646	15625
+9860.4	beat	blank	1	3184	15625
+9874.9	beat	blank	1	2813	15625
+9891.2	beat	blank	1	3076	15625
+9906.7	beat	blank	1	2903	15625
+9922.3	beat	blank	1	2823	15625
+9937.7	beat	blank	1	2681	15625
+9953.6	beat	blank	1	3202	15625
+9969.1	beat	blank	1	2941	15625
+9984.8	beat	blank	1	3032	15625
+9999.9	beat	blank	1	2670	15625
+10016.2	beat	blank	1	3085	15625
+10031.8	beat	blank	1	2982	15625
+10046.6	beat	blank	1	2580	15625
+10062.6	beat	blank	1	2821	15625
+10078.0	beat	blank	1	2758	15625
+10094.3	beat	blank	1	3160	15625
+10110.0	beat	blank	1	2993	15625
+10125.7	beat	blank	1	2976	15625
+10140.5	beat	blank	1	2641	15625
+10156.8	beat	blank	1	3154	15625
+10172.1	beat	blank	1	2859	15625
+10187.5	beat	blank	1	2652	15625
+10203.6	beat	blank	1	2971	15625
+10219.5	beat	blank	1	3168	15625
+10234.2	beat	blank	1	2560	15625
+10250.5	beat	blank	1	3069	15625
+10266.0	beat	blank	1	2777	15625
+10281.1	beat	blank	1	2473	15625
+10297.6	beat	blank	1	3120	15625
+10312.4	beat	blank	1	2589	15625
+10328.7	beat	blank	1	3048	15625
+10344.2	beat	blank	1	2862	15625
+10359.5	beat	blank	1	2605	15625
+10375.6	beat	blank	1	2855	15625
+10388.3	dock	[[382.0,570.0,93.0,36.0]]
+10390.5	beat	blank	1	2129	15625
+10405.2	beat	blank	1	1534	15625
+10421.3	beat	blank	1	1889	15625
+10437.0	beat	blank	1	1945	15625
+10452.2	beat	blank	1	1475	15625
+10468.9	beat	blank	1	2469	15625
+10483.8	beat	blank	1	1798	15625
+10484.0	shell-press	main	Left down	741 19
+10500.0	beat	blank	1	2482	15625
+10515.1	beat	blank	1	1880	15625
+10530.2	beat	blank	1	1428	15625
+10546.4	beat	blank	1	2055	15625
+10561.8	beat	blank	1	1735	15625
+10562.0	shell-press	main	Left up	741 19
+10562.1	menu	main	Thẻ mới | Cửa sổ ẩn danh mới | (Mở lại thẻ vừa đóng) | - | Lịch sử | Tải xuống | Ghim trang này | Luôn hiện lối tắt đã ghim | Tiện ích mở rộng | Mật khẩu | - | Video thu nhỏ | Tải video | - | SKANFkinAD (chặn quảng cáo) | Quản lý tác vụ | Cài đặt | Gửi góp ý | - | Thoát SKANPro
+10562.6	menu-parts	{"row0":[456.0,44.0,294.0,32.0],"row1":[456.0,76.0,294.0,32.0],"row11":[456.0,350.0,294.0,32.0],"row12":[456.0,382.0,294.0,32.0],"row14":[456.0,423.0,294.0,32.0],"row15":[456.0,455.0,294.0,32.0],"row16":[456.0,487.0,294.0,32.0],"row17":[456.0,519.0,294.0,32.0],"row19":[456.0,560.0,294.0,32.0],"row4":[456.0,149.0,294.0,32.0],"row5":[456.0,181.0,294.0,32.0],"row6":[456.0,213.0,294.0,32.0],"row7":[456.0,245.0,294.0,32.0],"row8":[456.0,277.0,294.0,32.0],"row9":[456.0,309.0,294.0,32.0]}
+10568.4	keyboard	menu
+10568.5	window-focus	on
+10588.1	beat	blank	1	12776	15625
+10600.8	beat	blank	1	9344	15625
+10617.7	beat	blank	1	10661	15625
+10631.2	beat	blank	1	8689	15625
+10647.5	beat	blank	1	9133	15625
+10663.4	beat	blank	1	9814	15625
+10679.0	beat	blank	1	9929	15625
+10695.9	beat	blank	1	10623	15625
+10710.1	beat	blank	1	9580	15625
+10726.3	beat	blank	1	10047	15625
+10741.9	beat	blank	1	9988	15625
+10758.0	beat	blank	1	10294	15625
+10773.3	beat	blank	1	9848	15625
+10789.2	beat	blank	1	10250	15625
+10804.2	beat	blank	1	9814	15625
+10820.4	beat	blank	1	10584	15625
+10835.6	beat	blank	1	10069	15625
+10851.2	beat	blank	1	9998	15625
+10864.5	beat	blank	1	7589	15625
+10883.0	beat	blank	1	10340	15625
+10897.8	beat	blank	1	9467	15625
+10913.6	beat	blank	1	10181	15625
+10929.2	beat	blank	1	9971	15625
+10945.2	beat	blank	1	10245	15625
+10959.8	beat	blank	1	9476	15625
+10976.0	beat	blank	1	10100	15625
+10991.7	beat	blank	1	10037	15625
+11004.7	beat	blank	1	7398	15625
+11019.7	beat	blank	1	6832	15625
+11036.3	beat	blank	1	7465	15625
+11051.6	beat	blank	1	7174	15625
+11067.2	beat	blank	1	7447	15625
+11082.1	beat	blank	1	6860	15625
+11098.5	beat	blank	1	7525	15625
+11114.1	beat	blank	1	7403	15625
+11129.3	beat	blank	1	7066	15625
+11145.1	beat	blank	1	7208	15625
+11161.1	beat	blank	1	7339	15625
+11176.2	beat	blank	1	6984	15625
+11192.1	beat	blank	1	7352	15625
+11208.4	beat	blank	1	7618	15625
+11222.9	beat	blank	1	6873	15625
+11239.3	beat	blank	1	7401	15625
+11254.4	beat	blank	1	6959	15625
+11263.1	beat	blank	1	1	15625
+11288.9	beat	blank	-	1	15625
+11305.2	beat	blank	-	9856	15625
+11319.1	beat	blank	1	9301	15625
+11335.1	beat	blank	1	9326	15625
+11350.6	beat	blank	1	9320	15625
+11366.0	beat	blank	1	9273	15625
+11381.8	beat	blank	1	9199	15625
+11396.5	beat	blank	1	8570	15625
+11412.8	beat	blank	1	9144	15625
+11428.5	beat	blank	1	9116	15625
+11444.0	beat	blank	1	8913	15625
+11459.0	beat	blank	1	8307	15625
+11475.0	beat	blank	1	8879	15625
+11491.4	beat	blank	1	9276	15625
+11506.5	beat	blank	1	8934	15625
+11522.2	beat	blank	1	9099	15625
+11537.9	beat	blank	1	9042	15625
+11552.3	beat	blank	1	8325	15625
+11569.2	beat	blank	1	9242	15625
+11569.3	press	Left	false	false
+11569.3	shell-press	panel	Left down	603 535
+11585.5	beat	blank	1	10137	15625
+11600.3	beat	blank	1	9221	15625
+11615.8	beat	blank	1	8924	15625
+11630.8	beat	blank	1	8301	15625
+11647.1	beat	blank	1	9212	15625
+11647.3	shell-press	panel	Left up	603 535
+11664.3	beat	blank	1	10535	15625
+11678.6	beat	blank	1	9207	15625
+11693.3	beat	blank	1	8545	15625
+11707.8	beat	blank	1	7623	15625
+11723.7	beat	blank	1	7659	15625
+11731.8	panel	closed
+11732.1	beat	blank	1	300	15625
+11747.5	menu-closed	17
+11753.2	keyboard	page
+11838.8	view	3
+11839.5	view-created	86.2
+11874.5	tabs	2	active	1
+11874.6	dock	moving
+11888.2	keyboard	page
+11892.2	top	{"height":38.0,"parts":{"close":[854.0,0.0,46.0,38.0],"extensions":[630.0,4.0,30.0,30.0],"field":[288.0,4.0,324.0,30.0],"maximize":[808.0,0.0,46.0,38.0],"menu":[726.0,4.0,30.0,30.0],"minimize":[762.0,0.0,46.0,38.0],"reload":[72.0,4.0,30.0,30.0],"shield":[662.0,4.0,30.0,30.0]},"scale":1.0}
+11892.5	beat	blank	10	4217	15625
+11892.6	save-handed	0.02
+11892.8	window-focus	off
+11892.8	feedback	shot	900x582
+11893.1	nav-start	new	skanpro://localhost/feedback	3
+11894.5	file-written	session.json	196	1.9	ok
+11909.1	beat	blank	1	5467	15625
+11909.2	load-started	skanpro://localhost/feedback
+11929.5	beat	blank	1	7761	15625
+11939.8	beat	blank	1	5164	15625
+11956.2	beat	blank	1	5980	15625
+11956.8	load-finished	skanpro://localhost/feedback
+11970.9	beat	blank	1	4708	15625
+11986.5	beat	blank	1	4791	15625
