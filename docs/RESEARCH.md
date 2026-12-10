@@ -2234,11 +2234,29 @@ Navigation Timing; "still" = no element added or removed for 500 ms.
   always "go on") 1008-1200; bare 188-260 and Edge 212-344, never slow.
   In the slow ones the first paint waits for DOM ready (about 930 ms);
   the SKANPro trace shows the page committed at 77 ms and its first
-  request the app saw 555 ms later (276 in a fast one). The cause is
-  asking the program about requests at all, not Shield; why it holds
-  some instances and not others is not known yet (the measurement now
-  notes long tasks, a service worker in the way and the requests that
-  held the first paint).
+  request the app saw 555 ms later (276 in a fast one). That looked
+  like the cost of asking the program about requests at all, but run
+  48448373609 (two of each, six visits each, interleaved) found the same
+  slow first paint in the engine alone (the second bare: 5 of 6 at
+  1096-1284 ms) and in Edge (2 of 6: 1136, 1408). So it is YouTube's
+  own: some visits get a page whose first paint waits for DOM ready,
+  whichever browser asks. Not ours to mend.
+- The same run shows a second split, from the third visit on: in some
+  instances DOM ready comes at about 460 ms, largest paint about 650,
+  long tasks about 320 ms; in the others about 1000, 1100-1400 and 770.
+  Fast: the engine asking only about the page's own requests
+  (`pagefilter`) 2 of 2, the engine alone 1 of 2. Slow: the engine
+  asking about its workers' requests too (`filter`) 0 of 2, SKANPro 0
+  of 2, Edge 0 of 1. Every visit was under YouTube's service worker.
+  Too few instances to blame asking about workers' requests. Run
+  48451048558 (`filter` against `pagefilter`, five each) never came
+  back: the hosted runner lost touch with GitHub after 47 minutes and
+  nothing was published. Left there on purpose: even if asking about
+  workers' requests were the cause, the only cure is to stop asking,
+  and then whatever a site's service worker fetches for its pages
+  (ads and trackers too) would pass Shield unjudged. SKANPro is level
+  with Edge on this page (DOM ready 1122 against 1056, Edge never in
+  the fast group either), so nothing changes.
 - Back: WebView2 never keeps a page in the back/forward cache. Its
   reasons: `BrowsingInstanceNotSwapped` on the same site,
   `BackForwardCacheDisabled` from another site (both in the engine
