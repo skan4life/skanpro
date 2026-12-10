@@ -1,0 +1,5 @@
+9.8	main
+391.1	setup-window	uninstall
+1376.1	setup-page
+1431.0	setup-parts	{"cancel":[322,280,54,38],"remove":[386,280,108,38],"remove-data":[42,112,20,20]}
+2285.6	setup-parts	{"cancel":[322,280,54,38],"remove":[386,280,108,38],"remove-data":[42,112,20,20]}
