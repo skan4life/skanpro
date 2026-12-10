@@ -17,9 +17,10 @@ pub struct Tab {
     pub audible: bool,
     /// The page was discarded to save memory; it reloads when activated.
     pub asleep: bool,
-    /// The name of the page the tab was on when the person sent it somewhere
-    /// else, for as long as nothing has come of that (see `set_off`).
-    left: Option<String>,
+    /// The address and the name of the page the tab was on when the person
+    /// sent it somewhere else, for as long as nothing has come of that (see
+    /// `set_off`).
+    left: Option<(String, String)>,
     /// The tab whose page asked for this one (see `TabStrip::open_from`).
     opener: Option<TabId>,
 }
@@ -43,7 +44,9 @@ impl Tab {
         let name = std::mem::take(&mut self.title);
         // (Sent on again before anything came of it: the page is still the
         // one whose name was put by the first time.)
-        self.left.get_or_insert(name);
+        if self.left.is_none() {
+            self.left = Some((self.url.clone(), name));
+        }
         self.url = url.to_string();
         self.loading = true;
         self.blocked = 0;
@@ -57,9 +60,18 @@ impl Tab {
     /// A new page began to load, at `url`: sent for or not (a link, a
     /// redirect, a page loading again).
     pub fn page_started(&mut self, url: String) {
-        self.left = None;
+        let left = self.left.take();
         if self.url != url {
             self.title.clear();
+        }
+        // Sent to the address it was on (the history panel's row of the
+        // page in front, Enter in the address field): the page loads again
+        // under the same name, which the engine does not say again, so the
+        // name it had stays (it showed the address for good, D-170).
+        if self.title.is_empty() {
+            if let Some((_, name)) = left.filter(|(from, _)| *from == url) {
+                self.title = name;
+            }
         }
         self.url = url;
         self.loading = true;
@@ -75,7 +87,7 @@ impl Tab {
         self.url = url;
         self.loading = false;
         match self.left.take() {
-            Some(name) => {
+            Some((_, name)) => {
                 if self.title.is_empty() {
                     self.title = name;
                 }
@@ -499,6 +511,19 @@ mod tests {
         tab.title = "C".into();
         tab.page_started("https://c.example/".into());
         assert_eq!(tab.title, "C");
+        assert!(tab.journey_ended("https://c.example/".into()));
+        // Sent to the address it is on, it keeps its name too: the engine
+        // does not say a name again that has not changed.
+        tab.set_off("https://c.example/");
+        assert_eq!(tab.title, "");
+        tab.page_started("https://c.example/".into());
+        assert!(tab.journey_ended("https://c.example/".into()));
+        assert_eq!(tab.title, "C");
+        // Sent elsewhere, the name before is not the new page's.
+        tab.set_off("https://d.example/");
+        tab.page_started("https://d.example/".into());
+        assert!(tab.journey_ended("https://d.example/".into()));
+        assert_eq!(tab.title, "");
     }
 
     #[test]
