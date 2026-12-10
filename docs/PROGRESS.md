@@ -1318,6 +1318,11 @@ minutes; those runs are not counted here.
 - Its picture 58c showed the toast "Đã thêm" with the new card out of
   sight, last in the list: the page now brings the card into sight and
   lights it once (D-180; pages-e2e and the smoke test check it).
+- Windows run 81 (48435751630 at 7369609): all 21 own-extension checks
+  passed, the card in sight and lit among them; 518 passed, 1 failed, and
+  the log now says "1 failed": the new tab page's letters right behind
+  Ctrl+T in the address bar (1 of 3 reached its box), that thread's
+  timing check, which passed in run 71.
 - pages-e2e: the new tab page's eyes fail two checks ("the eyes open
   again", "the pointer wakes them", lids at -185) whenever the machine's
   clock says 23:00 to 05:00: the eyes are sleepier at night (`night` in
