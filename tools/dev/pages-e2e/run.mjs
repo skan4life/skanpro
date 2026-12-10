@@ -208,7 +208,7 @@ const zoneAt = hour => {
 const NOON = zoneAt(12);
 
 /** A page of ours, booted with `data`. */
-async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference', clock = false, zone = NOON } = {}) {
+async function open(name, data, { width = 1280, height = 760, scale = 1, motion = 'no-preference', clock = false, zone = clock ? 'Etc/UTC' : NOON } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: motion, timezoneId: zone });
   await context.addInitScript("Object.defineProperty(window, '__said', { value: [] }); Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function (s) { window.__said.push(JSON.parse(s)); } }) });");
   await context.route('http://skanpro.localhost/**', route => {
@@ -226,8 +226,9 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   // A clock of the test's own (the eyes' moods take minutes): the page is
   // booted without waiting on its frames, which this clock holds.
   if (clock) {
-    // (At noon: at night the lids hang a little lower.)
-    await page.clock.install({ time: new Date(2026, 11, 9, 12, 0, 0) });
+    // (At noon where the page runs, UTC unless asked: at night the lids
+    // hang a little lower.)
+    await page.clock.install({ time: new Date(Date.UTC(2026, 11, 9, 12, 0, 0)) });
     await page.goto(`http://skanpro.localhost/${name}`);
     await page.evaluate(d => window.__skanproBoot(d), data);
     return { page, said: () => page.evaluate(() => window.__said), errors: [], close: () => context.close() };
@@ -399,8 +400,10 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   // A search that goes makes them smile: the lower lids come up.
   await page.fill('#q', 'vui');
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(250);
-  const smile = await page.evaluate(() => Number((document.querySelector('.lid.lower.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]));
+  // The lid on its way up, waited for (a fixed wait missed it once on a busy machine).
+  const lowerLid = () => Number((document.querySelector('.lid.lower.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]);
+  await page.waitForFunction(() => Number((document.querySelector('.lid.lower.left').style.transform.match(/translateY\(([-\d.]+)px/) || [])[1]) < 60, null, { timeout: 1500 }).catch(() => {});
+  const smile = await page.evaluate(lowerLid);
   check('a search that goes makes the eyes smile', smile < 60, smile);
   await page.screenshot({ path: path.join(out, 'newtab-eyes-happy.png') });
   await page.fill('#q', '');
@@ -601,13 +604,13 @@ async function open(name, data, { width = 1280, height = 760, scale = 1, motion 
   await close();
 }
 {
-  const { page, close } = await open('newtab', boot());
-  await page.clock.setFixedTime(new Date(2026, 11, 24, 15, 0, 0));
+  const { page, close } = await open('newtab', boot(), { zone: 'Etc/UTC' });
+  await page.clock.setFixedTime(new Date(Date.UTC(2026, 11, 24, 15, 0, 0)));
   await page.evaluate(d => window.__skanproBoot(d), boot());
   await page.waitForTimeout(500);
   check('on Christmas Eve the logo wears a hat', (await page.evaluate(() => SkanEyes.all[0].state().hat)) === 'noel');
   await page.screenshot({ path: path.join(out, 'newtab-eyes-noel.png'), clip: await clipOf(page) });
-  await page.clock.setFixedTime(new Date(2027, 1, 6, 9, 0, 0));
+  await page.clock.setFixedTime(new Date(Date.UTC(2027, 1, 6, 9, 0, 0)));
   await page.evaluate(d => window.__skanproBoot(d), boot({ theme: 'dark' }));
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(out, 'newtab-eyes-tet.png'), clip: await clipOf(page) });
