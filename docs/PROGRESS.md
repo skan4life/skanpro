@@ -442,10 +442,10 @@ Everywhere:
    measurement's `-Browsers`, page profile and look after leaving the
    site; from batch 2, the flyouts thread's D-170 to D-173 (history panel
    on Ctrl+H, downloads panel on Ctrl+J, the switch on videos), the
-   feedback corner's D-190 to D-192, the eyes' D-150 to D-152 and one's
-   own extensions, D-180. Still to come from batch 2: the dock and pins,
-   pinned sites opening faster, following another browser (who has which
-   numbers:
+   feedback corner's D-190 to D-192, the eyes' D-150 to D-153, one's own
+   extensions (D-180) and following another browser at every start
+   (D-113). Still to come from batch 2: the dock and pins, pinned sites
+   opening faster (who has which numbers:
    `/mnt/project-files/plans/2026-12-09-batch-2.md`). Before it ships:
    the version bump, then one Windows run of the whole.
 Worth doing when there is a reason: telling Microsoft about the views
@@ -502,6 +502,41 @@ minutes; those runs are not counted here.
 - Not done: a picture of the page in front on Linux and macOS (no capture
   there yet). The relay is not exercised by CI beyond `GET /v1/ping`
   (noted in run.log): nothing is sent to his repository from tests.
+
+### 2026-12-09 (thread "Đồng bộ từ Edge, Chrome và tài khoản": bring in another browser at every start; branch `claude/project-thread-dq1v44`)
+- His asks, verbatim: "Còn phần đồng bộ hoá cũng rất là cùi, tìm cách sao
+  đồng bộ khi đăng nhập tài khoảng đi, tài khoảng gg hay edge gì đó! xong
+  nếu máy có sẵn thì sẽ có phần dồng bộ hoá tự động sao chép từ edge hoặc
+  chrom qua cho nhanh!", then "ủa chứ không được như mấ trình duyệt kia à?
+  tự lấy dự liệu" with Edge's "Nhập dữ liệu trình duyệt" page and its
+  Chrome dialog (a Google sign-in button) as pictures.
+- Researched (RESEARCH 18.6): Edge's page reads the files on the PC and
+  can do it at every start; its Google button is most likely Google's Data
+  Portability API: bookmarks, history and autofill, no passwords, EEA,
+  Switzerland and UK only, restricted scopes (verification and a yearly
+  security assessment for an app open to everyone, 100 warned test users
+  and 7-day consents without). Not built (D-113).
+- Built (D-113): the import page is now "Nhập dữ liệu trình duyệt" with
+  passwords, bookmarks and history ticks; the bookmarks bar comes in as
+  pinned shortcuts; "Nhập mỗi lần khởi động" (`passwords.follow`, on the
+  import page and in settings' new part "Nhập dữ liệu") follows one
+  profile: a look 3 s after
+  the start, every 30 minutes and when the window comes back after 2
+  minutes, skipped when its files did not change; new and changed
+  sign-ins, new pages and the bar's links follow; a sign-in taken out
+  there goes at a second whole look 10 s later; what the person saved,
+  changed or took out here is theirs. SKANPro never asks by itself: a
+  bubble offering it after a start was built, then taken out at the
+  owner's word ("đừng có spam người dùng thấy phiền").
+- Checked: `cargo test --workspace`, clippy for Linux, Windows and macOS,
+  pages-e2e (every new check passed; the two eyes checks that fail fail
+  the same on 1d93f67, the new tab page thread's), smoke-linux. Windows
+  smoke section 11b written (TESTING, "Bringing in another browser at
+  every start"): an Edge profile made on the runner with DPAPI and
+  AES-GCM as Edge keeps it, switched on from settings.
+- Not done: Google sign-in (above); sync between two computers (the owner
+  needs none: "nếu có tôi cũng đâu cần đồng bộ", and he keeps neither
+  OneDrive nor Google Drive).
 
 ### 2026-12-09 (thread "Thêm phần mở rộng tự làm": the person's own extensions, D-180; branch `claude/project-thread-fnd151`)
 - His words: the extensions page cannot add an extension he made himself,
@@ -1447,38 +1482,3 @@ minutes; those runs are not counted here.
 - Wrote SPEC, the design document, DECISIONS, RESEARCH, UI, TESTING.
 - Created the Cargo workspace (four crates) and a first window + child
   webview spike to prove the toolchain for Linux and Windows.
-
-### 2026-12-09 (thread "Đồng bộ từ Edge, Chrome và tài khoản": bring in another browser at every start; branch `claude/project-thread-dq1v44`)
-- His asks, verbatim: "Còn phần đồng bộ hoá cũng rất là cùi, tìm cách sao
-  đồng bộ khi đăng nhập tài khoảng đi, tài khoảng gg hay edge gì đó! xong
-  nếu máy có sẵn thì sẽ có phần dồng bộ hoá tự động sao chép từ edge hoặc
-  chrom qua cho nhanh!", then "ủa chứ không được như mấ trình duyệt kia à?
-  tự lấy dự liệu" with Edge's "Nhập dữ liệu trình duyệt" page and its
-  Chrome dialog (a Google sign-in button) as pictures.
-- Researched (RESEARCH 18.6): Edge's page reads the files on the PC and
-  can do it at every start; its Google button is most likely Google's Data
-  Portability API: bookmarks, history and autofill, no passwords, EEA,
-  Switzerland and UK only, restricted scopes (verification and a yearly
-  security assessment for an app open to everyone, 100 warned test users
-  and 7-day consents without). Not built (D-113).
-- Built (D-113): the import page is now "Nhập dữ liệu trình duyệt" with
-  passwords, bookmarks and history ticks; the bookmarks bar comes in as
-  pinned shortcuts; "Nhập mỗi lần khởi động" (`passwords.follow`, on the
-  import page and in settings' new part "Nhập dữ liệu") follows one
-  profile: a look 3 s after
-  the start, every 30 minutes and when the window comes back after 2
-  minutes, skipped when its files did not change; new and changed
-  sign-ins, new pages and the bar's links follow; a sign-in taken out
-  there goes at a second whole look 10 s later; what the person saved,
-  changed or took out here is theirs. SKANPro never asks by itself: a
-  bubble offering it after a start was built, then taken out at the
-  owner's word ("đừng có spam người dùng thấy phiền").
-- Checked: `cargo test --workspace`, clippy for Linux, Windows and macOS,
-  pages-e2e (every new check passed; the two eyes checks that fail fail
-  the same on 1d93f67, the new tab page thread's), smoke-linux. Windows
-  smoke section 11b written (TESTING, "Bringing in another browser at
-  every start"): an Edge profile made on the runner with DPAPI and
-  AES-GCM as Edge keeps it, switched on from settings.
-- Not done: Google sign-in (above); sync between two computers (the owner
-  needs none: "nếu có tôi cũng đâu cần đồng bộ", and he keeps neither
-  OneDrive nor Google Drive).
