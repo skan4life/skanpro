@@ -11,9 +11,18 @@ change as the work it describes. Newest log entry first.
 | M2 Shield (network blocking, scriptlets, YouTube, counter, settings, diagnostics) | works on real Windows, on the test machine and on the owner's own computer, VnExpress and YouTube included. It answers YouTube's question about cookies by itself (D-057), and YouTube's video starts by itself (D-058, 25 of 25 starts on the owner's computer). The video that stood at 0:00 for up to 17 s there has data after 1 to 3 s in the build of run 16 (D-061; 12 of 12 starts on the owner's computer). On macOS nothing is judged yet |
 | M3 Lightness (tab sleep ladder, alpha presenter, measurements against Edge) | started: a view out of sight asks the engine for a low memory target, tabs out of sight for 30 minutes sleep (D-066), a tab out of sight for 5 seconds that keeps the processor busy naps (the engine freezes its page) and is woken before it is wanted, by the pointer on its tile or Ctrl going down (D-086, since 0.4.6; before, 5 minutes as Chrome does, D-077): with three busy pages among nine tabs out of sight the engine's processor time fell from about 8 s to under 0.2 s in 10 s, coming back 33 to 60 ms with nothing loaded again. Quiet pages stay awake: napping them only pages memory out (RESEARCH.md 13.5). Downloads in parts were measured and not turned on (D-087). The task manager page shows what each part costs by tab. Measured beside Edge, Chrome and Servo on one machine (RESEARCH.md 11): idle 70 MB against Edge 314 and Chrome 141; five tabs 310 against 964 and 892. A YouTube video playing (RESEARCH.md 11.2): SKANPro 365 MB against Edge 373, the video's renderer the same as the engine's alone and Edge's, no frame dropped anywhere; SKANPro's own process was 20 MB of it, and keeps only the pictures that show since D-083 (about 8 MB less on a maximised full-HD window). The owner keeps WebView2 (D-075). Since 0.4.5 YouTube is told of AV1 only where the graphics card decodes it, so that it sends VP9 or H.264, which his card decodes (D-084; on the test machine YouTube sent VP9 to every browser, so its effect is not measured there), and the shell's frames begin on the screen's refresh, up to 500 Hz (D-085: 710 of 710 frames on time against 11 late of 699 by the old timer, RESEARCH.md 12.4). Not started: Mica |
 | M4 Mini player, downloads, history, favicons, settings polish | done on Windows: the mini player (D-063) with a button on the video and no automatic pop-out by default (D-071), downloads with a button, a panel and a page (D-073), history, settings, task manager and the new tab page made again (D-072), incognito windows (D-074), Chrome's shortcuts, site icons in the dock (D-064), YouTube dislikes (D-068), extensions from the Chrome Web Store and Edge Add-ons (D-079, released as 0.4.1). Themes (ask 12): a theme colour that tints the bars and our pages, and a picture behind the new tab page, Bing's of the day or one's own (D-081, released as 0.4.2); themes from the Chrome Web Store, their colours on the bars and their picture on the new tab page (D-082, released as 0.4.3) |
-| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.7 is out. macOS: not started |
+| M5 Packaging and the two deliverables | Windows: SKANPro-Setup.exe installs into the drive and folder the person picks, and SKANPro updates itself with one click from the public repository `skan4life/skanpro-releases` (D-078); version 0.4.8 is out. macOS: not started |
 
 ## Waiting on the owner
+- 0.4.8 went out on 2026-12-10 about 05:45 Berlin: Windows run
+  48469401005's build (5a8352a, 589 of 589 checks, no script error, no
+  engine process failed), all of his batch 2 of 2026-12-09 23:40 merged;
+  `releases/0.4.8/` of the releases repository (commit 4c6ff02), the
+  feed read back from GitHub's file server and checked against the key in
+  `update.rs` (sha256 a28e0b41..., 14 937 683 bytes). A copy: project
+  files `preview/0.4.8/`. His try of it is open. Instant Back (D-201) is
+  not in it: WebView2 cuts a page it gives back whole off from the
+  browser (D-097).
 - 0.4.7 went out on 2026-12-09 about 21:00 Berlin: run 44's build
   (48384704664 at c5fefc6, 499 of 499 checks, Lens included), all six
   threads' work of his 18 asks merged; `releases/0.4.7/` of the releases
@@ -436,7 +445,7 @@ Everywhere:
    the project has a Mac.
 8. Code signing (SmartScreen warns on every new download of an unsigned
    SKANPro-Setup.exe) needs a certificate, which costs money: his call.
-9. 0.4.8 (on this branch since 0.4.7): Shield's watch on YouTube's
+9. 0.4.8, out (Waiting on the owner): Shield's watch on YouTube's
    player made cheap (aa4fee3, the long-use thread: 71 ms -> 8 ms of the
    page's main thread in 30 s, RESEARCH 19.1) and the YouTube
    measurement's `-Browsers`, page profile and look after leaving the
@@ -451,14 +460,14 @@ Everywhere:
    Shield count and video button). D-201 (the same cache in WebView2) was
    taken out again before the release: a page WebView2 gives back whole
    can no longer post to the browser (D-097). Who had which numbers:
-   `/mnt/project-files/plans/2026-12-09-batch-2.md`. Version 0.4.8 is
-   built in; one Windows run of the whole, then publish.
+   `/mnt/project-files/plans/2026-12-09-batch-2.md`.
 Worth doing when there is a reason: telling Microsoft about the views
 that are not told of workers (WebView2Feedback), telling uBlock's people
 that their rule against YouTube's wait comes too late (D-061); only with
 the owner's word, since they are messages to the outside.
 
-CI budget: 44 Windows runs used so far by this branch, about one each
+CI budget: 48 Windows runs used so far by this branch (one more was
+cancelled), about one each
 by the threads of his 18 asks (18 to 38 minutes each now), 2 macOS runs
 (the first window spike, a minute each), one memory measurement
 (`target=measure`, run 48172337969) and five of a YouTube video
@@ -473,7 +482,13 @@ hosted machine (workflow `pc-script`) builds nothing and takes a few
 minutes; those runs are not counted here.
 
 ## Log
-### 2026-12-10 (sixteenth session, continued: batch 2 merged, D-096, 0.4.8)
+### 2026-12-10 (sixteenth session, continued: batch 2 merged, D-096, D-097, 0.4.8 out)
+- Released 0.4.8 from Windows run 48469401005 at 5a8352a (589 of 589;
+  the new Back checks of the pins and Shield parts passed: a page loaded
+  afresh, the app following, the count beside the shield, a press in the
+  page heard). Releases repository commit 4c6ff02; the served feed
+  checked (signature, size, sha256 of the served file); a copy in
+  `preview/0.4.8/`.
 - Merged batch 2, each thread's head with its own Windows run first:
   long use 91ab336, the flyouts 773a421 and fc29c48, the feedback corner
   72755b0, the eyes 39ebc58 and b62b07c, own extensions 552e0f2,
