@@ -170,8 +170,8 @@ pub fn unpack(zip: &[u8], to: &Path, skip: impl Fn(&str) -> bool) -> Result<u64,
     Ok(written)
 }
 
-/// The files of the zip, read without unpacking (for tests).
-#[cfg(test)]
+/// The names in the zip, read without unpacking (D-180: where in it an
+/// extension is).
 pub fn names(zip: &[u8]) -> Result<Vec<String>, String> {
     Ok(entries(zip)?.into_iter().map(|e| e.name.to_string()).collect())
 }

@@ -746,6 +746,22 @@ Windows only (the engines of the Mac and Linux do not run them).
   `ext-popup open|shown W H|size W H|loaded|closed WHY|no size|failed`.
   The top bar's `top` line names the parts `extensions` (the puzzle) and
   `addextension` (the offer).
+- The person's own (D-180): unit tests in `ext::own` (folders, zips, a
+  .crx, the key and the id) and `pages-e2e.sh` (developer mode on the
+  extensions page, pictures `extensions-dev-light.png`, `-failed`,
+  `-dark`). In the Windows smoke test, after the Edge removal: developer
+  mode on (kept in settings.json), "Load unpacked" through the system's
+  real folder dialog (`native.cs` writes the path into its name box and
+  presses OK by Windows messages; the log's `note: the folder dialog:`
+  says what it did), from `ci-own\Dự án của tôi` (Vietnamese letters and
+  spaces), its content script in a page, Reload with the script changed
+  and the version not (`ext-updated ID 1.0`, the old copy gone), a .zip
+  made with Compress-Archive through the other button, a folder with no
+  manifest (the box's words), both removed (their copies go, the person's
+  folder and file stay), developer mode off; the new card brought into
+  sight and lit. Pictures 58a to 58e. Trace:
+  `ext-own-asked folder|file`, `ext-own-picked PATH|-`,
+  `ext-own ID VER SOURCE`, `ext-own-failed SOURCE WHY`, `ext-own-reload ID`.
 
 ## The new tab page's picture (D-081)
 - `--wallpaper-feed http://127.0.0.1:PORT/wallpaper/feed` puts a feed on

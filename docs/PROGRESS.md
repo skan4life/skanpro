@@ -441,10 +441,11 @@ Everywhere:
    8 ms of the page's main thread in 30 s, RESEARCH 19.1) and the YouTube
    measurement's `-Browsers`, page profile and look after leaving the
    site; from batch 2, the flyouts thread's D-170 to D-173 (history panel
-   on Ctrl+H, downloads panel on Ctrl+J, the switch on videos) and the
-   feedback corner's D-190 to D-192. Still to come from batch 2: the eyes,
-   the dock and pins, one's own extensions, pinned sites opening faster,
-   following another browser (who has which numbers:
+   on Ctrl+H, downloads panel on Ctrl+J, the switch on videos), the
+   feedback corner's D-190 to D-192, the eyes' D-150 to D-152 and one's
+   own extensions, D-180. Still to come from batch 2: the dock and pins,
+   pinned sites opening faster, following another browser (who has which
+   numbers:
    `/mnt/project-files/plans/2026-12-09-batch-2.md`). Before it ships:
    the version bump, then one Windows run of the whole.
 Worth doing when there is a reason: telling Microsoft about the views
@@ -501,6 +502,55 @@ minutes; those runs are not counted here.
 - Not done: a picture of the page in front on Linux and macOS (no capture
   there yet). The relay is not exercised by CI beyond `GET /v1/ping`
   (noted in run.log): nothing is sent to his repository from tests.
+
+### 2026-12-09 (thread "Thêm phần mở rộng tự làm": the person's own extensions, D-180; branch `claude/project-thread-fnd151`)
+- His words: the extensions page cannot add an extension he made himself,
+  as other browsers can. Built as Chrome and Edge have it (D-180): a
+  switch "Chế độ nhà phát triển cho tiện ích" (`ext_developer`, off) on the
+  extensions page and in Settings, with its dot; on, a bar springs open
+  with "Nạp thư mục tiện ích" and "Thêm từ tệp .crx/.zip" (the system's
+  dialogs), each card shows its id (copied by a press) and, for one of
+  his own, where it came from (shown in Explorer by a press), a badge
+  "Tự thêm" and "Tải lại". The folder is copied into the profile (the
+  engine drops an extension whose files change), under an id that
+  follows the folder (a key made from its place); a .crx is checked as a
+  store's is; a .zip is unpacked with the store's checks. Failures are
+  said in words in a box that shakes once, with "Thử lại".
+- New: `crates/skanpro/src/ext/own.rs`; `Store::Own`, `Installed.source`;
+  the worker's `Order::Own`; `platform::pick_file` (Windows; none on
+  macOS and Linux, where extensions do not run); locale keys
+  `settings.ext_developer*`, `ext.own.*`, `ext.id*`. No menu line changed.
+- Checks: `cargo test --workspace` and clippy (Linux, Windows target,
+  macOS) clean; pages-e2e all passed, pictures looked at (light, dark,
+  the failure box). The Windows smoke test has a part for it in section 9
+  (TESTING.md, "Extensions"): the real folder dialog answered by Windows
+  messages, a folder named with Vietnamese letters, Reload with the
+  version unchanged, a .zip, a folder that is no extension, removal.
+  RESEARCH 23 has the engine's and Chromium's facts behind it.
+- Windows run 71 (48428228748 at 8171e7d): every one of the 20 new checks
+  passed. The folder dialog went into the folder on the first OK, and
+  picked it on the second (OK with nothing written), as the test expects;
+  the file dialog took the .zip at once. 517 passed and 1 failed (the new
+  tab page's letters right after Ctrl+T inside a page: 2 of 3, a timing
+  check of that thread's), but the log's last line said "0 failed": the
+  test's own `$fails` at the script's level was the `$script:fails` that
+  `Check` counts with. Renamed, and `tools/dev/check-ps.py` now refuses a
+  variable that a function keeps as `$script:name` being set plainly at
+  the script's level.
+- Its picture 58c showed the toast "Đã thêm" with the new card out of
+  sight, last in the list: the page now brings the card into sight and
+  lights it once (D-180; pages-e2e and the smoke test check it).
+- Windows run 81 (48435751630 at 7369609): all 21 own-extension checks
+  passed, the card in sight and lit among them; 518 passed, 1 failed, and
+  the log now says "1 failed": the new tab page's letters right behind
+  Ctrl+T in the address bar (1 of 3 reached its box), that thread's
+  timing check, which passed in run 71.
+- pages-e2e: the new tab page's eyes fail two checks ("the eyes open
+  again", "the pointer wakes them", lids at -185) whenever the machine's
+  clock says 23:00 to 05:00: the eyes are sleepier at night (`night` in
+  pages.js). Same at 8171e7d without these changes; the test should fix
+  the clock. (Fixed at the merge: since 14aad5f every page in pages-e2e
+  runs in a time zone where it is about noon.)
 
 ### 2026-12-09 (thread "Mở tải xuống dạng bảng nhỏ kế bên": flyouts and the switch on videos; branch `claude/project-thread-7m0is3`)
 - His ask (batch 2, 23:40 Berlin): Ctrl+J small beside the toolbar like

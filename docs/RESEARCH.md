@@ -2277,6 +2277,49 @@ runs each; the spread is the eyes' random blinks:
   own), and the mini-e2e test puts a sniffing function in the engine's
   place and checks the key never reaches it.
 
+## 23. An extension of one's own: what the engine does with a folder, and how ids are made (D-180, 2026-12-09)
+
+- `ICoreWebView2Profile7::AddBrowserExtension(folder)`: the folder is the
+  top of an unpacked extension, with its `manifest.json`. "During
+  installation, the content of the extension is not copied to the user
+  data folder", and "changing the content of the extension will cause the
+  extension to be removed from the installed profile". Adding from the
+  same folder again reinstalls it; "when two extensions with the same Id
+  are installed, only the later installed extension will be kept". A name
+  starting with `_` is refused (`E_ACCESSDENIED`), a folder without a
+  valid manifest gives `ERROR_FILE_NOT_FOUND`.
+  Source: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7
+  So a developer's folder cannot be given to the engine as it is (the next
+  save would remove the extension): SKANPro copies it, and Reload copies
+  it again.
+- How Chromium names an extension: 32 letters `a` to `p`, the first 16
+  bytes of a SHA-256, each half-byte a letter (`crx_file::id_util::GenerateId`,
+  components/crx_file/id_util.cc). Of the manifest's `key` when it has
+  one: base64 of the public key's DER bytes, PEM header lines allowed
+  (`Extension::ParsePEMKeyBytes`, extensions/common/extension.cc); the
+  bytes are hashed, not checked as a key. Without a key, an unpacked
+  extension is named from its folder's path (`GenerateIdForPath`, the path
+  lowercased on Windows): the copy's path would give a new id at every
+  Reload, and with it the loss of what the extension saved. Hence the key
+  SKANPro writes into the copy, made from the source folder's place
+  (`ext::own::key_for_place`): a 294-byte SubjectPublicKeyInfo of an
+  RSA-2048 key (modulus from SHA-256 in counter mode, top and low bits
+  set, exponent 65537), so that any tool reading it finds a key of the
+  usual shape. A store's package keeps its developer's key (D-079).
+- Chrome 137 (2025) stopped honouring `--load-extension` in Chrome's own
+  builds, because unwanted and malicious software used the flag to put
+  extensions into people's browsers; developers use "Load unpacked" in
+  developer mode or Chrome for Testing.
+  Source: https://groups.google.com/a/chromium.org/g/chromium-extensions/c/1-g8EFx2BBY
+  SKANPro has no such flag either: its own extensions come only through
+  the extensions page, in developer mode, by the person's hand.
+- The system's file dialog can be answered from outside, for a test: it
+  is a `#32770` window of the program that showed it; the name goes into
+  the Edit inside its field with id 1148 (WM_SETTEXT), and WM_COMMAND
+  IDOK to the dialog does what its OK button does
+  (`tools/ci/native.cs`: `DialogOf`, `Choose`, `Cancel`). What the folder
+  dialog does with a whole path written in it is noted in the run's log.
+
 ## 24. Sending feedback without a secret in the program (D-190 to D-192, 2026-12-09)
 
 - A public program cannot hold a GitHub token: anyone can read it out.

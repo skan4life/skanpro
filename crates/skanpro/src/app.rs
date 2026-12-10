@@ -3073,7 +3073,7 @@ impl App {
             "languages": LANGUAGES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "engines": omnibox::ENGINES.iter().map(|e| json!({ "id": e.id, "name": e.name })).collect::<Vec<_>>(),
             // Parts of the settings page that have nothing behind them yet stay hidden.
-            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store(), "dock_floats": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()), "video_button": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) },
+            "features": { "shield": true, "sleep": true, "mini": platform::has_mini_player(), "pick_folder": platform::has_file_dialogs(), "wallpaper": !self.incognito, "store_themes": self.has_store(), "extensions": self.has_store(), "dock_floats": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()), "video_button": self.ui.as_ref().is_some_and(|ui| ui.shell.dock_floats()) },
             "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "downloads_folder": self.download_rule().folder().to_string_lossy(),
             "sites": if self.incognito || !self.settings.newtab_shortcuts { Vec::new() } else { self.sites(theme) },
@@ -3407,6 +3407,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Download(news) => self.on_download(news),
             UserEvent::SavedAs(key, path) => self.saved_as(key, path),
             UserEvent::FolderPicked(path) => self.folder_picked(path),
+            UserEvent::ExtPicked(path) => self.ext_picked(path),
             UserEvent::Cleared(ok) => self.cleared(ok),
             UserEvent::CookiesTrimmed(id, asked, account) => self.cookies_trimmed(id, asked, account),
             UserEvent::HistoryFound(id, found) => self.history_found(id, found),

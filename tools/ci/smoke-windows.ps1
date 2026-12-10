@@ -3278,6 +3278,154 @@ if (AddFromStore "https://microsoftedge.microsoft.com/addons/detail/dark-reader/
     Say "note: after the removal: the engine's windows '$(EngineWindows)'; the window in front '$(Title)'; tabs $(Tabs)"
     Shot "58-ext-edge-removed"
 }
+
+# ----- the person's own extensions (D-180) -----
+# Made on this computer, as a developer makes one: a folder with a manifest
+# and a script, loaded in developer mode with the extensions page's "Load
+# unpacked" through the system's own dialog (the path written into its name
+# box and its OK pressed, by Windows messages). The folder has Vietnamese
+# letters and spaces in its name, as the owner's do. Then changed and
+# loaded again with "Reload", a .zip of another one through "Add from a
+# .crx or .zip file", a folder that holds no extension, and both removed.
+function OwnExtension($folder, $name, $version, $mark, $value) {
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    $manifest = "{ `"manifest_version`": 3, `"name`": `"$name`", `"version`": `"$version`", `"content_scripts`": [ { `"matches`": [ `"<all_urls>`" ], `"js`": [ `"mark.js`" ], `"run_at`": `"document_start`" } ] }"
+    [System.IO.File]::WriteAllText((Join-Path $folder "manifest.json"), $manifest)
+    [System.IO.File]::WriteAllText((Join-Path $folder "mark.js"), "document.documentElement.dataset.$mark = '$value';")
+}
+# Answers the dialog SKANPro has up with a path. A folder dialog may go into
+# the folder rather than pick it: then OK with nothing written picks the
+# folder it shows. A dialog still up after that is cancelled.
+function AnswerDialog($path, $shot) {
+    $script:dialog = [IntPtr]::Zero
+    if (-not (WaitFor 10 { $script:dialog = [Native]::DialogOf($script:p.Id); $script:dialog -ne [IntPtr]::Zero })) { return "no dialog came" }
+    Start-Sleep -Milliseconds 900
+    $said = "'$([Native]::TitleOf($script:dialog))': "
+    if ($shot) { Shot $shot }
+    $said += [Native]::Choose($script:dialog, $path)
+    if (WaitFor 4 { [Native]::DialogOf($script:p.Id) -eq [IntPtr]::Zero }) { return $said }
+    $d = [Native]::DialogOf($script:p.Id)
+    $said += "; still up, holding '$([Native]::NameIn($d))'; again with nothing written: $([Native]::Choose($d, ''))"
+    if (WaitFor 4 { [Native]::DialogOf($script:p.Id) -eq [IntPtr]::Zero }) { return $said }
+    [Native]::Cancel([Native]::DialogOf($script:p.Id))
+    [void](WaitFor 4 { [Native]::DialogOf($script:p.Id) -eq [IntPtr]::Zero })
+    return "$said; still up, so cancelled"
+}
+# What the page at the test address says the person's own scripts did.
+$OwnMarks = "(document.documentElement.dataset.skanproOwn || 'none') + ' ' + (document.documentElement.dataset.skanproOwnZip || 'none')"
+function OwnMarksNow {
+    Ctrl "2"
+    GoAndWait "$site/long.html" 15
+    Start-Sleep -Milliseconds 500
+    $seen = AskPage "*/long.html" $OwnMarks
+    Ctrl "1"
+    [void](WaitFor 5 { (Title) -eq "$(Word 'ext.title') - SKANPro" })
+    Start-Sleep -Milliseconds 500
+    return $seen
+}
+# The card of an extension on the page: its version, whether it has the
+# "Added by you" badge and the Reload button, and the start of its chips.
+function OwnCard($id) {
+    ExtPage "(function () { var c = document.querySelector('#ext-list .ext[data-id=$id]'); if (!c) return 'none'; return c.querySelector('.ext-version').textContent + ' ' + !!c.querySelector('.ext-badge') + ' ' + !!c.querySelector('.ext-reload') + ' ' + c.querySelectorAll('.ext-chip').length; })()"
+}
+$ownRoot = Join-Path $PWD "ci-own"
+$ownName = "SKANPro t$([char]0x1EF1) l$([char]0xE0)m"
+$ownDir = Join-Path $ownRoot "D$([char]0x1EF1) $([char]0xE1)n c$([char]0x1EE7)a t$([char]0xF4)i"
+$zipDir = Join-Path $ownRoot "zip-source"
+$zipFile = Join-Path $ownRoot "own-test.zip"
+$noneDir = Join-Path $ownRoot "not an extension"
+Remove-Item $ownRoot -Recurse -Force -ErrorAction Ignore
+OwnExtension $ownDir $ownName "1.0" "skanproOwn" "first"
+OwnExtension $zipDir "SKANPro zip" "2.0" "skanproOwnZip" "zip"
+Compress-Archive -Path (Join-Path $zipDir "*") -DestinationPath $zipFile -Force
+New-Item -ItemType Directory -Path $noneDir -Force | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $noneDir "readme.txt"), "Nothing to load here.")
+# The extensions page in the first tab, the test page in the second.
+[void][Native]::SetForegroundWindow($script:h)
+CloseExtraTabs
+Go "skanpro://extensions"
+[void](WaitFor 10 { (Title) -eq "$(Word 'ext.title') - SKANPro" })
+Ctrl "T"
+[void](WaitFor 10 { (TabCount) -eq 2 })
+GoAndWait "$site/long.html" 15
+Ctrl "1"
+[void](WaitFor 5 { (Title) -eq "$(Word 'ext.title') - SKANPro" })
+Start-Sleep -Seconds 1
+# How tall the bar with the buttons is, and whether a press can reach them.
+$OwnBar = "(function () { var b = document.getElementById('ext-dev-bar'); return b ? Math.round(b.getBoundingClientRect().height) + ' ' + (b.inert ? 'shut' : 'open') : 'none'; })()"
+$hidden = ExtPage $OwnBar
+[void](ExtPage "(function () { var s = document.getElementById('ext-dev'); if (!s.checked) s.click(); return s.checked; })()")
+$script:bar = ""
+$shown = WaitFor 5 { $script:bar = ExtPage $OwnBar; $script:bar -match '^([4-9]\d|\d{3}) open$' }
+Check "own extensions: the buttons for them are hidden until developer mode is on, and show when it is" ($hidden -match '^[01] shut$' -and $shown) "the bar before: '$hidden', after: '$($script:bar)'"
+Start-Sleep -Milliseconds 600
+Shot "58a-ext-own-developer"
+Check "... and the switch is kept in the settings" (WaitFor 5 { (Get-Content (Join-Path $script:folder "settings.json") -Raw -ErrorAction Ignore) -match '"ext_developer":\s*true' }) "settings.json: $((Get-Content (Join-Path $script:folder 'settings.json') -Raw -ErrorAction Ignore) -replace '\s+', ' ')"
+
+[void](ExtPage "document.getElementById('ext-own-folder').click()")
+$asked = WaitFor 5 { Traced "ext-own-asked`tfolder" }
+$answered = AnswerDialog $ownDir "58b-ext-own-dialog"
+Say "note: the folder dialog: $answered"
+$loaded = WaitFor 30 { Traced "ext-own`t" }
+$ownId = ((Last "ext-own") -split " ")[0]
+$added = $ownId -and (WaitFor 20 { Traced "ext-added`t$ownId" })
+Check "'Load unpacked' asks the system's folder dialog, and the folder picked there goes in" ($asked -and $loaded -and $added) "asked: $asked; the dialog: $answered; picked: $((Lines 'ext-own-picked') -join '; '); copied: $((Lines 'ext-own') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
+Check "... copied into SKANPro's own folder, under an id made from where it is" ($ownId -match '^[a-p]{32}$' -and (Test-Path (Join-Path $script:folder "extensions\$ownId\1.0\manifest.json"))) "id '$ownId'; there: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$ownId") -Recurse -Name -ErrorAction Ignore) -join ', ')"
+Check "... while the person's folder is left as it was" (-not (Select-String -Path (Join-Path $ownDir "manifest.json") -Pattern '"key"' -Quiet) -and @(Get-ChildItem $ownDir -Name).Count -eq 2) "in it: $(@(Get-ChildItem $ownDir -Name) -join ', ')"
+Start-Sleep -Seconds 1
+$card = OwnCard $ownId
+Check "... its card says it was added by the person, and has Reload, its id and where it is from" ($card -eq "1.0 true true 2") "the card: '$card'"
+$sight = ExtPage "(function () { var c = document.querySelector('#ext-list .ext[data-id=$ownId]'); if (!c) return 'none'; var r = c.getBoundingClientRect(); return String(r.top >= 0 && r.bottom <= innerHeight) + ' ' + c.classList.contains('landed'); })()"
+Check "... and the page brings that card into sight, lit up" ($sight -eq "true true") "the card in sight, lit: '$sight'"
+Shot "58c-ext-own-card"
+$seen = OwnMarksNow
+Check "... and its script runs in web pages" ($seen -eq "first none") "the page says: '$seen'"
+
+# Its script changed where it is, its version not (as a developer works),
+# and loaded again: the same id.
+OwnExtension $ownDir $ownName "1.0" "skanproOwn" "changed"
+[void](ExtPage "document.querySelector('#ext-list .ext[data-id=$ownId] .ext-reload').click()")
+$again = WaitFor 30 { Traced "ext-updated`t$ownId`t1.0" }
+Check "'Reload' on its card copies the changed folder again, under the same id, its version unchanged" ($again -and (Traced "ext-own-reload`t$ownId")) "reload: $((Lines 'ext-own-reload') -join '; '); copied: $((Lines 'ext-own') -join '; '); updated: $((Lines 'ext-updated') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
+$seen = OwnMarksNow
+Check "... and pages get the changed script" ($seen -eq "changed none") "the page says: '$seen'"
+Check "... and the copy it replaced is gone" (WaitFor 10 { @(Get-ChildItem (Join-Path $script:folder "extensions\$ownId") -Directory -Name -ErrorAction Ignore).Count -eq 1 }) "there: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$ownId") -Name -ErrorAction Ignore) -join ', ')"
+
+# A .zip, through the other button.
+$before = @(Lines "ext-own").Count
+[void](ExtPage "document.getElementById('ext-own-file').click()")
+$asked = WaitFor 5 { Traced "ext-own-asked`tfile" }
+$answered = AnswerDialog $zipFile "58d-ext-own-file-dialog"
+Say "note: the file dialog: $answered"
+[void](WaitFor 30 { (@(Lines "ext-own").Count -gt $before) -or (Traced "ext-own-failed`t") })
+$zipId = ((Last "ext-own") -split " ")[0]
+$added = $zipId -and $zipId -ne $ownId -and (WaitFor 20 { Traced "ext-added`t$zipId" })
+Check "'Add from a .crx or .zip file' takes a .zip of one" ($asked -and $added) "asked: $asked; the dialog: $answered; picked: $((Lines 'ext-own-picked') -join '; '); copied: $((Lines 'ext-own') -join '; '); failed: $((Lines 'ext-own-failed') -join '; ') $((Lines 'ext-add-failed') -join '; ')"
+$seen = OwnMarksNow
+Check "... and its script runs too" ($seen -eq "changed zip") "the page says: '$seen'"
+
+# A folder with no extension in it: said on the page, in words.
+$ownFails = @(Lines "ext-own-failed").Count
+[void](ExtPage "document.getElementById('ext-own-folder').click()")
+$answered = AnswerDialog $noneDir ""
+$failed = WaitFor 15 { @(Lines "ext-own-failed").Count -gt $ownFails }
+Start-Sleep -Seconds 1
+$box = ExtPage "(function () { var b = document.getElementById('ext-own-failed'); return b.hidden ? 'hidden' : document.getElementById('ext-own-failed-why').textContent; })()"
+Check "a folder with no extension in it is refused, and the page says why in words" ($failed -and $box -eq (Word 'ext.own.why.no_manifest')) "the dialog: $answered; failed: $((Lines 'ext-own-failed') -join '; '); the page: '$box'"
+Shot "58e-ext-own-failed"
+[void](ExtPage "document.getElementById('ext-own-dismiss').click()")
+Check "... until it is put away" (WaitFor 5 { (ExtPage "String(document.getElementById('ext-own-failed').hidden)") -eq "true" }) ""
+
+# Both removed: their copies go, the person's folders stay.
+foreach ($id in @($ownId, $zipId)) {
+    if (-not $id) { continue }
+    $pressed = ExtPage "(function () { var b = document.querySelector('#ext-list .ext[data-id=$id] .btn.danger'); if (!b) return 'none'; b.click(); b.click(); return 'pressed twice'; })()"
+    Check "Remove takes the person's own one out ($id)" ((WaitFor 10 { Traced "ext-removed`t$id" }) -and $pressed -eq "pressed twice") "the page: '$pressed'; $((Lines 'ext-removed') -join '; ')"
+    Check "... its copy goes" (WaitFor 15 { -not (Test-Path (Join-Path $script:folder "extensions\$id")) }) "left: $(@(Get-ChildItem (Join-Path $script:folder "extensions\$id") -Recurse -Name -ErrorAction Ignore) -join ', ')"
+}
+Check "... and the person's own folder and file are still there" ((Test-Path (Join-Path $ownDir "manifest.json")) -and (Test-Path $zipFile)) ""
+[void](ExtPage "(function () { var s = document.getElementById('ext-dev'); if (s.checked) s.click(); return s.checked; })()")
+CloseExtraTabs
 Say "note: the extensions the engine had at the end: $((Lines 'ext-engine') -join '; '); added $((Lines 'ext-added') -join '; '); updated $((Lines 'ext-updated') -join '; '); failed $((Lines 'ext-add-failed') -join '; ') $((Lines 'ext-failed') -join '; ')"
 
 # What three extensions cost: the same pages as before, and the browser
